@@ -1,0 +1,43 @@
+---
+name: create-backlog-issue
+description: Add a new issue to the backlog as doc/backlog/NNN-<slug>.md with the next backlog number, and nothing else - no implementation, no GitHub issue, no branch, no pull request. Use when the user types "create backlog issue described by <description>" (also with "--" before the description) or asks to add, create, or plan a new backlog issue.
+argument-hint: "described by <description>"
+---
+
+# Create a backlog issue
+
+Add the issue to the backlog and stop. Let's go slowly: the user decides
+later whether and how to implement it.
+
+## Start and finish
+
+Start from the facts: run `scripts/workflow-state.py` and use its JSON
+(branch, issue and changeset, open tasks, planning audit, acceptance
+evidence, previous merge, next backlog issue, recommendation) instead of
+working the state out by reading (ADR-11). When this skill's request and
+the recommendation disagree, say so before acting. Finish with the workflow
+handoff of `doc/developer_guide.md` ("Workflow handoff").
+
+## Steps
+
+1. Run `manage-issues` "create" with the description: write
+   `doc/backlog/<NNN>-<slug>.md`, with `<NNN>` one higher than the highest
+   backlog number, and all its sections derived from the requirements and
+   design. Never renumber other backlog files; if the issue should come
+   earlier, say so and let the user decide.
+2. Report the backlog number, the slug, and its Dependencies, then stop.
+
+## Do not
+
+* implement anything: no code, tests, requirement, or design changes;
+* create a GitHub issue, a branch, a commit, or a pull request;
+* invoke `implement-issue`, `create-pr-for-backlog-issue`, or
+  `create-backlog-issue-and-pr`.
+
+For the whole flow the user asks explicitly with "create pr for backlog issue
+N" (`create-pr-for-backlog-issue`) or "create backlog issue and pr described
+by -- ..." (`create-backlog-issue-and-pr`).
+
+> **Requirements and decisions:** a requirement (`req~`) declares `Needs: scn` and is proven by its scenarios only. A
+> decision (`dsn~`, an ADR) is only for an important technical decision that the client does not see; it never
+> covers a requirement, and behavior a client sees is a requirement with scenarios, not an ADR (`AGENTS.md`).

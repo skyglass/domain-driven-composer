@@ -1,0 +1,60 @@
+# Pass PostgreSQL Statements Through with the Client's Own Login
+
+**Milestone:** OS-1
+
+## Goal
+
+Serve the PostgreSQL wire protocol v3 through the plugin, open each session with the client's own login, and pass every statement through unchanged.
+
+## Design (proposed, to be confirmed with the maintainer)
+
+* `WireProtocolServer` and `LoginForwarder` in the SPI; the PostgreSQL plugin relays startup, `SSLRequest`, SCRAM authentication end to end (the gateway never sees a reusable secret), simple and extended query, `COPY`, and `CancelRequest` (ADR-57, ADR-58).
+* The gateway's `intake` module accepts connections on virtual threads and uses `ClientSession` for its lifecycle; the reference is the one the configuration names.
+* The generated repositories and any SQL tool work through the gateway unchanged.
+
+## Dependencies
+
+* `keep-the-gateways-configuration-as-events-in-a-configuration-database`
+
+## Demo Slice (Rewind Bank)
+
+`@component`: `bank-app` saves through the gateway with its own login.
+
+## Acceptance Criteria
+
+* The scenarios of `statement-forwarder` and `client-session-opener` pass with the PostgreSQL JDBC driver and `psql`.
+* `AggregateTransactionIT` passes through the gateway.
+* The demo slice works at its test level, and its scenarios are no longer `@pending`.
+
+## Tasks
+
+- [ ] Write the SPI ports and the PostgreSQL relay.
+- [ ] Write `GatewayApplicationIT` (smoke set).
+- [ ] Promote ADR-57 and ADR-58 to `draft`.
+- [ ] Run the product discovery review before committing a visible change.
+- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+
+## Trace Targets
+
+* req~pass-statements-through-unchanged~1
+* req~open-sessions-with-the-clients-own-login~1
+* dsn~wire-protocol-through-plugin~1
+* dsn~forwarded-client-login~1
+
+## Planning Audit
+
+Overall: PENDING
+
+Sources read: none yet; the first workflow step of this issue completes the audit.
+
+| Gate | Kind | Status | Why | Fix target |
+|---|---|---|---|---|
+| acceptance-criteria-traced | REQUIRED | PENDING | | |
+| trace-targets-exist | REQUIRED | PENDING | | |
+| dependencies-done | REQUIRED | PENDING | | |
+| open-questions-resolved | REQUIRED | PENDING | | |
+| scope-stays-in-bounds | FLAG | PENDING | | |
+| failure-paths-tested | FLAG | PENDING | | |
+| scales-without-architecture-change | FLAG | PENDING | | |
+| events-stay-the-source-of-truth | FLAG | PENDING | | |
+| built-as-the-gateways-own-client | FLAG | PENDING | | |

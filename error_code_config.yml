@@ -1,0 +1,29 @@
+# Error-code prefixes and the highest index used per module (ADR-48), checked by ErrorCatalogTest.
+error-tags:
+  ERR:
+    packages: [io.github.skyglass.ddc.errors]
+    highest-index: 0
+  SPI:
+    packages: [io.github.skyglass.ddc.database.spi]
+    highest-index: 0
+  PG:
+    packages: [io.github.skyglass.ddc.database.postgresql]
+    highest-index: 0
+  IDP:
+    packages: [io.github.skyglass.ddc.identity]
+    highest-index: 0
+  MOD:
+    packages: [io.github.skyglass.ddc.model]
+    highest-index: 0
+  COMP:
+    packages: [io.github.skyglass.ddc.composer]
+    highest-index: 0
+  CLI:
+    packages: [io.github.skyglass.ddc.client]
+    highest-index: 0
+  GW:
+    packages: [io.github.skyglass.ddc.gateway]
+    highest-index: 0
+  DEMO:
+    packages: [io.github.skyglass.ddc.demo]
+    highest-index: 0

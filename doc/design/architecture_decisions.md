@@ -1,0 +1,1049 @@
+# Architecture Decisions
+
+This chapter records the important technical decisions that a client does not see, with their rationale. Behavior a client sees is a requirement with scenarios, never an ADR.
+
+Each decision is an OpenFastTrace `dsn` item that covers the [constraint](constraints.md) it answers. A decision starts `Status: proposed` with only `Covers`; the changeset that enforces it changes it to `draft` and adds `Needs` with its evidence: `[impl -> ...]` tags and tests, an ArchUnit test, or a build check (developer guide, "Staging Proposed Trace Items"). The numbers never change; skills and backlog issues refer to them.
+
+## Application Platform
+
+#### ADR-1: A multi-module Maven build with one gateway deployable and plugin modules
+`dsn~multi-module-maven-build~1`
+
+One root aggregator and `parent/pom.xml` build the modules `ddc-errors`, `ddc-database-spi`, `ddc-database-postgresql`, `ddc-identity-spi`, `ddc-identity-keycloak`, `ddc-model`, `ddc-composer`, `ddc-client`, `ddc-test-support`, `ddc-gateway` (the one Spring Boot deployable), and `ddc-demo`. A database or identity provider is added as a new plugin module, never inside the gateway.
+
+Status: proposed
+
+Covers:
+- `constr~java-spring-boot-platform~1`
+
+#### ADR-2: Cohesive modules with low coupling and no duplication
+`dsn~cohesive-modules~1`
+
+Each module has one purpose; shared code is extracted into a cohesive module instead of copied. The build fails on duplicated code, undeclared or unused dependencies, and dependency cycles (`maintain-multi-module-project`).
+
+Status: proposed
+
+Covers:
+- `constr~spring-modulith-module-boundaries~1`
+
+#### ADR-75: Java 25, Spring Boot, and virtual threads
+`dsn~java-25-spring-boot-virtual-threads~1`
+
+The gateway handles sessions and requests on virtual threads; database access stays blocking with explicit limits and timeouts.
+
+Status: proposed
+
+Covers:
+- `constr~java-spring-boot-platform~1`
+
+## Application Structure
+
+#### ADR-4: Spring Modulith application modules per bounded context
+`dsn~spring-modulith-application-modules~1`
+
+Each bounded context of the gateway is a package under `io.github.skyglass.ddc.gateway` marked `@ApplicationModule` (`intake`, `access`, `operations`, `replication`); `ModularityTest` verifies the module boundaries on every build.
+
+Status: draft
+
+Covers:
+- `constr~spring-modulith-module-boundaries~1`
+
+Needs: utest
+
+#### ADR-5: Modules integrate through persisted domain events
+`dsn~persisted-domain-events-between-modules~1`
+
+A module reacts to another module's domain events through Spring Modulith's event publication registry in the configuration database, so a reaction survives a restart and runs once per event (ADR-53).
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-14: One application service per endpoint, with its acceptance test and fixture
+`dsn~one-application-service-per-endpoint~1`
+
+Each REST endpoint and each protocol entry delegates to one use case (`<UseCaseId>UseCase`) with its acceptance test and fixture in the folders of its scenarios (ADR-50).
+
+Status: proposed
+
+Covers:
+- `constr~predictable-public-api~1`
+
+#### ADR-15: The API runs on use cases over a modular rich domain model
+`dsn~use-case-driven-api~1`
+
+Controllers and protocol handlers call use cases; use cases call aggregates, domain services, and ports; no adapter holds business rules.
+
+Status: proposed
+
+Covers:
+- `constr~predictable-public-api~1`
+
+#### ADR-16: One global exception handler maps errors to problem details
+`dsn~problem-details-for-errors~1`
+
+Every REST error is an RFC 9457 problem detail with the error code and its mitigation (ADR-48).
+
+Status: proposed
+
+Covers:
+- `constr~predictable-public-api~1`
+
+#### ADR-19: Use cases coordinate; aggregates and domain services hold the rules
+`dsn~use-cases-coordinate~1`
+
+A use case loads aggregates, calls their methods, and saves them; every business rule lives in an aggregate, a value object, or a domain service.
+
+Status: proposed
+
+Covers:
+- `constr~spring-modulith-module-boundaries~1`
+
+#### ADR-20: Every module has hexagonal layers around a domain model
+`dsn~hexagonal-layers~1`
+
+`domain`, `application.service`, `application.port`, `internal.adapter.<technology>`, and `internal.web`; the domain reaches no infrastructure (`design-domain-architecture`, `HexagonalArchitectureTest`).
+
+Status: proposed
+
+Covers:
+- `constr~spring-modulith-module-boundaries~1`
+
+#### ADR-21: A REST controller only delegates to a use case
+`dsn~thin-rest-controllers~1`
+
+A controller maps the request to the API model, calls one use case, and maps its answer; `ThinRestControllerArchitectureTest` checks it.
+
+Status: proposed
+
+Covers:
+- `constr~predictable-public-api~1`
+
+#### ADR-22: The API model is the contract at the application boundary
+`dsn~api-model-is-the-contract~1`
+
+`ddc-model` holds the domain annotations, the JSON domain schema, the event envelope, and the REST API model; domain types never cross the boundary.
+
+Status: proposed
+
+Covers:
+- `constr~predictable-public-api~1`
+
+#### ADR-23: Naming conventions for the API, the domain model, trace items, and code
+`dsn~naming-conventions~1`
+
+Names come from the glossary; REST paths and fields, configuration properties, metrics, OFT IDs, scenario titles, table and column names, and Java types follow the `naming` skill.
+
+Status: proposed
+
+Covers:
+- `constr~predictable-public-api~1`
+
+#### ADR-24: One API style guide for every endpoint
+`dsn~api-style-guide~1`
+
+`doc/design/api_style_guide.md` defines resources, methods, pagination, errors, and versioning (`design-rest-endpoint`).
+
+Status: proposed
+
+Covers:
+- `constr~predictable-public-api~1`
+
+#### ADR-25: A field mask is resolved at the API and never resets a field by accident
+`dsn~field-mask-updates~1`
+
+`PATCH` takes an update mask; a field outside it never changes.
+
+Status: proposed
+
+Covers:
+- `constr~predictable-public-api~1`
+
+#### ADR-26: A custom method states its side effects and is safe to repeat
+`dsn~custom-methods-safe-to-repeat~1`
+
+Anything other than storing a resource is a custom method (`:verb`) with a request ID, safe to repeat.
+
+Status: proposed
+
+Covers:
+- `constr~predictable-public-api~1`
+
+#### ADR-27: One application serves every client channel through thin adapters
+`dsn~one-application-many-channels~1`
+
+The wire protocol, the REST API, and the generated repositories reach the same use cases through thin adapters.
+
+Status: proposed
+
+Covers:
+- `constr~predictable-public-api~1`
+
+#### ADR-28: One durable operation tracks all work that can outlast its request
+`dsn~durable-operations~1`
+
+A replay, a rebuild, or a promotion is a durable operation, itself an event-sourced aggregate, that any instance can report and resume.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-42: jMolecules marks the building blocks
+`dsn~jmolecules-building-blocks~1`
+
+Aggregates, entities, value objects, repositories, domain events, and hexagonal ports carry jMolecules annotations; the product's own DDD names (`@ApplicationService`, `@DomainService`, `@ChannelAdapter`) live in `io.github.skyglass.ddc.ddd`. The composer's `@Aggregate` and `@DomainEvent` of `ddc-model` are meta-annotated with the jMolecules ones.
+
+Status: proposed
+
+Covers:
+- `constr~spring-modulith-module-boundaries~1`
+
+#### ADR-43: A request runs at most one transactional use case, and a use case is at most one transaction
+`dsn~one-transactional-use-case-per-request~1`
+
+One save of an aggregate is one transaction: its events, its state, and its outbox rows.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-44: Every command names its actor, aggregate, events, and failures
+`dsn~commands-name-actor-aggregate-events-failures~1`
+
+The model of each context lists its commands with these four parts.
+
+Status: proposed
+
+Covers:
+- `constr~cucumber-executable-specifications~1`
+
+#### ADR-48: Every message has an error code with mitigations
+`dsn~error-codes-with-mitigations~1`
+
+`ddc-errors` builds every exception and warning message as `E-`/`W-`/`F-<MODULE>-<n>` with mitigations; each module's prefix and highest index are in `error_code_config.yml`, checked by `ErrorCatalogTest`. Only `requireNonNull` contracts stay plain.
+
+Status: proposed
+
+Covers:
+- `constr~predictable-public-api~1`
+
+## Scalability
+
+#### ADR-29: Recurring work is a job with a stored configuration and a schedule
+`dsn~recurring-jobs~1`
+
+Partition maintenance, state verification, and replication run as jobs whose configuration is in the configuration database.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-47: Instances coordinate through persisted events, with reconciling listeners
+`dsn~instances-coordinate-through-persisted-events~1`
+
+An instance learns about a change of shared state from its events in the configuration database (LISTEN/NOTIFY as a wake-up, the event table as the truth), and reconciles on startup.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-51: Production code keeps no static mutable state; infrastructure is a bean behind a port
+`dsn~no-static-mutable-state~1`
+
+`StaticStateArchitectureTest` refuses static mutable fields in production code.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-52: Every instance works with others; a local cache is never the only source of truth
+`dsn~no-local-cache-as-only-truth~1`
+
+A cache is rebuilt from the configuration database or the reference database and invalidated by events.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-53: Every reaction to an event is a documented policy with its reaction kind
+`dsn~event-reactions-are-documented-policies~1`
+
+`doc/design/event_api.md` lists every event, its listeners, and their guarantee; each receiver is idempotent (`EventPolicyArchitectureTest`).
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-55: All background work runs on one Spring scheduler and one executor
+`dsn~one-scheduler-one-executor~1`
+
+Jobs, listeners, and channel delivery share one scheduler and one virtual-thread executor with explicit limits.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+## Persistence
+
+#### ADR-6: A PostgreSQL configuration database, migrated by Flyway, off the client's path
+`dsn~postgresql-configuration-database~1`
+
+Every instance shares one configuration database (PostgreSQL, schema `ddc`), migrated by Flyway at startup with Flyway's lock so instances that start together migrate once. Ordinary client statements never wait for it. Its tables are mostly the event and state tables the composer generates (ADR-77).
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-67: The events of the configuration are its only authority
+`dsn~configuration-events-are-the-only-authority~1`
+
+An instance reads settings from the configuration state, rebuilt from events when in doubt; a setting is changed only by appending an event.
+
+Status: proposed
+
+Covers:
+- `constr~self-hosted-event-sourcing~1`
+
+#### ADR-77: The gateway's own state is event-sourced with the composer
+`dsn~gateway-state-is-event-sourced~1`
+
+Configuration settings, subscribers, the replication lease, durable operations, and administrator actions are annotated aggregates of the gateway, persisted by generated repositories in the configuration database; the administrator audit is their event history.
+
+Status: proposed
+
+Covers:
+- `constr~self-hosted-event-sourcing~1`
+
+#### ADR-95: The gateway's lifecycles are event-sourced, replayable processes, and its failures are dead letters
+`dsn~self-hosted-lifecycles-and-dead-letters~1`
+
+The gateway is built from specification to deployment the way a client application is built with it. Every lifecycle of the gateway (an instance's startup, a subscriber's apply, a promotion, a durable operation, a channel delivery) is an event-sourced aggregate, so it can be travelled back in time and replayed after a fix. The configuration database is an event log that each instance applies to its own lifecycle. Every failure that waits for a person is a dead-letter aggregate (`DeadLetterParked`, `DeadLetterRetried`, `DeadLetterDiscarded`); a retry replays the original events through the same handlers, and other business processes on the gateway use the same pattern. The planning-audit gate `built-as-the-gateways-own-client` checks each issue.
+
+Status: proposed
+
+Covers:
+- `constr~self-hosted-event-sourcing~1`
+
+## Database Neutrality
+
+#### ADR-56: Databases join through plugins behind the database SPI
+`dsn~database-plugins-behind-spi~1`
+
+`ddc-database-spi` defines the ports: `SqlDialect` (DDL and DML of event, state, and outbox tables, replay and as-of queries), `WireProtocolServer`, `LoginForwarder`, `GrantInspector`, `ReplicationPort`, `ChannelNotifier`. A plugin implements them and is found by `ServiceLoader` (composer) and Spring auto-configuration (gateway). `ddc-database-postgresql` is the only plugin for now; `DatabaseNeutralityArchitectureTest` refuses a database-specific dependency outside a plugin.
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
+
+#### ADR-57: The gateway serves the reference database's wire protocol through its plugin
+`dsn~wire-protocol-through-plugin~1`
+
+For PostgreSQL, the plugin serves protocol v3: startup, SSL negotiation, authentication relay, simple and extended query, COPY, cancel; the gateway relays messages without rewriting them.
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
+
+#### ADR-79: The PostgreSQL plugin targets PostgreSQL 18 and is pinned by study tests
+`dsn~postgresql-18-target~1`
+
+The plugin's integration tests run on the PostgreSQL 18 image of `SharedTestDatabase`; a behavior the plugin depends on is pinned by a `*StudyIT` and recorded in `doc/design/database_issues.md` (`document-database-issue`).
+
+Status: proposed
+
+Covers:
+- `constr~supported-database-versions~1`
+
+## Event Sourcing
+
+#### ADR-69: A save answers with the stream's new version and the recorded time
+`dsn~save-answer~1`
+
+A generated repository's `save` returns the new version, the global position of the last event, and the recorded time; a conflict is a `ConcurrencyConflictException` with both versions.
+
+Status: proposed
+
+Covers:
+- `constr~predictable-public-api~1`
+
+#### ADR-70: One event table per aggregate type, partitioned by recording time
+`dsn~event-table-layout~1`
+
+`<aggregate>_event(stream_id, version, event_type, event_version, payload json, metadata json, transaction_id, recorded_at, global_position)`, primary key `(stream_id, version)`, natively range-partitioned by `recorded_at`, which makes it the time series. A separate idempotency table keys saves by client key.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-71: The state is written in the events' transaction
+`dsn~state-in-the-events-transaction~1`
+
+`<aggregate>_state` has one typed column per field, the version, and the validity period `valid tstzrange`; a save closes the previous period and opens the new one in the same transaction, so a reader always sees the state of its own writes, and `WHERE valid @> t` answers as of `t`.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-72: Repositories and DDL are generated at build time from annotations
+`dsn~build-time-repository-generation~1`
+
+The `ddc-composer` annotation processor reads `@Aggregate`, `@AggregateId`, `@Field`, `@CommandHandler`, `@EventSourcingHandler`, `@DomainEvent(version, channels)`, and `@Upcaster` (ADR-81), writes `META-INF/ddc/domain-schema.json`, and generates a `<Aggregate>Repository` and a Flyway migration with the chosen plugin's `SqlDialect`. The application sends that SQL through the gateway, which passes it through, so replication and checksums treat it like any SQL and no client depends on a gateway parser. Gateway-side translation of JSON write documents is a later milestone (OS-3), for clients that do not use Java.
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
+
+#### ADR-73: No breaking change, through declared upcasts
+`dsn~no-breaking-change-through-upcasts~1`
+
+The composer compares the new domain schema with the previous published one and fails the build on a breaking change without an `@Upcast`; generated repositories upcast older events when they load and older commands when they save.
+
+Status: proposed
+
+Covers:
+- `constr~no-breaking-change~1`
+
+#### ADR-74: Corrections rewind and replay, never rewrite history
+`dsn~correction-by-rewind-and-replay~1`
+
+A correction is an event naming the wrong event's version; the state is rebuilt by replaying from the wrong event with the correction applied.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-76: The database itself keeps the event table append-only
+`dsn~append-only-event-table-enforced-by-database~1`
+
+The generated DDL adds a trigger that refuses `UPDATE`, `DELETE`, and `TRUNCATE` on event tables, and the DBA grants clients only `INSERT` and `SELECT` on them.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-78: Channels are fed from a transactional outbox
+`dsn~channels-through-a-transactional-outbox~1`
+
+A save writes one outbox row per channel of each event; a channel notifier of the plugin (LISTEN/NOTIFY for PostgreSQL) wakes consumers, which read after their confirmed position, at least once, in stream order.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-81: Aggregates handle commands and change state only through event-sourcing handlers
+`dsn~command-and-event-sourcing-handlers~1`
+
+A command handler (`@CommandHandler`, on a constructor for a creating command) checks the rules and records events with `AggregateLifecycle.apply`; only `@EventSourcingHandler` methods change the state, so handling a command and replaying its events give the same state. Commands are records with `@TargetAggregateId`; a `CommandGateway` loads the target aggregate, runs the handler, and saves it with its repository. Event processors (`@EventHandler`, `@ResetHandler`) keep their position and can be reset and replayed.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-82: The aggregate model is generated from the specification with a generation gap
+`dsn~aggregate-model-from-specification~1`
+
+The composer reads each context's `model.md` (its commands with actor, aggregate, events, and failures, ADR-44) and `glossary.md` (the types), and generates the command and event records and an abstract `<Aggregate>Base`; the developer's `<Aggregate> extends <Aggregate>Base` is never written by the generator. The specification is the one source of the model's shape.
+
+Status: proposed
+
+Covers:
+- `constr~cucumber-executable-specifications~1`
+
+#### ADR-83: Repositories read with raw SQL of the database
+`dsn~repositories-read-with-raw-sql~1`
+
+Writes are generated (ADR-72); reads are raw SQL in query methods of the repository interface (`@SqlQuery`), implemented by generated code that binds named parameters and maps rows to records. A query never writes, which the generated code checks by running it read-only.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-87: Event processors split their work into segments claimed in the database
+`dsn~segmented-event-processors~1`
+
+An event processor divides streams into segments by a hash of the stream identity; each application instance claims segments with an expiring claim in the database and processes them in parallel, in global order within a stream, so adding instances adds throughput.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-88: Streams are keyed by hashes of their business keys
+`dsn~hash-keys-of-business-keys~1`
+
+The stream identity is SHA-256 of the aggregate type and its business key (`@AggregateId`) in the dialect's canonical text, stored next to the business key; saves need no sequence, every database computes the same key, which keeps replica checksums equal (ADR-80), and event-processor segments split by it (ADR-87).
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-89: Every state row carries a hashdiff of its attributes
+`dsn~state-row-hashdiff~1`
+
+The generated save stores the hash of the state row's attributes in the canonical form of ADR-80; `verify()`, the subscriber's direct-write check, and the chained checksum compare it instead of every column.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-90: Every event names its record source
+`dsn~event-record-source~1`
+
+The event metadata holds the client (the token's client or the role), the login role (`session_user`), and the path (`repository` or `message`); the repository and the gateway's message translation fill it, never the client's payload.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-91: References between aggregates are append-only link tables
+`dsn~append-only-link-tables~1`
+
+`@AggregateReference(role)` on a field generates `<aggregate>_<target>_link(link_hash, from_hash_key, to_hash_key, role, recorded_at, record source)`, written in the transaction of the event that sets the reference, append-only like the event table (ADR-76).
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-92: Links that can end carry their effectivity period
+`dsn~link-effectivity-periods~1`
+
+`@AggregateReference(role, effective = true)` adds `effective tstzrange` to the link's derived current view, closed by the event that ends the link; the link rows themselves stay append-only.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-93: Point-in-time tables are generated and derived
+`dsn~derived-point-in-time-tables~1`
+
+`@PointInTime("daily")` on an aggregate generates `<aggregate>_pit(hash_key, point, state columns)`, filled by a leader-only job (ADR-29) from the state's validity periods and rebuildable from the events; it is never written by a save.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-94: Raw events and derived data are kept apart
+`dsn~raw-events-and-derived-data~1`
+
+Only event and link tables are raw; every other generated table (state, current links, point-in-time, idempotency, processor positions) is derived, documented as such in the generated DDL, and has a rebuild; `DerivedDataArchitectureTest` checks that every derived table of a domain schema has its rebuild.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-101: Process managers are event-sourced and found by an association property
+`dsn~event-sourced-process-managers~1`
+
+`@ProcessManager` classes get a generated stream per instance (`<process>_event`, `<process>_state`) keyed by the hash key of the association value (ADR-88); `@ProcessEventHandler(associationProperty = "transferId")` routes an event to the instance with that value, `@StartsProcess` creates it, `@EndsProcess` closes it. Handling an event, recording the process's own event, and sending its commands happen in one transaction through the outbox (ADR-78), so any application instance continues the process and a replay rebuilds it; the gateway's own multi-step lifecycles (promotion, a subscriber's catch-up) use the same pattern (ADR-95).
+
+Status: proposed
+
+Covers:
+- `constr~self-hosted-event-sourcing~1`
+
+#### ADR-102: Handlers with outside effects are skipped on replay
+`dsn~side-effects-skipped-on-replay~1`
+
+`@SkipOnReplay` on an `@EventHandler` or `@ProcessEventHandler` keeps it out of a reset, rebuild, correction replay, or dead-letter retry; the processor tells a replay from live delivery by its stored position. A process manager's commands are not resent on replay: its rebuilt state already holds them. Every unmarked handler must be idempotent, which the replay tests of ADR-99 check.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+## Access
+
+#### ADR-58: A client logs into the database with its own login, which the gateway forwards
+`dsn~forwarded-client-login~1`
+
+Password (SCRAM) logins are relayed end to end; the gateway never sees a reusable secret and has no login of its own for client sessions.
+
+Status: proposed
+
+Covers:
+- `constr~gateway-acts-for-no-one~1`
+
+#### ADR-59: The DBA provides every database identity
+`dsn~dba-provides-identities~1`
+
+Roles, logins, grants, and the OpenID subject mapping are the DBA's; tests do the DBA's part in fixtures of their own.
+
+Status: proposed
+
+Covers:
+- `constr~gateway-acts-for-no-one~1`
+
+#### ADR-60: Readiness compares the needed grants with the database and never repairs them
+`dsn~readiness-checks-grants~1`
+
+An instance reports each missing role or grant and stays not ready; it never grants.
+
+Status: proposed
+
+Covers:
+- `constr~gateway-acts-for-no-one~1`
+
+#### ADR-61: OpenID Connect is a pluggable option, with Keycloak first
+`dsn~pluggable-openid-provider~1`
+
+`ddc-identity-spi` validates tokens and maps subjects; `ddc-identity-keycloak` is the first plugin. Clients log in with SASL OAUTHBEARER (PostgreSQL 18, libpq 18), older drivers with the token as password; the gateway validates the token and forwards the login of the role the DBA mapped to the subject. Without an identity plugin, only forwarded password logins are accepted.
+
+Status: proposed
+
+Covers:
+- `constr~gateway-acts-for-no-one~1`
+
+#### ADR-68: Access is a bounded context of its own
+`dsn~access-is-its-own-context~1`
+
+Logins, token validation, subject mapping, and readiness grants live in `access`; other modules ask it through its API.
+
+Status: proposed
+
+Covers:
+- `constr~spring-modulith-module-boundaries~1`
+
+## Statement Intake
+
+#### ADR-66: An ANTLR grammar recognises the extension statements, everything else passes through
+`dsn~antlr-grammar-for-extension-statements~1`
+
+From the milestone that adds gateway-side event-sourcing syntax (for example `SELECT ... AS OF TIMESTAMP`), a small grammar recognises only those statements and rewrites them through the dialect; any other text is passed through unparsed.
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
+
+#### ADR-84: Reads go to caught-up subscribers, everything else to the reference
+`dsn~read-write-routing~1`
+
+A statement is classified by the session's transaction state and a conservative classifier of the dialect (`SqlDialect.isProvenReadOnly`); a proven read-only statement outside a transaction goes to a subscriber whose applied position is at least the session's last write position (from the journal), any other statement to the reference. Uncertain means reference.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-85: Connections are pooled per login identity and reused between transactions
+`dsn~connections-pooled-per-identity~1`
+
+Each login identity (a password role, or a token subject with its mapped role) has a bounded pool of connections opened with that identity's own login, never with a shared or privileged login; a connection is reused between transactions and reset (`DISCARD ALL` for PostgreSQL) before another session of the same identity gets it. A token subject's connections close when its tokens are no longer valid. Sessions that need session state across transactions (`LISTEN`, prepared statements by name, advisory locks) keep their connection.
+
+Status: proposed
+
+Covers:
+- `constr~gateway-acts-for-no-one~1`
+
+#### ADR-86: Sessions run in parallel on virtual threads with bounded pools and backpressure
+`dsn~parallel-sessions-with-backpressure~1`
+
+Each client session has its own virtual thread; the only limits are the pools and an accept queue, and a session that waits longer than its timeout for a connection gets an error code with a mitigation instead of hanging (ADR-55, ADR-75).
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+## Replication
+
+#### ADR-62: The journal of journaled schemas lives in the configuration database
+`dsn~journal-in-configuration-database~1`
+
+Committed transactions of journaled schemas, read through the plugin's `ReplicationPort` (logical decoding for PostgreSQL), are appended to an event table of the configuration database, behind a journal port, so the journal survives an outage of the reference. A highly available configuration database is a deployment requirement. An embedded consensus log is considered only if a measured decision shows the configuration database cannot carry it.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-63: One replication leader, elected by a lease in the configuration database
+`dsn~one-replication-leader~1`
+
+Exactly one instance reads the reference and applies to subscribers; the lease is an event-sourced aggregate with an expiry.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-64: A subscriber stores its applied position in the same transaction
+`dsn~applied-position-in-subscriber~1`
+
+Apply is exactly once because the position and the data commit together.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-65: A subscriber is promoted after a configured outage of the reference
+`dsn~promotion-after-configured-outage~1`
+
+The leader promotes the most advanced subscriber when the reference has been unreachable longer than `promotion-time`; the old reference rejoins as a subscriber after it caught up.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-80: Every journal entry carries a checksum chained to the previous entry
+`dsn~chained-transaction-checksum~1`
+
+The leader computes SHA-256 over the canonical form of a transaction's rows (table, key, column values in the dialect's canonical text, in key order) and the previous entry's checksum; a subscriber computes it from the rows it applied, in the same transaction as its applied position, and stops at the first difference. The canonical form is the dialect's (`SqlDialect.canonicalRow`), so every plugin gives the same checksum for the same rows.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+## Verification
+
+#### ADR-7: Cucumber acceptance tests execute the use-case scenarios
+`dsn~cucumber-acceptance-tests~1`
+
+Unit acceptance tests run the scenarios of a domain class, integration acceptance tests the scenarios of a use case (`GatewayCucumberIT` and the composer's own suite), component acceptance tests the scenarios of a domain process.
+
+Status: proposed
+
+Covers:
+- `constr~cucumber-executable-specifications~1`
+
+#### ADR-8: Gherkin scenarios are OpenFastTrace scenario items
+`dsn~scenarios-are-trace-items~1`
+
+Each scenario declares `@id:scn~<context>.<use-case>-<behavior>~N` and `# Covers:` its requirement and use case; once implemented it adds `# Needs: at`, and the acceptance test's `@When` method carries `[at -> scn~...]`.
+
+Status: proposed
+
+Covers:
+- `constr~cucumber-executable-specifications~1`
+
+#### ADR-9: Requirements and scenarios are filed by feature, requirement, and use case
+`dsn~specifications-filed-by-feature-requirement-use-case~1`
+
+`doc/design/domain/<context>/requirements/<requirement>/<use-case>/scenarios.feature`, indexed by `doc/system_requirements.md` and each `feature.md`; `SpecificationLayoutTest` keeps index and folders the same.
+
+Status: proposed
+
+Covers:
+- `constr~changeset-driven-development~1`
+
+#### ADR-10: Actors, business processes, and use cases are OpenFastTrace items
+`dsn~actors-processes-use-cases-are-trace-items~1`
+
+`act~`, `bp~`, and `uc~` items: a use case covers its process and its actors, and its scenarios cover it; `ActorProcessUseCaseArchitectureTest` keeps the tables and the items the same.
+
+Status: proposed
+
+Covers:
+- `constr~changeset-driven-development~1`
+
+#### ADR-11: Every workflow starts from the facts of the repository and ends with the same handoff
+`dsn~workflow-starts-from-facts-ends-with-handoff~1`
+
+Every workflow skill starts with `scripts/workflow-state.py` and ends with the handoff block of the developer guide.
+
+Status: proposed
+
+Covers:
+- `constr~changeset-driven-development~1`
+
+#### ADR-12: A changeset passes a planning audit before any code is written
+`dsn~planning-audit-before-code~1`
+
+The changeset's `## Planning Audit` reaches `Overall: PASS` on its required gates before implementation starts; `WorkflowArchitectureTest` checks completed changesets.
+
+Status: proposed
+
+Covers:
+- `constr~changeset-driven-development~1`
+
+#### ADR-13: Each acceptance criterion is proven by named evidence before the changeset is completed
+`dsn~acceptance-evidence~1`
+
+The changeset's `## Acceptance Evidence` names a test, a trace item, or a document for each criterion, all `Verified`.
+
+Status: proposed
+
+Covers:
+- `constr~changeset-driven-development~1`
+
+#### ADR-17: ArchUnit tests enforce code-checkable decisions
+`dsn~archunit-enforces-decisions~1`
+
+Every code-checkable rule of an ADR has an `*ArchitectureTest` traced with `[utest -> dsn~...]` (`enforce-architecture-rules`).
+
+Status: proposed
+
+Covers:
+- `constr~architecture-decision-evidence~1`
+
+#### ADR-18: The domain model documents and the Java types are compared by a test
+`dsn~domain-model-documents-match-code~1`
+
+Each context's Code Mapping table names the Java type of every model element; `DomainModelSynchronizationArchitectureTest` compares it with the code, Cucumber proves the behavior (`sync-domain-model`).
+
+Status: proposed
+
+Covers:
+- `constr~architecture-decision-evidence~1`
+
+#### ADR-30: Orientation scenarios set the milestones
+`dsn~orientation-scenarios-set-milestones~1`
+
+OS-1, the first event reaches every database: one client, one gateway instance, one reference and one subscriber PostgreSQL database, the Rewind Bank demo end to end with verified replication, travel back in time, replay, evolution, and correction. OS-2, survive an outage of the reference: several instances and the promotion of a subscriber. Every backlog issue names its milestone (`doc/design/processes/orientation_scenarios.md`).
+
+Status: proposed
+
+Covers:
+- `constr~changeset-driven-development~1`
+
+#### ADR-31: End-to-end tests are persona stories
+`dsn~end-to-end-persona-stories~1`
+
+Each global process has one persona scenario in `doc/end_to_end_testing_scenarios.md` and one test, pending until implemented (`maintain-end-to-end-scenarios`).
+
+Status: proposed
+
+Covers:
+- `constr~cucumber-executable-specifications~1`
+
+#### ADR-32: Unconfirmed assumptions are written down
+`dsn~written-assumptions~1`
+
+`doc/design/assumptions.md` lists each assumption with the issue that confirms it.
+
+Status: proposed
+
+Covers:
+- `constr~recorded-assumptions~1`
+
+#### ADR-33: Global processes reference the domain processes of each bounded context
+`dsn~global-processes-reference-domain-processes~1`
+
+`doc/design/processes/` holds the global processes; each context's `processes/` holds its domain processes.
+
+Status: proposed
+
+Covers:
+- `constr~changeset-driven-development~1`
+
+#### ADR-35: Integration tests in two JVMs share one database container
+`dsn~shared-test-database-container~1`
+
+`SharedTestDatabase` starts or reuses one PostgreSQL container for every test JVM of a build: started before any `exposeHostPorts`, a fresh creator counts the once-per-build purge as done (a marker in the database), and network creation tolerates `409` (`manage-test-docker`). Tests isolate by unique names.
+
+Status: proposed
+
+Covers:
+- `constr~changeset-driven-development~1`
+
+#### ADR-36: C4 diagrams are traceable structural evidence
+`dsn~c4-diagrams-as-evidence~1`
+
+The C1-C3 views in `doc/design/c4/` name the modules and items they show; `scripts/check-c4-arc42-oft-sync.sh` keeps them in step.
+
+Status: proposed
+
+Covers:
+- `constr~architecture-decision-evidence~1`
+
+#### ADR-37: C4 code views are generated from the Code Mapping and the code
+`dsn~generated-c4-code-views~1`
+
+`C4CodeViewArchitectureTest` writes the C4 code views from the Code Mapping tables.
+
+Status: proposed
+
+Covers:
+- `constr~architecture-decision-evidence~1`
+
+#### ADR-38: A unit-test marker sits on a test that asserts a rule of its decision
+`dsn~utest-marker-asserts-rule~1`
+
+`[utest -> dsn~...]` only on a test that fails when the decision is broken.
+
+Status: proposed
+
+Covers:
+- `constr~architecture-decision-evidence~1`
+
+#### ADR-39: Structure is added to requirements and tests only when it pays off
+`dsn~structure-when-it-pays-off~1`
+
+No folder, layer, or abstraction before the code shows it is needed.
+
+Status: proposed
+
+Covers:
+- `constr~changeset-driven-development~1`
+
+#### ADR-40: Changed methods stay under CRAP 10 and have no near duplicate
+`dsn~crap-limit-no-duplicates~1`
+
+Checked by the local Sonar analysis and the copy-paste detector.
+
+Status: proposed
+
+Covers:
+- `constr~architecture-decision-evidence~1`
+
+#### ADR-41: Domain classes with business rules are specified by dom items
+`dsn~domain-classes-specified-by-dom-items~1`
+
+`domain/<class>.md` with a `dom~` item and `<class>.feature` with one scenario per rule, run by a domain acceptance test (`specify-domain-classes`).
+
+Status: proposed
+
+Covers:
+- `constr~cucumber-executable-specifications~1`
+
+#### ADR-45: Every business process diagram is a sound flow
+`dsn~sound-process-diagrams~1`
+
+One start, reachable ends, no dead step (`ProcessGraphArchitectureTest`).
+
+Status: proposed
+
+Covers:
+- `constr~changeset-driven-development~1`
+
+#### ADR-46: Every process step is a use case, a sub-process, or an actor task
+`dsn~process-steps-are-use-cases~1`
+
+`ProcessStepArchitectureTest` checks each step.
+
+Status: proposed
+
+Covers:
+- `constr~changeset-driven-development~1`
+
+#### ADR-50: Every use case keeps its acceptance test and fixtures in the folders of its scenarios
+`dsn~acceptance-test-fixtures-beside-scenarios~1`
+
+Glue, fixture, and inline file templates of a use case live in the test package of its scenarios (`reconcile-acceptance-tests`).
+
+Status: proposed
+
+Covers:
+- `constr~cucumber-executable-specifications~1`
+
+#### ADR-96: Aggregates are tested given events, when a command, then events
+`dsn~aggregate-given-when-then-fixture~1`
+
+`ddc-test-support` provides `AggregateScenario.of(Account.class).given(events).when(command).then(events)` and `.thenRefused(errorCode)`, which runs the generated aggregate in memory with the same `AggregateLifecycle` and event-sourcing handlers as production, and checks that replaying the resulting events gives the same state. A domain step definition only translates Gherkin into that fixture. Test data is events, never table rows.
+
+Status: proposed
+
+Covers:
+- `constr~cucumber-executable-specifications~1`
+
+#### ADR-97: Each kind of trace item is proven at its own test level, by the same scenarios where possible
+`dsn~test-levels-by-trace-item~1`
+
+A `dom` scenario runs as a unit acceptance test on the aggregate (`@domain`, ADR-96); a use-case scenario as an integration acceptance test through the generated repositories on the shared PostgreSQL (`@integration`, ADR-35); a scenario that crosses the gateway as a component acceptance test over the wire protocol with a reference and a subscriber database (`@component`); a process as an end-to-end test of personas (ADR-31). One `scenarios.feature` may carry several level tags: each level's Cucumber runner selects its tag and binds its own glue, so the same words are proven in memory and on the real system. A `dsn` is proven by `utest` (unit or ArchUnit) or `itest` tags; every acceptance test names its scenario with `[at -> scn~...]`.
+
+Status: proposed
+
+Covers:
+- `constr~cucumber-executable-specifications~1`
+
+#### ADR-98: Every database plugin passes one compatibility kit
+`dsn~database-plugin-compatibility-kit~1`
+
+`ddc-test-support` holds an abstract suite of the SPI's contract (generated DDL, the append-only guard, validity periods, as-of reads, hash keys, login forwarding, the replication port, channel notification); a plugin's test extends it with its container. A new plugin is supported only when the whole kit passes.
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
+
+#### ADR-99: Replay is proven deterministic on generated histories
+`dsn~replay-determinism-property-tests~1`
+
+Property-based tests generate random valid command sequences for an aggregate and assert: the stored state equals a replay of the events; `replay(id, upTo)` equals the state valid at that time; `rebuildAll()` changes nothing; a correction followed by a replay equals a history written correctly from the start, or parks exactly the events that break a rule. A shrunk counterexample becomes a Gherkin scenario.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-100: Application and gateway instances are stateless
+`dsn~stateless-instances~1`
+
+No instance holds state that is not rebuilt from events: any instance serves any command or session; writes are guarded by the expected version and retried; repeated requests carry idempotency keys; processor work is claimed in the database by segment (ADR-87); only the protocol pins a session to a connection (ADR-85). `StatelessInstanceArchitectureTest` refuses mutable fields in beans outside caches declared as derived, and every lifecycle scenario has a two-instance integration test.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+## Project Maintenance
+
+#### ADR-3: Plain Maven plugins keep the build consistent
+`dsn~plain-maven-build~1`
+
+The version is the property `revision`; every library version comes from `parent/pom.xml` (the Spring Boot BOM first), every plugin version from its `pluginManagement`. Releases are documented by hand in `doc/changes/changes_<version>.md` (`release`, `manage-issues`). No generator owns any file of the build.
+
+Status: proposed
+
+Covers:
+- `constr~changeset-driven-development~1`
+
+#### ADR-34: Every change is checked locally, and GitHub Actions runs once a day
+`dsn~local-checks-daily-ci~1`
+
+`scripts/local-ci.sh --affected` checks the bounded contexts a change touched in about 7 minutes; the Daily CI on `master` runs everything, `Slow` tests included. A pull request has no GitHub checks.
+
+Status: proposed
+
+Covers:
+- `constr~changeset-driven-development~1`
+
+#### ADR-49: No internal environment reports telemetry
+`dsn~no-telemetry~1`
+
+Scripts, CI, and containers turn off every usage report (`TESTCONTAINERS_CHECKS_DISABLE`), and no request to an external service carries personal data.
+
+Status: proposed
+
+Covers:
+- `constr~no-internal-telemetry~1`
+
+#### ADR-54: Modularity and maintainability are measured and never get worse
+`dsn~modularity-measured~1`
+
+`ModularityMetricsTest` and the local Sonar ratchet (`scripts/quality-ratchet.py`) report and gate them.
+
+Status: proposed
+
+Covers:
+- `constr~architecture-decision-evidence~1`

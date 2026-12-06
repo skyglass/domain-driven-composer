@@ -1,0 +1,57 @@
+# Publish Domain Schemas and Translate Event-Sourcing Messages
+
+**Milestone:** OS-1
+
+## Goal
+
+Let clients that do not use the generated repositories send event-sourcing messages, which the gateway validates against a published domain schema and translates into the same SQL.
+
+## Design (proposed, to be confirmed with the maintainer)
+
+* `PublishedDomainSchema` is an event-sourced aggregate of the gateway; publishing checks compatibility as the build does (ADR-73).
+* A message arrives as a JSON statement text through the protocol (a statement that starts with `{` and names `aggregate`) or through `POST /v1/aggregates/{aggregate}/{id}:append`; the gateway runs the dialect's statements of the generated repository in one transaction on the reference (ADR-72).
+* Every other statement still passes through unparsed.
+
+## Dependencies
+
+* `audit-administrator-actions-through-the-admin-rest-api`
+* `evolve-the-domain-model-without-breaking-older-clients`
+* `record-the-source-of-every-event`
+
+## Demo Slice (Rewind Bank)
+
+`@component`: `accept-payments-from-a-feed` passes for `payments-feed`.
+
+## Acceptance Criteria
+
+* The scenarios of `message-translator` and `domain-schema-publisher` pass.
+* The demo slice works at its test level, and its scenarios are no longer `@pending`.
+
+## Tasks
+
+- [ ] Write the publication, the translation, and the tests.
+- [ ] Run the product discovery review before committing a visible change.
+- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+
+## Trace Targets
+
+* req~translate-event-sourcing-messages-into-sql~1
+* req~record-the-source-of-every-event~1
+
+## Planning Audit
+
+Overall: PENDING
+
+Sources read: none yet; the first workflow step of this issue completes the audit.
+
+| Gate | Kind | Status | Why | Fix target |
+|---|---|---|---|---|
+| acceptance-criteria-traced | REQUIRED | PENDING | | |
+| trace-targets-exist | REQUIRED | PENDING | | |
+| dependencies-done | REQUIRED | PENDING | | |
+| open-questions-resolved | REQUIRED | PENDING | | |
+| scope-stays-in-bounds | FLAG | PENDING | | |
+| failure-paths-tested | FLAG | PENDING | | |
+| scales-without-architecture-change | FLAG | PENDING | | |
+| events-stay-the-source-of-truth | FLAG | PENDING | | |
+| built-as-the-gateways-own-client | FLAG | PENDING | | |

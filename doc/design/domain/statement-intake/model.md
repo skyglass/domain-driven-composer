@@ -1,0 +1,23 @@
+# Statement Intake Domain Model
+
+Module: ddc-gateway (`intake`). Statement Intake serves the wire protocol of the reference database (the PostgreSQL protocol v3 for now, through the database plugin), opens each session with the client's own login, passes every SQL statement through unchanged, so that clients use their usual drivers and tools and change only the host, and translates event-sourcing messages into the same SQL the generated repositories run.
+
+Status: specified, not implemented. The building blocks follow ADR-20 (hexagonal layers) and ADR-42 (jMolecules); use cases coordinate and the rules live in the domain model (ADR-19).
+
+## Building Blocks
+
+See the [glossary](glossary.md) for every term and the [entity model](entity_model_relationship.md) for their relationships.
+
+## Code Mapping
+
+`DomainModelSynchronizationArchitectureTest` compares this table with the code (ADR-18). `PLANNED` rows have no type yet; the issue that adds a type changes its row to `IMPLEMENTED`.
+
+| Model element | Java type | Status | Attributes outside the type |
+|---------------|-----------|--------|-----------------------------|
+| ClientSession | `io.github.skyglass.ddc.gateway.intake.domain.ClientSession` | PLANNED | client login, reference connection, state |
+| StatementForwarder | `io.github.skyglass.ddc.gateway.intake.application.service.StatementForwarderUseCase` | PLANNED | forward |
+| WireProtocolServer | `io.github.skyglass.ddc.database.spi.WireProtocolServer` | PLANNED | accept, authenticate, relay |
+| MessageTranslator | `io.github.skyglass.ddc.gateway.intake.application.service.MessageTranslatorUseCase` | PLANNED | translate, store |
+| ConnectionPool | `io.github.skyglass.ddc.gateway.intake.domain.ConnectionPool` | PLANNED | login identity, bound, idle connections |
+| StatementRoute | `io.github.skyglass.ddc.gateway.intake.domain.StatementRoute` | PLANNED | statement class, session's last write position, target database |
+| PublishedDomainSchema | `io.github.skyglass.ddc.gateway.intake.domain.PublishedDomainSchema` | PLANNED | schema, version (an event-sourced aggregate) |

@@ -1,0 +1,54 @@
+# Measure the Gateway's Throughput Against Direct Connections
+
+**Milestone:** OS-1
+
+## Goal
+
+Measure throughput and latency of Rewind Bank's transactions and reads through the gateway against direct connections, per stage, and predict horizontal scaling.
+
+## Design (proposed, to be confirmed with the maintainer)
+
+* A `Benchmark`-tagged harness runs N parallel sessions of transfers and reads, direct and through the gateway with pooling and read routing; it reports throughput, latency percentiles, pool waits, and replication lag, and fits the Universal Scalability Law to 1, 2, 4, 8 sessions per core.
+* Results go to `doc/experiments/` with the analysis script.
+
+## Dependencies
+
+* `route-reads-to-subscribers-and-writes-to-the-reference`
+* `correct-an-event-by-rewinding-and-replaying`
+
+## Demo Slice (Rewind Bank)
+
+Transfers and balance reads of Rewind Bank are the benchmark's load.
+
+## Acceptance Criteria
+
+* A committed report shows where the gateway adds or saves time per stage.
+* The demo slice works at its test level, and its scenarios are no longer `@pending`.
+
+## Tasks
+
+- [ ] Write the harness and the report.
+- [ ] Run the product discovery review before committing a visible change.
+- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+
+## Trace Targets
+
+* none yet; the issue specifies its requirement first
+
+## Planning Audit
+
+Overall: PENDING
+
+Sources read: none yet; the first workflow step of this issue completes the audit.
+
+| Gate | Kind | Status | Why | Fix target |
+|---|---|---|---|---|
+| acceptance-criteria-traced | REQUIRED | PENDING | | |
+| trace-targets-exist | REQUIRED | PENDING | | |
+| dependencies-done | REQUIRED | PENDING | | |
+| open-questions-resolved | REQUIRED | PENDING | | |
+| scope-stays-in-bounds | FLAG | PENDING | | |
+| failure-paths-tested | FLAG | PENDING | | |
+| scales-without-architecture-change | FLAG | PENDING | | |
+| events-stay-the-source-of-truth | FLAG | PENDING | | |
+| built-as-the-gateways-own-client | FLAG | PENDING | | |
