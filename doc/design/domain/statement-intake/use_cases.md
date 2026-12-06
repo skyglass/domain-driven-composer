@@ -7,6 +7,7 @@ The use cases of the statement intake bounded context ([model](model.md)), with 
 | [Statement Intake](model.md) (`intake`) | `intake` | `statement-forwarder` | Client application, Analyst |
 | [Statement Intake](model.md) (`intake`) | `intake` | `message-translator` | Client application |
 | [Statement Intake](model.md) (`intake`) | `intake` | `domain-schema-publisher` | Developer, Administrator |
+| [Statement Intake](model.md) (`intake`) | `intake` | `jdbc-driver` | Client application, Analyst |
 | [Statement Intake](model.md) (`intake`) | `intake` | `connection-pooler` | Client application, Service instance |
 | [Statement Intake](model.md) (`intake`) | `intake` | `statement-router` | Client application, Analyst |
 | [Statement Intake](model.md) (`intake`) | `intake` | `client-session-opener` | Client application |
@@ -50,6 +51,19 @@ Covers:
 - `bp~build-and-run-an-event-sourced-application~1`
 - `act~developer~1`
 - `act~administrator~1`
+
+Needs: scn
+
+### jdbc-driver
+
+`uc~statement-intake.jdbc-driver~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~client-application~1`
+- `act~analyst~1`
 
 Needs: scn
 

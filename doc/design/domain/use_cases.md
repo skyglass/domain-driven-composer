@@ -23,11 +23,18 @@ Every use case of every bounded context, with the global process that runs it. E
 | [Composition](composition/use_cases.md) | `event-upcaster` | Client application | `bp~build-and-run-an-event-sourced-application~1` |
 | [Composition](composition/use_cases.md) | `process-manager-runner` | Client application, Service instance | `bp~build-and-run-an-event-sourced-application~1` |
 | [Composition](composition/use_cases.md) | `replay-guard` | Client application | `bp~build-and-run-an-event-sourced-application~1` |
+| [Composition](composition/use_cases.md) | `parallel-writer` | Client application, Service instance | `bp~build-and-run-an-event-sourced-application~1` |
+| [Composition](composition/use_cases.md) | `consumer-group-coordinator` | Client application, Service instance | `bp~build-and-run-an-event-sourced-application~1` |
+| [Composition](composition/use_cases.md) | `read-model-generator` | Client application, Analyst | `bp~build-and-run-an-event-sourced-application~1` |
+| [Composition](composition/use_cases.md) | `snapshotter` | Client application, Service instance | `bp~build-and-run-an-event-sourced-application~1` |
+| [Composition](composition/use_cases.md) | `actor-host` | Client application, Service instance | `bp~build-and-run-an-event-sourced-application~1` |
+| [Composition](composition/use_cases.md) | `deadline-scheduler` | Client application, Service instance | `bp~build-and-run-an-event-sourced-application~1` |
 | [Composition](composition/use_cases.md) | `dead-letter-keeper` | Client application, Administrator, Analyst | `bp~build-and-run-an-event-sourced-application~1` |
 | [Composition](composition/use_cases.md) | `event-corrector` | Client application | `bp~build-and-run-an-event-sourced-application~1` |
 | [Statement Intake](statement-intake/use_cases.md) | `statement-forwarder` | Client application, Analyst | `bp~build-and-run-an-event-sourced-application~1` |
 | [Statement Intake](statement-intake/use_cases.md) | `message-translator` | Client application | `bp~build-and-run-an-event-sourced-application~1` |
 | [Statement Intake](statement-intake/use_cases.md) | `domain-schema-publisher` | Developer, Administrator | `bp~build-and-run-an-event-sourced-application~1` |
+| [Statement Intake](statement-intake/use_cases.md) | `jdbc-driver` | Client application, Analyst | `bp~build-and-run-an-event-sourced-application~1` |
 | [Statement Intake](statement-intake/use_cases.md) | `connection-pooler` | Client application, Service instance | `bp~build-and-run-an-event-sourced-application~1` |
 | [Statement Intake](statement-intake/use_cases.md) | `statement-router` | Client application, Analyst | `bp~build-and-run-an-event-sourced-application~1` |
 | [Statement Intake](statement-intake/use_cases.md) | `client-session-opener` | Client application | `bp~build-and-run-an-event-sourced-application~1` |

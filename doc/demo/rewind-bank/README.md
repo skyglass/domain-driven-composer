@@ -16,7 +16,43 @@ and the product is built from what Rewind Bank needs (`doc/design/testing_strate
 5. **Replication:** every step reaches `pg-replica`, with a chained checksum; a direct write there is detected.
 6. **Two clients:** `bank-app` uses the generated repositories; `payments-feed` sends event-sourcing messages.
 7. **Evolution:** version 2 adds a currency; version 1 readers and messages keep working.
-8. **Scale:** two stateless `bank-app` instances and the gateway's pooling and read routing serve many customers.
+8. **Scale:** `bank-app` runs on as many nodes as the developer configures, behind the gateway (one instance in OS-1,
+   several from OS-2).
+   Consumer groups split their work across the nodes, and writes run in parallel without table locks.
+9. **Fast reads, cheap rewinds:** every balance, card, and report is read from generated current, history, or
+   typed event tables; snapshots keep loads, rewinds, and corrections fast on accounts with long histories.
+10. **Actors:** each account and transfer is an actor on one node, with its own mailbox and its own month-end
+    interest deadline; a killed node loses no command.
+11. **Any tool:** an analyst opens the bank in CloudBeaver through the product's JDBC driver.
+
+## A scalable client application
+
+Rewind Bank shows how an application built with the annotations scales out.
+
+* **Nodes.** `bank-app` is stateless (ADR-100). The developer sets its number of nodes, for example
+  `replicas: 3` in Docker Compose or `--scale bank-app=5`. Nodes need no list of each other: they meet through their
+  claims in the database.
+* **Consumer groups.** `@ConsumerGroup` puts handlers into groups that each receive every event once (ADR-103):
+
+  | Consumer group | Handlers | Segments | Effect |
+  |---|---|---|---|
+  | `transfers` | `TransferProcess` (`@ProcessManager`) | 12 | moves the money |
+  | `statements` | `statement-worker` | 12 | writes statements; replayable |
+  | `summaries` | `account-summary` | 4 | keeps the per-customer summary; replayable |
+  | `notifications` | `customer-notifier` (`@SkipOnReplay`) | 4 | notifies customers, never twice |
+
+  Each node claims a share of every group's segments; when a node starts or stops, the claims rebalance.
+* **Commands.** `CommandGateway` routes a command to the node that owns its account's segment (ADR-106), where the
+  account's actor runs it (ADR-111), so commands of one account run one after the other and do not conflict; the
+  expected version stays the guarantee.
+* **Writes without table locks.** Every save locks only its own stream's rows. A conflict on the same account is
+  refused by its expected version and retried. Processors read in commit order up to the visibility horizon instead of
+  locking the event table (ADR-104). A save that spans accounts locks in hash-key order (ADR-105).
+* **The gateway.** Sessions run in parallel on one instance in OS-1 and on several from OS-2 (`run-several-gateway-instances-with-one-replication-leader`). Connections are pooled per login, reads go to the replica, and writes go
+  to the reference (ADR-84 to ADR-86).
+* **The driver.** `bank-app`, `payments-feed`, and CloudBeaver connect with `jdbc:ddc://gw-1:5432/bank`, and from OS-2 with
+  `jdbc:ddc://gw-1:5432,gw-2:5432/bank`. The driver fails over between gateway instances, logs in with a token, and delegates the database's protocol to the
+  plugin's driver (ADR-107).
 
 ## Layout
 

@@ -23,6 +23,12 @@ The use cases of the composition bounded context ([model](model.md)), with their
 | [Composition](model.md) (`composer`) | `persistence` | `event-upcaster` | Client application |
 | [Composition](model.md) (`composer`) | `processing` | `process-manager-runner` | Client application, Service instance |
 | [Composition](model.md) (`composer`) | `processing` | `replay-guard` | Client application |
+| [Composition](model.md) (`composer`) | `persistence` | `parallel-writer` | Client application, Service instance |
+| [Composition](model.md) (`composer`) | `processing` | `consumer-group-coordinator` | Client application, Service instance |
+| [Composition](model.md) (`composer`) | `analysis` | `read-model-generator` | Client application, Analyst |
+| [Composition](model.md) (`composer`) | `persistence` | `snapshotter` | Client application, Service instance |
+| [Composition](model.md) (`composer`) | `processing` | `actor-host` | Client application, Service instance |
+| [Composition](model.md) (`composer`) | `processing` | `deadline-scheduler` | Client application, Service instance |
 | [Composition](model.md) (`composer`) | `persistence` | `dead-letter-keeper` | Client application, Administrator, Analyst |
 | [Composition](model.md) (`composer`) | `persistence` | `event-corrector` | Client application |
 
@@ -263,6 +269,84 @@ Status: proposed
 Covers:
 - `bp~build-and-run-an-event-sourced-application~1`
 - `act~client-application~1`
+
+Needs: scn
+
+### parallel-writer
+
+`uc~composition.parallel-writer~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~client-application~1`
+- `act~service-instance~1`
+
+Needs: scn
+
+### consumer-group-coordinator
+
+`uc~composition.consumer-group-coordinator~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~client-application~1`
+- `act~service-instance~1`
+
+Needs: scn
+
+### read-model-generator
+
+`uc~composition.read-model-generator~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~client-application~1`
+- `act~analyst~1`
+
+Needs: scn
+
+### snapshotter
+
+`uc~composition.snapshotter~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~client-application~1`
+- `act~service-instance~1`
+
+Needs: scn
+
+### actor-host
+
+`uc~composition.actor-host~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~client-application~1`
+- `act~service-instance~1`
+
+Needs: scn
+
+### deadline-scheduler
+
+`uc~composition.deadline-scheduler~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~client-application~1`
+- `act~service-instance~1`
 
 Needs: scn
 

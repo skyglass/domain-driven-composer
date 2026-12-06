@@ -9,6 +9,7 @@ The composer generates the command and event records and the abstract `<Aggregat
 | Aggregate | Identity | Fields | Point in time |
 |---|---|---|---|
 | `Account` | `accountId` | `owner TEXT`, `balance DECIMAL(12,2)`, `overdraftLimit DECIMAL(12,2)`, `needsDecision BOOLEAN` | daily |
+| `Card` (entity of `Account`, `@AggregateMember`) | `cardId` (`@EntityId`) | `status TEXT`, `dailyLimit DECIMAL(12,2)` | |
 | `Transfer` | `transferId` | `fromAccount -> Account (from)`, `toAccount -> Account (to)`, `amount DECIMAL(12,2)`, `status TEXT` | |
 
 ## Commands
@@ -21,6 +22,8 @@ The composer generates the command and event records and the abstract `<Aggregat
 | `CreditInterest` | `Account` | `accountId`, `ratePercent` | `InterestCredited` | `account-credits-interest-on-its-current-balance` |
 | `ApproveOverdraft` | `Account` | `accountId`, `limit` | `OverdraftApproved` | |
 | `ReverseWithdrawal` | `Account` | `accountId`, `withdrawalVersion` | `WithdrawalReversed` | |
+| `IssueCard` | `Account` (entity `Card`) | `accountId`, `cardId`, `dailyLimit` | `CardIssued` | |
+| `BlockCard` | `Account` (entity `Card`) | `accountId`, `cardId` | `CardBlocked` | |
 | `TransferMoney` | `Transfer` (creates) | `transferId`, `fromAccount`, `toAccount`, `amount` | `TransferRequested` | `transfer-refuses-the-same-source-and-target` |
 | `CompleteTransfer` | `Transfer` | `transferId` | `TransferCompleted` | `transfer-completes-after-debit-and-credit` |
 | `FailTransfer` | `Transfer` | `transferId`, `reason` | `TransferFailed` | `transfer-undoes-the-debit-when-the-credit-fails` |
@@ -34,6 +37,7 @@ The composer generates the command and event records and the abstract `<Aggregat
 | `MoneyWithdrawn` | 1, 2 (adds `currency`) | `ledger` |
 | `InterestCredited` | 1 | `ledger` |
 | `OverdraftApproved`, `WithdrawalReversed` | 1 | `ledger` |
+| `CardIssued`, `CardBlocked` | 1 | `cards` |
 | `TransferRequested`, `TransferCompleted`, `TransferFailed` | 1 | `transfers` |
 
 ## Processes and processors
@@ -42,7 +46,50 @@ The composer generates the command and event records and the abstract `<Aggregat
 |---|---|---|---|
 | `TransferProcess` | process manager (`@ProcessManager`, by `transferId`, ADR-101) | `TransferRequested` (starts), `MoneyWithdrawn`, `MoneyDeposited`, `TransferCompleted` or `TransferFailed` (ends) | withdraws, deposits, completes or fails the transfer |
 | `customer-notifier` | event processor, `@SkipOnReplay` (ADR-102) | `ledger` | notifies the customer of each movement, never twice |
-| `account-summary` | event processor, segmented (ADR-87) | `ledger` | keeps a per-customer summary table, resettable and replayable |
-| `statement-worker` | channel consumer | `ledger` | writes statements; failures become dead letters |
+| `account-summary` | event processor, consumer group `summaries` (ADR-103) | `ledger` | keeps a per-customer summary table, resettable and replayable |
+| `statement-worker` | channel consumer, consumer group `statements` | `ledger` | writes statements; failures become dead letters |
 
-Dead letters, corrections (`EventCorrected`), and replay come from the product (`ddc-model`), not from the bank.
+Dead letters, corrections (`EventCorrected`), deadlines, and replay come from the product (`ddc-model`), not from the bank.
+
+## Actors
+
+Every `Account` and every `Transfer` (with its `TransferProcess`) runs as an actor on the node that owns its segment
+(ADR-111). The bank's code does not change for it: the same `@Aggregate` class, hosted by `ddc-client`.
+
+| Actor | Mailbox | Passivated after | Deadlines | On failure |
+|---|---|---|---|---|
+| `Account` | 1,000 | 10 minutes | `month-end-interest`, the 1st at 00:00 (`@DeadlineHandler`) | 3 restarts with backoff, then a dead letter (ADR-113) |
+| `Transfer` and `TransferProcess` | 100 | when completed or failed | `transfer-timeout`, 10 minutes | the same |
+
+* **One writer per account.** Commands of `acc-42` queue in its mailbox and run one at a time on its node, so the
+  bank sees no stale-version retries; the expected version still fences an old owner after a rebalance.
+* **Messages.** `TransferProcess` sends `Withdraw` and `Deposit` to the account actors through its outbox, at least
+  once, and each account applies a message ID once (ADR-114). `CommandGateway.send` tells; `sendAndWait` asks with a
+  timeout.
+* **Deadlines.** Each account schedules its own month-end interest as an event; a transfer schedules its timeout and
+  cancels it on completion (ADR-112). No cron job scans all accounts.
+* **Backpressure.** A full mailbox refuses at once with `W-CLI-1` instead of slowing everyone down.
+
+## Read model and snapshots
+
+| Table or view | Kind | Serves |
+|---|---|---|
+| `account_current`, `transfer_current` | current, one row per root | `bank-app` reads by identity |
+| `account_card_current` | current, one row per card | card checks |
+| `account_state`, `account_card_state`, `transfer_state` | history with `valid` | as-of questions |
+| `account_money_deposited`, `account_money_withdrawn`, ... | typed event views | reports in CloudBeaver |
+| `account_pit` | point in time, daily | month-end balances |
+| `account_snapshot` | snapshots every 100 events and daily, revision `1` | recovering actors, rewind, correction |
+
+`Account` is annotated `@Aggregate(snapshotEvery = 100)` with `@SnapshotRevision("1")`; `ddc.snapshots.account.at-points=daily`
+adds a snapshot at the end of each day, so a rewind to any time starts at most a day before it.
+
+## Nodes and configuration
+
+| Setting | Rewind Bank's value | Meaning |
+|---|---|---|
+| `replicas` of `bank-app` (Compose) | 3 | the number of nodes; change it freely |
+| `ddc.consumer-groups.<group>.segments` | see the README | fixed per group; the most nodes that can share the group |
+| `ddc.consumer-groups.<group>.threads` | 2 | threads per node for the group's claimed segments |
+| `ddc.commands.segments` | 64 | command segments for routing by account (ADR-106) |
+| `spring.datasource.url` | `jdbc:ddc://gw-1:5432/bank?login=token` | the gateway through the product's JDBC driver; from OS-2 it lists several |

@@ -46,6 +46,16 @@ flowchart LR
   correction on random valid histories (ADR-99). A shrunk counterexample becomes a scenario.
 * **Concurrency:** every lifecycle has a two-instance test: two writers with the same expected version, two
   processors claiming segments, two gateways reading the same configuration events (ADR-52, ADR-100).
+* **No table locks:** parallel-save tests probe `pg_locks` while 50 sessions save different aggregates and assert
+  that none waits and no relation-level lock stronger than `ROW EXCLUSIVE` exists (ADR-104). A read-in-commit-order
+  test holds a long transaction open while short ones commit.
+* **Nodes:** the demo's multi-node tests start several `bank-app` nodes, kill one mid-run, and assert each event once
+  per consumer group and unchanged totals (ADR-103).
+* **Actors:** a test sends many commands for one aggregate from several nodes and asserts consecutive versions
+  without stale-version retries; it kills the owning node, crashes between a message and its answer, fills a
+  mailbox, and makes a handler fail, and asserts recovery, a single effect, the refusal, and the dead letter
+  (ADR-111 to ADR-114). A deadline test restarts the owner just before the deadline is due.
+* **Snapshots:** every replay property runs with and without snapshots and must give the same state (ADR-110).
 * **Tamper evidence:** a test changes a row behind the product's back and expects the guard, the hashdiff, or the
   checksum to catch it.
 

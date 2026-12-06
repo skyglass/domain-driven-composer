@@ -27,6 +27,17 @@ The ubiquitous language of the composition bounded context (naming: ADR-23). Act
 | Process manager | A class that coordinates several aggregates by reacting to their events and sending commands; each instance is event-sourced and found by its association property. |
 | Association property | The event field whose value selects the process-manager instance that handles the event. |
 | Replay-safe | A handler whose effect stays in derived data and can be repeated; a handler with an outside effect is marked to skip on replay. |
+| Consumer group | A named set of event handlers that receives every event once, split into segments that the application's nodes claim. |
+| Segment | A share of the streams of a consumer group, chosen by hash key, claimed by one node at a time. |
+| Visibility horizon | The oldest transaction still running; a processor reads no event past it, so it never skips an event that commits late. |
+| Current table | The generated table with one row per aggregate root or entity, holding its state after the last event; derived, for fast point reads. |
+| History table | The generated table that holds every state of a root or entity with its validity period (`<aggregate>_state`); derived. |
+| Typed event view | A generated view per event type with one column per payload field, over the event table. |
+| Snapshot | A stored state of an aggregate at a version, derived and rebuildable, from which a load or a replay can start. |
+| Actor | The one live instance of an aggregate or process manager, on the node that owns its segment, handling its messages one at a time. |
+| Mailbox | The bounded queue of an actor's commands and messages. |
+| Passivation | Unloading an idle actor from memory; it is recovered from its snapshot and events when needed. |
+| Deadline | A durable timer of an aggregate or process manager, recorded as an event, that calls its deadline handler once when due. |
 | Dead letter | An event or delivery that cannot be applied and waits for a person; an event-sourced aggregate that is parked, retried, or discarded. |
 | Correction | An event that replaces the effect of an earlier wrong event; the state is rebuilt by rewinding to the wrong event and replaying every later event. |
 | Domain repository | The generated class that saves and loads one aggregate type with SQL of the dialect, and runs the raw SQL of its declared query methods. |

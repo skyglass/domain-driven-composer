@@ -578,6 +578,116 @@ Status: proposed
 Covers:
 - `constr~event-sourcing-integrity~1`
 
+#### ADR-103: Event handlers run in consumer groups with configured segments
+`dsn~consumer-groups-with-segments~1`
+
+`@ConsumerGroup("statements")` on a handler class puts it into a group (the default group is the class name); `ddc.consumer-groups.<group>.segments` fixes the number of segments and `ddc.consumer-groups.<group>.threads` the threads per node; nodes claim segments with expiring claims in the database (ADR-87) and rebalance when a node starts or its claim expires, so the number of nodes is set only by how many run.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-104: Writers take no table or global lock; readers use a visibility horizon
+`dsn~no-table-locks-visibility-horizon~1`
+
+A save inserts into the event table under the primary key `(hash_key, version)` and upserts its state row: only row locks of its own stream, and the expected version refuses a concurrent save of the same stream. Global order for processors comes from a position assigned at insert plus the transaction ID (`pg_current_xact_id()` in the PostgreSQL plugin); a processor reads only positions of transactions older than the visibility horizon (`pg_snapshot_xmin(pg_current_snapshot())`), so a late commit is never skipped and no writer is serialized by a table lock or an advisory lock on the table. The dialect supplies the horizon (`SqlDialect.visibilityHorizon`).
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-105: A save that spans aggregates locks them in hash-key order
+`dsn~multi-aggregate-lock-order~1`
+
+The default is one aggregate per transaction, with process managers between them (ADR-101); when a command saves several aggregates in one transaction, the generated repository writes them in hash-key order, so two such saves cannot deadlock.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-106: Commands are routed to the node that owns the aggregate's segment
+`dsn~command-routing-by-aggregate~1`
+
+`CommandGateway` sends a command to the node that holds the claim on the target aggregate's command segment (by hash key, ADR-88), over the database-backed claim table and a direct call between nodes; commands of one aggregate are then handled one after the other on one node, so expected-version conflicts become rare, and a node that does not own the segment forwards or, if the owner is gone, takes the claim. Routing is an optimization: correctness still rests on the expected version.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-108: Roots and entities get current and history tables
+`dsn~current-and-history-tables~1`
+
+Next to the history table `<aggregate>_state` (ADR-71), the composer generates `<aggregate>_current` (primary key `hash_key`, one row per root, upserted by each save) and, for each `@AggregateMember` entity with its `@EntityId`, `<aggregate>_<entity>_current` and `<aggregate>_<entity>_state`; all are derived (ADR-94) and written in the events' transaction. Indexes are generated for the reads: the primary key and the business key on current tables, a GiST index on `valid` of history tables, BRIN on `recorded_at` of event tables, and `@Indexed` fields.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-109: Each event type gets a typed view
+`dsn~typed-event-views~1`
+
+`<aggregate>_<event>` (for example `account_money_deposited`) selects the event table's rows of that type with one typed column per payload field of the latest event version, upcasting older versions in the view where a default suffices; analytical queries read columns, not JSON.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-110: Snapshots are configured per aggregate, derived, and used by every replay
+`dsn~configurable-derived-snapshots~1`
+
+`@Aggregate(snapshotEvery = 100)` and `@SnapshotRevision("1")`, overridden by `ddc.snapshots.<aggregate>.every-events`, `.at-points` (for example `daily`, aligned with point-in-time tables), and `.mode` (`inline` in the save's transaction, or `background` by a consumer group, the default). `<aggregate>_snapshot(hash_key, version, recorded_at, revision, state)` is derived; load, `replay(id, upTo)`, and a correction's replay start from the latest snapshot at or before their version and time with the current revision; a correction drops the snapshots after the corrected version and rebuilds them. The property tests of ADR-99 compare every replay with and without snapshots.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-111: Aggregates run as sharded, event-sourced actors
+`dsn~aggregates-as-sharded-event-sourced-actors~1`
+
+`ddc-client` hosts each aggregate and process-manager instance as an actor on the node that claims its command segment (ADR-106): one bounded mailbox, one message at a time, in-memory state recovered from its snapshot and later events (ADR-110), passivated after `ddc.actors.<aggregate>.passivate-after`. The in-memory state is a derived cache (ADR-52, ADR-100): the save's expected version fences a stale owner after a rebalance, so correctness never rests on the claim alone. `@Aggregate` classes need no change to run as actors.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-112: Deadlines are events of the aggregate's own stream
+`dsn~durable-deadlines~1`
+
+`AggregateLifecycle.scheduleDeadline(name, at, payload)` and `cancelDeadline(name)` record `DeadlineScheduled` and `DeadlineCancelled`; a consumer group (ADR-103) sends due deadlines to the owning actor, which calls its `@DeadlineHandler(name)` and records `DeadlineFired`; the deadline ID makes a repeated delivery harmless, so a deadline fires once in effect even across node loss.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-113: Actors are supervised and apply backpressure
+`dsn~actor-supervision-and-backpressure~1`
+
+An unexpected failure of a handler restarts the actor from its events and retries the message with exponential backoff, up to `ddc.actors.<aggregate>.max-restarts`; then the message becomes a dead letter (ADR-95). A full mailbox (`ddc.actors.<aggregate>.mailbox-capacity`) refuses a message at once with a warning code and a mitigation, instead of letting latency grow.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-114: Messages between actors are delivered at least once and applied once
+`dsn~actor-messages-at-least-once~1`
+
+A command that an actor sends to another (a process manager to an account) is recorded in the sender's outbox in the transaction of its own event (ADR-78), with a message ID; the receiver records the IDs it applied in its idempotency table and skips a repeat, so a crash between send and receipt loses nothing and doubles nothing.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
 ## Access
 
 #### ADR-58: A client logs into the database with its own login, which the gateway forwards
@@ -671,6 +781,16 @@ Status: proposed
 
 Covers:
 - `constr~horizontal-scalability~1`
+
+#### ADR-107: The JDBC driver delegates to the plugin's driver
+`dsn~jdbc-driver-delegates-to-plugin~1`
+
+`ddc-jdbc` registers `jdbc:ddc://host1,host2/db`, chooses the plugin's driver by the `database` parameter or the gateway's announcement (`DatabaseDriverProvider` in the SPI; the PostgreSQL plugin wraps its own driver), adds multi-host failover, token login, and `DdcConnection.send(message)` for event-sourcing messages, and passes everything else through, so any JDBC tool works and nothing database-specific enters the driver.
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
 
 ## Replication
 

@@ -4,23 +4,23 @@
 
 ## Goal
 
-Load aggregates with long streams quickly from snapshots that are themselves derived and rebuildable.
+Keep snapshots of long streams small and current across several gateway and application instances: retention, pruning, and snapshots of process managers. Configured snapshots themselves are in OS-1 (`rewind-and-replay-from-configured-snapshots`).
 
 ## Design (proposed, to be confirmed with the maintainer)
 
-* A generated `<aggregate>_snapshot` table every N events; `load` starts from the latest snapshot; `verify` checks snapshots against replays.
+* Retention per aggregate (`ddc.snapshots.<aggregate>.keep`), pruning by a leader-only job (ADR-29), and snapshots of `@ProcessManager` instances; `verify` checks snapshots against replays.
 
 ## Dependencies
 
-* `keep-events-as-the-only-source-of-truth`
+* `rewind-and-replay-from-configured-snapshots`
 
 ## Acceptance Criteria
 
-* A load of a 10,000-event stream reads at most N events after the snapshot.
+* Snapshots beyond the retention are pruned, and a rewind to any retained time still equals a replay from the first event.
 
 ## Tasks
 
-- [ ] Write the snapshot generation and its tests.
+- [ ] Write the retention, the pruning job, and process-manager snapshots, with tests.
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 

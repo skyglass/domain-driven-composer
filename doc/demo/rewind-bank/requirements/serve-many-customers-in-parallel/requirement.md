@@ -2,7 +2,7 @@
 
 `req~rewind-bank.serve-many-customers-in-parallel~1`
 
-The bank must serve many customers in parallel from several stateless application instances and one gateway, without a lost update and with the totals preserved.
+The bank must serve many customers in parallel from a configured number of stateless `bank-app` nodes and several gateway instances, with consumer groups split across the nodes, writes in parallel without table locks, no lost update, and the totals preserved.
 
 Status: proposed
 

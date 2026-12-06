@@ -39,6 +39,7 @@ LIBRARIES = {
     "ddc-model": ("io.github.skyglass.ddc.model.**",),
     "ddc-composer": ("io.github.skyglass.ddc.composer.**",),
     "ddc-client": ("io.github.skyglass.ddc.client.**",),
+    "ddc-jdbc": ("io.github.skyglass.ddc.jdbc.**",),
     "ddc-test-support": ("io.github.skyglass.ddc.testsupport.**",),
     "ddc-demo": ("io.github.skyglass.ddc.demo.**",),
 }

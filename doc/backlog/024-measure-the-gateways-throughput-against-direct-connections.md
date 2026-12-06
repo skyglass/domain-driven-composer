@@ -8,7 +8,7 @@ Measure throughput and latency of Rewind Bank's transactions and reads through t
 
 ## Design (proposed, to be confirmed with the maintainer)
 
-* A `Benchmark`-tagged harness runs N parallel sessions of transfers and reads, direct and through the gateway with pooling and read routing; it reports throughput, latency percentiles, pool waits, and replication lag, and fits the Universal Scalability Law to 1, 2, 4, 8 sessions per core.
+* A `Benchmark`-tagged harness runs N parallel sessions of transfers and reads on 1, 2, and 4 `bank-app` nodes, direct and through the gateway with pooling and read routing; it reports throughput, latency percentiles, pool waits, and replication lag, and fits the Universal Scalability Law to 1, 2, 4, 8 sessions per core.
 * Results go to `doc/experiments/` with the analysis script.
 
 ## Dependencies

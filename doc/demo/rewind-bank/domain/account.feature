@@ -28,6 +28,13 @@ Feature: Account
     When 400 is withdrawn
     Then the balance is -370
 
+  @id:scn~rewind-bank.account-refuses-a-withdrawal-with-a-blocked-card~1
+  # Covers: dom~rewind-bank.account~1
+  Scenario: Account Refuses a Withdrawal with a Blocked Card
+    Given card "card-2" of "acc-42" is blocked
+    When 10 is withdrawn with "card-2"
+    Then the withdrawal is refused with error code "E-DEMO-4"
+
   @id:scn~rewind-bank.account-credits-interest-on-its-current-balance~1
   # Covers: dom~rewind-bank.account~1
   Scenario: Account Credits Interest on its Current Balance

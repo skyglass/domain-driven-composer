@@ -23,6 +23,7 @@
         <module>ddc-model</module>
         <module>ddc-composer</module>
         <module>ddc-client</module>
+        <module>ddc-jdbc</module>
         <module>ddc-test-support</module>
         <module>ddc-gateway</module>
         <module>ddc-demo</module>

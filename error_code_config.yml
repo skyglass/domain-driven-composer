@@ -21,6 +21,9 @@ error-tags:
   CLI:
     packages: [io.github.skyglass.ddc.client]
     highest-index: 0
+  JDBC:
+    packages: [io.github.skyglass.ddc.jdbc]
+    highest-index: 0
   GW:
     packages: [io.github.skyglass.ddc.gateway]
     highest-index: 0

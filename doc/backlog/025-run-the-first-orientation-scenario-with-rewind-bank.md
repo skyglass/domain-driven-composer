@@ -9,14 +9,14 @@ Run the whole OS-1 story of Rewind Bank, grown slice by slice since `prove-rewin
 ## Design (proposed, to be confirmed with the maintainer)
 
 * `ddc-demo`: the slices already built from `doc/demo/rewind-bank/`; this issue adds `bank-app` with its `CommandGateway`, repositories, raw-SQL queries, and the `account-summary` processor, `payments-feed` sending messages, and `statement-worker` on channel `ledger`.
-* A Docker Compose file with Keycloak, the gateway, `pg-config`, `pg-reference`, and `pg-replica`, and the user guide's DBA setup SQL.
+* A Docker Compose file with Keycloak, the gateway, `bank-app` with `replicas: 3`, CloudBeaver with the product's JDBC driver, `pg-config`, `pg-reference`, and `pg-replica`, and the user guide's DBA setup SQL.
 * `EndToEndScenariosIT#theFirstEventReachesEveryDatabase` runs the nine steps of OS-1 (`maintain-end-to-end-scenarios`), and the user guide gets a ten-minute path per persona, ending with the correction of Anna's deposit.
 
 ## Dependencies
 
 * `measure-the-gateways-throughput-against-direct-connections`
 * `park-events-that-a-correction-cannot-replay`
-* `keep-every-instance-stateless`
+* `schedule-durable-deadlines`
 
 ## Demo Slice (Rewind Bank)
 
