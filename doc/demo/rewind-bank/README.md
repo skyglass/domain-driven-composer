@@ -23,7 +23,12 @@ and the product is built from what Rewind Bank needs (`doc/design/testing_strate
    typed event tables; snapshots keep loads, rewinds, and corrections fast on accounts with long histories.
 10. **Actors:** each account and transfer is an actor on one node, with its own mailbox and its own month-end
     interest deadline; a killed node loses no command.
-11. **Any tool:** an analyst opens the bank in CloudBeaver through the product's JDBC driver.
+11. **Nothing unprocessed:** every consumer group retries by its policy, then routes to a dead-letter channel
+    where an administrator decides, as often as needed; every effect happens once, and reconciliation proves that
+    no event was left behind.
+12. **The gateway coordinates:** a new `bank-app` node registers and gets its share; a paused node is fenced; the
+    gateway's own replication lifecycles are actors that survive its restart.
+13. **Any tool:** an analyst opens the bank in CloudBeaver through the product's JDBC driver.
 
 ## A scalable client application
 

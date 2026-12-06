@@ -70,6 +70,45 @@ Every `Account` and every `Transfer` (with its `TransferProcess`) runs as an act
   cancels it on completion (ADR-112). No cron job scans all accounts.
 * **Backpressure.** A full mailbox refuses at once with `W-CLI-1` instead of slowing everyone down.
 
+## Who does what
+
+| Part | Responsibility |
+|---|---|
+| Gateway | persistence: every save through it; coordination: registers the bank's nodes, assigns segments with epochs, fences stale nodes (ADR-120); replication: its own journal reader and one applier per subscriber, as actors (ADR-121) |
+| `bank-app` nodes | host the actors (`Account`, `Transfer`, `TransferProcess`, `FraudWatch`) and the consumer groups; produce their events through the gateway; handle events once |
+| Bank developers | write the rules in the aggregate and actor classes with the product's annotations; no coordination, retry, or SQL code |
+
+`FraudWatch` is an event-sourced actor that is not an aggregate (`@EventSourcedActor(name = "fraud-watch", key = "customerId")`,
+`@ActorSettings(mailboxCapacity = 100)`). It receives `MoneyWithdrawn` through an `@ActorMessageHandler` and, after three
+withdrawals within a minute, records `SuspiciousActivityDetected` and sends `BlockCard`. No third-party actor or
+event-sourcing framework is used (ADR-119).
+
+## Reliability of every consumer group
+
+No bank event stays unprocessed (ADR-115 to ADR-118). Each consumer group has a retry policy and a dead-letter
+channel:
+
+| Group | Attempts | Backoff | Not retried | Dead-letter channel | Effect |
+|---|---|---|---|---|---|
+| `transfers` | 10 | 100 ms to 30 s | `E-DEMO-1` (overdraw) | `transfers.dead` | database |
+| `statements` | 5 | 1 s to 1 min | | `statements.dead` | database |
+| `summaries` | 5 | 1 s to 1 min | | `summaries.dead` | database |
+| `notifications` | 3 | 10 s to 10 min | address unknown | `notifications.dead` | outside, with an idempotency key |
+
+* **Order.** A dead letter of `acc-42` holds back the later events of `acc-42` for that group only; other accounts
+  and other groups go on.
+* **Decisions.** An administrator retries, skips with a reason, or routes a dead letter to another handler, as often
+  as needed; each decision has an ID and is applied once. `notifications` also retries its dead letters
+  automatically after an hour.
+* **Once.** Delivery is at least once. Database effects commit with their processed mark; `customer-notifier` passes
+  its idempotency key to the mail service; `bank-app`, `payments-feed`, and the JDBC driver resend with the same key.
+* **Nothing left behind.** Reconciliation counts every event of every group as handled, skipped, or dead-lettered;
+  health shows lag, dead letters, and unaccounted events per group. A standby `bank-app` node takes over the claims of
+  a failed one.
+
+Settings: `ddc.consumer-groups.<group>.retry.max-attempts`, `.retry.backoff`, `.retry.non-retryable`,
+`.dead-letter.channel`, `.dead-letter.auto-retry-after`, and `.lag-limit`.
+
 ## Read model and snapshots
 
 | Table or view | Kind | Serves |

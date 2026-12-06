@@ -38,6 +38,13 @@ The ubiquitous language of the composition bounded context (naming: ADR-23). Act
 | Mailbox | The bounded queue of an actor's commands and messages. |
 | Passivation | Unloading an idle actor from memory; it is recovered from its snapshot and events when needed. |
 | Deadline | A durable timer of an aggregate or process manager, recorded as an event, that calls its deadline handler once when due. |
+| Retry policy | The attempts, backoff, and non-retryable errors of a consumer group before an event goes to its dead-letter channel. |
+| Dead-letter channel | The named place of a consumer group where events wait that its handler could not handle, each an event-sourced dead letter. |
+| Decision | A recorded, idempotent command on a dead letter: retry, skip with a reason, or route to another handler; it may be made again. |
+| Processed mark | The row that records an event as handled by a handler, written in the handler's own transaction. |
+| Idempotency key | The key that makes a repeated save, message, or outside effect happen once. |
+| Event-sourced actor | An actor that is not an aggregate, written with `@EventSourcedActor`, whose state is event-sourced like an aggregate's. |
+| Epoch | The number of an assignment of segments; a node with an older epoch is fenced. |
 | Dead letter | An event or delivery that cannot be applied and waits for a person; an event-sourced aggregate that is parked, retried, or discarded. |
 | Correction | An event that replaces the effect of an earlier wrong event; the state is rebuilt by rewinding to the wrong event and replaying every later event. |
 | Domain repository | The generated class that saves and loads one aggregate type with SQL of the dialect, and runs the raw SQL of its declared query methods. |

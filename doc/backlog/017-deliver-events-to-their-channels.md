@@ -10,11 +10,13 @@ Deliver each event to the channels its annotation names, in stream order, at lea
 
 * The generated save writes outbox rows (`save-and-load-an-aggregate-with-a-generated-repository`); `ChannelNotifier` in the SPI, `NOTIFY ddc_<channel>` for PostgreSQL in the same transaction (ADR-78).
 * `ddc-client` gets `ChannelConsumer`: `LISTEN` as a wake-up, read rows after the confirmed position, confirm by position (a consumer-position table, generated).
+* A channel consumer is a consumer group: it retries, dead-letters, applies once, and is reconciled like any other (ADR-115 to ADR-118).
 
 ## Dependencies
 
 * `save-and-load-an-aggregate-with-a-generated-repository`
 * `pass-postgresql-statements-through-with-the-clients-own-login`
+* `account-for-every-event-of-every-consumer-group`
 
 ## Demo Slice (Rewind Bank)
 

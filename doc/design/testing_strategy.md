@@ -55,6 +55,10 @@ flowchart LR
   without stale-version retries; it kills the owning node, crashes between a message and its answer, fills a
   mailbox, and makes a handler fail, and asserts recovery, a single effect, the refusal, and the dead letter
   (ADR-111 to ADR-114). A deadline test restarts the owner just before the deadline is due.
+* **Reliability:** every handler test redelivers its event and every producer test resends with the same key, and
+  asserts one effect; a retry test fails a handler a set number of times; a dead-letter test retries a dead letter
+  twice and skips another, and checks the order of the stream's waiting events; a chaos test ends with a
+  reconciliation that finds no unaccounted event (ADR-115 to ADR-118).
 * **Snapshots:** every replay property runs with and without snapshots and must give the same state (ADR-110).
 * **Tamper evidence:** a test changes a row behind the product's back and expects the guard, the hashdiff, or the
   checksum to catch it.

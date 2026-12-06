@@ -29,6 +29,10 @@ Every use case of every bounded context, with the global process that runs it. E
 | [Composition](composition/use_cases.md) | `snapshotter` | Client application, Service instance | `bp~build-and-run-an-event-sourced-application~1` |
 | [Composition](composition/use_cases.md) | `actor-host` | Client application, Service instance | `bp~build-and-run-an-event-sourced-application~1` |
 | [Composition](composition/use_cases.md) | `deadline-scheduler` | Client application, Service instance | `bp~build-and-run-an-event-sourced-application~1` |
+| [Composition](composition/use_cases.md) | `dead-letter-router` | Client application, Administrator, Service instance | `bp~build-and-run-an-event-sourced-application~1` |
+| [Composition](composition/use_cases.md) | `idempotency-guard` | Client application, Service instance | `bp~build-and-run-an-event-sourced-application~1` |
+| [Composition](composition/use_cases.md) | `event-accountant` | Administrator, Service instance | `bp~build-and-run-an-event-sourced-application~1` |
+| [Composition](composition/use_cases.md) | `actor-compiler` | Client application | `bp~build-and-run-an-event-sourced-application~1` |
 | [Composition](composition/use_cases.md) | `dead-letter-keeper` | Client application, Administrator, Analyst | `bp~build-and-run-an-event-sourced-application~1` |
 | [Composition](composition/use_cases.md) | `event-corrector` | Client application | `bp~build-and-run-an-event-sourced-application~1` |
 | [Statement Intake](statement-intake/use_cases.md) | `statement-forwarder` | Client application, Analyst | `bp~build-and-run-an-event-sourced-application~1` |
@@ -41,6 +45,8 @@ Every use case of every bounded context, with the global process that runs it. E
 | [Access](access/use_cases.md) | `token-login-admitter` | Client application, DBA | `bp~build-and-run-an-event-sourced-application~1` |
 | [Access](access/use_cases.md) | `grant-readiness-checker` | Service instance, DBA | `bp~build-and-run-an-event-sourced-application~1` |
 | [Operations](operations/use_cases.md) | `configuration-database-migrator` | Service instance | `bp~build-and-run-an-event-sourced-application~1` |
+| [Operations](operations/use_cases.md) | `gateway-actor-host` | Service instance, Administrator | `bp~build-and-run-an-event-sourced-application~1` |
+| [Operations](operations/use_cases.md) | `actor-coordinator` | Client application, Service instance | `bp~build-and-run-an-event-sourced-application~1` |
 | [Operations](operations/use_cases.md) | `configuration-event-recorder` | Administrator, Service instance | `bp~build-and-run-an-event-sourced-application~1` |
 | [Operations](operations/use_cases.md) | `administrator-action-recorder` | Administrator | `bp~build-and-run-an-event-sourced-application~1` |
 | [Operations](operations/use_cases.md) | `health-reporter` | Administrator, Service instance | `bp~build-and-run-an-event-sourced-application~1` |

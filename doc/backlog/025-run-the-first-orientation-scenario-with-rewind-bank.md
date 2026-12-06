@@ -17,6 +17,7 @@ Run the whole OS-1 story of Rewind Bank, grown slice by slice since `prove-rewin
 * `measure-the-gateways-throughput-against-direct-connections`
 * `park-events-that-a-correction-cannot-replay`
 * `schedule-durable-deadlines`
+* `coordinate-client-actors-through-the-gateway`
 
 ## Demo Slice (Rewind Bank)
 

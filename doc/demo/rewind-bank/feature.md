@@ -32,5 +32,8 @@ Needs: req, dom
 | [`req~rewind-bank.rewind-long-accounts-from-snapshots~1`](requirements/rewind-long-accounts-from-snapshots/requirement.md) Rewind Long Accounts from Snapshots | `009.7` |
 | [`req~rewind-bank.run-every-account-as-an-actor~1`](requirements/run-every-account-as-an-actor/requirement.md) Run Every Account as an Actor | `014.3` |
 | [`req~rewind-bank.credit-interest-on-a-durable-deadline~1`](requirements/credit-interest-on-a-durable-deadline/requirement.md) Credit Interest on a Durable Deadline | `014.4` |
+| [`req~rewind-bank.never-lose-a-bank-event~1`](requirements/never-lose-a-bank-event/requirement.md) Never Lose a Bank Event | `010.4` |
+| [`req~rewind-bank.watch-for-fraud-with-an-actor~1`](requirements/watch-for-fraud-with-an-actor/requirement.md) Watch for Fraud with an Actor | `014.3` |
+| [`req~rewind-bank.let-the-gateway-coordinate-the-bank~1`](requirements/let-the-gateway-coordinate-the-bank/requirement.md) Let the Gateway Coordinate the Bank | `022.1` |
 | [`req~rewind-bank.add-a-currency-without-breaking-older-clients~1`](requirements/add-a-currency-without-breaking-older-clients/requirement.md) Add a Currency Without Breaking Older Clients | `021` |
 | [`req~rewind-bank.serve-many-customers-in-parallel~1`](requirements/serve-many-customers-in-parallel/requirement.md) Serve Many Customers in Parallel | `014.1` |

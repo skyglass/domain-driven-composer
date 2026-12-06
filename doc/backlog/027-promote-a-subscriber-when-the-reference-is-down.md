@@ -8,7 +8,7 @@ Promote the most advanced subscriber when the reference has been unreachable lon
 
 ## Design (proposed, to be confirmed with the maintainer)
 
-* `promotion-time` is a setting (`keep-the-gateways-configuration-as-events-in-a-configuration-database`); the leader promotes and records `ReferenceChanged` (ADR-65); intake routes new sessions to the new reference.
+* `promotion-time` is a setting (`keep-the-gateways-configuration-as-events-in-a-configuration-database`); a `PromotionProcess` actor (ADR-121) promotes and records `ReferenceChanged` (ADR-65); intake routes new sessions to the new reference.
 
 ## Dependencies
 

@@ -219,7 +219,10 @@ its own dog food. Before placing any state or lifecycle, answer these questions:
 4. **Is the configuration database an event log?** Yes. An instance applies the configuration events to its own
    lifecycle: it starts by replaying them and follows new ones (ADR-47, ADR-67). A wrong configuration change is fixed
    by a correction event and a replay, never by an `UPDATE`.
-5. **Is everything else derived?** A cache, a view, a metric, or a point-in-time table is derived and rebuildable
+5. **Can it be delivered twice?** Always, so it must take effect once. A handler declares its effect: database
+   effects commit with the processed mark, and outside effects take an idempotency key. A producer sends an
+   idempotency key. A failure follows the group's retry policy into its dead-letter channel (ADR-115 to ADR-117).
+6. **Is everything else derived?** A cache, a view, a metric, or a point-in-time table is derived and rebuildable
    from the events (ADR-94).
 
 When a design cannot follow this rule, write down why in the changeset, and get the maintainer's confirmation before

@@ -5,6 +5,8 @@ The use cases of the operations bounded context ([model](model.md)), with their 
 | Bounded context (module) | Activity | Use case | Actor |
 |---|---|---|---|
 | [Operations](model.md) (`operations`) | `startup` | `configuration-database-migrator` | Service instance |
+| [Operations](model.md) (`operations`) | `operations` | `gateway-actor-host` | Service instance, Administrator |
+| [Operations](model.md) (`operations`) | `operations` | `actor-coordinator` | Client application, Service instance |
 | [Operations](model.md) (`operations`) | `administration` | `configuration-event-recorder` | Administrator, Service instance |
 | [Operations](model.md) (`operations`) | `administration` | `administrator-action-recorder` | Administrator |
 | [Operations](model.md) (`operations`) | `monitoring` | `health-reporter` | Administrator, Service instance |
@@ -22,6 +24,32 @@ Status: proposed
 
 Covers:
 - `bp~build-and-run-an-event-sourced-application~1`
+- `act~service-instance~1`
+
+Needs: scn
+
+### gateway-actor-host
+
+`uc~operations.gateway-actor-host~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~service-instance~1`
+- `act~administrator~1`
+
+Needs: scn
+
+### actor-coordinator
+
+`uc~operations.actor-coordinator~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~client-application~1`
 - `act~service-instance~1`
 
 Needs: scn

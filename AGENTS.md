@@ -75,6 +75,12 @@ Domain-Driven Composer turns an annotated Java domain model into event-sourced p
 * Build the product from Rewind Bank (`doc/demo/rewind-bank/`): every OS-1 issue makes its `## Demo Slice` work at
   its test level first. Prove each trace item at its level with Cucumber, OpenFastTrace, and event-sourcing test
   patterns (`doc/design/testing_strategy.md`, ADR-96 to ADR-100).
+* No event may stay unprocessed, and every effect happens once (ADR-115 to ADR-118):
+  * Every consumer group, the gateway's own included, has a retry policy and a dead-letter channel. Decisions on dead
+    letters are repeatable and idempotent.
+  * Every producer sends an idempotency key, and every handler declares its effect: database effects commit with
+    their processed mark, and outside effects take an idempotency key.
+  * Every new handler or producer has a test that redelivers and resends.
 * Keep `doc/design/domain` and the Java code the same with `sync-domain-model`. Cucumber is the main proof, and
   `DomainModelSynchronizationArchitectureTest` compares documents and types (ADR-18). Use cases coordinate; the rules
   live in aggregates and domain services (ADR-19). Specify domain classes with rules by `dom` items

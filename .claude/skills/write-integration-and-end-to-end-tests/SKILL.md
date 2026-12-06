@@ -74,6 +74,8 @@ Every event-sourced aggregate, the gateway's own included, has these integration
 * **Replay:** `rebuildAll()` gives the same state, links, and point-in-time rows as before.
 * **Correction:** a correction event in the middle of the history replays every later event, and the result is
   checked against values computed by hand in the scenario. For example, Rewind Bank's balance of 1,045 instead of 55.
+* **Once:** redeliver every event to its handler and resend every save or message with its idempotency key, and
+  assert one effect (ADR-117).
 * **Dead letter:** for a lifecycle that can fail, a parked item keeps its history, a retry replays its events through
   the same handlers, and a discard is an event too.
 

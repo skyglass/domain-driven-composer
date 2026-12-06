@@ -29,6 +29,10 @@ The use cases of the composition bounded context ([model](model.md)), with their
 | [Composition](model.md) (`composer`) | `persistence` | `snapshotter` | Client application, Service instance |
 | [Composition](model.md) (`composer`) | `processing` | `actor-host` | Client application, Service instance |
 | [Composition](model.md) (`composer`) | `processing` | `deadline-scheduler` | Client application, Service instance |
+| [Composition](model.md) (`composer`) | `processing` | `dead-letter-router` | Client application, Administrator, Service instance |
+| [Composition](model.md) (`composer`) | `processing` | `idempotency-guard` | Client application, Service instance |
+| [Composition](model.md) (`composer`) | `processing` | `event-accountant` | Administrator, Service instance |
+| [Composition](model.md) (`composer`) | `processing` | `actor-compiler` | Client application |
 | [Composition](model.md) (`composer`) | `persistence` | `dead-letter-keeper` | Client application, Administrator, Analyst |
 | [Composition](model.md) (`composer`) | `persistence` | `event-corrector` | Client application |
 
@@ -347,6 +351,58 @@ Covers:
 - `bp~build-and-run-an-event-sourced-application~1`
 - `act~client-application~1`
 - `act~service-instance~1`
+
+Needs: scn
+
+### dead-letter-router
+
+`uc~composition.dead-letter-router~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~client-application~1`
+- `act~administrator~1`
+- `act~service-instance~1`
+
+Needs: scn
+
+### idempotency-guard
+
+`uc~composition.idempotency-guard~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~client-application~1`
+- `act~service-instance~1`
+
+Needs: scn
+
+### event-accountant
+
+`uc~composition.event-accountant~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~administrator~1`
+- `act~service-instance~1`
+
+Needs: scn
+
+### actor-compiler
+
+`uc~composition.actor-compiler~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~client-application~1`
 
 Needs: scn
 

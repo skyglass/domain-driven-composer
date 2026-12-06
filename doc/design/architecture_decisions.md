@@ -292,6 +292,16 @@ Status: proposed
 Covers:
 - `constr~horizontal-scalability~1`
 
+#### ADR-120: The gateway coordinates the nodes of client applications
+`dsn~gateway-coordinates-client-nodes~1`
+
+Client nodes register and send heartbeats to the gateway through its message protocol; `NodeMembership` and `SegmentAssignment` are event-sourced aggregates in the configuration database; the gateway assigns the segments of consumer groups (ADR-103) and command segments (ADR-106) evenly, rebalances on join, leave, or expiry, and numbers each assignment with an epoch that fences stale nodes. Before this exists, nodes claim segments in the application's database (ADR-87).
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
 ## Persistence
 
 #### ADR-6: A PostgreSQL configuration database, migrated by Flyway, off the client's path
@@ -688,6 +698,56 @@ Status: proposed
 Covers:
 - `constr~event-sourcing-integrity~1`
 
+#### ADR-115: Consumer groups retry by policy, then route to a dead-letter channel in stream order
+`dsn~retry-policies-and-dead-letter-channels~1`
+
+`ddc.consumer-groups.<group>.retry.max-attempts`, `.retry.backoff` (initial, multiplier, maximum, jitter), `.retry.non-retryable` (error codes or types), and `.dead-letter.channel`, overridable by `@RetryPolicy` on a handler class. After the last attempt the event becomes a `DeadLetter` aggregate (ADR-95) in the group's channel; the later events of the same stream wait behind it for that group (sequencing by stream), other streams go on. The gateway's channel deliveries and its own handlers follow the same policy.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-116: Decisions on dead letters are repeatable, idempotent commands
+`dsn~repeatable-dead-letter-decisions~1`
+
+`RetryDeadLetter`, `SkipDeadLetter(reason)`, and `RouteDeadLetter(handler)` carry a decision ID and the deciding person or rule; the dead letter applies a decision ID once and may receive any number of decisions over its life (a retry that fails returns it to parked with the new attempts). Rules can decide automatically (`ddc.consumer-groups.<group>.dead-letter.auto-retry-after`).
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-117: Idempotency is a rule of the framework, from producer to handler
+`dsn~framework-enforced-idempotency~1`
+
+Producers: every generated save, `CommandGateway` command, JDBC message, and event-sourcing message carries an idempotency key, honored by the idempotency table in the save's transaction (ADR-70), so a resend returns the first result. Handlers: `@EventHandler(effect = DATABASE)`, the default, writes its processed mark `(group, handler, event_id)` in the same transaction as its effects; `effect = OUTSIDE` must take an `IdempotencyKey` parameter derived from the event ID and the handler. The composer refuses a handler that calls out without declaring it, by an error code.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-118: Every event of every consumer group is accounted for
+`dsn~every-event-accounted-for~1`
+
+A reconciliation per group (on demand and by a leader-only job) compares the events up to the visibility horizon (ADR-104) with processed marks, recorded skips, and dead letters, and reports unaccounted events as a metric and in health with an error code; lag and dead letters per group and segment are metrics. Standby nodes join the claims (ADR-87) and take over expired ones, so redundancy is one more node, not a configuration.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-119: Actors use only the product's own annotations and runtime
+`dsn~own-actor-annotations-and-runtime~1`
+
+`@EventSourcedActor(name, key)`, `@ActorMessageHandler`, and `@ActorSettings(mailboxCapacity, passivateAfter, maxRestarts)` in `ddc-model`; `@Aggregate` and `@ProcessManager` classes are actors by default. The actor host lives in `ddc-client`, and the gateway uses it as its own client (ADR-95). No third-party actor or event-sourcing framework is a dependency: the enforcer keeps an allowlist of runtime dependencies.
+
+Status: proposed
+
+Covers:
+- `constr~predictable-public-api~1`
+
 ## Access
 
 #### ADR-58: A client logs into the database with its own login, which the gateway forwards
@@ -843,6 +903,16 @@ Status: proposed
 
 Covers:
 - `constr~event-sourcing-integrity~1`
+
+#### ADR-121: The gateway's lifecycles are actors, each owned by one instance
+`dsn~gateway-lifecycles-as-actors~1`
+
+`JournalReader` (one per reference database), `SubscriberApplier` (one per subscriber), `ConfigurationApplier` (one per instance), and `PromotionProcess` are event-sourced actors on the actor host (ADR-111, ADR-119), with retry policies and dead letters (ADR-115). With several instances, each actor is owned by one instance through the gateway's own assignments (ADR-120); the replication leader of ADR-63 becomes the owner of the journal reader, and subscribers are applied in parallel by their own appliers.
+
+Status: proposed
+
+Covers:
+- `constr~self-hosted-event-sourcing~1`
 
 ## Verification
 

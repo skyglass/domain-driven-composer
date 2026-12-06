@@ -24,6 +24,9 @@ other unless they change the same stream:
 | Hot aggregates under load | Route an aggregate's commands to one node, so they queue there instead of conflicting | ADR-106 |
 | One writer per aggregate | Each aggregate instance is an actor with a bounded mailbox, recovered from snapshot and events, supervised, passivated when idle | ADR-111, ADR-113 |
 | Messages and timers between actors | At least once through the outbox, applied once by message ID; deadlines as events of the stream | ADR-112, ADR-114 |
+| Failed events | Retry by policy, then a dead-letter channel in stream order; repeatable, idempotent decisions | ADR-115, ADR-116 |
+| Repeated deliveries and resends | Processed marks in the handler's transaction; idempotency keys from every producer and for outside effects | ADR-117 |
+| Nothing left behind | Reconciliation of every group against the visibility horizon; lag and dead letters as metrics; standby nodes | ADR-118 |
 | Fast reads | Current tables per root and entity, history tables, typed event views, generated indexes; snapshots for rewinds | ADR-108 to ADR-110 |
 | Event processing | Consumer groups split into segments claimed by nodes; each event once per group | ADR-87, ADR-103 |
 | Connections and reads | Pooling per login identity; reads to caught-up subscribers | ADR-84, ADR-85 |

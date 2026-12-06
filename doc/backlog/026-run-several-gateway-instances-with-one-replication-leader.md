@@ -4,11 +4,11 @@
 
 ## Goal
 
-Run two or more gateway instances on one configuration database, with exactly one applying replication, elected by a lease.
+Run two or more gateway instances on one configuration database, with the gateway's actors spread over them: exactly one owner of each reference's journal reader (the replication leader), and the subscribers' appliers in parallel on any instance.
 
 ## Design (proposed, to be confirmed with the maintainer)
 
-* The lease is an event-sourced aggregate with an expiry (ADR-63); jobs run on the leader only (ADR-29); integration tests start two application contexts.
+* The owner of the journal reader holds the lease, an event-sourced aggregate with an expiry (ADR-63, ADR-121); jobs run on their actor's owner (ADR-29); the placement scenario of `gateway-actor-host` passes; integration tests start two application contexts.
 
 ## Dependencies
 
