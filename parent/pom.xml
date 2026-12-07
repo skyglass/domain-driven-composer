@@ -47,6 +47,9 @@
         <skipUnitTests>false</skipUnitTests>
         <!-- JVMs that run the integration tests at once against the one shared database container (ADR-35). -->
         <integration-test.fork-count>2</integration-test.fork-count>
+        <!-- A module turns on the group of integration tests it has (ADR-35); an empty group warns. -->
+        <failsafe.keycloak-group.skip>true</failsafe.keycloak-group.skip>
+        <failsafe.reverse-proxy-group.skip>true</failsafe.reverse-proxy-group.skip>
     </properties>
     <dependencyManagement>
         <dependencies>
@@ -249,6 +252,7 @@
                                 <goal>verify</goal>
                             </goals>
                             <configuration>
+                                <skip>${failsafe.keycloak-group.skip}</skip>
                                 <groups>Keycloak</groups>
                                 <summaryFile>${project.build.directory}/failsafe-reports/failsafe-summary-keycloak.xml</summaryFile>
                             </configuration>
@@ -260,6 +264,7 @@
                                 <goal>verify</goal>
                             </goals>
                             <configuration>
+                                <skip>${failsafe.reverse-proxy-group.skip}</skip>
                                 <groups>ReverseProxy</groups>
                                 <summaryFile>${project.build.directory}/failsafe-reports/failsafe-summary-reverse-proxy.xml</summaryFile>
                             </configuration>

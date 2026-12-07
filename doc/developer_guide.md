@@ -171,7 +171,8 @@ A developer never edits generated code; to change it, change the annotations or 
   5. `SharedTestDatabase.passwordReference()` gives the password as a `file:` secret reference, written atomically.
 * Failsafe runs the integration tests in groups by Docker environment, one after the other, each in two JVMs: the
   shared database first, then the tests tagged `Keycloak`, then those tagged `ReverseProxy` (Traefik, Vault, and other
-  containers of their own), each with its summary file in `target/failsafe-reports/`. The Cucumber suites run in one
+  containers of their own), each with its summary file in `target/failsafe-reports/`. A module turns on the group it
+  has tests for (`failsafe.keycloak-group.skip`, `failsafe.reverse-proxy-group.skip`: `false`). The Cucumber suites run in one
   JVM of their own (ADR-7). `IntegrationTestIsolationArchitectureTest` refuses a test that starts a container without
   its tag.
 * A test isolates by unique names (roles, schemas, aggregates), removes only what it created, and never touches the

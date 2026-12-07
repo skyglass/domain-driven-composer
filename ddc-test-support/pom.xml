@@ -26,6 +26,12 @@
             <artifactId>docker-java-api</artifactId>
         </dependency>
         <dependency>
+            <!-- The log of Testcontainers in this module's own integration tests. -->
+            <groupId>ch.qos.logback</groupId>
+            <artifactId>logback-classic</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
             <scope>runtime</scope>

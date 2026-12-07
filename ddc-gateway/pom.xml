@@ -13,6 +13,8 @@
     <name>Gateway</name>
     <description>The Spring Boot gateway: statement intake (pass-through with the client's own login), access, operations, and replication as Spring Modulith application modules (ADR-4)</description>
     <properties>
+        <!-- Tests with containers of their own run in their Failsafe group (ADR-35). -->
+        <failsafe.reverse-proxy-group.skip>false</failsafe.reverse-proxy-group.skip>
         <!-- The Cucumber suites' own selection; scripts/local-ci.sh sets it with -Dit.test (ADR-7). -->
         <cucumber.it.test>**/*CucumberIT.java</cucumber.it.test>
     </properties>
