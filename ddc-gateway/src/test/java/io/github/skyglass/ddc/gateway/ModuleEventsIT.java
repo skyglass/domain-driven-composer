@@ -159,6 +159,7 @@ class ModuleEventsIT {
                 + "WHERE serialized_event LIKE ?").param("%" + event.eventId() + "%").update();
 
         try (ConfigurableApplicationContext restarted = restartedGateway()) {
+            assertThat(restarted.isActive()).isTrue();
             await().atMost(DELIVERY).until(() -> isCompleted(event));
         }
         assertThat(effects(event)).isEqualTo(1);
