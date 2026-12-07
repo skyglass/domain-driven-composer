@@ -151,9 +151,9 @@ run_analysis() {
         -Dsonar.exclusions='**/generated-sources/**' \
         -Dsonar.issue.ignore.multicriteria=modulePackages,acceptanceGlue,namingFixtureConstant,namingFixtureType \
         -Dsonar.issue.ignore.multicriteria.namingFixtureConstant.ruleKey=java:S115 \
-        -Dsonar.issue.ignore.multicriteria.namingFixtureConstant.resourceKey='**/io/github/skyglass/ddc/namingfixture/**' \
+        -Dsonar.issue.ignore.multicriteria.namingFixtureConstant.resourceKey='**/io/github/skyglass/fixtures/naming/**' \
         -Dsonar.issue.ignore.multicriteria.namingFixtureType.ruleKey=java:S3577 \
-        -Dsonar.issue.ignore.multicriteria.namingFixtureType.resourceKey='**/io/github/skyglass/ddc/namingfixture/**' \
+        -Dsonar.issue.ignore.multicriteria.namingFixtureType.resourceKey='**/io/github/skyglass/fixtures/naming/**' \
         -Dsonar.issue.ignore.multicriteria.modulePackages.ruleKey=java:S4032 \
         -Dsonar.issue.ignore.multicriteria.modulePackages.resourceKey='**/io/github/skyglass/ddc/**/package-info.java' \
         -Dsonar.issue.ignore.multicriteria.acceptanceGlue.ruleKey=java:S2187 \

@@ -28,8 +28,8 @@ class TimeZoneRulesArchitectureTest {
     // [utest -> dsn~no-jvm-defaults~1]
     @Test
     void detectsAZonelessTime() {
-        assertThatThrownBy(() -> TIMES_CARRY_A_ZONE.check(new ClassFileImporter()
-                .importClasses(KeepsAZonelessTime.class))).isInstanceOf(AssertionError.class)
+        final var classes = new ClassFileImporter().importClasses(KeepsAZonelessTime.class);
+        assertThatThrownBy(() -> TIMES_CARRY_A_ZONE.check(classes)).isInstanceOf(AssertionError.class)
                 .hasMessageContaining("recordedAt").hasMessageContaining("legacy");
     }
 }

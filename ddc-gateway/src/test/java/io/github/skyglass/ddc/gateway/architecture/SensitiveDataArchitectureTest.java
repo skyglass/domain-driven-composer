@@ -21,11 +21,11 @@ import io.github.skyglass.fixtures.sensitive.LoginRequest;
  * planted value appears in no captured output.
  */
 class SensitiveDataArchitectureTest {
-    private static final Pattern SENSITIVE_NAME = Pattern.compile("(?i).*(password|secret|token|credential).*");
+    private static final Pattern SENSITIVE_NAME = Pattern.compile("(?i)password|secret|token|credential");
 
     static final ArchRule SENSITIVE_FIELDS_ARE_REDACTED = noFields()
             .that(DescribedPredicate.describe("hold a credential or a token",
-                    (JavaField field) -> SENSITIVE_NAME.matcher(field.getName()).matches() && !field.getModifiers()
+                    (JavaField field) -> SENSITIVE_NAME.matcher(field.getName()).find() && !field.getModifiers()
                             .contains(com.tngtech.archunit.core.domain.JavaModifier.STATIC)))
             .should().haveRawType(String.class).orShould().haveRawType(CharSequence.class).orShould()
             .haveRawType(char[].class).orShould().haveRawType(byte[].class).allowEmptyShould(true)

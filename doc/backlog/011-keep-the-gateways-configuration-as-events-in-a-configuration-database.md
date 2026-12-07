@@ -33,6 +33,11 @@ The gateway that serves Rewind Bank keeps its settings as events.
 - [ ] Write `ConfigurationSetting` and its use cases.
 - [ ] Promote ADR-6, ADR-67, ADR-77 to `draft`.
 - [ ] Add `HexagonalArchitectureTest` and `JMoleculesArchitectureTest`; promote ADR-20 and ADR-42 to `draft`.
+- [ ] Add the use-case tests of the first use case (from `adopt-the-spring-platform-and-the-general-architecture-tests`):
+      `UseCaseArchitectureTest` (every use case has its `<Name>UseCaseAcceptanceTest` glue and fixture, and its `@When`
+      steps call exactly one use case, ADR-7, ADR-21), `CommandArchitectureTest` (every command of `model.md` names its
+      actor, aggregate, events, and failures), and `UseCaseDrivenApiArchitectureTest` (endpoints run use cases over the
+      domain model, never CRUD on tables, ADR-19, ADR-20).
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 

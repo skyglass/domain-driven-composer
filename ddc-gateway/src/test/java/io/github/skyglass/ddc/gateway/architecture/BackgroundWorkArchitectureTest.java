@@ -68,7 +68,8 @@ class BackgroundWorkArchitectureTest {
     void detectsEachForbiddenConstruct() {
         for (final Class<?> type : new Class<?>[] { OwnThread.class, OwnExecutor.class, CommonPool.class,
                 OwnScheduling.class }) {
-            assertThatThrownBy(() -> NO_OWN_BACKGROUND_WORK.check(new ClassFileImporter().importClasses(type)))
+            final var classes = new ClassFileImporter().importClasses(type);
+            assertThatThrownBy(() -> NO_OWN_BACKGROUND_WORK.check(classes))
                     .as(type.getSimpleName()).isInstanceOf(AssertionError.class);
         }
     }

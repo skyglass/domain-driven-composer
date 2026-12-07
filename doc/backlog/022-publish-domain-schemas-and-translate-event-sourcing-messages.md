@@ -33,6 +33,8 @@ Let clients that do not use the generated repositories send event-sourcing messa
 - [ ] Write Rewind Bank's `PaymentsFeedTranslator` in `adapter/in/payments-feed` of `accounts` (ADR-124): feed rows
       become `Deposit` commands keyed by the feed's message ID; add the ArchUnit rule that no domain package depends on
       a foreign format or another context's domain, and promote ADR-124 to `draft`.
+- [ ] Add `ChannelAdapterArchitectureTest`: every client channel is a thin inbound adapter that calls use cases and
+      holds no domain logic (ADR-21) (from `adopt-the-spring-platform-and-the-general-architecture-tests`).
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 

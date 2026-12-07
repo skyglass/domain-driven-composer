@@ -2,9 +2,15 @@
 
 ## Summary
 
+* The gateway publishes its OpenAPI document at `/v3/api-docs` with Swagger UI, and its modules exchange events that
+  are retried, kept as failed publications instead of lost, and have their effect once.
+* Every change is checked by the general architecture tests, and a daily CI build runs on `master`.
+
 ## Documentation
 
 ## Features
+
+* GH-4: Adopt the Spring Platform and the General Architecture Tests
 
 ## Dependency Updates
 

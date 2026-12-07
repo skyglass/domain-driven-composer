@@ -49,6 +49,9 @@ E2E-1: the whole story on Docker Compose, with step 14: the analyst finds the da
 - [ ] Specify and write Rewind Bank, the Compose file, and the end-to-end test.
 - [ ] Write the user guide's ten-minute paths.
 - [ ] Add `ActorProcessUseCaseArchitectureTest` and `EndToEndScenarioArchitectureTest`; promote ADR-10 and ADR-31 to `draft`.
+- [ ] Add `ProcessGraphArchitectureTest` (every process diagram is a sound flow: one start, reachable ends, no dead
+      step) and `ProcessStepArchitectureTest` (every step is of a known kind and sits in its lane) (ADR-33) (from
+      `adopt-the-spring-platform-and-the-general-architecture-tests`).
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 
