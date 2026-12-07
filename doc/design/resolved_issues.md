@@ -126,7 +126,7 @@ reference setup finished, and the plan follows its finished path for PostgreSQL 
 ## Decided: Iceberg through any REST catalog, and the consistency audit of GH-1 (2026-12-07)
 
 * Iceberg is reached only through the REST Catalog specification, with multi-table transactions required; the gateway
-  is the SQL engine (Calcite); writes are buffered and batched; the data lives in object storage (S3, MinIO), never on
+  is the SQL engine (Calcite); writes are buffered and batched; the data lives in object storage (S3, SeaweedFS), never on
   EBS (ADR-154). Issue 033 is split into the catalog probe and four slices (033 to 033.4).
 * Audit A1 to A6: the C4 views and the building blocks follow ADR-151 to ADR-153 and show Traefik, Jetty, and Vault;
   `DomainClassCucumberTest` belongs to 005.1 and `GatewayCucumberIT` to 011.1; the smoke set names when each test
@@ -136,9 +136,15 @@ reference setup finished, and the plan follows its finished path for PostgreSQL 
 ## Decided: the gateway as the Iceberg catalog, and state checkpoints (2026-12-07)
 
 * The gateway is the Iceberg catalog, with its pointers in the analytical PostgreSQL database; a save writes its files to
-  S3 or MinIO, then commits the pointer swaps, the state, the idempotency keys, and the outbox in one PostgreSQL
+  object storage, then commits the pointer swaps, the state, the idempotency keys, and the outbox in one PostgreSQL
   transaction; the gateway is the only engine and reader; permissions mirror the analytical tables' grants; no history
   copy in PostgreSQL; the analytical schema is replicable. External catalogs, Iceberg's JDBC catalog, and Spark or DuckDB
   as clients are rejected (ADR-154, issues 033 to 033.5, 001.3).
 * State checkpoints are written by the partition's owner by the aggregate's policy, committed like a save, each with the
   event position it covers (ADR-110, issues 009.7, 009.4, 028, 033.4, the glossary).
+
+## Decided: object storage behind one port (2026-12-07)
+
+* As on the reference path: the filesystem in unit and integration tests, SeaweedFS in Testcontainers tests and the local
+  Compose environment, Amazon S3 in the AWS demo, one contract test across the three; MinIO is not used (ADR-155, issue
+  033).

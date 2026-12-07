@@ -1295,7 +1295,7 @@ the history in PostgreSQL.
 * **The gateway is the catalog.** Each Iceberg table's pointer to its current metadata file is a row of a schema of the
   analytical database (`ddc_iceberg`), written through a `Catalog` of Iceberg's Java core (`BaseMetastoreCatalog`).
 * **An atomic save across both stores.** A save, a save of several aggregates, or a batch (ADR-141) first writes its data
-  and metadata files to S3 or MinIO, where no reader sees them, then commits one PostgreSQL transaction with the swap of
+  and metadata files to object storage (ADR-155), where no reader sees them, then commits one PostgreSQL transaction with the swap of
   every affected table's pointer (each checked against the snapshot it expected), the current-state tables, the
   idempotency keys, and the outbox. That commit is the atomic moment of both stores. A failure before it leaves orphan
   files, which a leader-only job removes after a grace period, and the client resends with its idempotency key
@@ -1310,7 +1310,8 @@ the history in PostgreSQL.
   gets the transaction's files copied to its bucket before the pointer swap is applied. Within a region, S3's own
   redundancy keeps the files.
 * **Storage.** Object storage, never block volumes: Amazon S3 with `write.object-storage.enabled`, so that busy
-  partitions never share one prefix's request rate, and MinIO locally and in the demo. EBS stays for PostgreSQL's
+  partitions never share one prefix's request rate, on AWS; SeaweedFS in containers and the local filesystem in tests
+  (ADR-155). EBS stays for PostgreSQL's
   volumes.
 * **Writes are buffered and batched** (ADR-149, ADR-141), so a commit's latency and its files are shared.
 
@@ -1324,6 +1325,28 @@ Status: proposed
 Covers:
 - `constr~database-neutral-core~1`
 - `constr~event-sourcing-integrity~1`
+
+#### ADR-155: Object storage behind one port: the filesystem in tests, SeaweedFS in containers, S3 on AWS
+`dsn~object-storage-behind-one-port~1`
+
+Every file the product keeps in object storage goes through one storage port (maintainer, 2026-12-07, decided the same
+way as the reference path): write an object with a conditional create (`If-None-Match: *`), read, list, and delete.
+
+* **Three places, one port:** a filesystem implementation in unit and integration tests; the S3 implementation against
+  SeaweedFS (Apache-2.0) in Testcontainers tests and the local Compose environment from the first object-storage issue on;
+  and the same S3 implementation against Amazon S3 in the AWS demo.
+* **One contract test** runs the same cases, the conditional create and a lost race included, against all three.
+* Iceberg's file access (`FileIO`) goes through this port, so the Iceberg provider runs on all three places unchanged.
+* Order and leadership stay with the partitions and their owners (ADR-138); a consensus log such as Raft is added only
+  if a later design needs it, and then only for references, never for the data.
+
+Considered alternatives: MinIO, under AGPLv3, with its community edition in maintenance mode without official images
+since October 2025; a store only in containers, which makes every simple test start a container.
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
 
 ## Replication
 
