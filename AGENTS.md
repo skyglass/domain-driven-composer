@@ -37,6 +37,7 @@ Domain-Driven Composer turns an annotated Java domain model into event-sourced p
 
 * Ask before any decision of your own: renaming, restructuring, keeping or removing more than the request says.
   Apply explicit requests exactly as given. Ask only real decisions, briefly, in plain text.
+* Chain commit, push, and merge with `&&`, never `;`: a failed commit stops the push and the merge.
 * Never merge without an explicit "merge". Never open other issues, branches, or pull requests unless asked, except
   the next issue's right after a merge reached `origin/main` (`create-pr-for-backlog-issue`, step 3).
 * Keep the first milestone as simple as works; governance complexity goes to later issues.
@@ -124,8 +125,9 @@ Domain-Driven Composer turns an annotated Java domain model into event-sourced p
   recheck, never the whole check again.
 * Tag a test `Slow` when its own run takes more than about 5 s or it starts a container of its own; it runs in the
   daily build only. A pull-request check stays under 10 minutes.
-* GitHub Actions runs the full build once a day on `main` (`Daily CI`, ADR-34); a pull request has no GitHub
-  checks. Look at the latest `Daily CI` run each day and fix what it reports first.
+* GitHub Actions runs the full build once a day on `main` (`Daily CI`, ADR-34): `ci-build.yml` stays disabled between
+  runs, `daily-ci.yml` enables and starts it, and `daily-ci-result.yml` disables it again. A pull request, a push, or a
+  merge starts no build. Look at the latest `Daily CI result` run each day and fix what it reports first.
 * Integration tests share one PostgreSQL container per build across test JVMs (`SharedTestDatabase`, ADR-35):
   `source scripts/testcontainers-env.sh`, and clean up afterwards with `manage-test-docker`.
 * Before a partial commit, check `git diff --cached`: `git rm` stages its deletions at once.
