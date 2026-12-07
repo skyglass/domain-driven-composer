@@ -37,5 +37,18 @@ Settings, with their defaults:
 | `ddc.gateway.shutdown.readiness-drain` | 10s | how long readiness is down before the server stops |
 | `ddc.gateway.background.shutdown-timeout` | 30s | how long a stopping instance waits for running background work: jobs, retries, and module listeners |
 
+## API documentation
+
+Each instance publishes its OpenAPI document and an interactive Swagger UI:
+
+* `/v3/api-docs`: the OpenAPI document, in JSON (`/v3/api-docs.yaml` in YAML). Every error answer is the problem detail
+  of its `ProblemDetail` schema: a `status`, a `title`, a `detail`, and the error code with its mitigations.
+* `/swagger-ui.html`: Swagger UI for the same document, to try a request from the browser.
+
+```shell
+curl http://gateway:8080/v3/api-docs
+{"openapi":"3.1.0","info":{"title":"Domain-Driven Composer Gateway API","version":"v1",...}
+```
+
 The database wire protocol gets its own Traefik TCP entry point with TLS passed through to the gateway; it comes with
 `pass-postgresql-statements-through-with-the-clients-own-login`.

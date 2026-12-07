@@ -73,11 +73,16 @@
 * Updated `io.github.skyglass.ddc:ddc-errors:0.1.0` to `0.1.1`
 * Updated `io.github.skyglass.ddc:ddc-identity-spi:0.1.0` to `0.1.1`
 * Updated `io.github.skyglass.ddc:ddc-model:0.1.0` to `0.1.1`
+* Added `io.swagger.core.v3:swagger-core-jakarta:2.2.55`
+* Added `io.swagger.core.v3:swagger-models-jakarta:2.2.55`
+* Added `org.springdoc:springdoc-openapi-starter-common:3.1.1`
 
 #### Runtime Dependency Updates
 
+* Added `com.github.therapi:therapi-runtime-javadoc:0.15.0`
 * Updated `io.github.skyglass.ddc:ddc-database-postgresql:0.1.0` to `0.1.1`
 * Updated `io.github.skyglass.ddc:ddc-identity-keycloak:0.1.0` to `0.1.1`
+* Added `org.springdoc:springdoc-openapi-starter-webmvc-ui:3.1.1`
 
 #### Test Dependency Updates
 

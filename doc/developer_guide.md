@@ -173,7 +173,7 @@ A developer never edits generated code; to change it, change the annotations or 
 
 | Test | Rule |
 |---|---|
-| `ModularityTest` | Spring Modulith module boundaries (ADR-4) |
+| `ModularityTest` | Spring Modulith module boundaries (ADR-4), and the committed module views in `doc/design/modules/`: a changed module rewrites them and fails once, so commit them |
 | `HexagonalArchitectureTest` | layers of each module (ADR-20) |
 | `DatabaseNeutralityArchitectureTest` | no database-specific dependency outside a plugin (ADR-56) |
 | `DomainModelSynchronizationArchitectureTest` | Code Mapping tables and Java types (ADR-18) |

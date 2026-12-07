@@ -149,6 +149,22 @@ Needs: utest
 Covers:
 - `constr~personal-data-can-be-forgotten~1`
 
+#### ADR-157: The OpenAPI document comes from the controllers and their Javadoc
+`dsn~openapi-from-javadoc~1`
+
+springdoc-openapi builds the gateway's OpenAPI document at `/v3/api-docs`, and Swagger UI at `/swagger-ui.html`, from
+the controllers and their models. therapi-runtime-javadoc keeps their Javadoc at runtime, so a description is written
+once, as Javadoc; `@Tag` names a resource, and `@Operation` or `@ApiResponse` says only what Javadoc cannot. The
+problem-details schema of every error answer (ADR-48) is a component of the document from the start, so each endpoint
+refers to it instead of describing its errors again.
+
+Status: draft
+
+Needs: impl, itest
+
+Covers:
+- `constr~predictable-public-api~1`
+
 #### ADR-137: The gateway reads its secrets from Vault through secret references
 `dsn~secrets-from-vault~1`
 

@@ -1,0 +1,27 @@
+@startuml
+title <size:24>Replication</size>
+
+set separator none
+top to bottom direction
+
+<style>
+  root {
+    BackgroundColor: #ffffff
+    FontColor: #444444
+  }
+</style>
+
+!include <C4/C4>
+!include <C4/C4_Context>
+!include <C4/C4_Component>
+
+System_Boundary("GatewayApplication_boundary", "GatewayApplication", $tags="") {
+  Container_Boundary("GatewayApplication.GatewayApplication_boundary", "GatewayApplication", $tags="") {
+    Component(GatewayApplication.GatewayApplication.Replication, "Replication", $techn="Module", $descr="", $tags="", $link="")
+  }
+
+}
+
+SHOW_LEGEND(true)
+hide stereotypes
+@enduml

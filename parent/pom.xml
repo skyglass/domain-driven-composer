@@ -30,6 +30,12 @@
         <jmolecules-archunit.version>0.33.0</jmolecules-archunit.version>
         <!-- Grammar of the extension statements and journaled write forms (ADR-66); runtime and generator match. -->
         <antlr4.version>4.13.2</antlr4.version>
+        <!-- The OpenAPI document from the controllers (ADR-157); 3.1.x is built on Spring Boot 4.1. -->
+        <springdoc.version>3.1.1</springdoc.version>
+        <!-- Javadoc as OpenAPI descriptions (ADR-157): the processor at compile time, the runtime library to read it. -->
+        <therapi-javadoc.version>0.15.0</therapi-javadoc.version>
+        <!-- The swagger models of the springdoc version above, which OpenApiConfiguration builds. -->
+        <swagger.version>2.2.55</swagger.version>
         <!-- JaCoCo writes its agent here; surefire and failsafe resolve it late (@{...}); empty when JaCoCo is skipped. -->
         <jacocoArgLine></jacocoArgLine>
         <argLine>@{jacocoArgLine} --enable-native-access=ALL-UNNAMED -Xshare:off</argLine>
@@ -42,6 +48,31 @@
     </properties>
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>org.springdoc</groupId>
+                <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+                <version>${springdoc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.springdoc</groupId>
+                <artifactId>springdoc-openapi-starter-common</artifactId>
+                <version>${springdoc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.swagger.core.v3</groupId>
+                <artifactId>swagger-models-jakarta</artifactId>
+                <version>${swagger.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.swagger.core.v3</groupId>
+                <artifactId>swagger-core-jakarta</artifactId>
+                <version>${swagger.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.github.therapi</groupId>
+                <artifactId>therapi-runtime-javadoc</artifactId>
+                <version>${therapi-javadoc.version}</version>
+            </dependency>
             <dependency>
                 <groupId>io.github.skyglass.ddc</groupId>
                 <artifactId>ddc-errors</artifactId>
