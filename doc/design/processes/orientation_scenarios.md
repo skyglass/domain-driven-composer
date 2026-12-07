@@ -39,12 +39,17 @@ These are the [personas of the end-to-end tests](../../end_to_end_testing_scenar
    migration of `account_event`, `account_state`, and `account_outbox`. Priya publishes the domain schema to the
    gateway.
 3. **Migrate.** The gateway runs the migration on both databases before it accepts a save.
-4. **Save in two ways.**
+4. **Save in three ways.**
    * Anna opens an account and deposits money, and Anna transfers 50 to Bob. `bank-app` sends the commands through
      its `CommandGateway`. The generated repository saves each change through the gateway with `bank-app`'s own
      login, in one transaction on `pg-reference`: the events at their next versions, the state rows, and the outbox.
    * `payments-feed` sends the deposits of an external payment provider as event-sourcing messages. The gateway
      translates them into the same SQL.
+   * Priya's `bank-backoffice`, a plain Java application on the gateway's JDBC driver `ddc-jdbc`, the main supported
+     client of OS-1, logs in over WebSocket with its Keycloak token and inserts a fee with plain SQL. PostgreSQL
+     validates the token, runs the `INSERT` under the client's own role, and Dana sees the row on `pg-reference`
+     with that role as its author. Ben's analyst token is refused by PostgreSQL itself, because his role may only
+     read (ADR-145, ADR-152).
 5. **Replicate.** Every transaction is captured into the gateway's transaction log with a checksum chained to the
    previous entry and applied to `pg-replica` in commit order. `pg-replica` computes the same checksum from its rows
    (ADR-80). Carl's `statement-worker` receives every `MoneyTransferred`.
