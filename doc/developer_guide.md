@@ -175,11 +175,34 @@ A developer never edits generated code; to change it, change the annotations or 
   has tests for (`failsafe.keycloak-group.skip`, `failsafe.reverse-proxy-group.skip`: `false`). The Cucumber suites run in one
   JVM of their own (ADR-7). `IntegrationTestIsolationArchitectureTest` refuses a test that starts a container without
   its tag.
+* `KeycloakFixture.shared()` (`ddc-test-support`) is the one Keycloak of the machine's tests, with the realm `ddc` of
+  `config/keycloak/realm-ddc.json` and the image `config/keycloak/compose.yml` pins (`KeycloakImage`). Every test JVM
+  finds it by its name `ddc-test-keycloak` and a label with the hash of its configuration; a changed realm file,
+  image, or environment replaces it. It is on `ddc_test_network` as `keycloak`, its tokens name the issuer
+  `http://keycloak:8080/realms/ddc`, and every container signs with the same pinned key. A test that needs a subject or
+  failed logins of its own creates an account (`newAccount`) and deletes it afterwards. Tests that use it are tagged
+  `Keycloak`.
+* `VaultFixture.start(...)` starts a Vault of the test's own on the same network, under an alias of its own
+  (`networkUri()`); tests that start it are tagged `ReverseProxy`.
 * A test isolates by unique names (roles, schemas, aggregates), removes only what it created, and never touches the
   gateway's configuration schema. It does the DBA's part (roles, grants, subject mappings) in a DBA fixture of its own
   (`write-integration-and-end-to-end-tests`).
 * Replication tests need a second database. They start a subscriber container of their own, so they are tagged
   `Slow` and `SecondDatabase`.
+
+## Keycloak of the demo
+
+`config/keycloak/compose.yml` runs Rewind Bank's Keycloak on port 8180 with the realm `ddc`: the clients `bank-app`,
+`payments-feed` (DPoP-bound tokens), `statement-worker`, and `reporting-job`, and the people Ada, Olga, Aria, Ben, and
+Noel. It keeps no database, so a changed realm file applies at the next start, and it refuses to start while a secret
+of its environment is missing:
+
+```shell
+export KC_BOOTSTRAP_ADMIN_USERNAME=admin KC_BOOTSTRAP_ADMIN_PASSWORD=... DDC_GATEWAY_UI_URL=http://localhost:4200
+export BANK_APP_SECRET=... PAYMENTS_FEED_SECRET=... STATEMENT_WORKER_SECRET=... REPORTING_JOB_SECRET=...
+export DDC_GATEWAY_ADMISSION_SECRET=... ADA_PASSWORD=... OLGA_PASSWORD=... ARIA_PASSWORD=... BEN_PASSWORD=... NOEL_PASSWORD=...
+docker compose -f config/keycloak/compose.yml up -d
+```
 
 ## Architecture rules
 

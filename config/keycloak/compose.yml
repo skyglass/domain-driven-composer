@@ -1,0 +1,38 @@
+# Keycloak of the Rewind Bank demo and of local use (ADR-61). It keeps no database, so a changed realm file always
+# applies at the next start: --import-realm skips a realm that already exists. Every secret comes from the environment,
+# and a missing one fails. KeycloakImage reads the pinned image from here, for the tests' KeycloakFixture.
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.7.5
+    command:
+      - start-dev
+      - --import-realm
+    ports:
+      - "8180:8080"
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:?}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?}
+      DDC_GATEWAY_UI_URL: ${DDC_GATEWAY_UI_URL:?}
+      BANK_APP_SECRET: ${BANK_APP_SECRET:?}
+      PAYMENTS_FEED_SECRET: ${PAYMENTS_FEED_SECRET:?}
+      STATEMENT_WORKER_SECRET: ${STATEMENT_WORKER_SECRET:?}
+      REPORTING_JOB_SECRET: ${REPORTING_JOB_SECRET:?}
+      DDC_GATEWAY_ADMISSION_SECRET: ${DDC_GATEWAY_ADMISSION_SECRET:?}
+      ADA_PASSWORD: ${ADA_PASSWORD:?}
+      OLGA_PASSWORD: ${OLGA_PASSWORD:?}
+      ARIA_PASSWORD: ${ARIA_PASSWORD:?}
+      BEN_PASSWORD: ${BEN_PASSWORD:?}
+      NOEL_PASSWORD: ${NOEL_PASSWORD:?}
+    volumes:
+      - ./realm-ddc.json:/opt/keycloak/data/import/realm-ddc.json:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          timeout 5 bash -c 'exec 3<>/dev/tcp/localhost/8080;
+          printf "GET /realms/ddc/.well-known/openid-configuration HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3;
+          grep -q "200 OK" <&3'
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s

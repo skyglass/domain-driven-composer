@@ -14,6 +14,7 @@ class DatabaseNeutralityArchitectureTest {
 
     private static final JavaClasses PRODUCT = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+            .withImportOption(ProductionClasses.NO_TEST_SUPPORT)
             .importPackages("io.github.skyglass.ddc");
 
     // [utest -> dsn~database-plugins-behind-spi~1]

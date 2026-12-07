@@ -21,6 +21,7 @@
 ## Refactorings
 
 * GH-11: Share One PostgreSQL Container Across Test JVMs
+* GH-13: Share a Real Keycloak and Vault in the Test Environment
 
 ## Dependency Updates
 
@@ -86,6 +87,7 @@
 
 #### Test Dependency Updates
 
+* Added `ch.qos.logback:logback-classic:1.5.38`
 * Removed `org.assertj:assertj-core:3.27.7`
 
 ### Gateway
@@ -112,6 +114,8 @@
 
 #### Test Dependency Updates
 
+* Added `com.github.docker-java:docker-java-api:3.7.1`
+* Added `com.nimbusds:nimbus-jose-jwt:10.11`
 * Updated `io.github.skyglass.ddc:ddc-test-support:0.1.0` to `0.1.1`
 * Added `org.awaitility:awaitility:4.3.0`
 * Added `org.junit.platform:junit-platform-suite-api:6.0.3`
