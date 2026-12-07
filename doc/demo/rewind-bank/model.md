@@ -127,6 +127,17 @@ channel:
 Settings: `ddc.consumer-groups.<group>.retry.max-attempts`, `.retry.backoff`, `.retry.non-retryable`,
 `.dead-letter.channel`, `.dead-letter.auto-retry-after`, and `.lag-limit`.
 
+## Error codes
+
+Every refusal of the bank has a code of `ddc-errors` and a mitigation (ADR-48); the domain scenarios name the codes.
+
+| Code | Refusal | Mitigation |
+|---|---|---|
+| `E-DEMO-1` | A withdrawal or transfer would take the balance below zero. | Withdraw at most the balance, or deposit first. |
+| `E-DEMO-2` | A deposit, withdrawal, or transfer has an amount of zero or less. | Give an amount greater than zero. |
+| `E-DEMO-3` | A transfer has the same account as its source and its target. | Choose two different accounts. |
+| `E-DEMO-4` | A withdrawal uses a blocked card. | Unblock the card, or use another card of the account. |
+
 ## Read model and snapshots
 
 | Table or view | Kind | Serves |

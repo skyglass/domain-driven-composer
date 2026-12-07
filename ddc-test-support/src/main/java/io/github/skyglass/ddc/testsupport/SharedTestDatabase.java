@@ -1,5 +1,11 @@
 package io.github.skyglass.ddc.testsupport;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
@@ -22,6 +28,26 @@ public final class SharedTestDatabase {
      */
     public static PostgreSQLContainer container() {
         return Holder.CONTAINER;
+    }
+
+    /**
+     * Writes the shared container's password to a file of the build that only its owner may read, for a secret
+     * reference (ADR-137).
+     *
+     * @return the reference, {@code file:<path>}
+     */
+    public static String passwordReference() {
+        final Path file = Path.of("target", "shared-test-database.password").toAbsolutePath();
+        try {
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, container().getPassword());
+            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+        } catch (final IOException exception) {
+            throw new UncheckedIOException(exception);
+        } catch (final UnsupportedOperationException _) {
+            // a file system without POSIX permissions keeps its defaults
+        }
+        return "file:" + file;
     }
 
     private static final class Holder {

@@ -410,7 +410,14 @@ Covers:
 
 `ddc-errors` builds every exception and warning message as `E-`/`W-`/`F-<MODULE>-<n>` with mitigations; each module's prefix and highest index are in `error_code_config.yml`, checked by `ErrorCatalogTest`. Only `requireNonNull` contracts stay plain.
 
-Status: proposed
+`ErrorMessage.error(code).message(...).mitigation(...)` (and `warning`, `failure`) is the builder; a message without a
+mitigation has no text. `ErrorCatalogTest` scans every module's main sources: a code must have the prefix that
+`error_code_config.yml` gives its package, be used once, and stay at or below its module's highest index, which names
+the highest code used.
+
+Status: draft
+
+Needs: impl, utest
 
 Covers:
 - `constr~predictable-public-api~1`
@@ -1543,7 +1550,15 @@ Considered alternatives: Vault Agent or a CSI driver that writes files (the secr
 on rereading the file); Spring Cloud Vault as a property source (it reads once at startup into the environment, where
 the actuator and logs can expose it, and a rotation needs a restart).
 
-Status: proposed
+The configuration database's pool draws every new connection from `SecretPasswordDataSource`, which reads the
+password's reference for that connection; the Vault session (`LifecycleAwareSessionManager`) renews its token on the
+shared scheduler (ADR-158) and logs in again with the secret ID file read anew. Metrics `ddc.gateway.secret.reads`,
+`.failures`, and `.stale` are tagged by store kind, never by path. Tests use the pinned image `hashicorp/vault`
+(maintainer, 2026-12-07).
+
+Status: draft
+
+Needs: impl, utest, itest
 
 Covers:
 - `constr~no-internal-telemetry~1`

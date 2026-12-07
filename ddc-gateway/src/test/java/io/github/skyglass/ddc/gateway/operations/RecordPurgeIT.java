@@ -9,8 +9,8 @@ import java.util.List;
 import java.util.UUID;
 
 import io.github.skyglass.ddc.gateway.ExpiringRecords;
+import io.github.skyglass.ddc.gateway.TestConfigurationDatabase;
 import io.github.skyglass.ddc.gateway.operations.application.service.OldRecordPurgerUseCase;
-import io.github.skyglass.ddc.testsupport.SharedTestDatabase;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -39,10 +39,7 @@ class RecordPurgeIT {
 
     @DynamicPropertySource
     static void configurationDatabase(final DynamicPropertyRegistry registry) {
-        final var database = SharedTestDatabase.container();
-        registry.add("spring.datasource.url", database::getJdbcUrl);
-        registry.add("spring.datasource.username", database::getUsername);
-        registry.add("spring.datasource.password", database::getPassword);
+        TestConfigurationDatabase.register(registry);
     }
 
     // [itest -> dsn~old-records-purged-after-their-retention~1]

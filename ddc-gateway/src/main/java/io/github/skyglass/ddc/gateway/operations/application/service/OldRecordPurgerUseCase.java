@@ -14,6 +14,8 @@ import io.github.skyglass.ddc.ddd.ApplicationService;
 import io.github.skyglass.ddc.gateway.ExpiringRecords;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.skyglass.ddc.errors.ErrorMessage;
+
 /**
  * Purges the operational records that ended longer than the retention ago (ADR-159): every {@link ExpiringRecords} a
  * module offers, at most one batch of each per run, so a run is one short transaction and a large backlog shrinks over
@@ -38,7 +40,9 @@ public class OldRecordPurgerUseCase {
         this.records = List.copyOf(records);
         this.retention = Objects.requireNonNull(retention, "retention must not be null");
         if (batchSize < 1) {
-            throw new IllegalArgumentException("The purge's batch size must be at least 1, but is " + batchSize + ".");
+            throw new IllegalArgumentException(ErrorMessage.error("E-GW-3")
+                    .message("The purge's batch size must be at least 1, but is {{batchSize}}.", batchSize)
+                    .mitigation("Set ddc.gateway.purge.batch-size to 1 or more.").toString());
         }
         this.batchSize = batchSize;
         this.clock = Objects.requireNonNull(clock, "clock must not be null");

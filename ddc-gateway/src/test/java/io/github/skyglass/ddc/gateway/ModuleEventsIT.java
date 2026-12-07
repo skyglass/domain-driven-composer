@@ -55,10 +55,7 @@ class ModuleEventsIT {
 
     @DynamicPropertySource
     static void configurationDatabase(final DynamicPropertyRegistry registry) {
-        final var database = SharedTestDatabase.container();
-        registry.add("spring.datasource.url", database::getJdbcUrl);
-        registry.add("spring.datasource.username", database::getUsername);
-        registry.add("spring.datasource.password", database::getPassword);
+        TestConfigurationDatabase.register(registry);
     }
 
     @BeforeEach
@@ -174,7 +171,7 @@ class ModuleEventsIT {
                 ListenerConfiguration.class).build();
         return application.run("--server.port=0", "--spring.datasource.url=" + database.getJdbcUrl(),
                 "--spring.datasource.username=" + database.getUsername(),
-                "--spring.datasource.password=" + database.getPassword());
+                "--ddc.gateway.configuration-database.password=" + SharedTestDatabase.passwordReference());
     }
 
     private boolean isCompleted(final TestModuleEvent event) {

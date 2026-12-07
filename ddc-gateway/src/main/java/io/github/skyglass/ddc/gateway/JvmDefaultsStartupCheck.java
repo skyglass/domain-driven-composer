@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.stereotype.Component;
 
+import io.github.skyglass.ddc.errors.ErrorMessage;
+
 /**
  * Refuses to start on a JVM whose default charset is not UTF-8 (ADR-135): no value the gateway stores may depend on the
  * machine it runs on. The time zone and the locale cannot leak, because no production code uses their defaults
@@ -21,8 +23,9 @@ public class JvmDefaultsStartupCheck implements InitializingBean {
     // [impl -> dsn~no-jvm-defaults~1]
     static void check(final Charset defaultCharset) {
         if (!StandardCharsets.UTF_8.equals(defaultCharset)) {
-            throw new IllegalStateException("The JVM's default charset is " + defaultCharset
-                    + ", but the gateway needs UTF-8. Start the JVM with -Dfile.encoding=UTF-8.");
+            throw new IllegalStateException(ErrorMessage.failure("F-GW-1")
+                    .message("The JVM's default charset is {{charset}}, but the gateway needs UTF-8.", defaultCharset)
+                    .mitigation("Start the JVM with -Dfile.encoding=UTF-8.").toString());
         }
     }
 

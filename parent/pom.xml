@@ -24,6 +24,8 @@
         <spring-boot.version>4.1.2</spring-boot.version>
         <spring-modulith.version>2.1.2</spring-modulith.version>
         <cucumber.version>8.0.4</cucumber.version>
+        <!-- Not managed by the Spring Boot BOM (ADR-137). -->
+        <spring-vault.version>4.1.2</spring-vault.version>
         <archunit.version>1.5.1</archunit.version>
         <!-- The markers of the building blocks (ADR-42), in the versions spring-modulith-core is built with. -->
         <jmolecules.version>2.0.1</jmolecules.version>
@@ -48,6 +50,11 @@
     </properties>
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>org.springframework.vault</groupId>
+                <artifactId>spring-vault-core</artifactId>
+                <version>${spring-vault.version}</version>
+            </dependency>
             <dependency>
                 <groupId>org.springdoc</groupId>
                 <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>

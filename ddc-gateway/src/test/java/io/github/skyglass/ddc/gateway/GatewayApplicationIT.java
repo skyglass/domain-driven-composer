@@ -7,7 +7,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 
-import io.github.skyglass.ddc.testsupport.SharedTestDatabase;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.availability.ApplicationAvailability;
@@ -36,10 +35,7 @@ class GatewayApplicationIT {
 
     @DynamicPropertySource
     static void configurationDatabase(final DynamicPropertyRegistry registry) {
-        final var database = SharedTestDatabase.container();
-        registry.add("spring.datasource.url", database::getJdbcUrl);
-        registry.add("spring.datasource.username", database::getUsername);
-        registry.add("spring.datasource.password", database::getPassword);
+        TestConfigurationDatabase.register(registry);
     }
 
     @Test

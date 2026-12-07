@@ -7,6 +7,8 @@
 * Every change is checked by the general architecture tests, and a daily CI build runs on `main`.
 * Operators see every background job of an instance at `/actuator/jobs`; liveness restarts an instance whose
   scheduler stopped, and old module event records are purged after a retention of 7 days.
+* Every message has a stable code and a mitigation; the gateway reads its configuration database's password through a
+  secret reference, from Vault or a mounted file, for every new connection, so a rotated password needs no restart.
 
 ## Documentation
 
@@ -14,6 +16,7 @@
 
 * GH-4: Adopt the Spring Platform and the General Architecture Tests
 * GH-6: Register Background Jobs and Purge Old Records
+* GH-8: Read Every Secret Through Secret References from Vault
 
 ## Dependency Updates
 
@@ -69,6 +72,8 @@
 #### Compile Dependency Updates
 
 * Added `org.assertj:assertj-core:3.27.7`
+* Added `org.springframework.vault:spring-vault-core:4.1.2`
+* Added `org.testcontainers:testcontainers-vault:2.0.5`
 
 #### Test Dependency Updates
 
@@ -78,6 +83,7 @@
 
 #### Compile Dependency Updates
 
+* Added `com.zaxxer:HikariCP:7.0.2`
 * Updated `io.github.skyglass.ddc:ddc-database-spi:0.1.0` to `0.1.1`
 * Updated `io.github.skyglass.ddc:ddc-errors:0.1.0` to `0.1.1`
 * Updated `io.github.skyglass.ddc:ddc-identity-spi:0.1.0` to `0.1.1`
@@ -86,6 +92,7 @@
 * Added `io.swagger.core.v3:swagger-core-jakarta:2.2.55`
 * Added `io.swagger.core.v3:swagger-models-jakarta:2.2.55`
 * Added `org.springdoc:springdoc-openapi-starter-common:3.1.1`
+* Added `org.springframework.vault:spring-vault-core:4.1.2`
 
 #### Runtime Dependency Updates
 
@@ -98,6 +105,7 @@
 
 * Updated `io.github.skyglass.ddc:ddc-test-support:0.1.0` to `0.1.1`
 * Added `org.awaitility:awaitility:4.3.0`
+* Added `org.junit.platform:junit-platform-suite-api:6.0.3`
 * Added `org.testcontainers:testcontainers:2.0.5`
 
 ### Demo application

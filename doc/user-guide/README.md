@@ -100,3 +100,52 @@ failed publications (each named in the log first), and processed marks. Two cons
 | `ddc.gateway.purge.batch-size` | 1000 | most records of each kind deleted in one run; the rest go in the next runs |
 
 The gateway refuses to start on a JVM whose default charset is not UTF-8; start it with `-Dfile.encoding=UTF-8`.
+
+## Secrets
+
+The gateway never takes a secret's value from its configuration: it takes a **secret reference** to where the secret
+lives, and reads it at the moment of use (ADR-137). A rotated secret takes effect at its next use, without a restart.
+
+| Reference | Reads | Example |
+|---|---|---|
+| `vault:<mount>/<path>#<field>` | a field of a Vault KV version 2 secret | `vault:secret/ddc-gateway/configuration-database#password` |
+| `file:<path>`, or a plain path | a mounted file, trimmed | `file:/run/secrets/configuration-database-password` |
+| `env:<NAME>` | an environment variable; refused by the `production` profile | `env:DDC_CONFIGURATION_DATABASE_PASSWORD` |
+
+**The configuration database's password** is `ddc.gateway.configuration-database.password`, a reference (environment
+variable `DDC_CONFIGURATION_DATABASE_PASSWORD_REFERENCE`, by default `env:DDC_CONFIGURATION_DATABASE_PASSWORD`). The
+pool reads it for every new connection: to rotate it, write the new password where the reference points, then change
+it in PostgreSQL. Open connections keep working, and the next one uses the new password.
+
+**Vault.** Set the address and the gateway's AppRole; the secret ID is a mounted file, read again at every login, so you
+can rotate it too:
+
+```properties
+ddc.gateway.vault.uri=https://vault.example.com:8200
+ddc.gateway.vault.app-role.role-id=<the role ID>
+ddc.gateway.vault.app-role.secret-id-file=/run/secrets/vault-secret-id
+```
+
+The role needs only read access to its secrets, for example:
+
+```shell
+vault auth enable approle
+vault policy write ddc-gateway - <<'POLICY'
+path "secret/data/ddc-gateway/*" { capabilities = ["read"] }
+POLICY
+vault write auth/approle/role/ddc-gateway token_policies=ddc-gateway token_ttl=1h token_max_ttl=24h
+vault read auth/approle/role/ddc-gateway/role-id
+vault write -f auth/approle/role/ddc-gateway/secret-id
+```
+
+The gateway renews its token before it expires and logs in again when it can no longer renew it.
+
+**While Vault is down,** a secret read before stays in use, and the warning `W-GW-15` names its reference once; a
+secret never read fails with `E-GW-16` and keeps readiness down, its reference listed under the health check
+`secrets`. Neither a log line, a message, a metric, nor the health shows a value.
+
+**The production profile** (`spring.profiles.active=production`) refuses an `env:` reference (`E-GW-13`), a secret
+file that others than the gateway's user may read (`E-GW-14`, use `chmod 400`), and Vault without TLS (`E-GW-18`).
+
+**Metrics:** `ddc.gateway.secret.reads` and `ddc.gateway.secret.failures` count the reads by store kind (`env`, `file`,
+`vault`), and `ddc.gateway.secret.stale` the values served from the last read while Vault cannot be reached.
