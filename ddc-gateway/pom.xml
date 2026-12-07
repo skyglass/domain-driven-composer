@@ -15,6 +15,7 @@
     <properties>
         <!-- Tests with containers of their own run in their Failsafe group (ADR-35). -->
         <failsafe.reverse-proxy-group.skip>false</failsafe.reverse-proxy-group.skip>
+        <failsafe.keycloak-group.skip>false</failsafe.keycloak-group.skip>
         <!-- The Cucumber suites' own selection; scripts/local-ci.sh sets it with -Dit.test (ADR-7). -->
         <cucumber.it.test>**/*CucumberIT.java</cucumber.it.test>
     </properties>
@@ -175,6 +176,18 @@
         <dependency>
             <groupId>org.springframework.modulith</groupId>
             <artifactId>spring-modulith-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- The Keycloak tests count the shared container through Docker's API. -->
+            <groupId>com.github.docker-java</groupId>
+            <artifactId>docker-java-api</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- DPoP proofs and token checks of the Keycloak tests. -->
+            <groupId>com.nimbusds</groupId>
+            <artifactId>nimbus-jose-jwt</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

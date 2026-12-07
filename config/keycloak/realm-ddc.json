@@ -1,0 +1,599 @@
+{
+  "realm": "ddc",
+  "enabled": true,
+  "sslRequired": "external",
+  "accessTokenLifespan": 300,
+  "registrationAllowed": false,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "permanentLockout": false,
+  "waitIncrementSeconds": 60,
+  "maxFailureWaitSeconds": 900,
+  "loginWithEmailAllowed": false,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "editUsernameAllowed": false,
+  "roles": {
+    "realm": [
+      {
+        "name": "DDC_GATEWAY_PRODUCER",
+        "description": "Submit statements and messages to the gateway"
+      },
+      {
+        "name": "DDC_GATEWAY_OPERATOR",
+        "description": "Operate the gateway: view its status, jobs, and history"
+      },
+      {
+        "name": "DDC_GATEWAY_SECURITY_ADMIN",
+        "description": "Keep the gateway secure: signing keys, secrets, and policies"
+      },
+      {
+        "name": "DDC_GATEWAY_AUDITOR",
+        "description": "Read what administrators did, and change nothing"
+      },
+      {
+        "name": "ddc-gateway-client",
+        "description": "Admits a person to log in through the database's protocol; it grants no right on data, which the database's own grants decide (ADR-145)"
+      }
+    ],
+    "client": {
+      "ddc-gateway": [
+        {
+          "name": "schema-owner:accounts",
+          "description": "Owner of the schema accounts"
+        },
+        {
+          "name": "schema-writer:accounts",
+          "description": "Writer of the schema accounts"
+        },
+        {
+          "name": "schema-reader:accounts",
+          "description": "Reader of the schema accounts"
+        },
+        {
+          "name": "schema-admin:accounts",
+          "description": "Admin of the schema accounts"
+        },
+        {
+          "name": "schema-owner:transfers",
+          "description": "Owner of the schema transfers"
+        },
+        {
+          "name": "schema-writer:transfers",
+          "description": "Writer of the schema transfers"
+        },
+        {
+          "name": "schema-reader:transfers",
+          "description": "Reader of the schema transfers"
+        },
+        {
+          "name": "schema-admin:transfers",
+          "description": "Admin of the schema transfers"
+        },
+        {
+          "name": "schema-owner:reporting",
+          "description": "Owner of the schema reporting"
+        },
+        {
+          "name": "schema-writer:reporting",
+          "description": "Writer of the schema reporting"
+        },
+        {
+          "name": "schema-reader:reporting",
+          "description": "Reader of the schema reporting"
+        },
+        {
+          "name": "schema-admin:reporting",
+          "description": "Admin of the schema reporting"
+        }
+      ]
+    }
+  },
+  "clientScopes": [
+    {
+      "name": "ddc-gateway-token",
+      "description": "The audience, the identity, and the roles of a token for the gateway's REST API",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "false",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "ddc-gateway",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "subject",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-sub-mapper",
+          "consentRequired": false,
+          "config": {
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "realm-roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "multivalued": "true",
+            "claim.name": "realm_access.roles",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "schema-roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-client-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "multivalued": "true",
+            "usermodel.clientRoleMapping.clientId": "ddc-gateway",
+            "claim.name": "resource_access.ddc-gateway.roles",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ddc-gateway-protocol",
+      "description": "The audience, the identity, and the roles of a token for a login through the database's protocol, whose own grants decide (ADR-61)",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "false",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "ddc-gateway-protocol",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "subject",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-sub-mapper",
+          "consentRequired": false,
+          "config": {
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "realm-roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "multivalued": "true",
+            "claim.name": "realm_access.roles",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "schema-roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-client-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "multivalued": "true",
+            "usermodel.clientRoleMapping.clientId": "ddc-gateway",
+            "claim.name": "resource_access.ddc-gateway.roles",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "defaultDefaultClientScopes": [
+    "ddc-gateway-token"
+  ],
+  "defaultOptionalClientScopes": [],
+  "clients": [
+    {
+      "clientId": "ddc-gateway",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "bearerOnly": true,
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false
+    },
+    {
+      "clientId": "ddc-gateway-ui",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "bearerOnly": false,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [
+        "${DDC_GATEWAY_UI_URL}/*"
+      ],
+      "webOrigins": [
+        "${DDC_GATEWAY_UI_URL}"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "defaultClientScopes": [
+        "ddc-gateway-token"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "ddc-console",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "bearerOnly": false,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": true,
+      "attributes": {},
+      "defaultClientScopes": [
+        "ddc-gateway-protocol"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "bank-app",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "bearerOnly": false,
+      "publicClient": false,
+      "secret": "${BANK_APP_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "attributes": {},
+      "defaultClientScopes": [
+        "ddc-gateway-protocol"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "payments-feed",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "bearerOnly": false,
+      "publicClient": false,
+      "secret": "${PAYMENTS_FEED_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "attributes": {
+        "dpop.bound.access.tokens": "true"
+      },
+      "defaultClientScopes": [
+        "ddc-gateway-token"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "statement-worker",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "bearerOnly": false,
+      "publicClient": false,
+      "secret": "${STATEMENT_WORKER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "attributes": {},
+      "defaultClientScopes": [
+        "ddc-gateway-protocol"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "reporting-job",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "bearerOnly": false,
+      "publicClient": false,
+      "secret": "${REPORTING_JOB_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "attributes": {},
+      "defaultClientScopes": [
+        "ddc-gateway-protocol"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "ddc-gateway-admission",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "bearerOnly": false,
+      "publicClient": false,
+      "secret": "${DDC_GATEWAY_ADMISSION_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": true,
+      "attributes": {},
+      "defaultClientScopes": [],
+      "optionalClientScopes": []
+    }
+  ],
+  "scopeMappings": [
+    {
+      "client": "bank-app",
+      "roles": [
+        "DDC_GATEWAY_PRODUCER"
+      ]
+    },
+    {
+      "client": "payments-feed",
+      "roles": [
+        "DDC_GATEWAY_PRODUCER"
+      ]
+    },
+    {
+      "client": "statement-worker",
+      "roles": [
+        "DDC_GATEWAY_PRODUCER"
+      ]
+    },
+    {
+      "client": "reporting-job",
+      "roles": [
+        "DDC_GATEWAY_PRODUCER"
+      ]
+    },
+    {
+      "client": "ddc-gateway-ui",
+      "roles": [
+        "DDC_GATEWAY_OPERATOR",
+        "DDC_GATEWAY_SECURITY_ADMIN",
+        "DDC_GATEWAY_AUDITOR"
+      ]
+    }
+  ],
+  "clientScopeMappings": {
+    "ddc-gateway": [
+      {
+        "client": "bank-app",
+        "roles": [
+          "schema-owner:accounts",
+          "schema-owner:transfers"
+        ]
+      },
+      {
+        "client": "payments-feed",
+        "roles": [
+          "schema-writer:transfers"
+        ]
+      },
+      {
+        "client": "statement-worker",
+        "roles": [
+          "schema-reader:accounts"
+        ]
+      },
+      {
+        "client": "reporting-job",
+        "roles": [
+          "schema-reader:reporting"
+        ]
+      },
+      {
+        "client": "ddc-gateway-ui",
+        "roles": [
+          "schema-admin:accounts",
+          "schema-admin:transfers",
+          "schema-admin:reporting"
+        ]
+      }
+    ]
+  },
+  "users": [
+    {
+      "username": "service-account-bank-app",
+      "enabled": true,
+      "serviceAccountClientId": "bank-app",
+      "realmRoles": [
+        "DDC_GATEWAY_PRODUCER"
+      ],
+      "clientRoles": {
+        "ddc-gateway": [
+          "schema-owner:accounts",
+          "schema-owner:transfers"
+        ]
+      }
+    },
+    {
+      "username": "service-account-payments-feed",
+      "enabled": true,
+      "serviceAccountClientId": "payments-feed",
+      "realmRoles": [
+        "DDC_GATEWAY_PRODUCER"
+      ],
+      "clientRoles": {
+        "ddc-gateway": [
+          "schema-writer:transfers"
+        ]
+      }
+    },
+    {
+      "username": "service-account-statement-worker",
+      "enabled": true,
+      "serviceAccountClientId": "statement-worker",
+      "realmRoles": [
+        "DDC_GATEWAY_PRODUCER"
+      ],
+      "clientRoles": {
+        "ddc-gateway": [
+          "schema-reader:accounts"
+        ]
+      }
+    },
+    {
+      "username": "service-account-reporting-job",
+      "enabled": true,
+      "serviceAccountClientId": "reporting-job",
+      "realmRoles": [
+        "DDC_GATEWAY_PRODUCER"
+      ],
+      "clientRoles": {
+        "ddc-gateway": [
+          "schema-reader:reporting"
+        ]
+      }
+    },
+    {
+      "username": "ada",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Ada",
+      "lastName": "Administrator",
+      "email": "ada@example.com",
+      "realmRoles": [
+        "DDC_GATEWAY_SECURITY_ADMIN"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${ADA_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "ddc-gateway": [
+          "schema-admin:accounts",
+          "schema-admin:transfers",
+          "schema-admin:reporting"
+        ]
+      }
+    },
+    {
+      "username": "olga",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Olga",
+      "lastName": "Operator",
+      "email": "olga@example.com",
+      "realmRoles": [
+        "DDC_GATEWAY_OPERATOR"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${OLGA_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "aria",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Aria",
+      "lastName": "Auditor",
+      "email": "aria@example.com",
+      "realmRoles": [
+        "DDC_GATEWAY_AUDITOR"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${ARIA_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "ben",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Ben",
+      "lastName": "Analyst",
+      "email": "ben@example.com",
+      "realmRoles": [
+        "ddc-gateway-client"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${BEN_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "noel",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Noel",
+      "lastName": "Norole",
+      "email": "noel@example.com",
+      "realmRoles": [],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${NOEL_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "service-account-ddc-gateway-admission",
+      "enabled": true,
+      "serviceAccountClientId": "ddc-gateway-admission",
+      "realmRoles": [],
+      "clientRoles": {
+        "realm-management": [
+          "view-users"
+        ]
+      }
+    }
+  ]
+}

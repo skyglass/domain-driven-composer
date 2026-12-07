@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 
 import org.springframework.vault.authentication.TokenAuthentication;
 import org.springframework.vault.client.VaultEndpoint;
@@ -51,7 +52,10 @@ public final class VaultFixture implements AutoCloseable {
     @SuppressWarnings("resource") // closed by close()
     public static VaultFixture start(final Path folder, final String pathPrefix, final Map<String, String> roleSettings) {
         final VaultContainer<?> container = new VaultContainer<>(IMAGE).withVaultToken(ROOT_TOKEN)
-                .withEnv("CHECKPOINT_DISABLE", "1"); // no usage report (constr~no-internal-telemetry~1)
+                .withEnv("CHECKPOINT_DISABLE", "1") // no usage report (constr~no-internal-telemetry~1)
+                // beside Keycloak, under a name of its own: the test JVMs may run several at once (ADR-35)
+                .withNetwork(TestNetwork.shared())
+                .withNetworkAliases("vault-" + UUID.randomUUID().toString().substring(0, 8));
         container.start();
         final VaultTemplate root = new VaultTemplate(VaultEndpoint.from(container.getHttpHostAddress()),
                 new TokenAuthentication(ROOT_TOKEN));
@@ -66,6 +70,12 @@ public final class VaultFixture implements AutoCloseable {
         final VaultFixture fixture = new VaultFixture(container, root, roleId, folder.resolve("secret-id"));
         fixture.writeSecretIdFile(fixture.newSecretId());
         return fixture;
+    }
+
+    /** @return Vault's address for containers on {@link TestNetwork} */
+    public String networkUri() {
+        return "http://" + this.container.getNetworkAliases().stream().filter(alias -> alias.startsWith("vault-"))
+                .findFirst().orElseThrow() + ":8200";
     }
 
     /** @return Vault's address */
