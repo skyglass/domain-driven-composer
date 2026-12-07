@@ -917,7 +917,13 @@ Covers:
 #### ADR-110: Snapshots are configured per aggregate, derived, and used by every replay
 `dsn~configurable-derived-snapshots~1`
 
-`@Aggregate(snapshotEvery = 100)` and `@SnapshotRevision("1")`, overridden by `ddc.snapshots.<aggregate>.every-events`, `.at-points` (for example `daily`, aligned with point-in-time tables), and `.mode` (`inline` in the save's transaction, or `background` by a consumer group, the default). `<aggregate>_snapshot(hash_key, version, recorded_at, revision, state)` is derived; load, `replay(id, upTo)`, and a correction's replay start from the latest snapshot at or before their version and time with the current revision; a correction drops the snapshots after the corrected version and rebuilds them. The property tests of ADR-99 compare every replay with and without snapshots.
+`@Aggregate(snapshotEvery = 100)` and `@SnapshotRevision("1")`, overridden by `ddc.snapshots.<aggregate>.every-events`, `.at-points` (for example `daily`, aligned with point-in-time tables), and `.mode` (`inline` in the save's transaction, or `background` by a consumer group, the default). `<aggregate>_snapshot(hash_key, version, recorded_at, revision, state)` is derived. The glossary calls it a **state
+checkpoint**, set apart from Iceberg's table snapshots; the IDs and slugs that say "snapshot" stay stable. Background
+checkpoints are written by the gateway instance that owns the aggregate's partition (ADR-138), not by a central job, so
+they scale with the partitions; each records the event position (and, on Iceberg, the table snapshot) it covers, is
+committed like a save (ADR-154), and after a crash the partition's next owner continues from the last committed one.
+Current state is read from the state tables and needs no checkpoint; as-of reads, point-in-time tables (ADR-92), rebuilds,
+and new subscribers start from the nearest checkpoint; load, `replay(id, upTo)`, and a correction's replay start from the latest snapshot at or before their version and time with the current revision; a correction drops the snapshots after the corrected version and rebuilds them. The property tests of ADR-99 compare every replay with and without snapshots.
 
 Status: proposed
 
@@ -1279,30 +1285,45 @@ Status: proposed
 Covers:
 - `constr~database-neutral-core~1`
 
-#### ADR-154: Iceberg is reached through the REST Catalog specification with multi-table transactions
-`dsn~iceberg-through-the-rest-catalog-specification~1`
+#### ADR-154: The gateway is the Iceberg catalog, and a save commits S3 and PostgreSQL atomically
+`dsn~gateway-as-the-iceberg-catalog~1`
 
-The Iceberg provider speaks only the Iceberg REST Catalog specification, through Iceberg's Java REST client, so any
-compliant catalog can serve it (maintainer, 2026-12-07). It requires the multi-table commit
-(`POST /v1/{prefix}/transactions/commit`): a save writes events, idempotency keys, and outbox together, and a batch writes
-several aggregates, so a catalog without it keeps readiness down with an error code and a mitigation; there is no
-single-table fallback. Each table commit carries `assert-ref-snapshot-id` and a no-conflict check on its partition.
+In OS-2 the event history lives in Apache Iceberg tables on object storage, and the analytical PostgreSQL database holds
+the aggregates' current state, the Iceberg catalog, and the permissions (maintainer, 2026-12-07). There is no copy of
+the history in PostgreSQL.
 
-The gateway is the SQL engine for a provider without one of its own: fixed event-sourcing reads are planned as Iceberg
-scans, and other SQL runs on Apache Calcite with pushdown into Iceberg; large analytics go to the PostgreSQL backup.
-Writes to Iceberg are buffered and batched (ADR-149, ADR-141), so a commit's latency and its files are shared.
+* **The gateway is the catalog.** Each Iceberg table's pointer to its current metadata file is a row of a schema of the
+  analytical database (`ddc_iceberg`), written through a `Catalog` of Iceberg's Java core (`BaseMetastoreCatalog`).
+* **An atomic save across both stores.** A save, a save of several aggregates, or a batch (ADR-141) first writes its data
+  and metadata files to S3 or MinIO, where no reader sees them, then commits one PostgreSQL transaction with the swap of
+  every affected table's pointer (each checked against the snapshot it expected), the current-state tables, the
+  idempotency keys, and the outbox. That commit is the atomic moment of both stores. A failure before it leaves orphan
+  files, which a leader-only job removes after a grace period, and the client resends with its idempotency key
+  (ADR-117).
+* **The gateway is the only engine and the only reader of the files.** It plans the event-sourcing reads as Iceberg scans
+  pruned by partition, stream, and `recorded_at`, and runs other SQL on Apache Calcite. A client may read a history table
+  when its own role may read the matching analytical table, checked in PostgreSQL as that role (ADR-145); row-level
+  security and column grants are applied by the engine. The gateway holds one storage credential, read from Vault
+  (ADR-137), and vends none.
+* **Replication.** The analytical database is a replicable schema with chained checksums (ADR-80): a subscriber receives
+  each transaction's state rows and pointer swaps, so its catalog and permissions agree. A subscriber in another region
+  gets the transaction's files copied to its bucket before the pointer swap is applied. Within a region, S3's own
+  redundancy keeps the files.
+* **Storage.** Object storage, never block volumes: Amazon S3 with `write.object-storage.enabled`, so that busy
+  partitions never share one prefix's request rate, and MinIO locally and in the demo. EBS stays for PostgreSQL's
+  volumes.
+* **Writes are buffered and batched** (ADR-149, ADR-141), so a commit's latency and its files are shared.
 
-The data lives in object storage, never on block volumes: Amazon S3 on AWS (Iceberg's `S3FileIO`, with
-`write.object-storage.enabled` spreading files over hashed prefixes so that busy partitions never share one prefix's
-request rate; S3 Express One Zone for the newest data if the probe shows the latency matters), and MinIO locally and in
-the demo. The catalog's warehouse decides the location, and vended credentials scope storage access to the client's
-tables. EBS stays for the PostgreSQL backup's volumes and the instances' scratch space only: a volume belongs to one
-instance in one availability zone, so it cannot be the shared, zone-redundant store that every gateway instance writes.
+Considered and rejected: an external catalog (Lakekeeper, Polaris, Nessie, and others), because a second authority over
+the data and a second commit point would break the atomic save; Iceberg's JDBC catalog, which commits one table at a
+time; Spark or DuckDB as clients of the files, which would need vended credentials and could bypass row-level security.
+A read-only REST catalog for external engines may come later (`expose-the-iceberg-catalog-read-only-to-external-engines`).
 
 Status: proposed
 
 Covers:
 - `constr~database-neutral-core~1`
+- `constr~event-sourcing-integrity~1`
 
 ## Replication
 

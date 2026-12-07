@@ -11,3 +11,4 @@ The terms that every bounded context shares. Each context's own terms are in its
 | Configuration database | The gateway's own PostgreSQL database, holding its event-sourced state. |
 | Domain schema | The JSON description of an application's aggregates, events, and channels (composition). |
 | Journaled schema | A schema whose transactions are journaled and replicated to subscribers (replication). |
+| State checkpoint | The derived state of one aggregate at a recorded event position, from which a load, an as-of read, or a rebuild replays only later events; written by the instance that owns the aggregate's partition (ADR-110). Not an Iceberg table snapshot; older IDs and slugs say "snapshot" and keep their names. |

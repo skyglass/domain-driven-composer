@@ -1,26 +1,27 @@
-# Probe Iceberg REST Catalogs for Multi-Table Transactions
+# Probe Atomic Saves Across Iceberg on Object Storage and PostgreSQL
 
 **Milestone:** OS-2
 
 ## Goal
 
-Prove which Iceberg REST catalogs carry what the event history needs, before any provider code depends on it.
+Prove, before any provider code depends on it, that a save can commit Iceberg files on object storage and PostgreSQL rows
+atomically with the gateway as the catalog, and how fast.
 
-Context (maintainer, 2026-12-07): in OS-2, Apache Iceberg keeps the event history, the only source of truth, and
-PostgreSQL is its analytical backup. The gateway is the SQL engine; it reaches any Iceberg catalog only through the
-Iceberg REST Catalog specification and requires its multi-table transactions (ADR-154).
+Context (maintainer, 2026-12-07): in OS-2 the event history lives in Iceberg tables on S3 or MinIO, and the analytical
+PostgreSQL database holds the current state, the Iceberg catalog, and the permissions; there is no history copy in
+PostgreSQL. The gateway is the catalog and the only engine, and a save commits both stores atomically (ADR-154).
 
 ## Design (proposed, to be confirmed with the maintainer)
 
-* Against Lakekeeper, Apache Polaris, and Nessie in containers, with MinIO as storage, through Iceberg's Java REST
-  catalog client only: does `GET /v1/config` list `POST /v1/{prefix}/transactions/commit`; does a multi-table commit
-  apply atomically; does a commit fail as a whole on `assert-ref-snapshot-id` and on a conflicting partition; how long
-  does a commit take, alone and with 10 to 1,000 transactions in one batch; how many files does a batch leave; does the
-  catalog accept a forwarded Keycloak token and vend storage credentials scoped to the client
-  (`X-Iceberg-Access-Delegation: vended-credentials`); and on object storage (MinIO here, Amazon S3 and S3 Express One
-  Zone in the AWS run), the write and read rates per partition with `write.object-storage.enabled`, so no prefix is hot.
-* Results to `doc/experiments/iceberg-catalogs.md` and `doc/design/database_issues.md`. If no catalog carries
-  multi-table transactions, the work stops and the maintainer decides.
+* Iceberg's Java core with a probe `Catalog` (`BaseMetastoreCatalog`) whose pointers are rows of PostgreSQL 18, on MinIO
+  in containers (and Amazon S3 and S3 Express One Zone in an AWS run).
+* Questions: does one PostgreSQL transaction swap several tables' pointers atomically under concurrent writers; is a swap
+  refused when its expected snapshot changed; what does a crash between the files and the commit leave, and does the
+  orphan cleanup find exactly that; how long does a save take, alone and with 10 to 1,000 transactions per batch; how
+  many files does a batch leave; and how high are the write and read rates per partition with
+  `write.object-storage.enabled`, so that no prefix is hot.
+* Results to `doc/experiments/iceberg-atomic-save.md` and `doc/design/database_issues.md`. A result that fails the
+  design stops the work for the maintainer's decision.
 
 ## Dependencies
 
@@ -28,24 +29,24 @@ Iceberg REST Catalog specification and requires its multi-table transactions (AD
 
 ## Demo Slice (Rewind Bank)
 
-None of its own: it decides which catalog the demo runs.
+None of its own: it decides whether the demo's history can live in Iceberg.
 
 ## Acceptance Criteria
 
-* Each question has its answer per catalog, backed by a test (`IcebergCatalogProbeIT`, `Slow`).
-* The supported catalogs and the demo's catalog are decided with the maintainer.
+* Each question has its answer, backed by a test (`IcebergAtomicSaveProbeIT`, `Slow`).
+* The design of ADR-154 is confirmed or changed with the maintainer.
 * The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks
 
-- [ ] Write the probe against the three catalogs, and the experiment document.
+- [ ] Write the probe catalog, the concurrency, crash, and batch tests, and the experiment document.
 - [ ] Record the database issues found.
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run the probe and the trace; record the acceptance evidence.
 
 ## Trace Targets
 
-* dsn~iceberg-through-the-rest-catalog-specification~1
+* dsn~gateway-as-the-iceberg-catalog~1
 
 ## Planning Audit
 

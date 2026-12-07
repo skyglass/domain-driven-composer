@@ -132,3 +132,13 @@ reference setup finished, and the plan follows its finished path for PostgreSQL 
   `DomainClassCucumberTest` belongs to 005.1 and `GatewayCucumberIT` to 011.1; the smoke set names when each test
   arrives; `AGENTS.md` describes the driver, the authorizing database, and the providers; 001.2 replaces the
   environment credentials.
+
+## Decided: the gateway as the Iceberg catalog, and state checkpoints (2026-12-07)
+
+* The gateway is the Iceberg catalog, with its pointers in the analytical PostgreSQL database; a save writes its files to
+  S3 or MinIO, then commits the pointer swaps, the state, the idempotency keys, and the outbox in one PostgreSQL
+  transaction; the gateway is the only engine and reader; permissions mirror the analytical tables' grants; no history
+  copy in PostgreSQL; the analytical schema is replicable. External catalogs, Iceberg's JDBC catalog, and Spark or DuckDB
+  as clients are rejected (ADR-154, issues 033 to 033.5, 001.3).
+* State checkpoints are written by the partition's owner by the aggregate's policy, committed like a save, each with the
+  event position it covers (ADR-110, issues 009.7, 009.4, 028, 033.4, the glossary).
