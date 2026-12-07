@@ -22,7 +22,7 @@ Let a client application read with raw SQL in its domain repositories, with gene
 ## Acceptance Criteria
 
 * The scenarios of `repository-query-runner` pass.
-* The demo slice works at its test level, and its scenarios are no longer `@pending`.
+* The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks
 

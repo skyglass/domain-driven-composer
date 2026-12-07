@@ -29,6 +29,9 @@ and the product is built from what Rewind Bank needs (`doc/design/testing_strate
 12. **The gateway coordinates:** a new `bank-app` node registers and gets its share; a paused node is fenced; the
     gateway's own replication lifecycles are actors that survive its restart.
 13. **Any tool:** an analyst opens the bank in CloudBeaver through the product's JDBC driver.
+14. **Data products:** the analyst finds the bank's data products in `ddc_catalog`, reads
+    `reporting_published.daily_balances` with its freshness, asks for Anna's balance as of the 1st as known on the 5th,
+    and after Anna asks to be forgotten, sees her name read as forgotten everywhere, in the replica too.
 
 ## A scalable client application
 
@@ -41,12 +44,18 @@ Rewind Bank shows how an application built with the annotations scales out.
 
   | Consumer group | Handlers | Segments | Effect |
   |---|---|---|---|
-  | `transfers` | `TransferProcess` (`@ProcessManager`) | 12 | moves the money |
-  | `statements` | `statement-worker` | 12 | writes statements; replayable |
+  | `transfers` | `TransferProcess` (`@ProcessManager`) | 16 | moves the money |
+  | `statements` | `statement-worker` | 16 | writes statements; replayable |
   | `summaries` | `account-summary` | 4 | keeps the per-customer summary; replayable |
   | `notifications` | `customer-notifier` (`@SkipOnReplay`) | 4 | notifies customers, never twice |
 
-  Each node claims a share of every group's segments; when a node starts or stops, the claims rebalance.
+  Each node claims a share of every group's segments; when a node starts or stops, the claims rebalance. Every
+  segment count divides the 64 partitions, so a segment reads only its own partitions
+  (`order-client-transactions-in-partitions-of-their-aggregate-roots`).
+* **Bounded contexts.** The bank has three contexts, `accounts`, `transfers`, and `notifications`, each with its own
+  schema and its own slice of the Event API. They work as microservices would, inside one application
+  (`constr~contexts-work-as-microservices~1`, [context map](context_map.md)). The model was derived from the scenarios
+  by an [event-storming timeline](event_storming.md) (ADR-122).
 * **Commands.** `CommandGateway` routes a command to the node that owns its account's segment (ADR-106), where the
   account's actor runs it (ADR-111), so commands of one account run one after the other and do not conflict; the
   expected version stays the guarantee.

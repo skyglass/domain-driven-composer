@@ -45,6 +45,16 @@ Before any edit, answer in the conversation, and wait for the maintainer when an
 Test a rule where it lives: when one class carries a value and another decides with it, the scenario belongs to the
 one that decides. An inner value object of an aggregate is proven through its root.
 
+### Entity, value object, or domain service
+
+* Behavior of one entity, or of entities inside one aggregate, goes into that aggregate.
+* A value with behavior and no identity (an amount, a rate) is a value object, immutable, equal by its values.
+* A rule that needs two or more aggregates of the same context, and belongs to none of them, is a **domain service**.
+  For example, whether a transfer is allowed depends on both accounts. A domain service is stateless, is named in the
+  glossary's words, takes and returns domain objects, and has no infrastructure. It is called by a use case, a policy,
+  or an aggregate, never from outside the context, and it gets its own dom item like any class with a rule.
+* Login, logging, or transport is never a domain service; it is an application or infrastructure concern.
+
 ## Layout
 
 | Item | Location | Name |

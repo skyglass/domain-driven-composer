@@ -11,6 +11,10 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
 * `WireProtocolServer` and `LoginForwarder` in the SPI; the PostgreSQL plugin relays startup, `SSLRequest`, SCRAM authentication end to end (the gateway never sees a reusable secret), simple and extended query, `COPY`, and `CancelRequest` (ADR-57, ADR-58).
 * The gateway's `intake` module accepts connections on virtual threads and uses `ClientSession` for its lifecycle; the reference is the one the configuration names.
 * The generated repositories and any SQL tool work through the gateway unchanged.
+* The protocol is served by a protocol connector of the instance's Jetty server, a `ConnectionFactory` on its own port
+  (`ddc.gateway.protocol.port`, 5432 by default) that answers `SSLRequest` and direct TLS with the gateway's certificate
+  (`ddc.gateway.protocol.keystore-file`, a PKCS12 key store; its password from a secret reference). Traefik reaches it
+  through a TCP entry point with TLS passed through (ADR-133).
 
 ## Dependencies
 
@@ -29,6 +33,8 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
 ## Tasks
 
 - [ ] Write the SPI ports and the PostgreSQL relay.
+- [ ] Write the protocol connector on Jetty; prove with `ProtocolThroughTraefikIT` (`Slow`) that a JDBC client and
+      `psql` work through Traefik's TCP entry point with TLS passed through, with `SSLRequest` and with direct TLS.
 - [ ] Write `GatewayApplicationIT` (smoke set).
 - [ ] Promote ADR-57 and ADR-58 to `draft`.
 - [ ] Run the product discovery review before committing a visible change.
@@ -40,6 +46,7 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
 * req~open-sessions-with-the-clients-own-login~1
 * dsn~wire-protocol-through-plugin~1
 * dsn~forwarded-client-login~1
+* dsn~http2-through-traefik~1
 
 ## Planning Audit
 

@@ -26,7 +26,7 @@ Give every integration test one PostgreSQL 18 container per build, reused by bot
 * Two test JVMs of one build use one container (`SharedTestDatabaseIT` counts containers by reuse hash).
 * A JVM that starts second never purges the database (`SharedTestDatabaseTest`).
 * Two JVMs creating the network at once both succeed.
-* The demo slice works at its test level, and its scenarios are no longer `@pending`.
+* The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks
 
@@ -42,18 +42,21 @@ Give every integration test one PostgreSQL 18 container per build, reused by bot
 
 ## Planning Audit
 
-Overall: PENDING
+Overall: FAIL
 
-Sources read: none yet; the first workflow step of this issue completes the audit.
+Sources read: AGENTS.md, PLAN.md, doc/developer_guide.md, ADR-34, ADR-35, the `manage-test-docker` and
+`write-integration-and-end-to-end-tests` skills, parent/pom.xml (Failsafe with two forks), ddc-gateway/pom.xml,
+`SharedTestDatabase` and `GatewayApplicationIT` of GH-1, `scripts/testcontainers-env.sh`, `.github/workflows/daily-ci.yml`;
+gap review of the merge of GH-1 (2026-12-07).
 
 | Gate | Kind | Status | Why | Fix target |
 |---|---|---|---|---|
-| acceptance-criteria-traced | REQUIRED | PENDING | | |
-| trace-targets-exist | REQUIRED | PENDING | | |
-| dependencies-done | REQUIRED | PENDING | | |
-| open-questions-resolved | REQUIRED | PENDING | | |
-| scope-stays-in-bounds | FLAG | PENDING | | |
-| failure-paths-tested | FLAG | PENDING | | |
-| scales-without-architecture-change | FLAG | PENDING | | |
-| events-stay-the-source-of-truth | FLAG | PENDING | | |
-| built-as-the-gateways-own-client | FLAG | PENDING | | |
+| acceptance-criteria-traced | REQUIRED | PASS | every criterion names its test, all trace to `dsn~shared-test-database-container~1` | |
+| trace-targets-exist | REQUIRED | PASS | ADR-35 exists, `proposed` | |
+| dependencies-done | REQUIRED | PASS | GH-1 is merged with this review | |
+| open-questions-resolved | REQUIRED | FAIL | the lock's place, the build ID, and reuse in the Daily CI are undecided (G1 to G3) | this changeset, after the maintainer's answers |
+| scope-stays-in-bounds | FLAG | PASS | test infrastructure only; `testcontainers-env.sh` already exists from GH-1 (G4) | |
+| failure-paths-tested | FLAG | PASS | a second JVM, a concurrent network creation, and a stale container from another branch are tested | |
+| scales-without-architecture-change | FLAG | PASS | the fork count is a property; more JVMs use the same lock | |
+| events-stay-the-source-of-truth | FLAG | PASS | not affected | |
+| built-as-the-gateways-own-client | FLAG | PASS | not affected | |

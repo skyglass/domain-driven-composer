@@ -4,6 +4,24 @@ The composer generates the command and event records and the abstract `<Aggregat
 (ADR-82); the bank's developers write only the rules in `Account extends AccountBase` and
 `Transfer extends TransferBase`.
 
+## Bounded Contexts
+
+Each context owns its schema, publishes its slice of the Event API, and reaches the others only through their events or
+application services (`constr~contexts-work-as-microservices~1`, ADR-126). See the [context map](context_map.md).
+Each context offers its data as a data product with declared ports (ADR-127), listed in the catalog `ddc_catalog`
+(ADR-129). Analysts read the `<context>_published` views (ADR-128), never the internal tables. `Account.owner` is
+personal data (`@PersonalData`, ADR-131), and `MoneyDeposited` carries its business time (`@EventTime`, ADR-130).
+
+| Context | Aggregates, processes, processors | Schema | Publishes | Reacts to |
+|---|---|---|---|---|
+| `accounts` | `Account` (with `Card`), `account-summary`, `statement-worker`, `FraudWatch`, `PaymentsFeedTranslator` | `accounts` | `ledger`, `cards` | `payments-feed` rows (translated, ADR-124), the commands of `TransferProcess` |
+| `transfers` | `Transfer`, `TransferProcess` | `transfers` | `transfers` | `ledger` (`MoneyWithdrawn`, `MoneyDeposited`) |
+| `notifications` | `customer-notifier` | `notifications` | none | `ledger` |
+| `reporting` | `daily-balances` (a consumer-aligned data product) | `reporting` | `reporting_published.daily_balances` | `accounts_published` views and `ledger` only |
+
+`payments-feed` is an external system: its rows enter `accounts` only through `PaymentsFeedTranslator`, which turns each
+row into a `Deposit` command keyed by the feed's message ID (ADR-124, ADR-117).
+
 ## Aggregates
 
 | Aggregate | Identity | Fields | Point in time |

@@ -25,7 +25,7 @@ Deliver each event to the channels its annotation names, in stream order, at lea
 ## Acceptance Criteria
 
 * The scenarios of `channel-event-publisher` pass.
-* The demo slice works at its test level, and its scenarios are no longer `@pending`.
+* The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks
 

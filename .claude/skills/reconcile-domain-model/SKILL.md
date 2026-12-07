@@ -53,9 +53,41 @@ here. Every use case also needs a process step (`processes/S<NN>-*.md`, called b
 its own `## Use Cases` table; `use_cases.md` lists neither processes nor scenario files, because the processes and the
 folder layout already say which belong to a use case (`ActorProcessUseCaseArchitectureTest`, `SpecificationLayoutTest`).
 
+## Event Storming from scenarios (ADR-122)
+
+Before the model changes, derive the context's timeline in `event_storming.md` (beside `model.md`) from all its
+scenario files. Write each piece in the glossary's words, events in the past tense and commands in the imperative
+(`naming`).
+
+| Scenario evidence | Timeline piece | Goes to |
+|---|---|---|
+| The actor of the When | Actor | `use_cases.md`, `doc/design/domain/actors.md` |
+| The action of the When | Command | Commands table of `model.md` (actor, aggregate, events, failures, ADR-44) |
+| What the Then states happened | Domain event (past tense) | Events table of `model.md`, with its channel |
+| The Given | Earlier events (given events, when a command, then events, ADR-96) | the aggregate's test |
+| "Whenever X, then Y", a step nobody commands | Policy | Processes table: a process manager, a consumer-group handler, or a deadline |
+| A read in the Then | Read model | current, history, or typed views (ADR-108, ADR-109) |
+| A system outside the context | External system | a translator in `adapter/in/<source>` (ADR-124) |
+| The nouns the events change | Aggregate (with entities and value objects) | Aggregates table of `model.md` |
+| An open question | Hotspot | `doc/design/open_issues.md` |
+
+Then find the boundaries:
+
+* **Pivotal events** (an event after which the work or its owner changes, like `TransferRequested`) and **changes of
+  persona** mark context boundaries. A context is no smaller than one aggregate with its services and no larger than
+  one cohesive bounded context (`constr~contexts-work-as-microservices~1`). When unsure, keep it coarser: splitting a
+  context later is easier than merging two.
+* **One event changes one aggregate.** An event that changes two is two events, or a missing aggregate.
+* **A rule that needs two aggregates** is a domain service of the context (`specify-domain-classes`), or a process
+  manager when it spans transactions.
+* **Between contexts, react to events** (the publisher's Event API is the published language, ADR-123); inside a
+  context, a use case orchestrates (ADR-47).
+
+Rewind Bank's `doc/demo/rewind-bank/event_storming.md` is the worked example.
+
 ## Sequence and handoff
 
-1. Map each scenario: file, `scn~` ID, requirement, context, use case.
+1. Map each scenario: file, `scn~` ID, requirement, context, use case; update the context's `event_storming.md` timeline.
 2. List the gaps (terms, aggregates, values, invariants, use case, failures, process step) before editing.
 3. Update glossary and `model.md` first, then `entity_model_relationship.md`, `use_cases.md`, and the process.
 4. When an actor, boundary, entity, relationship, cardinality, or process step changed, run `reconcile-diagrams`.

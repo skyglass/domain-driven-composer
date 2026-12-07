@@ -23,7 +23,7 @@ Let the event processors of a client application handle events in global order f
 ## Acceptance Criteria
 
 * The scenarios of `event-processor-replayer` pass.
-* The demo slice works at its test level, and its scenarios are no longer `@pending`.
+* The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks
 

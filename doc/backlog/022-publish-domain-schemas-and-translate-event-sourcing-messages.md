@@ -30,6 +30,9 @@ Let clients that do not use the generated repositories send event-sourcing messa
 ## Tasks
 
 - [ ] Write the publication, the translation, and the tests.
+- [ ] Write Rewind Bank's `PaymentsFeedTranslator` in `adapter/in/payments-feed` of `accounts` (ADR-124): feed rows
+      become `Deposit` commands keyed by the feed's message ID; add the ArchUnit rule that no domain package depends on
+      a foreign format or another context's domain, and promote ADR-124 to `draft`.
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 
@@ -37,6 +40,7 @@ Let clients that do not use the generated repositories send event-sourcing messa
 
 * req~translate-event-sourcing-messages-into-sql~1
 * req~record-the-source-of-every-event~1
+* dsn~anti-corruption-layer-at-foreign-boundaries~1
 
 ## Planning Audit
 

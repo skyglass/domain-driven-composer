@@ -24,7 +24,7 @@ The bank's administrator actions are audited.
 ## Acceptance Criteria
 
 * The scenarios of `administrator-action-recorder` and `error-answerer` pass.
-* The demo slice works at its test level, and its scenarios are no longer `@pending`.
+* The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks
 

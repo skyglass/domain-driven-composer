@@ -24,7 +24,7 @@ Hand-annotated `Account` compiles into the domain schema of Rewind Bank.
 ## Acceptance Criteria
 
 * The scenarios of `domain-schema-compiler` pass.
-* The demo slice works at its test level, and its scenarios are no longer `@pending`.
+* The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks
 

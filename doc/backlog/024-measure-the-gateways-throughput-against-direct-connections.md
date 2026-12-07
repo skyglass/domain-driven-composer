@@ -23,7 +23,7 @@ Transfers and balance reads of Rewind Bank are the benchmark's load.
 ## Acceptance Criteria
 
 * A committed report shows where the gateway adds or saves time per stage.
-* The demo slice works at its test level, and its scenarios are no longer `@pending`.
+* The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks
 

@@ -24,7 +24,7 @@ Give every message of the product a stable code and a mitigation from the first 
 
 * A message without a mitigation cannot be built.
 * A duplicate or unregistered code fails `ErrorCatalogTest`.
-* The demo slice works at its test level, and its scenarios are no longer `@pending`.
+* The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks
 

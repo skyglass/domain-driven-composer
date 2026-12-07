@@ -30,6 +30,8 @@ Journal every committed transaction of a journaled schema on the reference and a
 
 - [ ] Write the replication port and its PostgreSQL implementation.
 - [ ] Write `JournalEntry`, `Subscriber`, the apply job.
+- [ ] Report the replication lag as the freshness of each replicated data product (ADR-127,
+      `measure-the-service-levels-of-every-data-product`).
 - [ ] Promote ADR-62, ADR-63, ADR-64 to `draft`.
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.

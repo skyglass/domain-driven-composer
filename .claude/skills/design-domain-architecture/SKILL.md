@@ -228,6 +228,28 @@ its own dog food. Before placing any state or lifecycle, answer these questions:
 When a design cannot follow this rule, write down why in the changeset, and get the maintainer's confirmation before
 writing code.
 
+## Contexts that work as microservices (`constr~contexts-work-as-microservices~1`)
+
+The client application and the gateway are not microservices, but each bounded context behaves like one, so it scales,
+fails, and evolves on its own:
+
+* **Size:** no smaller than one aggregate with its application and domain services, no larger than one cohesive
+  bounded context. If one context's failure would stop two business capabilities, it is too coarse. When unsure,
+  start coarser.
+* **Own data:** its tables live in its own schema (ADR-126). Another context never reads them; it reacts to the
+  context's events or calls its application services.
+* **Two contracts:** the Service API is its use cases (the commands of the timeline); the Event API is the events it
+  publishes (ADR-123). A published message is a thin projection of the internal event (ADR-125).
+* **Anti-corruption layer:** a foreign message, from another context or an external system, is translated in
+  `adapter/in/<source>` into the context's own commands, keyed by the source's message ID (ADR-124). The translator
+  holds translation only, no business rule.
+* **Cloud-native instance:** stateless (ADR-100), configuration from outside, the database as an attached service
+  through its plugin (ADR-56), fast start, and claims released on shutdown.
+
+The chapter vocabulary maps onto ours: an event notifier is an aggregate or process that publishes on a channel; a
+reactive component is a consumer group's handler or a process manager; the event backbone is the gateway's channels
+and outbox (ADR-78); event choreography is a policy that reacts to events (ADR-53).
+
 ## Orchestrate or react (ADR-47, ADR-53)
 
 * **Orchestrate** in a use case when the steps need order, completeness, or compensation (the leader's startup

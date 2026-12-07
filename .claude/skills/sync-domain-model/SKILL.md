@@ -67,6 +67,27 @@ Change the documents in the same commit as the code:
    qualified glossary term, lifecycle, or meaning is materially different;
    document the distinction and mapping explicitly.
 
+### From the model to the annotated code (ADR-82, ADR-122)
+
+The composer generates the annotated shape from `model.md`; the developer writes only the rules in the subclass. Each
+timeline piece of `event_storming.md` has one place in the model and one annotated form in the code:
+
+| Timeline piece | `model.md` | Generated or annotated code |
+|---|---|---|
+| Domain event | Events table, with version and channel | event record; `@EventSourcingHandler` in `<Aggregate>Base` |
+| Command with its actor | Commands table | command record with `@TargetAggregateId`; abstract `@CommandHandler` |
+| Aggregate | Aggregates table | `@Aggregate` `<Aggregate>Base`, `@AggregateIdentifier`, `@AggregateMember` and `@EntityId` for entities, `@Aggregate(snapshotEvery)` |
+| Policy over several aggregates and transactions | Processes table, kind "process manager" | `<Process>Base` with `@ProcessManager`, `@StartsProcess`, `@ProcessEventHandler(associationProperty)`, `@EndsProcess` |
+| Policy that reacts to every event of a channel | Processes table, kind "event processor" or "channel consumer" | handler base with `@ConsumerGroup`; `@SkipOnReplay` when the effect is outside the database |
+| Deadline | Actors table | `@DeadlineHandler` (ADR-112) |
+| Actor host settings | Actors table | `@EventSourcedActor`, `@ActorSettings`, `@ActorMessageHandler` (ADR-119) |
+| Read model | Point in time column, typed views | generated current, history, and typed-view tables (ADR-108, ADR-109) |
+| External system | Bounded Contexts table, "Reacts to" | hand-written translator in `adapter/in/<source>` (ADR-124) |
+| Domain service | `model.md`, domain services | `@DomainService` class, stateless, no infrastructure |
+| Bounded context | Bounded Contexts table | module and package, its own schema (ADR-126), its Event API slice (ADR-123) |
+
+A Code Mapping row exists for every generated base and for the developer's subclass.
+
 ### Required scenario-and-rule synchronization
 
 For every changed or recovered executable Gherkin scenario or structured

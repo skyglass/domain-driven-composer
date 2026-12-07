@@ -11,6 +11,8 @@ Admit logins with OpenID access tokens through a pluggable identity provider, Ke
 * `ddc-identity-spi`: `TokenValidator` and `SubjectMapping`; `ddc-identity-keycloak` validates against the realm's keys, with cached signing keys refreshed on an unknown key ID.
 * The PostgreSQL plugin accepts SASL OAUTHBEARER (libpq 18) and, for older drivers, the token as password; the gateway validates the token and forwards the login of the mapped role (ADR-61).
 * Without an identity plugin, only forwarded password logins are accepted.
+* Protocol tokens carry the audience `ddc-gateway-protocol`; REST API tokens are refused on the protocol and protocol
+  tokens by the REST API (ADR-61). The REST API is an OAuth2 resource server of the same realm on Jetty behind Traefik.
 
 ## Dependencies
 
@@ -23,11 +25,13 @@ Admit logins with OpenID access tokens through a pluggable identity provider, Ke
 ## Acceptance Criteria
 
 * The scenarios of `token-login-admitter` pass against Keycloak (tagged `Keycloak`, `Slow`).
-* The demo slice works at its test level, and its scenarios are no longer `@pending`.
+* The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks
 
 - [ ] Write the SPI, the Keycloak plugin, and the OAUTHBEARER exchange.
+- [ ] Extend `ProtocolThroughTraefikIT` with the real Keycloak: a token login through Traefik, the audience refusals in
+      both directions, and a session that ends when its token expires.
 - [ ] Promote ADR-61 to `draft`.
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.

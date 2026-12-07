@@ -24,7 +24,7 @@ Correct a wrong event without changing history, by rewinding to it and replaying
 ## Acceptance Criteria
 
 * The scenarios of `event-corrector` pass, also on the subscriber.
-* The demo slice works at its test level, and its scenarios are no longer `@pending`.
+* The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks
 

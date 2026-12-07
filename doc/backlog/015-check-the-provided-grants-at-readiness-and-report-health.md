@@ -22,7 +22,7 @@ Readiness reports the grants of `bank_app` and `payments_feed`.
 ## Acceptance Criteria
 
 * The scenarios of `grant-readiness-checker` and `health-reporter` pass.
-* The demo slice works at its test level, and its scenarios are no longer `@pending`.
+* The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks
 

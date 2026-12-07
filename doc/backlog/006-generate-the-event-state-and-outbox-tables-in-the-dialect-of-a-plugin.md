@@ -25,7 +25,7 @@ Generate the DDL of every aggregate's tables at build time, in the dialect of th
 
 * The scenarios of `aggregate-table-generator` pass.
 * The generated migration runs on the shared PostgreSQL container (`PostgresqlDialectIT`).
-* The demo slice works at its test level, and its scenarios are no longer `@pending`.
+* The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks
 

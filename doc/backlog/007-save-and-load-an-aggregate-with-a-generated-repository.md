@@ -8,11 +8,12 @@ Generate a domain repository per aggregate that saves new events, the state, and
 
 ## Design (proposed, to be confirmed with the maintainer)
 
-* The aggregate root records pending events (`AggregateRoot<ID>` of `ddc-model`: `apply(event)`, `pendingEvents()`, `version()`); the developer writes `on(OrderPlaced)` handlers, the domain rules stay in the aggregate (ADR-19).
+* The aggregate root records pending events (`AggregateRoot<ID>` of `ddc-model`: `apply(event)`, `pendingEvents()`, `version()`); the developer writes `@EventSourcingHandler` methods such as `on(MoneyDeposited)`, the domain rules stay in the aggregate (ADR-19).
 * The generated `<Aggregate>Repository(DataSource)` builds its statements with the dialect at build time: `INSERT` events (expected version checked by the primary key `(stream_id, version)` and `SELECT ... FOR UPDATE` of the state row), close and open the state's validity period, `INSERT` outbox rows, in one transaction (ADR-43, ADR-71).
 * `save` returns `SaveResult(version, globalPosition, recordedAt)` (ADR-69); a conflict throws `ConcurrencyConflictException` with both versions; a known idempotency key returns the stored result.
 * `load(id)` reads the stream in version order and replays it into a new root through its event-sourcing handlers; absent when there are no events.
 * `ddc-client` gets the `CommandGateway`: it loads the target aggregate, runs its command handler, and saves it (ADR-81).
+* `AggregateTransactionIT` joins the smoke set of `scripts/affected-tests.py`.
 
 ## Dependencies
 
@@ -32,6 +33,7 @@ Generate a domain repository per aggregate that saves new events, the state, and
 - [ ] Write `AggregateRoot` and the repository generator.
 - [ ] Write `AggregateTransactionIT` (smoke set).
 - [ ] Promote ADR-43, ADR-69, ADR-71 to `draft`.
+- [ ] Add `AggregateTransactionIT` to the smoke set.
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 

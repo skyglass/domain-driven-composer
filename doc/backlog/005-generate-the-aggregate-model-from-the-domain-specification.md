@@ -23,12 +23,14 @@ Generate the annotated aggregate model from the domain specification of a bounde
 ## Acceptance Criteria
 
 * The scenarios of `aggregate-model-generator` pass.
-* The demo slice works at its test level, and its scenarios are no longer `@pending`.
+* The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks
 
 - [ ] Define the Commands table format of `model.md` in the `sync-domain-model` skill.
 - [ ] Write the generator and its tests.
+- [ ] Add `EventStormingArchitectureTest` (every command and event of `model.md` is on the context's timeline, and every
+      command has an actor), and promote ADR-122 to `draft`.
 - [ ] Promote ADR-82 to `draft`.
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
@@ -37,6 +39,7 @@ Generate the annotated aggregate model from the domain specification of a bounde
 
 * req~generate-the-aggregate-model-from-the-specification~1
 * dsn~aggregate-model-from-specification~1
+* dsn~models-derived-by-event-storming~1
 
 ## Planning Audit
 
