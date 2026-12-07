@@ -1,11 +1,11 @@
 # The full build of the project (ADR-34). It stays disabled between runs: daily-ci.yml enables it, starts it once a day on
-# master, and daily-ci-result.yml disables it again, so a push or a pull request uses no GitHub Actions minutes and
+# main, and daily-ci-result.yml disables it again, so a push or a pull request uses no GitHub Actions minutes and
 # scripts/local-ci.sh is the check of every change. Only the daily run (workflow_dispatch) includes the Slow tests.
 name: CI Build
 on:
   push:
     branches:
-      - master
+      - main
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:

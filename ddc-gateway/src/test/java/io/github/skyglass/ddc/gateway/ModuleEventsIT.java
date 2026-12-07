@@ -122,8 +122,11 @@ class ModuleEventsIT {
     @Test
     void hasTheEffectOfAResentEventOnce() {
         final var event = new TestModuleEvent(UUID.randomUUID(), 0);
+        // A resend is a new object with the same ID: Spring Modulith tracks a publication in progress by the event
+        // instance, so publishing one instance twice would make the two deliveries share one registry entry.
+        final var resent = new TestModuleEvent(event.eventId(), 0);
         transactions.executeWithoutResult(status -> events.publishEvent(event));
-        transactions.executeWithoutResult(status -> events.publishEvent(event));
+        transactions.executeWithoutResult(status -> events.publishEvent(resent));
         await().atMost(DELIVERY).until(() -> completedPublications(event) == 2);
         assertThat(effects(event)).isEqualTo(1);
     }
