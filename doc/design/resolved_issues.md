@@ -158,3 +158,12 @@ reference setup finished, and the plan follows its finished path for PostgreSQL 
 * The demo works in OS-1, after the PostgreSQL path: issues 033 to 033.3 (OS-1), 033.4 (OS-2). The demo and container
   tests run Apache Polaris on SeaweedFS. The gateway's own SQL engine and the read-only catalog for external engines are
   dropped, because the customer's catalog already serves its own engines.
+
+## Decided: replicable virtual schemas with their own transaction log (2026-12-07)
+
+* Replaces the previous entry of the same day: `BASED ON ICEBERG` only copies a customer's namespace once; the schema has
+  its own transaction log in object storage, written only through the gateway, in the proprietary format (the first
+  demo) or the Iceberg-compatible format with the gateway's own catalog; the PostgreSQL adapters of both formats form the
+  module `ddc-database-postgresql-transaction-logs` of the PostgreSQL provider's distribution (ADR-154, ADR-156).
+* The proprietary log is also the log of journaled schemas (`replicate-a-journaled-schema-to-a-subscriber-database`);
+  ADR-62 is superseded. Issues 033 to 033.4 (OS-1), 033.5 (OS-2).

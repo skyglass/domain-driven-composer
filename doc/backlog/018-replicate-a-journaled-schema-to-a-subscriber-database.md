@@ -9,12 +9,16 @@ Journal every committed transaction of a journaled schema on the reference and a
 ## Design (proposed, to be confirmed with the maintainer)
 
 * `ReplicationPort` in the SPI; the PostgreSQL plugin reads committed transactions with logical decoding (`pgoutput`, a publication of the journaled schema's tables, a replication slot) under the DBA-provided replication role.
-* `replication` appends each transaction as a `JournalEntry` event in the configuration database (ADR-62) and applies entries to each `Subscriber` (an event-sourced aggregate) with its applied position in the same transaction (ADR-64); one instance applies (ADR-63, one instance in OS-1).
+* `replication` appends each transaction as an entry of the schema's transaction log in object storage, in the
+  proprietary format (ADR-156), and the PostgreSQL adapter of `ddc-database-postgresql-transaction-logs` applies the entries to each
+  `Subscriber` (an event-sourced aggregate) with its applied position in the same transaction (ADR-64); one instance
+  applies (ADR-63, one instance in OS-1). The module and its adapter come from `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`; this issue adds the capture of the reference by logical decoding.
 * The generated migrations run on the subscriber before any apply.
 
 ## Dependencies
 
 * `deliver-events-to-their-channels`
+* `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`
 * `check-the-provided-grants-at-readiness-and-report-health`
 
 ## Demo Slice (Rewind Bank)
@@ -32,14 +36,14 @@ Journal every committed transaction of a journaled schema on the reference and a
 - [ ] Write `JournalEntry`, `Subscriber`, the apply job.
 - [ ] Report the replication lag as the freshness of each replicated data product (ADR-127,
       `measure-the-service-levels-of-every-data-product`).
-- [ ] Promote ADR-62, ADR-63, ADR-64 to `draft`.
+- [ ] Promote ADR-156 (its proprietary format), ADR-63, and ADR-64 to `draft`.
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 
 ## Trace Targets
 
+* dsn~transaction-log-in-object-storage~1
 * req~replicate-journaled-schemas-to-subscribers~1
-* dsn~journal-in-configuration-database~1
 * dsn~applied-position-in-subscriber~1
 
 ## Planning Audit

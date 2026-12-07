@@ -5,6 +5,7 @@
 | `ddc-errors` | error codes with mitigations | |
 | `ddc-database-spi` | `DatabaseProvider` (ADR-151), with the optional ports `SqlDialect`, `WireProtocolServer`, `LoginForwarder`, `GrantInspector`, `ReplicationPort`, `ChannelNotifier` | `ddc-errors` |
 | `ddc-database-postgresql` | the PostgreSQL provider, the first of the pluggable database providers | `ddc-database-spi` |
+| `ddc-database-postgresql-transaction-logs` (planned, created by `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`) | the PostgreSQL adapters of both transaction log formats, part of the PostgreSQL provider's distribution (ADR-156) | `ddc-database-spi` |
 | `ddc-identity-spi`, `ddc-identity-keycloak` | token validation, subject mapping | `ddc-errors` |
 | `ddc-model` | annotations, `AggregateLifecycle`, domain schema, event envelope, REST model | |
 | `ddc-composer` | annotation processor: model from specification, domain schema, repositories, DDL | `ddc-model`, `ddc-database-spi` |

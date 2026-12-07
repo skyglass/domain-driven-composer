@@ -1295,32 +1295,28 @@ Status: proposed
 Covers:
 - `constr~database-neutral-core~1`
 
-#### ADR-154: A replicable virtual schema keeps its transaction log in the customer's Iceberg tables
-`dsn~iceberg-transaction-log-with-postgresql-replicas~1`
+#### ADR-154: A replicable virtual schema has its own transaction log, written only through the gateway
+`dsn~replicable-virtual-schemas~1`
 
-A customer's existing Apache Iceberg installation becomes a replicable virtual schema with PostgreSQL databases as its
-reference and subscribers (maintainer, 2026-12-07), as the reference path does with its journal:
+A replicable virtual schema is a schema whose PostgreSQL databases, its reference and its subscribers, follow a
+transaction log that only the gateway writes (maintainer, 2026-12-07):
 
-* **Any catalog of the customer's.** The gateway speaks only the Iceberg REST Catalog specification and requires its
-  multi-table commit (`POST /v1/{prefix}/transactions/commit`); a catalog without it keeps readiness down with an error
-  code and a mitigation. The demo and the container tests run Apache Polaris on SeaweedFS (ADR-155).
-* **Based on the existing tables.** `CREATE REPLICABLE VIRTUAL SCHEMA <schema> USING POSTGRESQL AT <reference>
-  [, <subscriber> ...] BASED ON ICEBERG <catalog connection>.<namespace>` takes the namespace's tables as of one Iceberg
-  snapshot, copies their structure and rows into the reference and every subscriber, and records that snapshot as the
-  log's start.
-* **The Iceberg log decides.** Every write of a client through the gateway is committed to the namespace in one
-  multi-table catalog transaction: an append to the schema's append-only transaction log table, each entry with its
-  idempotency key (ADR-117) and its checksum chained to the previous one (ADR-80). That commit is the transaction's
-  commit and the source of truth; a conflict refuses it with an error code and a mitigation.
-* **PostgreSQL replicas follow the log.** The reference and every subscriber apply the committed entries in log order,
-  exactly once, each verifying the chained checksum; a lagging or rebuilt database replays from the start snapshot.
-  Reads are served by the reference or a subscriber, writes go to the log.
-* **Authorization.** The client's own login reaches PostgreSQL (ADR-145); the gateway's catalog credential is a secret
-  reference read from Vault (ADR-137), and the catalog's own grants still decide what that credential may do.
+* **The statement.** `CREATE REPLICABLE VIRTUAL SCHEMA <schema> USING POSTGRESQL AT <reference> [, <subscriber> ...]
+  [WITH TRANSACTION_LOG = 'PROPRIETARY' | 'ICEBERG'] [BASED ON ICEBERG <catalog connection>.<namespace>]`, through the
+  gateway; `PROPRIETARY` is the default, and `DROP REPLICABLE VIRTUAL SCHEMA` ends the declaration.
+* **Based on an existing Iceberg installation.** `BASED ON ICEBERG` reads a customer's namespace through its REST
+  catalog as of one Iceberg snapshot and copies its structure and rows into the schema's log start and into every
+  database. Afterwards the schema is completely independent of that installation: nothing is written to it, and later
+  changes there do not reach the schema. The demo and the container tests run Apache Polaris on SeaweedFS (ADR-155).
+* **Writes only through the gateway, log first.** Every write of a client is committed to the schema's transaction log
+  (ADR-156) with its idempotency key (ADR-117) and its checksum chained to the previous entry (ADR-80); that commit is
+  the transaction's commit. The reference and every subscriber then apply the entries in log order, exactly once. In each
+  database only the gateway's synchronization user may write the schema; a deviation turns readiness down.
+* **Authorization.** The client's own login reaches PostgreSQL (ADR-145); the credentials of the source catalog and of
+  the log's storage are secret references read from Vault (ADR-137).
 
-Considered and rejected: the gateway as the catalog with an atomic save across object storage and PostgreSQL (recorded
-earlier on 2026-12-07), because a customer's existing installation keeps its own catalog; the PostgreSQL reference
-deciding first, because the reference commit and the Iceberg append could disagree after a failure.
+Considered and rejected: the gateway as catalog of the customer's own tables and the customer's catalog as the log
+(both recorded earlier on 2026-12-07), because the schema must not depend on the installation it started from.
 
 Status: proposed
 
@@ -1350,14 +1346,45 @@ Status: proposed
 Covers:
 - `constr~database-neutral-core~1`
 
+#### ADR-156: The transaction log of replicable schemas lives in object storage, in one of two formats
+`dsn~transaction-log-in-object-storage~1`
+
+Every replicable schema, a journaled schema of `replicate-a-journaled-schema-to-a-subscriber-database` and a replicable
+virtual schema (ADR-154) alike, keeps its transaction log in object storage behind one `TransactionLog` port in the
+gateway's `replication` module, on the storage port of ADR-155 (maintainer, 2026-12-07). It supersedes ADR-62.
+
+* **Proprietary format, the first:** each batch of entries is a new, immutable object written with a conditional create
+  (`If-None-Match: *`) at the key of its first position, so two writers can never both claim a position; the object holds
+  the entries, their position range, and their chained checksums. Order and leadership stay with the partitions and their
+  owners (ADR-138).
+* **Iceberg-compatible format:** the entries are rows of an append-only Iceberg table in object storage, readable by any
+  Iceberg reader. Its catalog is the gateway's own: each table's pointer to its current metadata file is an event-sourced
+  aggregate of the configuration database (ADR-77), and a commit writes the files first, then swaps the pointer, checked
+  against the snapshot it expected, in one transaction of the configuration database.
+* **PostgreSQL adapters of both formats** read the entries and apply them to a PostgreSQL database, each with its
+  processed position in the same transaction (ADR-118) and the checksum verified (ADR-80). They form the module
+  `ddc-database-postgresql-transaction-logs`, part of the PostgreSQL provider's distribution and kept as a separate Maven module for now.
+
+Considered and rejected: the journal in the configuration database (ADR-62), which every instance and replica would
+depend on; the customer's Iceberg catalog as the log's catalog, which would tie the log to the installation it started
+from.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+- `constr~database-neutral-core~1`
+
 ## Replication
 
 #### ADR-62: The journal of journaled schemas lives in the configuration database
 `dsn~journal-in-configuration-database~1`
 
+Superseded on 2026-12-07 by ADR-156: the transaction log lives in object storage.
+
 Committed transactions of journaled schemas, read through the plugin's `ReplicationPort` (logical decoding for PostgreSQL), are appended to an event table of the configuration database, behind a journal port, so the journal survives an outage of the reference. A highly available configuration database is a deployment requirement. An embedded consensus log is considered only if a measured decision shows the configuration database cannot carry it.
 
-Status: proposed
+Status: superseded by ADR-156
 
 Covers:
 - `constr~horizontal-scalability~1`
