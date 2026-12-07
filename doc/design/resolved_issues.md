@@ -82,9 +82,9 @@ Replication still reads committed transactions (ADR-62, ADR-80); a buffered sche
 
 ## Decided: Keycloak authorization, the test environment, and the demo (2026-12-07)
 
-After the reference setup the maintainer named: two keys for every statement, Keycloak client roles per schema and
-PostgreSQL grants on the client's own `NOLOGIN` role reached by `SET ROLE`, with a grant snapshot kept as events
-(`authorize-clients-with-keycloak-roles-and-postgresql-grants`); realm roles for the administration API
+After the reference setup the maintainer named: Keycloak admits clients by the role `ddc-gateway-client`, and
+PostgreSQL alone authorizes by each client role's grants, with no delegation role (`authorize-clients-with-keycloak-roles-and-postgresql-grants`,
+superseded in part on the same day, below); realm roles for the administration API
 (`secure-the-administration-api-with-keycloak-roles`); one realm file for the tests and the demo, a shared reused
 Keycloak, and Vault in the test environment (`share-a-real-keycloak-and-vault-in-the-test-environment`); Keycloak with
 that realm and Vault in the demo (`run-the-first-orientation-scenario-with-rewind-bank`).
@@ -97,3 +97,19 @@ that realm and Vault in the demo (`run-the-first-orientation-scenario-with-rewin
   (ADR-133, 012, 025).
 * P4: the demo and the deployment view include Vault (025).
 * P5: 012 depends on `read-every-secret-through-secret-references-from-vault`.
+
+## Decided: follow the reference path for PostgreSQL first, event sourcing afterwards (2026-12-07)
+
+The maintainer: the gateway delegates authorization to the database and uses Keycloak as the authorization server, as the
+reference setup finished, and the plan follows its finished path for PostgreSQL before the event-sourcing side starts.
+
+* `PLAN.md` names the next issues in that order: the platform, secrets, the test environment, error codes, the threat
+  model, degraded operation, the REST foundation, the administration API's roles, the HTTP/2 proof on Jetty through
+  Traefik, secret rotation, leader-only jobs, the schema configuration, the driver probe, the pass-through, the
+  readiness grant check, the OpenID login probe, the token login, admission, DBA fixtures, and the change-visibility
+  probe.
+* PostgreSQL authorizes and the DBA grants; Keycloak issues tokens and admits; no delegation role and no `SET ROLE`
+  (ADR-58, ADR-61, ADR-145). The grant snapshot is needed only for asynchronous writes (ADR-146, 014.7).
+* The target after that: replicable schemas, as the reference aims, with annotations that turn a replicable schema into
+  a time-series schema powered by event sourcing (the composer issues from `describe-aggregates-with-annotations-and-
+  compile-a-domain-schema` on, and `replicate-a-journaled-schema-to-a-subscriber-database`).

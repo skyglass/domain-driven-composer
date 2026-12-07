@@ -9,7 +9,7 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
 ## Design (proposed, to be confirmed with the maintainer)
 
 * `WireProtocolServer` and `LoginForwarder` in the SPI; the PostgreSQL plugin relays startup, `SSLRequest`, SCRAM authentication end to end (the gateway never sees a reusable secret), simple and extended query, `COPY`, and `CancelRequest` (ADR-57, ADR-58).
-* The gateway's `intake` module accepts connections on virtual threads and uses `ClientSession` for its lifecycle; the reference is the one the configuration names.
+* The gateway's `intake` module accepts connections on virtual threads and uses `ClientSession` for its lifecycle; the reference is the one `ddc-schemas.yml` names for the schema; the gateway keeps no state of its own for a session beyond its connection.
 * The generated repositories and any SQL tool work through the gateway unchanged.
 * The protocol is served by a protocol connector of the instance's Jetty server, a `ConnectionFactory` on its own port
   (`ddc.gateway.protocol.port`, 5432 by default) that answers `SSLRequest` and direct TLS with the gateway's certificate
@@ -21,7 +21,8 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
 
 ## Dependencies
 
-* `keep-the-gateways-configuration-as-events-in-a-configuration-database`
+* `declare-each-schemas-configuration-and-route-statements-by-it`
+* `probe-which-protocol-postgresql-drivers-speak`
 * `read-every-secret-through-secret-references-from-vault`
 
 ## Demo Slice (Rewind Bank)

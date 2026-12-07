@@ -4,39 +4,64 @@
 
 ## Goal
 
-Admit logins with OpenID access tokens through a pluggable identity provider, Keycloak first.
+Make PostgreSQL the authority over who a client is and what it may do: the gateway forwards every login a client already
+uses, PostgreSQL authenticates it, maps it to its role, and that role's grants decide; Keycloak issues the tokens and
+can only refuse a client (maintainer, 2026-12-07, after the reference setup: "gateway delegates authorization to
+database and use keycloak as authorization server").
 
 ## Design (proposed, to be confirmed with the maintainer)
 
-* `ddc-identity-spi`: `TokenValidator` and `SubjectMapping`; `ddc-identity-keycloak` validates against the realm's keys, with cached signing keys refreshed on an unknown key ID.
-* The PostgreSQL plugin accepts SASL OAUTHBEARER (libpq 18) and, for older drivers, the token as password; the gateway validates the token and forwards the login of the mapped role (ADR-61).
-* Without an identity plugin, only forwarded password logins are accepted.
-* An application may also log in with its client ID as the user and its client secret as the password: the gateway
-  gets the client's token from Keycloak (client credentials grant), renews it before it expires, and never stores or
-  logs the secret (ADR-58, ADR-136).
-* Protocol tokens carry the audience `ddc-gateway-protocol`; REST API tokens are refused on the protocol and protocol
-  tokens by the REST API (ADR-61). The REST API is an OAuth2 resource server of the same realm on Jetty behind Traefik.
+* **Every login forwarded, nothing changed for the client:** a SCRAM password login is relayed end to end (ADR-58); an
+  OpenID access token is forwarded to PostgreSQL 18 with SASL OAUTHBEARER, where the validator module of
+  `probe-postgresqls-openid-login` checks it and `pg_ident.conf` maps its subject to the client's role. A driver that
+  cannot send OAUTHBEARER passes the token as its password; the gateway forwards it to PostgreSQL as OAUTHBEARER.
+* **Password logins, one kind per installation:** a user and a password arrive the same way for a database password and
+  for a client secret, so `ddc.gateway.protocol.password-logins` decides: `postgresql` (default) relays them to
+  PostgreSQL; `client-secret` exchanges the secret at Keycloak for the client's token (client credentials grant) and
+  logs into PostgreSQL with it. A password never reaches a system it was not meant for (ADR-58, ADR-136).
+* **Three layers, each with one owner:** identity is Keycloak's (tokens, disabled accounts, sessions); admission is
+  Keycloak's and can only refuse (`authorize-clients-with-keycloak-roles-and-postgresql-grants`); grants are
+  PostgreSQL's alone, and Keycloak's roles never grant a right on data.
+* **The token as it is:** the gateway checks a forwarded token's signature, issuer, and expiry as extra proof that can
+  only refuse, never its audience, which is PostgreSQL's validator to check; no token exchange unless the probe shows
+  PostgreSQL refuses the audience.
+* **The client's role from PostgreSQL:** the gateway learns it from the session (`current_user`), never from a map of
+  its own; PostgreSQL's audit names the real role.
+* **A long session and its token:** if the probe shows PostgreSQL checks a token only at login, the gateway ends a
+  token session itself when the token cannot be renewed, and at the admission check.
+* **No delegation:** the gateway holds no role that can act as a client (`SET ROLE`); readiness stays down while a
+  gateway user is a member of a client role, naming it.
+* **A refused login for an unknown subject** tells the operator, never the client, which subject to map, so the DBA can
+  copy it.
+* `ddc-identity-spi` keeps the provider replaceable (ADR-61); `ddc-identity-keycloak` is the first.
 
 ## Dependencies
 
 * `pass-postgresql-statements-through-with-the-clients-own-login`
 * `share-a-real-keycloak-and-vault-in-the-test-environment`
+* `probe-postgresqls-openid-login`
 
 ## Demo Slice (Rewind Bank)
 
-`bank-app` logs in with a Keycloak token.
+`bank-app` logs in with its Keycloak token and works as the role `bank_app`; Ben logs in with his database password;
+`payments-feed` logs in with its client ID and secret on an installation set to `client-secret`.
 
 ## Acceptance Criteria
 
-* The scenarios of `token-login-admitter` pass against Keycloak (tagged `Keycloak`, `Slow`).
+* The scenarios of `req~log-in-with-an-openid-token~1` pass against the real Keycloak and PostgreSQL (`Keycloak`,
+  `Slow`): a token login, a token as password, a SCRAM login, a client-secret login, an expired token, a refused subject,
+  and a session that ends when its token cannot be renewed.
+* `current_user` of every session is the client's own role, and no gateway user is a member of a client role.
+* ADR-58 and ADR-61 are `draft`, each with `Needs` and a test traced to it.
 * The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks
 
-- [ ] Write the SPI, the Keycloak plugin, and the OAUTHBEARER exchange.
-- [ ] Extend `ProtocolThroughTraefikIT` with the real Keycloak: a token login through Traefik, the audience refusals in
-      both directions, a session that ends when its token expires, and a client-secret login whose token is renewed.
-- [ ] Promote ADR-61 to `draft`.
+- [ ] Specify the requirement and its scenarios (`@pending` first).
+- [ ] Write the OAUTHBEARER forwarding, the password-logins setting, and the client-secret exchange.
+- [ ] Extend `ProtocolThroughTraefikIT` with the real Keycloak: each login kind through Traefik.
+- [ ] Write the DBA's guide page: `pg_hba.conf`, the validator, `pg_ident.conf`, and each client's role.
+- [ ] Promote ADR-58 and ADR-61 to `draft`.
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 

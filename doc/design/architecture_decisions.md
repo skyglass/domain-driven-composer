@@ -1059,13 +1059,16 @@ Covers:
 #### ADR-58: A client logs into the database with its own login, which the gateway forwards
 `dsn~forwarded-client-login~1`
 
-Password (SCRAM) logins are relayed end to end; the gateway never sees a reusable secret and has no login of its own for client sessions.
+Every login a client already uses is forwarded, and PostgreSQL authenticates it: SCRAM password logins are relayed end
+to end, and OpenID tokens are forwarded with SASL OAUTHBEARER (ADR-61). The gateway has no login of its own for client
+sessions and holds no role that can act as a client.
 
-With an identity plugin (ADR-61), an application may also log in with its OpenID client ID as the user and its client
-secret as the password (maintainer, 2026-12-07). The secret arrives only inside the client's TLS session, which ends at
-the gateway's protocol connector (ADR-133); the gateway uses it once, for Keycloak's client credentials grant, holds it
-only in memory to renew the token before it expires, never stores or logs it (ADR-136), and acts with the token of the
-client itself, never with a login of its own. A failed login answers as a wrong password does.
+`ddc.gateway.protocol.password-logins` decides what a user and a password mean, one kind per installation (maintainer,
+2026-12-07): `postgresql` (default) relays them to PostgreSQL; `client-secret` treats them as an OpenID client ID and
+secret, which the gateway exchanges at the authorization server for the client's token (client credentials grant) and
+logs into PostgreSQL with. The secret arrives only inside the client's TLS session, which ends at the gateway's
+protocol connector (ADR-133); the gateway holds it only in memory to renew the token, never stores or logs it
+(ADR-136). A failed login answers as a wrong password does.
 
 Status: proposed
 
@@ -1095,14 +1098,16 @@ Covers:
 #### ADR-61: OpenID Connect is a pluggable option, with Keycloak first
 `dsn~pluggable-openid-provider~1`
 
-`ddc-identity-spi` validates tokens and maps subjects; `ddc-identity-keycloak` is the first plugin. Clients log in with SASL OAUTHBEARER (PostgreSQL 18, libpq 18), older drivers with the token as password; the gateway validates the token and forwards the login of the role the DBA mapped to the subject. Without an identity plugin, only forwarded password logins are accepted.
-
-A token login on the wire protocol is accepted only for the protocol's own audience, `ddc-gateway-protocol`, with the
-same signing keys and issuer as the REST API, and the session ends when its access token expires. A token of the REST
-API's audience is refused on the protocol, and a protocol token is refused by the REST API, so a token stolen from one
-channel cannot be replayed on the other. The REST API runs on Jetty behind Traefik with HTTP/2 (ADR-132, ADR-133) and
-validates the same Keycloak realm's tokens. A failed login answers as the database answers a wrong password, without
-saying whether the subject exists.
+PostgreSQL authorizes; the authorization server issues tokens and admits (maintainer, 2026-12-07). A client's OpenID
+token is forwarded to PostgreSQL 18 with SASL OAUTHBEARER, where a validator module checks it and `pg_ident.conf` maps
+its subject to the client's role, whose grants decide; a driver without OAUTHBEARER passes the token as its password,
+and the gateway forwards it as OAUTHBEARER. The gateway checks the token's signature, issuer, and expiry as extra proof
+that can only refuse, not its audience, which is PostgreSQL's to check, and learns the client's role from the session
+(`current_user`). `ddc-identity-spi` keeps the provider replaceable; `ddc-identity-keycloak` is the first. Keycloak
+also serves what PostgreSQL cannot: the gateway's own identity, the administration API's roles (ADR-148), and the
+admission of clients (ADR-145). The REST API runs on Jetty behind Traefik with HTTP/2 (ADR-132, ADR-133) and validates
+the same realm's tokens; a token of the REST API's audience is refused on the protocol. Without an identity plugin, only
+forwarded password logins are accepted. The probe `probe-postgresqls-openid-login` decides the validator module.
 
 Status: proposed
 
@@ -1129,10 +1134,14 @@ Status: proposed
 Covers:
 - `constr~personal-data-can-be-forgotten~1`
 
-#### ADR-145: Every statement needs two keys: a Keycloak role and a database grant
-`dsn~two-keys-keycloak-roles-and-database-grants~1`
+#### ADR-145: PostgreSQL authorizes, the DBA grants, and Keycloak admits
+`dsn~postgresql-authorizes-keycloak-admits~1`
 
-Keycloak's client role of `ddc-gateway` for the schema says the client may use the gateway there, and PostgreSQL's grants on the client's own `NOLOGIN` role, reached by `SET ROLE` from a delegation role without data rights, say what it may do. A role never widens the grants, and PostgreSQL enforces them again when the statement runs (`authorize-clients-with-keycloak-roles-and-postgresql-grants`).
+A client reaches PostgreSQL only while its Keycloak account is enabled and holds `ddc-gateway-client`, checked at login,
+at every token renewal, and for password sessions every admission interval by a leader-only job; admission can only
+refuse. Once connected, the client's own role, which the DBA creates and maps to its subject, decides with its grants;
+the gateway uses no delegation role and no `SET ROLE`, and Keycloak's roles never grant a right on data
+(`authorize-clients-with-keycloak-roles-and-postgresql-grants`).
 
 Status: proposed
 
@@ -1142,7 +1151,11 @@ Covers:
 #### ADR-146: The grant snapshot is kept as events of the gateway
 `dsn~grant-snapshot-as-events~1`
 
-A monitoring job on the leader reads the declared client roles' grants from `pg_catalog` in one batch every `ddc.gateway.authorization.snapshot-interval` and records only the changes as events of the `GrantSnapshot` aggregate (ADR-77); intake answers "grants not known" after `snapshot-max-age`, and the gateway never revokes anything.
+An asynchronous write is answered before PostgreSQL runs it, so intake compares it with a snapshot of the client role's
+grants: a leader-only job reads the grants of the roles PostgreSQL chose (`current_user`) from `pg_catalog` in one batch
+every `ddc.gateway.authorization.snapshot-interval` and records only the changes as events of the `GrantSnapshot`
+aggregate (ADR-77); PostgreSQL enforces the grants again at apply; intake answers "grants not known" after
+`snapshot-max-age`; the gateway never revokes anything (`buffer-asynchronous-writes-of-a-schema-in-the-gateway`).
 
 Status: proposed
 

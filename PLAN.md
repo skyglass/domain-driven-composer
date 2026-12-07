@@ -20,7 +20,13 @@ its test level (`doc/design/testing_strategy.md`). The OS-1 story ends with dead
 
 ## Delivery sequence
 
-**Next issue:** `adopt-the-spring-platform-and-the-general-architecture-tests`
+**Next issues:** `adopt-the-spring-platform-and-the-general-architecture-tests`, `read-every-secret-through-secret-references-from-vault`, `share-one-postgresql-container-across-test-jvms`, `share-a-real-keycloak-and-vault-in-the-test-environment`, `build-messages-with-error-codes-and-mitigations`, `write-the-threat-model`, `define-degraded-operation-when-a-dependency-is-unavailable`, `build-the-rest-api-foundation-with-problem-details`, `secure-the-administration-api-with-keycloak-roles`, `prove-http2-through-traefik-on-jetty`, `rotate-secrets-and-keys-without-a-restart`, `run-scheduled-jobs-on-the-leader-only`, `declare-each-schemas-configuration-and-route-statements-by-it`, `probe-which-protocol-postgresql-drivers-speak`, `pass-postgresql-statements-through-with-the-clients-own-login`, `check-the-provided-grants-at-readiness-and-report-health`, `probe-postgresqls-openid-login`, `log-in-with-an-openid-token-through-the-postgresql-protocol`, `authorize-clients-with-keycloak-roles-and-postgresql-grants`, `return-database-administration-to-the-dba-with-fixtures`, `prove-that-logical-decoding-reveals-every-change-of-a-postgresql-table`
+
+The line above names the next issues in order (maintainer, 2026-12-07): the gateway for PostgreSQL first, along the
+path the reference setup finished (Traefik, HTTP/2, and Jetty proven; PostgreSQL authorizes and Keycloak admits; DBA
+fixtures; change visibility). The next issue is the first of them still in the backlog; once all are completed, the
+event-sourcing side starts with the lowest-numbered OS-1 issue: replicable schemas, with annotations that turn a
+replicable schema into a time-series schema powered by event sourcing.
 
 Done: GH-1 `bootstrap-the-spec-driven-project` (skills, document layout, Maven modules, scripts, Daily CI,
 the architecture tests, the gateway on Jetty with HTTP/2, and the specification and backlog of OS-1).
