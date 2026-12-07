@@ -148,3 +148,13 @@ reference setup finished, and the plan follows its finished path for PostgreSQL 
 * As on the reference path: the filesystem in unit and integration tests, SeaweedFS in Testcontainers tests and the local
   Compose environment, Amazon S3 in the AWS demo, one contract test across the three; MinIO is not used (ADR-155, issue
   033).
+
+## Decided: replicable virtual schemas based on a customer's Iceberg installation (2026-12-07)
+
+* Replaces the gateway-as-catalog design recorded earlier the same day: the customer's REST catalog keeps the tables,
+  `CREATE REPLICABLE VIRTUAL SCHEMA ... BASED ON ICEBERG` copies a snapshot into the PostgreSQL reference and
+  subscribers, the Iceberg transaction log decides every write, and the PostgreSQL databases follow it in log order
+  with chained checksums (ADR-154).
+* The demo works in OS-1, after the PostgreSQL path: issues 033 to 033.3 (OS-1), 033.4 (OS-2). The demo and container
+  tests run Apache Polaris on SeaweedFS. The gateway's own SQL engine and the read-only catalog for external engines are
+  dropped, because the customer's catalog already serves its own engines.

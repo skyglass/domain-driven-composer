@@ -931,7 +931,7 @@ Covers:
 checkpoint**, set apart from Iceberg's table snapshots; the IDs and slugs that say "snapshot" stay stable. Background
 checkpoints are written by the gateway instance that owns the aggregate's partition (ADR-138), not by a central job, so
 they scale with the partitions; each records the event position (and, on Iceberg, the table snapshot) it covers, is
-committed like a save (ADR-154), and after a crash the partition's next owner continues from the last committed one.
+committed like any other write of its store, and after a crash the partition's next owner continues from the last committed one.
 Current state is read from the state tables and needs no checkpoint; as-of reads, point-in-time tables (ADR-92), rebuilds,
 and new subscribers start from the nearest checkpoint; load, `replay(id, upTo)`, and a correction's replay start from the latest snapshot at or before their version and time with the current revision; a correction drops the snapshots after the corrected version and rebuilds them. The property tests of ADR-99 compare every replay with and without snapshots.
 
@@ -1257,9 +1257,9 @@ A `DatabaseProvider` of `ddc-database-spi` owns everything database-specific of 
 session opened with the client's own login (an OpenID token forwarded where the database validates it), statements,
 prepared statements, batches, fetches, transactions, metadata, the type mapping, and errors as the database gave them.
 The ports of ADR-56 become optional parts of a provider. Anyone can write one, prove it with
-`DatabaseProviderCompatibilityKit`, and plug its jar in; PostgreSQL is the first, Apache Iceberg the next, keeping the
-event history with PostgreSQL as its analytical backup (OS-2, maintainer 2026-12-07,
-`keep-the-event-history-in-iceberg-through-any-rest-catalog`).
+`DatabaseProviderCompatibilityKit`, and plug its jar in; PostgreSQL is the first, Apache Iceberg the next: a customer's
+Iceberg installation keeps the transaction log of a replicable virtual schema whose PostgreSQL databases follow it
+(ADR-154, `create-a-replicable-virtual-schema-based-on-iceberg`).
 
 Status: proposed
 
@@ -1295,40 +1295,32 @@ Status: proposed
 Covers:
 - `constr~database-neutral-core~1`
 
-#### ADR-154: The gateway is the Iceberg catalog, and a save commits S3 and PostgreSQL atomically
-`dsn~gateway-as-the-iceberg-catalog~1`
+#### ADR-154: A replicable virtual schema keeps its transaction log in the customer's Iceberg tables
+`dsn~iceberg-transaction-log-with-postgresql-replicas~1`
 
-In OS-2 the event history lives in Apache Iceberg tables on object storage, and the analytical PostgreSQL database holds
-the aggregates' current state, the Iceberg catalog, and the permissions (maintainer, 2026-12-07). There is no copy of
-the history in PostgreSQL.
+A customer's existing Apache Iceberg installation becomes a replicable virtual schema with PostgreSQL databases as its
+reference and subscribers (maintainer, 2026-12-07), as the reference path does with its journal:
 
-* **The gateway is the catalog.** Each Iceberg table's pointer to its current metadata file is a row of a schema of the
-  analytical database (`ddc_iceberg`), written through a `Catalog` of Iceberg's Java core (`BaseMetastoreCatalog`).
-* **An atomic save across both stores.** A save, a save of several aggregates, or a batch (ADR-141) first writes its data
-  and metadata files to object storage (ADR-155), where no reader sees them, then commits one PostgreSQL transaction with the swap of
-  every affected table's pointer (each checked against the snapshot it expected), the current-state tables, the
-  idempotency keys, and the outbox. That commit is the atomic moment of both stores. A failure before it leaves orphan
-  files, which a leader-only job removes after a grace period, and the client resends with its idempotency key
-  (ADR-117).
-* **The gateway is the only engine and the only reader of the files.** It plans the event-sourcing reads as Iceberg scans
-  pruned by partition, stream, and `recorded_at`, and runs other SQL on Apache Calcite. A client may read a history table
-  when its own role may read the matching analytical table, checked in PostgreSQL as that role (ADR-145); row-level
-  security and column grants are applied by the engine. The gateway holds one storage credential, read from Vault
-  (ADR-137), and vends none.
-* **Replication.** The analytical database is a replicable schema with chained checksums (ADR-80): a subscriber receives
-  each transaction's state rows and pointer swaps, so its catalog and permissions agree. A subscriber in another region
-  gets the transaction's files copied to its bucket before the pointer swap is applied. Within a region, S3's own
-  redundancy keeps the files.
-* **Storage.** Object storage, never block volumes: Amazon S3 with `write.object-storage.enabled`, so that busy
-  partitions never share one prefix's request rate, on AWS; SeaweedFS in containers and the local filesystem in tests
-  (ADR-155). EBS stays for PostgreSQL's
-  volumes.
-* **Writes are buffered and batched** (ADR-149, ADR-141), so a commit's latency and its files are shared.
+* **Any catalog of the customer's.** The gateway speaks only the Iceberg REST Catalog specification and requires its
+  multi-table commit (`POST /v1/{prefix}/transactions/commit`); a catalog without it keeps readiness down with an error
+  code and a mitigation. The demo and the container tests run Apache Polaris on SeaweedFS (ADR-155).
+* **Based on the existing tables.** `CREATE REPLICABLE VIRTUAL SCHEMA <schema> USING POSTGRESQL AT <reference>
+  [, <subscriber> ...] BASED ON ICEBERG <catalog connection>.<namespace>` takes the namespace's tables as of one Iceberg
+  snapshot, copies their structure and rows into the reference and every subscriber, and records that snapshot as the
+  log's start.
+* **The Iceberg log decides.** Every write of a client through the gateway is committed to the namespace in one
+  multi-table catalog transaction: an append to the schema's append-only transaction log table, each entry with its
+  idempotency key (ADR-117) and its checksum chained to the previous one (ADR-80). That commit is the transaction's
+  commit and the source of truth; a conflict refuses it with an error code and a mitigation.
+* **PostgreSQL replicas follow the log.** The reference and every subscriber apply the committed entries in log order,
+  exactly once, each verifying the chained checksum; a lagging or rebuilt database replays from the start snapshot.
+  Reads are served by the reference or a subscriber, writes go to the log.
+* **Authorization.** The client's own login reaches PostgreSQL (ADR-145); the gateway's catalog credential is a secret
+  reference read from Vault (ADR-137), and the catalog's own grants still decide what that credential may do.
 
-Considered and rejected: an external catalog (Lakekeeper, Polaris, Nessie, and others), because a second authority over
-the data and a second commit point would break the atomic save; Iceberg's JDBC catalog, which commits one table at a
-time; Spark or DuckDB as clients of the files, which would need vended credentials and could bypass row-level security.
-A read-only REST catalog for external engines may come later (`expose-the-iceberg-catalog-read-only-to-external-engines`).
+Considered and rejected: the gateway as the catalog with an atomic save across object storage and PostgreSQL (recorded
+earlier on 2026-12-07), because a customer's existing installation keeps its own catalog; the PostgreSQL reference
+deciding first, because the reference commit and the Iceberg append could disagree after a failure.
 
 Status: proposed
 
