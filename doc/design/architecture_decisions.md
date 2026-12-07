@@ -212,29 +212,6 @@ Needs: impl, utest, itest
 Covers:
 - `constr~horizontal-scalability~1`
 
-#### ADR-137: The gateway reads its secrets from Vault through secret references
-`dsn~secrets-from-vault~1`
-
-Every secret the gateway uses (the configuration database's password, the protocol connector's key store password,
-the identity plugin's client secret, and every later credential) is configured as a `SecretReference`, never as a
-value (maintainer, 2026-12-07). A reference names where the secret lives: `env:<NAME>`, `file:<path>`, or
-`vault:<kv-v2 path>#<field>`. The gateway reads Vault with Spring Vault after an AppRole login (its role ID in the
-configuration, its secret ID a mounted file). It reads a secret again for every new connection and after every
-authentication failure, so a rotated secret takes effect without a restart. While Vault cannot be reached, a secret
-already read stays in use, a secret not yet read keeps readiness down, and nothing that needs it is accepted. The
-production profile refuses a secret given as an environment variable, and a mounted file that others than the
-gateway's user can read. Spring Vault also speaks to OpenBao, Vault's open-source fork with the same API. A value read
-from Vault is never logged (ADR-136).
-
-Considered alternatives: Vault Agent or a CSI driver that writes files (the secret lies on a disk, and rotation depends
-on rereading the file); Spring Cloud Vault as a property source (it reads once at startup into the environment, where
-the actuator and logs can expose it, and a rotation needs a restart).
-
-Status: proposed
-
-Covers:
-- `constr~no-internal-telemetry~1`
-
 ## Application Structure
 
 #### ADR-4: Spring Modulith application modules per bounded context
@@ -686,7 +663,7 @@ Covers:
 #### ADR-56: Databases join through plugins behind the database SPI
 `dsn~database-plugins-behind-spi~1`
 
-`ddc-database-spi` defines the ports: `SqlDialect` (DDL and DML of event, state, and outbox tables, replay and as-of queries), `WireProtocolServer`, `LoginForwarder`, `GrantInspector`, `ReplicationPort`, `ChannelNotifier`. A plugin implements them and is found by `ServiceLoader` (composer) and Spring auto-configuration (gateway). `ddc-database-postgresql` is the only plugin for now; `DatabaseNeutralityArchitectureTest` refuses a database-specific dependency outside a plugin.
+`ddc-database-spi` defines the ports: `SqlDialect` (DDL and DML of event, state, and outbox tables, replay and as-of queries), `WireProtocolServer`, `LoginForwarder`, `GrantInspector`, `NativeTransactionLogReader` (required of a reference database, ADR-160), `ChannelNotifier`. A plugin implements them and is found by `ServiceLoader` (composer) and Spring auto-configuration (gateway). `ddc-database-postgresql` is the only plugin for now; `DatabaseNeutralityArchitectureTest` refuses a database-specific dependency outside a plugin.
 
 Status: draft
 
@@ -1319,10 +1296,11 @@ Covers:
 A `DatabaseProvider` of `ddc-database-spi` owns everything database-specific of the gateway: its capabilities, the
 session opened with the client's own login (an OpenID token forwarded where the database validates it), statements,
 prepared statements, batches, fetches, transactions, metadata, the type mapping, and errors as the database gave them.
-The ports of ADR-56 become optional parts of a provider. Anyone can write one, prove it with
+The ports of ADR-56 become optional parts of a provider, except that a provider whose database may be the reference of
+a replicable schema must implement `NativeTransactionLogReader` (ADR-160). Anyone can write one, prove it with
 `DatabaseProviderCompatibilityKit`, and plug its jar in; PostgreSQL is the first, Apache Iceberg the next: a customer's
-Iceberg installation keeps the transaction log of a replicable virtual schema whose PostgreSQL databases follow it
-(ADR-154, `create-a-replicable-virtual-schema-based-on-iceberg`).
+Iceberg installation keeps the transaction log of an exclusive replicable virtual schema whose PostgreSQL databases
+follow it (ADR-154, `create-an-exclusive-replicable-virtual-schema-based-on-iceberg`).
 
 Status: proposed
 
@@ -1358,19 +1336,23 @@ Status: proposed
 Covers:
 - `constr~database-neutral-core~1`
 
-#### ADR-154: A replicable virtual schema has its own transaction log, written only through the gateway
-`dsn~replicable-virtual-schemas~1`
+#### ADR-154: An exclusive replicable virtual schema has its own transaction log, written only through the gateway
+`dsn~exclusive-replicable-virtual-schemas~1`
 
-A replicable virtual schema is a schema whose PostgreSQL databases, its reference and its subscribers, follow a
-transaction log that only the gateway writes (maintainer, 2026-12-07):
+An exclusive replicable virtual schema is a schema whose PostgreSQL databases, its reference and its subscribers,
+follow a transaction log that only the gateway writes (maintainer, 2026-12-07):
 
-* **The statement.** `CREATE REPLICABLE VIRTUAL SCHEMA <schema> USING POSTGRESQL AT <reference> [, <subscriber> ...]
-  [WITH TRANSACTION_LOG = 'PROPRIETARY' | 'ICEBERG'] [BASED ON ICEBERG <catalog connection>.<namespace>]`, through the
-  gateway; `PROPRIETARY` is the default, and `DROP REPLICABLE VIRTUAL SCHEMA` ends the declaration.
+* **The statement.** `CREATE EXCLUSIVE REPLICABLE VIRTUAL SCHEMA <schema> USING POSTGRESQL AT <reference>
+  [, <subscriber> ...] [WITH TRANSACTION_LOG = 'PROPRIETARY' | 'ICEBERG'] [BASED ON ICEBERG <catalog
+  connection>.<namespace> | BASED ON POSTGRESQL SCHEMA <schema of the reference>]`, through the gateway;
+  `PROPRIETARY` is the default, and `DROP EXCLUSIVE REPLICABLE VIRTUAL SCHEMA` ends the declaration.
 * **Based on an existing Iceberg installation.** `BASED ON ICEBERG` reads a customer's namespace through its REST
   catalog as of one Iceberg snapshot and copies its structure and rows into the schema's log start and into every
   database. Afterwards the schema is completely independent of that installation: nothing is written to it, and later
   changes there do not reach the schema. The demo and the container tests run Apache Polaris on SeaweedFS (ADR-155).
+* **Based on an existing PostgreSQL schema.** `BASED ON POSTGRESQL SCHEMA` takes over a schema of the reference
+  database (maintainer, 2026-12-07): its structure and rows, as of one consistent snapshot, become the log start, and the
+  subscribers receive them. From then on the schema is exclusive: only the gateway writes it.
 * **Writes only through the gateway, log first.** Every write of a client is committed to the schema's transaction log
   (ADR-156) with its idempotency key (ADR-117) and its checksum chained to the previous entry (ADR-80); that commit is
   the transaction's commit. The reference and every subscriber then apply the entries in log order, exactly once. In each
@@ -1412,8 +1394,8 @@ Covers:
 #### ADR-156: The transaction log of replicable schemas lives in object storage, in one of two formats
 `dsn~transaction-log-in-object-storage~1`
 
-Every replicable schema, a journaled schema of `replicate-a-journaled-schema-to-a-subscriber-database` and a replicable
-virtual schema (ADR-154) alike, keeps its transaction log in object storage behind one `TransactionLog` port in the
+Both kinds of replicable schema (ADR-160), a replicable schema of `replicate-a-replicable-schema-to-a-subscriber-database`
+and an exclusive replicable virtual schema (ADR-154) alike, keep their transaction log in object storage behind one `TransactionLog` port in the
 gateway's `replication` module, on the storage port of ADR-155 (maintainer, 2026-12-07). It supersedes ADR-62.
 
 * **Proprietary format, the first:** each batch of entries is a new, immutable object written with a conditional create
@@ -1501,6 +1483,65 @@ Status: proposed
 
 Covers:
 - `constr~self-hosted-event-sourcing~1`
+
+#### ADR-160: Two kinds of replicable schema share the gateway's own transaction log
+`dsn~replicable-schemas-share-the-gateways-transaction-log~1`
+
+A schema is replicated to subscriber databases in one of two kinds, and both keep the gateway's own transaction log as
+the event history that every database follows (maintainer, 2026-12-07):
+
+* **Replicable schema.** `CREATE REPLICABLE SCHEMA <schema> USING POSTGRESQL AT <reference> [, <subscriber> ...]`, and
+  `DROP REPLICABLE SCHEMA`. Clients write the reference as before, through the gateway or directly. The gateway captures
+  every committed transaction from the reference's native transaction log through the provider's
+  `NativeTransactionLogReader` (for PostgreSQL: logical decoding of the write-ahead log, `pgoutput`, a publication and
+  a replication slot), translates it into canonical rows, appends it to the schema's transaction log with its
+  checksum chained to the previous entry (ADR-80), and applies it to every subscriber exactly once
+  (`replicate-a-replicable-schema-to-a-subscriber-database`).
+* **Exclusive replicable virtual schema.** Only the gateway writes it, and the log commit is the transaction's commit
+  (ADR-154). It may start from an Iceberg namespace or from an existing PostgreSQL schema.
+* **The native transaction log is pluggable.** `NativeTransactionLogReader` in `ddc-database-spi` is the one port
+  through which the gateway reads a database's own transaction log: open a capture of a schema, read its committed
+  transactions in commit order from a position as canonical rows with their commit time, acknowledge the position the
+  gateway's log has durably appended, and close the capture. Every provider whose database may be a reference implements
+  it, and `DatabaseProviderCompatibilityKit` proves it, a redelivery after a restart included; a provider without it can
+  serve only as a subscriber, through the transaction log's apply adapters.
+* **One log, one applier.** Both kinds use the same `TransactionLog` port and formats (ADR-156) and the same apply
+  adapter, so a subscriber, its applied position, the checksum chain, replay, and travel back in time work the same way
+  for both. Because the log is the gateway's own event history, a later provider replicates the same log to any other
+  database.
+
+Considered and rejected: PostgreSQL's own logical replication between the databases (`CREATE PUBLICATION` and
+`CREATE SUBSCRIPTION`). It is simpler, but it works only between PostgreSQL databases, has no chained checksum, and
+leaves the gateway blind to what was replicated, so no replay or time travel.
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-137: The gateway reads its secrets from Vault through secret references
+`dsn~secrets-from-vault~1`
+
+Every secret the gateway uses (the configuration database's password, the protocol connector's key store password,
+the identity plugin's client secret, and every later credential) is configured as a `SecretReference`, never as a
+value (maintainer, 2026-12-07). A reference names where the secret lives: `env:<NAME>`, `file:<path>`, or
+`vault:<kv-v2 path>#<field>`. The gateway reads Vault with Spring Vault after an AppRole login (its role ID in the
+configuration, its secret ID a mounted file). It reads a secret again for every new connection and after every
+authentication failure, so a rotated secret takes effect without a restart. While Vault cannot be reached, a secret
+already read stays in use, a secret not yet read keeps readiness down, and nothing that needs it is accepted. The
+production profile refuses a secret given as an environment variable, and a mounted file that others than the
+gateway's user can read. Spring Vault also speaks to OpenBao, Vault's open-source fork with the same API. A value read
+from Vault is never logged (ADR-136).
+
+Considered alternatives: Vault Agent or a CSI driver that writes files (the secret lies on a disk, and rotation depends
+on rereading the file); Spring Cloud Vault as a property source (it reads once at startup into the environment, where
+the actuator and logs can expose it, and a rotation needs a restart).
+
+Status: proposed
+
+Covers:
+- `constr~no-internal-telemetry~1`
 
 ## Verification
 

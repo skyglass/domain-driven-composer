@@ -18,7 +18,7 @@ and without an object-relational mapper, on the relational database they already
   rebuilt by replaying its events, and a wrong event is corrected by rewinding and replaying, never by changing
   history.
 * Clients reach the database through a scalable SQL gateway that serves the database's own wire protocol and forwards
-  each client's own login. Ordinary SQL passes through unchanged. Later milestones replicate journaled schemas to
+  each client's own login. Ordinary SQL passes through unchanged. Later milestones replicate replicable schemas to
   subscriber databases and promote a subscriber when the reference database is down.
 * The gateway keeps its own state the same way: its configuration is event-sourced with the repositories the composer
   generates.
@@ -109,6 +109,6 @@ Needs: feat
 |  | [`req~audit-administrator-actions~1`](design/domain/operations/requirements/audit-administrator-actions/requirement.md) Audit Administrator Actions | `administrator-action-recorder` |
 |  | [`req~report-health-and-readiness~1`](design/domain/operations/requirements/report-health-and-readiness/requirement.md) Report Health and Readiness | `health-reporter` |
 |  | [`req~answer-errors-with-codes-and-mitigations~1`](design/domain/operations/requirements/answer-errors-with-codes-and-mitigations/requirement.md) Answer Errors with Codes and Mitigations | `error-answerer` |
-| [`feat~replication~1`](design/domain/replication/feature.md) | [`req~replicate-journaled-schemas-to-subscribers~1`](design/domain/replication/requirements/replicate-journaled-schemas-to-subscribers/requirement.md) Replicate Journaled Schemas to Subscribers | `subscriber-applier` |
+| [`feat~replication~1`](design/domain/replication/feature.md) | [`req~replicate-replicable-schemas-to-subscribers~1`](design/domain/replication/requirements/replicate-replicable-schemas-to-subscribers/requirement.md) Replicate Replicable Schemas to Subscribers | `subscriber-applier` |
 |  | [`req~verify-every-replicated-transaction-by-its-checksum~1`](design/domain/replication/requirements/verify-every-replicated-transaction-by-its-checksum/requirement.md) Verify Every Replicated Transaction by Its Checksum | `transaction-checksum-verifier` |
 |  | [`req~promote-a-subscriber-when-the-reference-is-down~1`](design/domain/replication/requirements/promote-a-subscriber-when-the-reference-is-down/requirement.md) Promote a Subscriber When the Reference Is Down | `subscriber-promoter` |

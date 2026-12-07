@@ -7,10 +7,10 @@
 Prove, before any code depends on it, that both formats of the transaction log work on object storage and how fast,
 and that a customer's Iceberg namespace can be read as a starting snapshot.
 
-Context (maintainer, 2026-12-07): a replicable virtual schema has its own transaction log, in object storage, written
-only through the gateway; its PostgreSQL reference and subscribers follow it; `BASED ON ICEBERG` copies a customer's
-Iceberg namespace once, after which the schema is independent of it (ADR-154, ADR-156). The demo runs Apache Polaris
-as the customer's installation, on SeaweedFS (ADR-155).
+Context (maintainer, 2026-12-07): an exclusive replicable virtual schema has its own transaction log, in object storage,
+written only through the gateway; its PostgreSQL reference and subscribers follow it; `BASED ON ICEBERG` copies a
+customer's Iceberg namespace once, after which the schema is independent of it (ADR-154, ADR-156). The demo runs Apache
+Polaris as the customer's installation, on SeaweedFS (ADR-155).
 
 ## Design (proposed, to be confirmed with the maintainer)
 

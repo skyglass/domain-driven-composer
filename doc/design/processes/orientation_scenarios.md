@@ -26,8 +26,8 @@ These are the [personas of the end-to-end tests](../../end_to_end_testing_scenar
    * the roles `bank_app` and `payments_feed`, and the subject mapping of their Keycloak clients;
    * the grants the gateway's readiness check expects.
    
-   Ada registers the schema `bank` as journaled, with `pg-reference` as its reference and `pg-replica` as its
-   subscriber. That registration is itself an event of the gateway's configuration (ADR-77).
+   Ada declares the schema `bank` replicable (`CREATE REPLICABLE SCHEMA`), with `pg-reference` as its reference and
+   `pg-replica` as its subscriber. That registration is itself an event of the gateway's configuration (ADR-77).
 2. **Specify and build.** Priya's team specifies Rewind Bank in the `accounts` context:
    * the aggregates `Account` and `Transfer`;
    * the commands `OpenAccount`, `Deposit`, `Withdraw`, `TransferMoney`, and `CreditInterest`;
@@ -45,9 +45,9 @@ These are the [personas of the end-to-end tests](../../end_to_end_testing_scenar
      login, in one transaction on `pg-reference`: the events at their next versions, the state rows, and the outbox.
    * `payments-feed` sends the deposits of an external payment provider as event-sourcing messages. The gateway
      translates them into the same SQL.
-5. **Replicate.** Every transaction is journaled with a checksum chained to the previous entry and applied to
-   `pg-replica` in commit order. `pg-replica` computes the same checksum from its rows (ADR-80). Carl's
-   `statement-worker` receives every `MoneyTransferred`.
+5. **Replicate.** Every transaction is captured into the gateway's transaction log with a checksum chained to the
+   previous entry and applied to `pg-replica` in commit order. `pg-replica` computes the same checksum from its rows
+   (ADR-80). Carl's `statement-worker` receives every `MoneyTransferred`.
 6. **Travel back in time.** Ben reads Anna's balance with plain SQL, now and as it was before the transfer, on both
    databases. `bank-app` replays Anna's account up to yesterday evening. It resets its `account-summary` processor,
    which replays every event and rebuilds the summary.

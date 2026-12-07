@@ -13,17 +13,19 @@ Domain-Driven Composer turns an annotated Java domain model into event-sourced p
   event table, the only source of truth. The state is derived from the events, and every state can be rebuilt by
   replaying them, now or as of any time (`constr~event-sourcing-integrity~1`).
 * **A SQL gateway in front of the database.** It speaks the database's wire protocol and forwards each client's own
-  login. It passes SQL through unchanged and replicates journaled schemas to subscriber databases, with a chained
-  checksum per transaction (ADR-80).
+  login. It passes SQL through unchanged and replicates schemas to subscriber databases through its own transaction
+  log, with a chained checksum per transaction: a replicable schema is captured from the database's write-ahead log,
+  and an exclusive replicable virtual schema is written only through the gateway (ADR-80, ADR-160).
 * **Self-hosting.** The gateway keeps its own state event-sourced with the composer (ADR-77).
 * **A JDBC driver of the gateway.** `ddc-jdbc` is a thin driver over the gateway's database-neutral protocol on
   WebSocket, with Keycloak login; a provider's drop-in artifact keeps the database's own URLs (ADR-152, ADR-153).
 * **The database authorizes.** PostgreSQL checks each client's own login and its role's grants decide; Keycloak issues
   tokens and admits clients; the gateway acts for no one (ADR-58, ADR-61, ADR-145).
 * **Database neutrality.** Every database interaction is a pluggable provider: PostgreSQL first, Apache Iceberg next
-  (OS-1: replicable virtual schemas with their own transaction log in object storage, proprietary or Iceberg-compatible,
-  optionally based on a customer's Iceberg installation, ADR-154, ADR-156). Nothing outside a provider depends on a specific
-  database (`constr~database-neutral-core~1`, ADR-56, ADR-151).
+  (OS-1: exclusive replicable virtual schemas with their own transaction log in object storage, proprietary or
+  Iceberg-compatible, optionally based on a customer's Iceberg installation or an existing PostgreSQL schema, ADR-154,
+  ADR-156). Nothing outside a provider depends on a specific database (`constr~database-neutral-core~1`, ADR-56,
+  ADR-151).
 
 ## Status reports
 

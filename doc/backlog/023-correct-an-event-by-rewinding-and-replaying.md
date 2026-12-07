@@ -9,7 +9,7 @@ Correct a wrong event without changing history, by rewinding to it and replaying
 ## Design (proposed, to be confirmed with the maintainer)
 
 * A generated `EventCorrected(stream, version, payload)` event per aggregate; `correct(id, version, payload)` appends it and rebuilds the state from the corrected version with `replay` (`keep-events-as-the-only-source-of-truth`), in one transaction (ADR-74).
-* The correction replicates like any transaction (`replicate-a-journaled-schema-to-a-subscriber-database`).
+* The correction replicates like any transaction (`replicate-a-replicable-schema-to-a-subscriber-database`).
 
 ## Dependencies
 

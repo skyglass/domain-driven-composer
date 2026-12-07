@@ -13,7 +13,8 @@ The terms that every bounded context shares. Each context's own terms are in its
 | Reference database | The database that decides every transaction; the others are its subscribers. |
 | Configuration database | The gateway's own PostgreSQL database, holding its event-sourced state. |
 | Domain schema | The JSON description of an application's aggregates, events, and channels (composition). |
-| Journaled schema | A schema whose transactions are journaled and replicated to subscribers (replication). |
+| Replicable schema | A schema declared with `CREATE REPLICABLE SCHEMA`: the gateway captures every committed transaction from the reference database's native transaction log (PostgreSQL: the write-ahead log, by logical decoding) into its own transaction log, and applies it to every subscriber; clients may also write the reference directly (replication, ADR-160). |
 | State checkpoint | The derived state of one aggregate at a recorded event position, from which a load, an as-of read, or a rebuild replays only later events; written by the instance that owns the aggregate's partition (ADR-110). Not an Iceberg table snapshot; older IDs and slugs say "snapshot" and keep their names. |
-| Replicable virtual schema | A schema whose PostgreSQL databases, its reference and its subscribers, follow its own transaction log, which only the gateway writes; it may start from a customer's Iceberg namespace and is independent of it afterwards (ADR-154). |
+| Exclusive replicable virtual schema | A schema whose PostgreSQL databases, its reference and its subscribers, follow its own transaction log, which only the gateway writes; it may start from a customer's Iceberg namespace or an existing PostgreSQL schema and is independent of it afterwards (ADR-154, ADR-160). |
+| Native transaction log | A database's own record of its committed transactions, read through the provider's `NativeTransactionLogReader`, which every provider of a reference database implements (replication, ADR-160). |
 | Transaction log | The ordered, checksummed entries of a replicable schema in object storage, in the proprietary or the Iceberg-compatible format (ADR-156). |
