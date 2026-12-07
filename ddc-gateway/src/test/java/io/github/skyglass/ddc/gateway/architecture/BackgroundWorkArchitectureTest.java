@@ -17,6 +17,7 @@ import com.tngtech.archunit.lang.CompositeArchRule;
 import io.github.skyglass.ddc.gateway.BackgroundWorkConfiguration;
 import io.github.skyglass.fixtures.background.CommonPool;
 import io.github.skyglass.fixtures.background.OwnExecutor;
+import io.github.skyglass.fixtures.background.OwnAsync;
 import io.github.skyglass.fixtures.background.OwnScheduling;
 import io.github.skyglass.fixtures.background.OwnThread;
 
@@ -67,7 +68,8 @@ class BackgroundWorkArchitectureTest {
     @Test
     void detectsEachForbiddenConstruct() {
         for (final Class<?> type : new Class<?>[] { OwnThread.class, OwnExecutor.class, CommonPool.class,
-                OwnScheduling.class }) {
+                OwnScheduling.class,
+                OwnAsync.class }) {
             final var classes = new ClassFileImporter().importClasses(type);
             assertThatThrownBy(() -> NO_OWN_BACKGROUND_WORK.check(classes))
                     .as(type.getSimpleName()).isInstanceOf(AssertionError.class);

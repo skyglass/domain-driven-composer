@@ -103,7 +103,7 @@ objects (ADR-41, `specify-domain-classes`); a rule a client sees is a requiremen
 
 **Gate:** a new marker scheme or a new kind of evidence is structure: check ADR-39 before introducing one.
 
-**Scope:** the items the current branch adds or changes (`git diff origin/master --
+**Scope:** the items the current branch adds or changes (`git diff origin/main --
 doc/design/architecture_decisions.md doc/design/constraints.md`) whose `Needs` include `utest` (and `itest`, checked
 the same way with `*IT` tests). A finding on another item is named as a follow-up and not changed.
 

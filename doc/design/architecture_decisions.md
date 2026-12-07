@@ -139,9 +139,12 @@ Text is read and written with an explicit charset (UTF-8), formatting names its 
 carry their zone; `LocalDateTime.now()`, `new Date()`, and the default-charset constructors are forbidden. The same
 build answers the same on every host, in every container, and in every replay (ADR-99).
 
+The gateway refuses to start on a JVM whose default charset is not UTF-8 (`JvmDefaultsStartupCheck`, the one
+class that reads the default).
+
 Status: draft
 
-Needs: utest
+Needs: impl, utest
 
 Covers:
 - `constr~java-spring-boot-platform~1`
@@ -185,7 +188,9 @@ scheduler of ADR-55 and report it to one registry. A heartbeat job proves that t
 liveness is DOWN and the instance restarts; an overdue job shows in readiness and a metric, and `/actuator/jobs` lists
 every job. Ordered work runs on a serial executor over the shared one (maintainer, 2026-12-07).
 
-Status: proposed
+Status: draft
+
+Needs: impl, utest, itest
 
 Covers:
 - `constr~horizontal-scalability~1`
@@ -200,7 +205,9 @@ line, so a dead letter must be decided within the retention. Deleting processed 
 idempotency window: an event resent after it has its effect again. Event-sourced history is never purged by this job:
 its retention is the snapshot and stream design's (maintainer, 2026-12-07).
 
-Status: proposed
+Status: draft
+
+Needs: impl, utest, itest
 
 Covers:
 - `constr~horizontal-scalability~1`
@@ -1844,11 +1851,11 @@ Covers:
 #### ADR-34: Every change is checked locally, and GitHub Actions runs once a day
 `dsn~local-checks-daily-ci~1`
 
-`scripts/local-ci.sh --affected` checks the bounded contexts a change touched in about 7 minutes; the Daily CI on `master` runs everything, `Slow` tests included. A pull request has no GitHub checks.
+`scripts/local-ci.sh --affected` checks the bounded contexts a change touched in about 7 minutes; the Daily CI on `main` runs everything, `Slow` tests included. A pull request has no GitHub checks.
 
 The workflows (maintainer, 2026-12-07, the same set as the reference path): `ci-build.yml` builds and
 tests on JDK 25 with Grype, the trace, copy-paste detection, and the coverage gate, builds on JDK 27, and lints the
-workflows with zizmor; it stays disabled. `daily-ci.yml` enables it and starts it on `master` once a day, with the
+workflows with zizmor; it stays disabled. `daily-ci.yml` enables it and starts it on `main` once a day, with the
 `Slow` tests; `daily-ci-result.yml` reports the result and disables it again. `release.yml` attaches the gateway jar to
 a release, started by hand only; `dependencies_check.yml` scans the dependencies weekly; `broken_links_checker.yml`
 checks the Markdown links weekly. The generated and release files are kept by `scripts/project-files.py` (ADR-3).

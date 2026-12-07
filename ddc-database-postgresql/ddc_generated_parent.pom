@@ -17,7 +17,7 @@
     <scm>
         <connection>scm:git:https://github.com/skyglass/domain-driven-composer.git</connection>
         <developerConnection>scm:git:https://github.com/skyglass/domain-driven-composer.git</developerConnection>
-        <url>https://github.com/skyglass/domain-driven-composer/tree/master/ddc-database-postgresql</url>
+        <url>https://github.com/skyglass/domain-driven-composer/tree/main/ddc-database-postgresql</url>
     </scm>
     <issueManagement>
         <system>GitHub Issues</system>

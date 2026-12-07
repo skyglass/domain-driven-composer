@@ -1,13 +1,18 @@
 package io.github.skyglass.ddc.gateway;
 
+import java.time.Clock;
 import java.time.Duration;
+import java.util.concurrent.Executor;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.task.SimpleAsyncTaskExecutorBuilder;
 import org.springframework.boot.task.SimpleAsyncTaskSchedulerBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.concurrent.SimpleAsyncTaskScheduler;
 
 /**
@@ -49,5 +54,37 @@ public class BackgroundWorkConfiguration {
             @Value("${ddc.gateway.background.shutdown-timeout:30s}") final Duration shutdownTimeout) {
         return builder.threadNamePrefix(EXECUTOR_THREADS).virtualThreads(true).taskTerminationTimeout(shutdownTimeout)
                 .build();
+    }
+
+    /**
+     * @param registry where each job's metrics are registered
+     * @return the registry of every periodic job of this instance
+     */
+    // [impl -> dsn~background-jobs-through-registrars~1]
+    @Bean
+    public BackgroundJobs backgroundJobs(final MeterRegistry registry) {
+        return new BackgroundJobs(Clock.systemUTC(), registry);
+    }
+
+    /**
+     * @param scheduler the shared scheduler
+     * @param executor the shared executor
+     * @param jobs the registry of jobs
+     * @return the handle on all background work
+     */
+    @Bean
+    public BackgroundWork backgroundWork(@Qualifier("taskScheduler") final TaskScheduler scheduler,
+            @Qualifier("applicationTaskExecutor") final Executor executor, final BackgroundJobs jobs) {
+        return new BackgroundWork(scheduler, executor, jobs);
+    }
+
+    /**
+     * @param background the shared scheduler and the registry of jobs
+     * @return both registrars of periodic jobs
+     */
+    // [impl -> dsn~background-jobs-through-registrars~1]
+    @Bean
+    public SharedSchedulerJobs sharedSchedulerJobs(final BackgroundWork background) {
+        return new SharedSchedulerJobs(background);
     }
 }

@@ -41,6 +41,14 @@ jobs:
           distribution: temurin
           java-version: "25"
           cache: maven
+      # The Maven distribution of the wrapper is cached, so a build does not download it from Maven Central, which
+      # may refuse a burst of downloads (429 Too Many Requests).
+      - name: Restore the Maven distribution of the wrapper
+        id: maven-wrapper-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
       - name: Prepare Maven Wrapper
         id: prepare-maven-wrapper
         run: MVNW_VERBOSE=true ./mvnw -version
@@ -148,6 +156,14 @@ jobs:
             25
             27
           cache: maven
+      # The Maven distribution of the wrapper is cached, so a build does not download it from Maven Central, which
+      # may refuse a burst of downloads (429 Too Many Requests).
+      - name: Restore the Maven distribution of the wrapper
+        id: maven-wrapper-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
       # -Djava.version selects the JDK 27 toolchain and release level; the integration tests run once, in
       # build-and-test.
       - name: Build and test with JDK 27

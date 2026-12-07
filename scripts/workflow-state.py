@@ -169,7 +169,7 @@ def current_issue(root, number, offline):
 
 
 def previous_merge(root):
-    subject = run(root, "git", "log", "-1", "--merges", "--format=%s", "origin/master") or run(
+    subject = run(root, "git", "log", "-1", "--merges", "--format=%s", "origin/main") or run(
         root, "git", "log", "-1", "--merges", "--format=%s", "main")
     match = re.search(r"/issue(\d+)\b", subject or "")
     if match is None:

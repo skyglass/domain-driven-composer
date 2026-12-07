@@ -208,10 +208,10 @@ A use case keeps its glue and fixture in the test package of its scenarios (ADR-
 * Unit tests are named `*Test` and run in Surefire. Integration tests are named `*IT` and run in Failsafe, in two JVMs
   against the one shared container.
 * **Daily CI (ADR-34).** `.github/workflows/daily-ci.yml` enables the disabled `ci-build.yml` and starts it on
-  `master` once a day, `Slow` tests included, with Grype; `daily-ci-result.yml` reports the result at 04:45 UTC and
+  `main` once a day, `Slow` tests included, with Grype; `daily-ci-result.yml` reports the result at 04:45 UTC and
   disables `ci-build.yml` again. A pull request has no GitHub checks. Every change is checked by its scope with
   `scripts/local-ci.sh --affected` (`--sonar` before a merge). `scripts/affected-tests.py` selects these tests from
-  `git diff origin/master`:
+  `git diff origin/main`:
   * the changed library modules;
   * the changed gateway contexts;
   * the architecture, layout, and catalog tests;
@@ -251,11 +251,11 @@ a change that cannot affect it.
 
 ```shell
 source scripts/testcontainers-env.sh
-eval "$(python3 -I scripts/affected-tests.py origin/master)"
+eval "$(python3 -I scripts/affected-tests.py origin/main)"
 ./mvnw --batch-mode clean verify -Dtest.excludeTags=pending,Slow,Benchmark -Dtest="$UNIT_TESTS" \
     -Dsurefire.failIfNoSpecifiedTests=false -Dit.test=GatewayApplicationIT -Dfailsafe.failIfNoSpecifiedTests=false
 COVERAGE_CLASSES="$CHANGED_CLASSES" scripts/check-coverage.sh unit
-grype dir:ddc-gateway/target --config .grype.yaml --fail-on high -q -o table
+.tools/grype/grype dir:ddc-gateway/target --config .grype.yaml --fail-on high -q -o table
 COVERAGE_CLASSES="$CHANGED_CLASSES" scripts/sonar-local.sh --skip-build
 ```
 

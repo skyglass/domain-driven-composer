@@ -1,0 +1,57 @@
+package io.github.skyglass.ddc.gateway.operations.application.service;
+
+import java.lang.System.Logger;
+import java.lang.System.Logger.Level;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+import io.github.skyglass.ddc.gateway.ExpiringRecords;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Purges the operational records that ended longer than the retention ago (ADR-159): every {@link ExpiringRecords} a
+ * module offers, at most one batch of each per run, so a run is one short transaction and a large backlog shrinks over
+ * the next runs.
+ */
+public class OldRecordPurgerUseCase {
+    private static final Logger LOG = System.getLogger(OldRecordPurgerUseCase.class.getName());
+    private final List<ExpiringRecords> records;
+    private final Duration retention;
+    private final int batchSize;
+    private final Clock clock;
+
+    /**
+     * @param records every kind of record that expires
+     * @param retention how long a record stays after it ended
+     * @param batchSize most records of each kind deleted in one run
+     * @param clock the time the retention counts from
+     */
+    public OldRecordPurgerUseCase(final List<ExpiringRecords> records, final Duration retention, final int batchSize,
+            final Clock clock) {
+        this.records = List.copyOf(records);
+        this.retention = Objects.requireNonNull(retention, "retention must not be null");
+        if (batchSize < 1) {
+            throw new IllegalArgumentException("The purge's batch size must be at least 1, but is " + batchSize + ".");
+        }
+        this.batchSize = batchSize;
+        this.clock = Objects.requireNonNull(clock, "clock must not be null");
+    }
+
+    /** @return how many records of each kind were deleted */
+    // [impl -> dsn~old-records-purged-after-their-retention~1]
+    @Transactional
+    public Map<String, Integer> purge() {
+        final Instant cutoff = clock.instant().minus(retention);
+        final Map<String, Integer> deleted = new LinkedHashMap<>();
+        for (final ExpiringRecords kind : records) {
+            deleted.put(kind.name(), kind.deleteEndedBefore(cutoff, batchSize));
+        }
+        LOG.log(Level.INFO, "The record purge deleted what ended before {0}: {1}", cutoff, deleted);
+        return deleted;
+    }
+}

@@ -1,4 +1,4 @@
-# Register Background Jobs and Purge Old Records
+# GH-6 Register Background Jobs and Purge Old Records
 
 **Milestone:** OS-1
 
@@ -74,16 +74,16 @@ purge interval, the completed event publications older than the retention are go
 
 ## Tasks
 
-- [ ] Promote ADR-158 and ADR-159 to `draft` with their evidence.
-- [ ] Write `BackgroundWork`, `BackgroundJobs`, both registrars, and `SerialExecutor`, with their unit tests.
-- [ ] Write the heartbeat, the `backgroundWork` health indicator, the overdue readiness details, the metrics, and
+- [x] Promote ADR-158 and ADR-159 to `draft` with their evidence.
+- [x] Write `BackgroundWork`, `BackgroundJobs`, both registrars, and `SerialExecutor`, with their unit tests.
+- [x] Write the heartbeat, the `backgroundWork` health indicator, the overdue readiness details, the metrics, and
       `/actuator/jobs`.
-- [ ] Write the record purge, `ExpiringRecords`, and `RecordPurgeIT`; turn off Spring Modulith's own purge.
-- [ ] Write the charset startup check.
-- [ ] Extend `BackgroundWorkArchitectureTest` with its fixtures.
-- [ ] Document the settings, `/actuator/jobs`, and the purge in the user guide.
-- [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [x] Write the record purge, `ExpiringRecords`, and `RecordPurgeIT`; turn off Spring Modulith's own purge.
+- [x] Write the charset startup check.
+- [x] Extend `BackgroundWorkArchitectureTest` with its fixtures.
+- [x] Document the settings, `/actuator/jobs`, and the purge in the user guide.
+- [x] Run the product discovery review before committing a visible change.
+- [x] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 
 ## Trace Targets
 
@@ -114,3 +114,27 @@ completed GH-4 changeset, and the reference path's background-work and record-pu
 
 Product review: PASS - an operator sees every job and its last success at `/actuator/jobs`, and the configuration
 database stops growing; signal: `ddc.gateway.job.*` metrics and the purge's deleted counts.
+
+## Acceptance Evidence
+
+| Acceptance criterion | Evidence | Status |
+|---|---|---|
+| A job registered through either registrar runs on the shared scheduler at its interval, a failing run is recorded and the next one still runs, and closing the registration stops it | `SharedSchedulerJobsTest` on a controllable clock: `runsAnInstanceJobOnTheSharedSchedulerAtItsInterval`, `recordsAFailedRunOfALeaderJobAndRunsItAgain`, `stopsAJobWhenItsRegistrationCloses`; `BackgroundJobsTest`; traced to `dsn~background-jobs-through-registrars~1`; passed 2026-12-07 | Verified |
+| A scheduler that stops ticking turns liveness DOWN, and an overdue job shows in readiness's details and its metric, while liveness stays UP | `BackgroundJobsMonitoringConfigurationTest` (the criterion's `BackgroundJobsMonitoringTest`): `turnsLivenessDownWhenTheSchedulerStopsTicking`, `turnsLivenessDownWhenTheExecutorStopped`, `reportsAnOverdueJobInReadinessWhileLivenessStaysUp` (`ddc.gateway.job.overdue` = 1), `keepsLivenessUpWhileTheSchedulerTicks` | Verified |
+| `/actuator/jobs` lists every registered job with its last start, success, and failure; a failure planted with a `Canary` shows only its type and time | `GatewayApplicationIT.listsTheBackgroundJobsAndKeepsLivenessUp` (200, `scheduler-heartbeat`, `record-purge` as `LEADER`, liveness UP); `BackgroundJobsTest.keepsOnlyTheTypeOfAFailureNeverItsMessage` (the `Canary` is absent from the snapshot and the endpoint's answer) | Verified |
+| The record purge deletes completed and failed publications and processed marks older than the retention, leaves younger ones, and deletes the records of every `ExpiringRecords` bean | `RecordPurgeIT` on the shared database (2 of 2): 30-day-old rows deleted, 1-day-old rows kept, the registry's three kinds offered; `OldRecordPurgerUseCaseTest`, `ModuleEventRecordsConfigurationTest` (each failed publication named before deletion), `RecordPurgeJobTest`; Spring Modulith's completion mode pinned to `update`, so only the purge deletes; traced to `dsn~old-records-purged-after-their-retention~1` | Verified |
+| `SerialExecutor` runs tasks in order, keeps running after a failing task, and refuses a task beyond its capacity | `SerialExecutorTest`: `runsTasksInOrderAndGoesOnAfterAFailure`, `refusesATaskBeyondItsCapacityAndAfterItCloses`, `needsACapacityOfAtLeastOne` | Verified |
+| A JVM whose default charset is not UTF-8 refuses to start with a message that names the fix | `JvmDefaultsStartupCheckTest.refusesAJvmWhoseDefaultCharsetIsNotUtf8` (names `-Dfile.encoding=UTF-8`), `startsOnAUtf8Jvm`; `JvmDefaultsArchitectureTest` exempts only this check; ADR-135 `Needs: impl, utest` | Verified |
+| `BackgroundWorkArchitectureTest` fails on a fixture with `@Scheduled` and on one with its own `@Async` | `BackgroundWorkArchitectureTest` with the fixtures `OwnScheduling` and `OwnAsync`; passed | Verified |
+| ADR-158 and ADR-159 are `draft` with their evidence; every setting is in the user guide with its default | ADR-158 and ADR-159 `draft` with `Needs: impl, utest, itest`, the trace passes; the user guide's tables list `ddc.gateway.background.heartbeat-*` and `ddc.gateway.purge.*` with their defaults, and its section "Background jobs and the record purge" shows `/actuator/jobs` | Verified |
+
+Checks, 2026-12-07:
+
+* **Scoped verify:** gateway unit tests 76 of 76; `RecordPurgeIT` 2, `GatewayApplicationIT` 4 and `ModuleEventsIT` 6, all passed.
+* **Coverage gate:** 97.9% of the 14 changed classes.
+* **Grype:** 139 packages scanned, no vulnerability.
+* **Sonar:** 0 issues, 0 hotspots; the maintainability ratchet is unchanged.
+* **Modularity baseline (ADR-54, maintainer, 2026-12-07):** `operations.efferentCoupling` rises from 0 to 1, and
+  `whole.normalizedCumulativeComponentDependency` from 0.455 to 0.545. The record purge in `operations` registers its
+  leader job and reads the `ExpiringRecords` of the shared background work. Background work is a shared service that
+  every module's jobs use, so this dependency is intended.

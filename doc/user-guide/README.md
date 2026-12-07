@@ -36,6 +36,8 @@ Settings, with their defaults:
 | `server.jetty.connection-idle-timeout` | 5s | how long an idle connection stays open |
 | `ddc.gateway.shutdown.readiness-drain` | 10s | how long readiness is down before the server stops |
 | `ddc.gateway.background.shutdown-timeout` | 30s | how long a stopping instance waits for running background work: jobs, retries, and module listeners |
+| `ddc.gateway.background.heartbeat-interval` | 5s | how often the shared scheduler proves that it ticks |
+| `ddc.gateway.background.heartbeat-misses` | 3 | missed heartbeats after which liveness is DOWN and the instance restarts |
 
 ## API documentation
 
@@ -65,3 +67,36 @@ resubmitted, and an instance that starts delivers what a stopped one left incomp
 | `ddc.gateway.module-events.retry.delay` | 1s | the wait before the first retry |
 | `ddc.gateway.module-events.retry.multiplier` | 2 | how much each further wait grows |
 | `ddc.gateway.module-events.retry.max-delay` | 30s | the longest wait between two attempts |
+
+## Background jobs and the record purge
+
+Every periodic job of an instance runs on its one shared scheduler. `/actuator/jobs` lists them: each job's kind
+(`INSTANCE` on every instance, `LEADER` once across the installation), interval, last start, last success, last failure
+(its exception type and time; the log has the details), when it runs next, and whether it is overdue.
+
+```shell
+curl http://gateway:8080/actuator/jobs
+[{"name":"record-purge","kind":"LEADER","interval":"PT1H",...,"overdue":false},
+ {"name":"scheduler-heartbeat","kind":"INSTANCE","interval":"PT5S",...,"overdue":false}]
+```
+
+* **Liveness** (`/actuator/health/liveness`) is DOWN when the scheduler stopped ticking, so the orchestrator restarts
+  the instance. An outage of a dependency never touches liveness.
+* **Readiness** (`/actuator/health/readiness`) lists overdue jobs in its details but stays UP, so an overdue job alerts
+  without taking the instance out of traffic.
+* **Metrics:** `ddc.gateway.job.runs`, `ddc.gateway.job.failures`, and `ddc.gateway.job.overdue` per job, and
+  `ddc.gateway.scheduler.heartbeat.age` in seconds.
+
+The record purge deletes, every hour, what ended longer than the retention ago: completed module event publications,
+failed publications (each named in the log first), and processed marks. Two consequences of the retention:
+
+* **A failed publication must be resubmitted within it**, or it is deleted unresolved.
+* **It is the idempotency window:** an event resent after its processed mark is gone has its effect again.
+
+| Setting | Default | What it limits |
+|---|---|---|
+| `ddc.gateway.purge.interval` | 1h | how often the purge runs |
+| `ddc.gateway.purge.retention` | 7d | how long a record stays after it ended |
+| `ddc.gateway.purge.batch-size` | 1000 | most records of each kind deleted in one run; the rest go in the next runs |
+
+The gateway refuses to start on a JVM whose default charset is not UTF-8; start it with `-Dfile.encoding=UTF-8`.

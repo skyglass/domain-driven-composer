@@ -6,7 +6,7 @@ argument-hint: "<backlog number or slug>"
 
 # Create a pull request for a backlog issue
 
-**Only when the user asks for this flow, or after a merge reached `origin/master` (`merge-current-pr`, step 10).** Otherwise keep
+**Only when the user asks for this flow, or after a merge reached `origin/main` (`merge-current-pr`, step 10).** Otherwise keep
 work on the current pull request: never open another GitHub issue, branch, or pull request on your own, also not for related
 work you find (`AGENTS.md`).
 
@@ -22,7 +22,7 @@ pull request. Do not stop after only creating the branch, documentation, or
 one of the two resources.
 
 **Never merge the pull request.** The user reviews and merges it manually.
-Do not push to `master`.
+Do not push to `main`.
 
 ## Start and finish
 
@@ -49,14 +49,14 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
    `gh issue create --title "<Title>" --label <label> --body-file <file>`
    prints the issue URL. Its number `N` is the actual GitHub number. This
    is the one case where the GitHub number does not come from the user.
-3. **Branch and pull request at once, with no changes:** `issue<N>` from the latest `origin/master`, and open the pull request before
+3. **Branch and pull request at once, with no changes:** `issue<N>` from the latest `origin/main`, and open the pull request before
    any work, so that the issue, branch, and pull request exist from the start. GitHub needs a commit to open one, so it is empty:
 
    ```shell
-   git fetch && git switch -c issue<N> origin/master
+   git fetch && git switch -c issue<N> origin/main
    git commit --allow-empty -m "Start <issue title>"
    git push -u origin issue<N>
-   gh pr create --base master --title "<issue title>" --body "<Goal, and Closes #<N> as the last line>"
+   gh pr create --base main --title "<issue title>" --body "<Goal, and Closes #<N> as the last line>"
    ```
 
    All later work goes to this pull request.
@@ -112,7 +112,7 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
 ## Check the PR build
 
 **GitHub Actions does not run on pull requests for now (ADR-34).** `ci-build.yml` is disabled, and `daily-ci.yml` runs it once a
-day on `master`. So the check of a pull request is `scripts/local-ci.sh --affected --sonar`, the scoped equivalent of step 7 below:
+day on `main`. So the check of a pull request is `scripts/local-ci.sh --affected --sonar`, the scoped equivalent of step 7 below:
 run it on the branch, fix every failure and warning, and report its result, instead of steps 1 and 2. It skips integration tests
 tagged `Slow`, also those of the touched contexts, which the daily build runs; add `--slow` only when the user asks.
 
@@ -160,7 +160,7 @@ pull request is only handed over with a green build.
    `gh run rerun <run-id> --failed`; say so in the report.
 6. **Stop and ask the user** when the fix needs a decision or is outside
    the pull request: a missing secret or permission, a failing check on
-   `master` as well, an external outage that persists, or a change of scope.
+   `main` as well, an external outage that persists, or a change of scope.
 7. **When GitHub cannot start jobs:** a billing or spending-limit block,
    runner outage, or other provider-side failure is not a project failure and
    must not end the check loop. Run the local CI equivalent before handoff:
