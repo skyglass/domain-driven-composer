@@ -30,6 +30,8 @@ Give every message of the product a stable code and a mitigation from the first 
 
 - [ ] Write the builder, the catalog file, and the test.
 - [ ] Promote ADR-48 to `draft`.
+- [ ] Give every message written before this issue its error code and mitigation: the background-job and purge
+      messages and the charset startup check of `register-background-jobs-and-purge-old-records` (maintainer, 2026-12-07).
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 

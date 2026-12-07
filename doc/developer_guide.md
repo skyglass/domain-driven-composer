@@ -269,7 +269,7 @@ A check passes only with proof that it ran on something. Report:
 
 | Test | Why it is slow | Run it when |
 |---|---|---|
-| none yet | | |
+| `ModuleEventsIT.deliversAnEventLeftIncompleteAfterARestart` | starts a second gateway (about 11 s) | a change to module events, the registry migration, or startup (ADR-134) |
 
 ## Test coverage
 

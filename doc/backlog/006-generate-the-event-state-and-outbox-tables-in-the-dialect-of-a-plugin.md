@@ -16,6 +16,7 @@ Generate the DDL of every aggregate's tables at build time, in the dialect of th
 
 * `describe-aggregates-with-annotations-and-compile-a-domain-schema`
 * `share-one-postgresql-container-across-test-jvms`
+* `register-background-jobs-and-purge-old-records`
 
 ## Demo Slice (Rewind Bank)
 
@@ -29,8 +30,10 @@ Generate the DDL of every aggregate's tables at build time, in the dialect of th
 
 ## Tasks
 
-- [ ] Move the gateway's module events from Spring Modulith's publication registry onto its generated outbox, and
-      mark ADR-134 superseded.
+- [ ] Move the gateway's module events from Spring Modulith's publication registry onto its generated outbox, their
+      processed marks onto the generated idempotency table, and failed publications onto `DeadLetter` aggregates
+      (ADR-115); point the record purge of `register-background-jobs-and-purge-old-records` at the new tables, drop the
+      registry's tables by a migration, and mark ADR-134 superseded.
 - [ ] Write `SqlDialect` and the PostgreSQL dialect.
 - [ ] Generate the migration.
 - [ ] Write the tests and promote ADR-56 and ADR-70 to `draft`.

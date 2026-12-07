@@ -195,7 +195,9 @@ Covers:
 
 A leader job deletes, in batches, completed event publications, failed publications, processed marks, and the records
 of every `ExpiringRecords` source that ended longer than `ddc.gateway.purge.retention` ago. The libraries' own purges
-are off, so every deletion runs once and on the shared scheduler. Event-sourced history is never purged by this job:
+are off, so every deletion runs once and on the shared scheduler. Failed publications are purged too, each with a log
+line, so a dead letter must be decided within the retention. Deleting processed marks makes the retention the
+idempotency window: an event resent after it has its effect again. Event-sourced history is never purged by this job:
 its retention is the snapshot and stream design's (maintainer, 2026-12-07).
 
 Status: proposed

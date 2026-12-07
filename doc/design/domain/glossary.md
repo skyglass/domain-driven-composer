@@ -6,6 +6,9 @@ The terms that every bounded context shares. Each context's own terms are in its
 | Term | Definition |
 |---|---|
 | Event sourcing | Storing every change as an immutable event and deriving the state from the events. |
+| Failed publication | A module event whose listener failed its last retry; it waits in the publication registry as the listener's dead letter until it is resubmitted or purged (ADR-134, ADR-159). |
+| Module event | An event between the gateway's application modules, delivered after the publishing transaction commits; its ID is its idempotency key (ADR-134). |
+| Processed mark | The record that a listener had the effect of an event, written in the transaction of the effect, so a redelivered or resent event has none (ADR-117, ADR-134). |
 | Database plugin | The module that implements the database SPI for one database (PostgreSQL for now). |
 | Reference database | The database that decides every transaction; the others are its subscribers. |
 | Configuration database | The gateway's own PostgreSQL database, holding its event-sourced state. |
