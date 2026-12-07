@@ -43,7 +43,8 @@ public class BackgroundWorkConfiguration {
      * @return the executor of every asynchronous task
      */
     // [impl -> dsn~one-scheduler-one-executor~1]
-    @Bean(name = "applicationTaskExecutor")
+    // "taskExecutor" is the name @Async looks up when more than one executor exists, so module listeners run here too.
+    @Bean(name = { "applicationTaskExecutor", "taskExecutor" })
     public SimpleAsyncTaskExecutor applicationTaskExecutor(final SimpleAsyncTaskExecutorBuilder builder,
             @Value("${ddc.gateway.background.shutdown-timeout:30s}") final Duration shutdownTimeout) {
         return builder.threadNamePrefix(EXECUTOR_THREADS).virtualThreads(true).taskTerminationTimeout(shutdownTimeout)

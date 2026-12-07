@@ -87,6 +87,7 @@
 #### Test Dependency Updates
 
 * Updated `io.github.skyglass.ddc:ddc-test-support:0.1.0` to `0.1.1`
+* Added `org.awaitility:awaitility:4.3.0`
 * Added `org.testcontainers:testcontainers:2.0.5`
 
 ### Demo application

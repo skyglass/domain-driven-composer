@@ -112,11 +112,22 @@ commits with the transaction that publishes it and is delivered to `@Application
 an incomplete one is resubmitted on restart, so every instance sees the registry, not a local cache (ADR-52). Each
 listener is a consumer with a retry policy and a dead-letter channel, and declares its effect (ADR-115 to ADR-118).
 
-This is the one agreed exception to ADR-77 and ADR-95 (maintainer, 2026-12-07): the registry is Spring's own outbox,
-not state an aggregate holds. When `generate-the-event-state-and-outbox-tables-in-the-dialect-of-a-plugin` generates
-outboxes, the registry moves onto the gateway's generated outbox, and this decision is superseded.
+Until the consumer groups of ADR-115 to ADR-118 exist, a listener is annotated `@ModuleEventListener`: it retries by
+the policy of `ddc.gateway.module-events.retry.*` (Spring's `@Retryable`, each attempt in a new transaction); after
+the last attempt its publication stays `FAILED` in the registry, which is its dead-letter channel, and is delivered
+again when `FailedEventPublications` resubmits it (maintainer, 2026-12-07). A listener writes its processed mark
+`(listener, event ID)` with `ProcessedModuleEvents` in the transaction of its effect, so a redelivered or resent event
+has its effect once.
 
-Status: proposed
+This is the one agreed exception to ADR-77 and ADR-95 (maintainer, 2026-12-07): the registry is Spring's own outbox,
+and the processed marks its idempotency table, not state an aggregate holds. When
+`generate-the-event-state-and-outbox-tables-in-the-dialect-of-a-plugin` generates outboxes, the registry and the
+processed marks move onto the gateway's generated outbox and idempotency table, failed publications become
+`DeadLetter` aggregates (ADR-115), and this decision is superseded.
+
+Status: draft
+
+Needs: impl, utest, itest
 
 Covers:
 - `constr~java-spring-boot-platform~1`
@@ -160,7 +171,7 @@ refers to it instead of describing its errors again.
 
 Status: draft
 
-Needs: impl, itest
+Needs: impl, utest, itest
 
 Covers:
 - `constr~predictable-public-api~1`
