@@ -27,7 +27,7 @@ class ErrorCatalogTest {
     private static final Pattern CODE = Pattern.compile("\"([EWF])-([A-Z]+)-([0-9]+)\"");
     private static final Pattern PACKAGE = Pattern.compile("(?m)^package ([\\w.]+);");
     private static final Pattern TAG = Pattern.compile(
-            "(?m)^  ([A-Z]+):\\s*\\n\\s+packages: \\[([^]]*)]\\s*\\n\\s+highest-index: ([0-9]+)");
+            "(?m)^  ([A-Z]+):[ \\t]*\\n[ \\t]+packages: \\[([^]\\n]*)][ \\t]*\\n[ \\t]+highest-index: (\\d+)");
 
     /** A module's prefix in the catalog. */
     record Tag(String prefix, List<String> packages, int highestIndex) {

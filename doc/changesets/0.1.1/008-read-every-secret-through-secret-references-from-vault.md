@@ -1,4 +1,4 @@
-# Read Every Secret Through Secret References from Vault
+# GH-8 Read Every Secret Through Secret References from Vault
 
 **Milestone:** OS-1
 
@@ -76,35 +76,54 @@ The demo's gateway reads its configuration database password from Vault in the C
 ## Tasks
 
 - [x] Write the builder, the catalog test, and give every earlier message its code; promote ADR-48 to `draft`.
-- [ ] Write `SecretReference`, `SecretStore`, `LocalSecretStore`, `VaultSecretStore`, and their unit tests.
-- [ ] Read the configuration database's password through a secret reference, for every new connection.
-- [ ] Add the secret metrics and the warning for a value served from the last read.
-- [ ] Add the `secrets` health indicator and the production checks with their error codes.
-- [ ] Write `VaultFixture` in `ddc-test-support` (a Vault container with KV version 2, an AppRole login, and a policy per
+- [x] Write `SecretReference`, `SecretStore`, `LocalSecretStore`, `VaultSecretStore`, and their unit tests.
+- [x] Read the configuration database's password through a secret reference, for every new connection.
+- [x] Add the secret metrics and the warning for a value served from the last read.
+- [x] Add the `secrets` health indicator and the production checks with their error codes.
+- [x] Write `VaultFixture` in `ddc-test-support` (a Vault container with KV version 2, an AppRole login, and a policy per
       test), `VaultSecretReferenceIT`, and `PasswordRotationIT`; promote ADR-137 to `draft`.
-- [ ] Document the secret references, the Vault setup, and the AppRole policy in the user guide.
-- [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [x] Document the secret references, the Vault setup, and the AppRole policy in the user guide.
+- [x] Run the product discovery review before committing a visible change.
+- [x] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 
 ## Trace Targets
 
 * dsn~error-codes-with-mitigations~1
 * dsn~secrets-from-vault~1
 
+## Acceptance Evidence
+
+| Acceptance criterion | Evidence | Status |
+|---|---|---|
+| A message without a mitigation cannot be built | `ErrorMessageTest.aMessageWithoutAMitigationHasNoText` (`[utest -> dsn~error-codes-with-mitigations~1]`) | Verified |
+| A duplicate, unregistered, or misplaced code fails `ErrorCatalogTest` | `ErrorCatalogTest.reportsADuplicateAnUnregisteredAndAMisplacedCode`, and `everyCodeIsRegisteredOnceForTheModuleThatUsesIt` green on every module | Verified |
+| Every message written before this issue has its code and mitigation | `F-GW-1`, `E-GW-2`, `E-GW-3`, `W-GW-4` to `W-GW-6` in the sources; their texts in the scoped check's log | Verified |
+| The demo's error codes `E-DEMO-1` to `E-DEMO-4` are listed with their mitigations | `doc/demo/rewind-bank/model.md`, "Error codes" | Verified |
+| ADR-48 is `draft` with `Needs: impl, utest` and its tests traced | trace: no defects | Verified |
+| `VaultSecretReferenceIT`: AppRole with a secret ID file, a rotated field, a refused path, the value read last while Vault is down, a reference never read refused, no secret in the output | `VaultSecretReferenceIT.readsARotatedFieldWithTheAppRoleAndKeepsTheLastValueWhileVaultIsDown` (`Slow`, run locally: passed), `Canary.assertAbsent` | Verified |
+| The configuration database's password rotates without a restart, on a role of the test's own | `PasswordRotationIT` (passed) | Verified |
+| The Vault token is renewed, and the gateway logs in again after it expired | `VaultSecretReferenceIT.renewsTheTokenAndLogsInAgainWithARotatedSecretId` (`Slow`, run locally: passed) | Verified |
+| The secret metrics count reads, failures, and values served from the last read, without a path or a value | `VaultSecretStoreTest.readsARotatedValueAndKeepsTheLastOneWhileVaultIsDown`, `reportsAReferenceNeverReadUntilItIsRead` | Verified |
+| Readiness is down while a referenced secret was never read | `VaultSecretStoreTest.reportsAReferenceNeverReadUntilItIsRead` (health `secrets` DOWN, then UP); `secrets` in the readiness group | Verified |
+| The production profile refuses an `env:` reference and a secret file readable by others | `VaultSecretStoreTest.productionRefusesTheEnvironmentAndAFileOthersMayRead`, `SecretStoreConfigurationTest.refusesVaultWithoutTlsInProductionAndAnIncompleteAppRole` | Verified |
+| ADR-137 is `draft` with `Needs: impl, utest, itest` and its tests traced | trace: no defects | Verified |
+
 ## Planning Audit
 
-Overall: PENDING
+Overall: PASS
 
-Sources read: none yet; the first workflow step of this issue completes the audit.
+Sources read: `AGENTS.md`, `PLAN.md`, this changeset and the former backlog 003, ADR-35, ADR-48, ADR-52, ADR-136,
+ADR-137, ADR-158, `doc/design/testing_strategy.md`, `doc/developer_guide.md`, the gateway's `application.properties`,
+`BackgroundWorkConfiguration`, `SharedTestDatabase`, `Canary`, and the reference path's secret store and its tests.
 
 | Gate | Kind | Status | Why | Fix target |
 |---|---|---|---|---|
-| acceptance-criteria-traced | REQUIRED | PENDING | | |
-| trace-targets-exist | REQUIRED | PENDING | | |
-| dependencies-done | REQUIRED | PENDING | | |
-| open-questions-resolved | REQUIRED | PENDING | | |
-| scope-stays-in-bounds | FLAG | PENDING | | |
-| failure-paths-tested | FLAG | PENDING | | |
-| scales-without-architecture-change | FLAG | PENDING | | |
-| events-stay-the-source-of-truth | FLAG | PENDING | | |
-| built-as-the-gateways-own-client | FLAG | PENDING | | |
+| acceptance-criteria-traced | REQUIRED | PASS | each criterion names its test; ADR-48 and ADR-137 get `Needs` and traced tests | |
+| trace-targets-exist | REQUIRED | PASS | `dsn~error-codes-with-mitigations~1` and `dsn~secrets-from-vault~1` exist | |
+| dependencies-done | REQUIRED | PASS | GH-4 is completed; the error codes of the former 003 come first in this issue | |
+| open-questions-resolved | REQUIRED | PASS | V1 to V5 and the error codes confirmed (maintainer, 2026-12-07) | |
+| scope-stays-in-bounds | FLAG | PASS | only the configuration database's password; the protocol connector's and identity plugin's secrets come with their issues | |
+| failure-paths-tested | FLAG | PASS | Vault down, a path outside the policy, a reference never read, an expired token, a refused production reference | |
+| scales-without-architecture-change | FLAG | PASS | each instance reads Vault itself; the value read last is only a fallback while Vault is down (ADR-52) | |
+| events-stay-the-source-of-truth | FLAG | PASS | secrets are no state of the gateway and never enter an event | |
+| built-as-the-gateways-own-client | FLAG | PASS | no lifecycle or stored state is added | |

@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
  * own, so a message without a mitigation cannot be built.
  */
 public final class ErrorMessage {
-    private static final Pattern CODE = Pattern.compile("([EWF])-[A-Z]+-[1-9][0-9]*");
+    private static final Pattern CODE_SHAPE = Pattern.compile("([EWF])-[A-Z]+-[1-9]\\d*");
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{([A-Za-z][A-Za-z0-9]*)(\\|uq)?}}");
 
     private final String code;
@@ -91,7 +91,7 @@ public final class ErrorMessage {
     }
 
     private static String checked(final String code, final char kind) {
-        final Matcher matcher = CODE.matcher(Objects.requireNonNull(code, "code must not be null"));
+        final Matcher matcher = CODE_SHAPE.matcher(Objects.requireNonNull(code, "code must not be null"));
         if (!matcher.matches() || matcher.group(1).charAt(0) != kind) {
             throw new IllegalArgumentException("'" + code + "' is no code of kind " + kind
                     + "-<MODULE>-<n>; write it as error_code_config.yml registers the module's prefix.");
