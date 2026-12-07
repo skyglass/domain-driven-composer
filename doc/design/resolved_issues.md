@@ -1,0 +1,134 @@
+# Resolved Issues
+
+## Considered and not pursued
+
+* **Virtual and external schemas served by the gateway.** Out of scope; reads are the database's own SQL (ADR-83).
+* **An object-relational mapper.** Repositories and DDL are generated at build time from the domain model (ADR-72).
+* **Commands sent as messages to the gateway.** Messages carry events with an expected version; commands stay in the
+  application's aggregates (`publish-domain-schemas-and-translate-event-sourcing-messages`).
+* **Extension syntax such as `AS OF TIMESTAMP` in OS-1.** Plain SQL on validity periods comes first; the syntax is
+  OS-3 (`query-state-as-of-a-time-with-extension-syntax`).
+
+## Reviewed: Microservice Design and Event-Driven Architecture (2026-12-07)
+
+Two chapters of a book on cloud application architecture, confirmed by the maintainer. The client and the gateway are
+not split into microservices, but every context works as one would.
+
+* Event Storming derives each context's model from its scenarios (ADR-122): the `reconcile-domain-model` skill and
+  `generate-the-aggregate-model-from-the-domain-specification`.
+* The timeline maps to generated, annotated code, including the bases of policies (ADR-82): `sync-domain-model`,
+  `coordinate-aggregates-with-process-managers-that-are-safe-to-replay`, `group-event-handlers-into-consumer-groups`.
+* Contexts work as microservices (`constr~contexts-work-as-microservices~1`, ADR-126); Rewind Bank has the contexts
+  `accounts`, `transfers`, and `notifications`: `keep-every-bounded-context-ready-to-run-as-its-own-service`.
+* The Event API is generated per context as an AsyncAPI document (ADR-123), and published messages are thin
+  projections (ADR-125): `publish-the-event-api-of-each-context`.
+* An anti-corruption layer guards every foreign boundary (ADR-124): `publish-domain-schemas-and-translate-event-sourcing-messages`.
+* Sizing and domain services: the `design-domain-architecture` and `specify-domain-classes` skills.
+* A correction can be previewed before it is applied: `preview-a-correction-before-applying-it`.
+* Not pursued: separate deployables, several event backbones with bridges, a choice of message broker (the outbox and
+  channels decide it, ADR-78), synchronous orchestration between contexts (ADR-47), and new words for event notifiers
+  and reactive components (the skills map them onto channels, consumer groups, policies, and process managers).
+
+## Reviewed: Data Mesh foundations (2026-12-07)
+
+The four principles (domain ownership, data as a product, a self-serve platform, federated computational governance),
+confirmed by the maintainer. The composer and the gateway are the self-serve platform: one annotated model gives each
+context its data product.
+
+* Data products per context with declared ports, service levels, and lineage (ADR-127), and a catalog served as SQL
+  and kept as events (ADR-129): `describe-every-context-as-a-data-product-in-a-catalog`, with Rewind Bank's
+  `reporting` context and `daily-balances`.
+* A versioned SQL schema of published views per context (ADR-128): `publish-a-versioned-sql-schema-of-each-context`.
+* Business time beside recorded time (ADR-130): `record-the-business-time-of-every-event`, and as-of on both axes in
+  `answer-as-of-queries-across-aggregates-from-point-in-time-tables`.
+* Measured service levels: `measure-the-service-levels-of-every-data-product`, with the replication lag in
+  `replicate-a-journaled-schema-to-a-subscriber-database`.
+* Governance as code for personal data (`constr~personal-data-can-be-forgotten~1`, ADR-131):
+  `forget-personal-data-in-an-append-only-log` (OS-2).
+* Not pursued: a central data lake or warehouse (replicas and published ports serve it), a separate analytics
+  platform, and team or organization changes.
+
+## Decided: the web server and the platform of the gateway (2026-12-07)
+
+* The gateway runs on embedded Jetty with HTTP/2 behind Traefik, as already accepted from a measured evaluation, not on
+  Tomcat (ADR-132). The wire protocol goes through Traefik's own TCP entry point with TLS passed through to a protocol
+  connector on each instance's Jetty (ADR-133, `pass-postgresql-statements-through-with-the-clients-own-login`), and
+  Keycloak's tokens reach the REST API on Jetty through Traefik with HTTP/2, with a separate audience for the protocol
+  (ADR-61, `log-in-with-an-openid-token-through-the-postgresql-protocol`).
+* The Spring Modulith event registry, the module documentation, the API documentation, and the general architecture
+  tests come with `adopt-the-spring-platform-and-the-general-architecture-tests` (001.1); tests of domain and REST code
+  join the issues that first add that code.
+
+## Decided: secrets, the testing framework, and the planning gaps of 001.1 (2026-12-07)
+
+* Every secret is a secret reference read from Vault with an AppRole login, rotated without a restart (ADR-137,
+  `read-every-secret-through-secret-references-from-vault`, 001.2).
+* The integration tests use the reference testing framework: groups by Docker environment (`Keycloak`,
+  `ReverseProxy`), `BuildLock` and `OncePerBuildPurge` in `target/`, `TestNetwork`, `DatabaseCollisions`,
+  `FreshDatabaseSetup`, and `Canary` (ADR-35; issues 002, 001.1, 012).
+* Module events use Spring Modulith's publication registry as the one agreed exception until the generated outbox
+  replaces it (ADR-134, superseded in 006); JVM defaults and sensitive data get their decisions (ADR-135, ADR-136).
+* An application may log in with its client ID and client secret, which the gateway exchanges with Keycloak and never
+  stores (ADR-58, `log-in-with-an-openid-token-through-the-postgresql-protocol`).
+
+## Reversed: asynchronous writes and buffering (2026-12-07)
+
+Earlier not pursued ("a buffered transaction log with asynchronous SQL in the gateway"); the maintainer changed the
+decision: a schema may use the gateway as a durable buffer for asynchronous writes, chosen per transaction
+(`buffer-asynchronous-writes-of-a-schema-in-the-gateway`, `write-synchronously-and-asynchronously-with-three-clients`),
+and long reads run asynchronously with results fetched later (`run-long-reads-asynchronously-and-fetch-their-results-later`,
+ADR-144).
+Replication still reads committed transactions (ADR-62, ADR-80); a buffered schema is not journaled for replication.
+
+## Decided: Keycloak authorization, the test environment, and the demo (2026-12-07)
+
+After the reference setup the maintainer named: Keycloak admits clients by the role `ddc-gateway-client`, and
+PostgreSQL alone authorizes by each client role's grants, with no delegation role (`authorize-clients-with-keycloak-roles-and-postgresql-grants`,
+superseded in part on the same day, below); realm roles for the administration API
+(`secure-the-administration-api-with-keycloak-roles`); one realm file for the tests and the demo, a shared reused
+Keycloak, and Vault in the test environment (`share-a-real-keycloak-and-vault-in-the-test-environment`); Keycloak with
+that realm and Vault in the demo (`run-the-first-orientation-scenario-with-rewind-bank`).
+
+## Decided: the plan-wide review of the merge of GH-1 (2026-12-07)
+
+* P1: the decisions of 014.5 and 031 exist as ADR-138 to ADR-143 (`proposed`).
+* P2: the protocol connector has its own thread pool and session limit (012).
+* P3: a draining instance stops accepting protocol connections, because Traefik's TCP probe sees only the port
+  (ADR-133, 012, 025).
+* P4: the demo and the deployment view include Vault (025).
+* P5: 012 depends on `read-every-secret-through-secret-references-from-vault`.
+
+## Decided: follow the reference path for PostgreSQL first, event sourcing afterwards (2026-12-07)
+
+The maintainer: the gateway delegates authorization to the database and uses Keycloak as the authorization server, as the
+reference setup finished, and the plan follows its finished path for PostgreSQL before the event-sourcing side starts.
+
+* `PLAN.md` names the next issues in that order: the platform, secrets, the test environment, error codes, the threat
+  model, degraded operation, the REST foundation, the administration API's roles, the HTTP/2 proof on Jetty through
+  Traefik, secret rotation, leader-only jobs, the schema configuration, the driver probe, the pass-through, the
+  readiness grant check, the OpenID login probe, the token login, admission, DBA fixtures, and the change-visibility
+  probe.
+* PostgreSQL authorizes and the DBA grants; Keycloak issues tokens and admits; no delegation role and no `SET ROLE`
+  (ADR-58, ADR-61, ADR-145). The grant snapshot is needed only for asynchronous writes (ADR-146, 014.7).
+* The target after that: replicable schemas, as the reference aims, with annotations that turn a replicable schema into
+  a time-series schema powered by event sourcing (the composer issues from `describe-aggregates-with-annotations-and-
+  compile-a-domain-schema` on, and `replicate-a-journaled-schema-to-a-subscriber-database`).
+
+## Decided: the JDBC driver first, over pluggable database providers (2026-12-07)
+
+* High priority: the gateway's own JDBC driver with Keycloak login, a thin driver over a database-neutral protocol on
+  WebSocket, as the reference setup does for its database (ADR-152, ADR-153, superseding ADR-107), right after the
+  probes of the drivers and of PostgreSQL's OpenID login.
+* Every database interaction, the OpenID login included, is a pluggable provider (ADR-151); PostgreSQL is the first.
+* OS-2: Apache Iceberg keeps the event history, and PostgreSQL is its analytical backup
+  (`keep-the-event-history-in-iceberg-through-any-rest-catalog`).
+
+## Decided: Iceberg through any REST catalog, and the consistency audit of GH-1 (2026-12-07)
+
+* Iceberg is reached only through the REST Catalog specification, with multi-table transactions required; the gateway
+  is the SQL engine (Calcite); writes are buffered and batched; the data lives in object storage (S3, MinIO), never on
+  EBS (ADR-154). Issue 033 is split into the catalog probe and four slices (033 to 033.4).
+* Audit A1 to A6: the C4 views and the building blocks follow ADR-151 to ADR-153 and show Traefik, Jetty, and Vault;
+  `DomainClassCucumberTest` belongs to 005.1 and `GatewayCucumberIT` to 011.1; the smoke set names when each test
+  arrives; `AGENTS.md` describes the driver, the authorizing database, and the providers; 001.2 replaces the
+  environment credentials.

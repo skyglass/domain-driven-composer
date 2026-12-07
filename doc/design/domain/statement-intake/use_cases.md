@@ -1,0 +1,106 @@
+# Statement Intake Use Cases
+
+The use cases of the statement intake bounded context ([model](model.md)), with their actors. Their Gherkin scenarios are filed under the requirements they prove, listed in the [feature](feature.md); how they connect to the other contexts is in the global [Use Cases](../use_cases.md).
+
+| Bounded context (module) | Activity | Use case | Actor |
+|---|---|---|---|
+| [Statement Intake](model.md) (`intake`) | `intake` | `statement-forwarder` | Client application, Analyst |
+| [Statement Intake](model.md) (`intake`) | `intake` | `message-translator` | Client application |
+| [Statement Intake](model.md) (`intake`) | `intake` | `domain-schema-publisher` | Developer, Administrator |
+| [Statement Intake](model.md) (`intake`) | `intake` | `jdbc-driver` | Client application, Analyst |
+| [Statement Intake](model.md) (`intake`) | `intake` | `connection-pooler` | Client application, Service instance |
+| [Statement Intake](model.md) (`intake`) | `intake` | `statement-router` | Client application, Analyst |
+| [Statement Intake](model.md) (`intake`) | `intake` | `client-session-opener` | Client application |
+
+## Use Case Items
+
+Every use case is an OpenFastTrace item (`uc~`, ADR-10): it covers the process that runs it and its actors, and its scenarios cover it together with the requirement they prove.
+
+### statement-forwarder
+
+`uc~statement-intake.statement-forwarder~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~client-application~1`
+- `act~analyst~1`
+
+Needs: scn
+
+### message-translator
+
+`uc~statement-intake.message-translator~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~client-application~1`
+
+Needs: scn
+
+### domain-schema-publisher
+
+`uc~statement-intake.domain-schema-publisher~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~developer~1`
+- `act~administrator~1`
+
+Needs: scn
+
+### jdbc-driver
+
+`uc~statement-intake.jdbc-driver~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~client-application~1`
+- `act~analyst~1`
+
+Needs: scn
+
+### connection-pooler
+
+`uc~statement-intake.connection-pooler~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~client-application~1`
+- `act~service-instance~1`
+
+Needs: scn
+
+### statement-router
+
+`uc~statement-intake.statement-router~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~client-application~1`
+- `act~analyst~1`
+
+Needs: scn
+
+### client-session-opener
+
+`uc~statement-intake.client-session-opener~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~client-application~1`
+
+Needs: scn

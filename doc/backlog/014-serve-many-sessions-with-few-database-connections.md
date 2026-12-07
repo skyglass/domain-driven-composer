@@ -1,0 +1,55 @@
+# Serve Many Sessions with Few Database Connections
+
+**Milestone:** OS-1
+
+## Goal
+
+Serve many client sessions in parallel with few database connections, pooled per login identity, with token logins transparent.
+
+## Design (proposed, to be confirmed with the maintainer)
+
+* `ConnectionPool` per login identity in `intake`, opened with that identity's own login (ADR-85); reuse between transactions with `DISCARD ALL`; pinned sessions keep their connection.
+* Sessions on virtual threads with bounded pools and an accept queue (ADR-86); pool waits, sizes, and resets are metrics.
+
+## Dependencies
+
+* `log-in-with-an-openid-token-through-the-postgresql-protocol`
+
+## Demo Slice (Rewind Bank)
+
+Many `bank-app` sessions share a few connections of role `bank_app`.
+
+## Acceptance Criteria
+
+* The scenarios of `connection-pooler` pass.
+* The demo slice's documents or generated artifacts exist and are traced.
+
+## Tasks
+
+- [ ] Write the pools and the pinning rules.
+- [ ] Promote ADR-85 and ADR-86 to `draft`.
+- [ ] Run the product discovery review before committing a visible change.
+- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+
+## Trace Targets
+
+* req~serve-many-sessions-with-few-database-connections~1
+* dsn~connections-pooled-per-identity~1
+
+## Planning Audit
+
+Overall: PENDING
+
+Sources read: none yet; the first workflow step of this issue completes the audit.
+
+| Gate | Kind | Status | Why | Fix target |
+|---|---|---|---|---|
+| acceptance-criteria-traced | REQUIRED | PENDING | | |
+| trace-targets-exist | REQUIRED | PENDING | | |
+| dependencies-done | REQUIRED | PENDING | | |
+| open-questions-resolved | REQUIRED | PENDING | | |
+| scope-stays-in-bounds | FLAG | PENDING | | |
+| failure-paths-tested | FLAG | PENDING | | |
+| scales-without-architecture-change | FLAG | PENDING | | |
+| events-stay-the-source-of-truth | FLAG | PENDING | | |
+| built-as-the-gateways-own-client | FLAG | PENDING | | |

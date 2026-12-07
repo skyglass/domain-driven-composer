@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>io.github.skyglass.ddc</groupId>
+        <artifactId>ddc-parent</artifactId>
+        <version>${revision}</version>
+        <relativePath>parent/pom.xml</relativePath>
+    </parent>
+    <artifactId>ddc-root</artifactId>
+    <packaging>pom</packaging>
+    <name>Domain-Driven Composer</name>
+    <description>Turns a domain-model specification into event-sourced aggregate persistence on any relational database, through a database-neutral SQL gateway (ADR-1)</description>
+    <modules>
+        <module>parent</module>
+        <module>ddc-errors</module>
+        <module>ddc-database-spi</module>
+        <module>ddc-database-postgresql</module>
+        <module>ddc-identity-spi</module>
+        <module>ddc-identity-keycloak</module>
+        <module>ddc-model</module>
+        <module>ddc-composer</module>
+        <module>ddc-client</module>
+        <module>ddc-jdbc</module>
+        <module>ddc-test-support</module>
+        <module>ddc-gateway</module>
+        <module>ddc-demo</module>
+    </modules>
+    <build>
+        <plugins>
+            <plugin>
+                <!-- One trace over doc/ and every module, run from the root only (ADR-8). -->
+                <groupId>org.itsallcode</groupId>
+                <artifactId>openfasttrace-maven-plugin</artifactId>
+                <inherited>false</inherited>
+                <executions>
+                    <execution>
+                        <id>trace-requirements</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>trace</goal>
+                        </goals>
+                    </execution>
+                </executions>
+                <configuration>
+                    <failBuild>true</failBuild>
+                    <!-- Trace every item, whatever its status (developer guide, "Staging Proposed Trace Items"). -->
+                    <statuses>
+                        <status>APPROVED</status>
+                        <status>PROPOSED</status>
+                        <status>DRAFT</status>
+                        <status>REJECTED</status>
+                    </statuses>
+                    <reportOutputFormat>html</reportOutputFormat>
+                    <reportVerbosity>FAILURE_DETAILS</reportVerbosity>
+                    <reportShowOrigin>true</reportShowOrigin>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

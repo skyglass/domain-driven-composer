@@ -1,0 +1,40 @@
+# The full regression check, once a day on master (ADR-34): every test, Slow ones included, the trace, and Grype.
+# Pull requests have no GitHub checks; each change is checked locally with scripts/local-ci.sh --affected.
+name: Daily CI
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-ci
+  cancel-in-progress: false
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TESTCONTAINERS_REUSE_ENABLE: "true"
+      TESTCONTAINERS_CHECKS_DISABLE: "true"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: Build and test with Slow tests
+        run: ./mvnw --batch-mode --no-transfer-progress clean verify -Dtest.excludeTags=pending,Benchmark
+      - name: Scan dependencies with Grype
+        uses: anchore/scan-action@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2
+        with:
+          path: ddc-gateway/target
+          fail-build: true
+          severity-cutoff: high

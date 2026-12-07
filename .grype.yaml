@@ -1,0 +1,2 @@
+# Grype configuration (ADR-34). Each ignored vulnerability needs a reason and a "Revisit when" condition.
+ignore: []

@@ -1,0 +1,144 @@
+# AGENTS.md
+
+The project's workflows are skills in `.claude/skills/<name>/SKILL.md`. Start every session with
+`scripts/workflow-state.py`, and read `PLAN.md` for the milestone and the next issue.
+
+## What the product is
+
+Domain-Driven Composer turns an annotated Java domain model into event-sourced persistence on any relational database:
+
+* **Composition, at build time.** `ddc-composer` writes the JSON domain schema from the annotations. It also generates
+  a domain repository per aggregate and the DDL of its tables, in the dialect of the database plugin (ADR-72).
+* **Strict event sourcing.** Every save is one SQL transaction. Its events are appended to an append-only, time-series
+  event table, the only source of truth. The state is derived from the events, and every state can be rebuilt by
+  replaying them, now or as of any time (`constr~event-sourcing-integrity~1`).
+* **A SQL gateway in front of the database.** It speaks the database's wire protocol and forwards each client's own
+  login. It passes SQL through unchanged and replicates journaled schemas to subscriber databases, with a chained
+  checksum per transaction (ADR-80).
+* **Self-hosting.** The gateway keeps its own state event-sourced with the composer (ADR-77).
+* **A JDBC driver of the gateway.** `ddc-jdbc` is a thin driver over the gateway's database-neutral protocol on
+  WebSocket, with Keycloak login; a provider's drop-in artifact keeps the database's own URLs (ADR-152, ADR-153).
+* **The database authorizes.** PostgreSQL checks each client's own login and its role's grants decide; Keycloak issues
+  tokens and admits clients; the gateway acts for no one (ADR-58, ADR-61, ADR-145).
+* **Database neutrality.** Every database interaction is a pluggable provider: PostgreSQL first, Apache Iceberg next
+  (OS-2, the event history, with PostgreSQL as its analytical backup). Nothing outside a provider depends on a specific
+  database (`constr~database-neutral-core~1`, ADR-56, ADR-151).
+
+## Status reports
+
+* While working, post a one-line status at least every 30 seconds, even when nothing changed. During a long run,
+  include the time left and the expected end. Run long commands in the background and post status lines while
+  waiting.
+
+## Asking and acting (maintainer's standing rules)
+
+* Ask before any decision of your own: renaming, restructuring, keeping or removing more than the request says.
+  Apply explicit requests exactly as given. Ask only real decisions, briefly, in plain text.
+* Never merge without an explicit "merge". Never open other issues, branches, or pull requests unless asked, except
+  the next issue's right after a merge reached `origin/master` (`create-pr-for-backlog-issue`, step 3).
+* Keep the first milestone as simple as works; governance complexity goes to later issues.
+* Install a missing tool (user-level) instead of skipping a check.
+* Never change CI workflow files unless asked for that exact change, and keep it minimal: edit the existing file,
+  never rewrite it. Never start, rerun, cancel, enable, or disable a workflow.
+* A push cancels a running build of the same branch: never push while one runs, and say before pushing that the push
+  starts a build.
+* No secrets in the repository or on a command line, no telemetry, no personal data in external requests
+  (`constr~no-internal-telemetry~1`, ADR-49).
+* Never name other projects in code, comments, commits, or documents.
+
+## Spec-Driven Development
+
+* Treat these as the source of truth:
+  * `doc/system_requirements.md` and `doc/design_index.md`, with the design chapters they reference;
+  * the domain model of each bounded context (`doc/design/domain/<context>/`);
+  * `doc/changesets/`.
+* Before implementing an issue, update its changeset. Derive the code and test tasks from the requirements, the
+  design, and the quality requirements.
+* Before every commit of a change a person can see, run the `product-discovery` skill. Add a `Product review:` line
+  to the commit message. A visible change is an API, a configuration, an error, a metric, a scenario, a generated
+  repository, or the user guide.
+* Implement every feature and bug fix through the reconciliation sequence of `implement-issue`, in this order:
+  1. the acceptance scenarios, with the backlog issue;
+  2. the domain model and the diagrams, with the scenarios (`reconcile-domain-model`, `reconcile-diagrams`);
+  3. the Cucumber acceptance tests, with both: red first, and red only locally (`reconcile-acceptance-tests`);
+  4. the code, with all three (`sync-domain-model`).
+  
+  `reconcile-code-implementation` and `reconcile-acceptance-implementation` run steps 3 and 4 in one go.
+* Keep OpenFastTrace IDs stable unless their meaning changes. Put trace tags (`[impl -> <target>]`,
+  `[utest -> <target>]`) next to the smallest relevant method or test.
+* Start every workflow from `scripts/workflow-state.py` and end it with the workflow handoff of the developer guide
+  (ADR-11). A changeset passes its planning audit before any code (ADR-12). It proves each acceptance criterion in
+  `## Acceptance Evidence` before it is completed (ADR-13).
+* **Requirements and decisions:**
+  * A requirement (`req~`) is proven by its scenarios only (`Needs: scn`).
+  * A decision (`dsn~`, an ADR) is only for a technical decision the client does not see.
+  * Every general decision gets an ADR in `doc/design/architecture_decisions.md` or a constraint in
+    `doc/design/constraints.md`, with a stable ID. It starts `Status: proposed`. The issue that enforces it promotes
+    it to `draft` with `Needs` and evidence: an ArchUnit test (`enforce-architecture-rules`) or a build check.
+  * Backlog issues, reviews, and skills refer to the ID instead of restating the rule.
+* Name everything by ADR-23 with the `naming` skill.
+* Build the product from Rewind Bank (`doc/demo/rewind-bank/`): every OS-1 issue makes its `## Demo Slice` work at
+  its test level first. Prove each trace item at its level with Cucumber, OpenFastTrace, and event-sourcing test
+  patterns (`doc/design/testing_strategy.md`, ADR-96 to ADR-100).
+* No event may stay unprocessed, and every effect happens once (ADR-115 to ADR-118):
+  * Every consumer group, the gateway's own included, has a retry policy and a dead-letter channel. Decisions on dead
+    letters are repeatable and idempotent.
+  * Every producer sends an idempotency key, and every handler declares its effect: database effects commit with
+    their processed mark, and outside effects take an idempotency key.
+  * Every new handler or producer has a test that redelivers and resends.
+* Keep `doc/design/domain` and the Java code the same with `sync-domain-model`. Cucumber is the main proof, and
+  `DomainModelSynchronizationArchitectureTest` compares documents and types (ADR-18). Use cases coordinate; the rules
+  live in aggregates and domain services (ADR-19). Specify domain classes with rules by `dom` items
+  (`specify-domain-classes`, ADR-41).
+* Design every REST endpoint with `design-rest-endpoint` (ADR-25, ADR-26). Place every class in the hexagonal layers
+  of its module with `design-domain-architecture` (ADR-20). A REST controller only delegates to one use case (ADR-21).
+* Build every exception and warning message with the error codes of `ddc-errors`: `E-`/`W-`/`F-`, the module's prefix
+  from `error_code_config.yml`, and mitigations (ADR-48).
+* Everything works with several gateway instances; a local cache is never the only source of truth (ADR-52).
+* Build the gateway from specification to deployment exactly the way a client application is built with it (ADR-77,
+  ADR-95):
+  * Every state and every lifecycle of the gateway is an event-sourced aggregate generated by the composer. The
+    configuration database is an event log that each instance applies to its own lifecycle.
+  * Failures that wait for a person are dead letters, which are aggregates that can be retried by replay.
+  * Every lifecycle can be travelled back in time and replayed.
+  * Never add a hand-written table, an in-memory registry, or an in-place `UPDATE` for state that an aggregate can
+    hold (`design-domain-architecture`, `implement-issue`, `write-integration-and-end-to-end-tests`).
+
+## Checks and tests
+
+* Check a change by its scope: `scripts/local-ci.sh --affected`, with `--sonar` before a merge. It runs:
+  * the tests of the modules and bounded contexts the change touched, without `Slow` tests;
+  * the architecture, layout, and catalog tests, and a smoke set;
+  * the trace, Grype, and the 90% coverage gate of the changed classes.
+  
+  A documentation-only change runs only the trace and the document checks. While implementing, run only the new or
+  changed tests.
+* **Time budget:** the scoped check takes about 7 minutes. At 10 minutes or more, first warn the maintainer with the
+  measured time, the slowest steps and tests (from the logs and the Surefire and Failsafe reports), and suggested
+  actions. Shorten test runs only after the maintainer confirms. Which checks to run in each situation is the table
+  "Which checks to run when" of the developer guide.
+* After a failed check step, collect every finding of the same build, fix them all in one round, then run a targeted
+  recheck, never the whole check again.
+* Tag a test `Slow` when its own run takes more than about 5 s or it starts a container of its own; it runs in the
+  daily build only. A pull-request check stays under 10 minutes.
+* GitHub Actions runs the full build once a day on `master` (`Daily CI`, ADR-34); a pull request has no GitHub
+  checks. Look at the latest `Daily CI` run each day and fix what it reports first.
+* Integration tests share one PostgreSQL container per build across test JVMs (`SharedTestDatabase`, ADR-35):
+  `source scripts/testcontainers-env.sh`, and clean up afterwards with `manage-test-docker`.
+* Before a partial commit, check `git diff --cached`: `git rm` stages its deletions at once.
+* When a database, its driver, or its image behaves differently from its documentation or from what a design assumed,
+  record it in `doc/design/database_issues.md` (`document-database-issue`).
+
+## Backlog and changesets
+
+* Planned issues live in `doc/backlog/<NNN>-<slug>.md`, numbered in implementation order. The lowest number is next,
+  and numbers never change. After implementation, an issue moves to `doc/changesets/<version>/` under its GitHub
+  number and gets a line in `doc/changes/changes_<version>.md` (`manage-issues`, "complete").
+* A global process in `doc/design/processes/` references the domain processes of each context (ADR-33). Every global
+  process has one scenario in `doc/end_to_end_testing_scenarios.md`, and every scenario has a test, tagged `pending`
+  until it is implemented (`maintain-end-to-end-scenarios`, ADR-31).
+* Keep modules cohesive and loosely coupled, without duplicated code (ADR-2, `maintain-multi-module-project`).
+* Run the local SonarQube analysis (`scripts/sonar-local.sh`, `sonar-local`) with Grype in every pre-merge check
+  (`merge-current-pr`), and fix every issue and hotspot of the pull request's code.
+* After a pull request is merged, delete its branch with `clean-merged-branch`. Releases follow the `release` skill,
+  only when the user asks.
