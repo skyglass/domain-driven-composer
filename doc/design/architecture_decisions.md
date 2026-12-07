@@ -176,6 +176,33 @@ Needs: impl, utest, itest
 Covers:
 - `constr~predictable-public-api~1`
 
+#### ADR-158: Background jobs register on the shared scheduler through two registrars
+`dsn~background-jobs-through-registrars~1`
+
+Periodic work is added only through `InstanceJobRegistrar` (every instance) or `LeaderJobRegistrar` (once across the
+installation), as one bean that declares the job's name, interval, overdue limit, and work; both run it on the shared
+scheduler of ADR-55 and report it to one registry. A heartbeat job proves that the scheduler ticks: when it stops,
+liveness is DOWN and the instance restarts; an overdue job shows in readiness and a metric, and `/actuator/jobs` lists
+every job. Ordered work runs on a serial executor over the shared one (maintainer, 2026-12-07).
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-159: Old operational records are purged after their retention
+`dsn~old-records-purged-after-their-retention~1`
+
+A leader job deletes, in batches, completed event publications, failed publications, processed marks, and the records
+of every `ExpiringRecords` source that ended longer than `ddc.gateway.purge.retention` ago. The libraries' own purges
+are off, so every deletion runs once and on the shared scheduler. Event-sourced history is never purged by this job:
+its retention is the snapshot and stream design's (maintainer, 2026-12-07).
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
 #### ADR-137: The gateway reads its secrets from Vault through secret references
 `dsn~secrets-from-vault~1`
 
