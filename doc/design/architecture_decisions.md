@@ -1764,7 +1764,21 @@ Covers:
 #### ADR-3: Plain Maven plugins keep the build consistent
 `dsn~plain-maven-build~1`
 
-The version is the property `revision`; every library version comes from `parent/pom.xml` (the Spring Boot BOM first), every plugin version from its `pluginManagement`. Releases are documented by hand in `doc/changes/changes_<version>.md` (`release`, `manage-issues`). No generator owns any file of the build.
+The version is the property `revision`; every library version comes from `parent/pom.xml` (the Spring Boot BOM first), every plugin version from its `pluginManagement`. Releases are documented in `doc/changes/changes_<version>.md` (`release`, `manage-issues`).
+
+`scripts/project-files.py` keeps the generated and release files in step with their sources (maintainer, 2026-12-07),
+and `check` fails `scripts/local-ci.sh` when one drifts:
+
+* every module's parent is its generated `<module>/ddc_generated_parent.pom` (`generate-poms`), which carries the
+  module's URL, source repository, and issue tracker from `parent/pom.xml` and inherits `ddc-parent`; it is never
+  edited by hand;
+* every completed changeset has its `* GH-<N>: <title>` line in its version's changes file, in the section of its
+  GitHub label, and `doc/changes/changelog.md` lists the changes files (`sync-changes`);
+* `## Dependency Updates` lists every direct dependency and plugin of every module added, removed, or updated since the
+  previous release tag (`dependency-updates`); `update-dependencies` first raises the managed versions to their latest
+  minor or patch release;
+* a new version gets its changes file, changesets folder, and changelog entry (`new-version`), and a release its date
+  (`release-date`).
 
 Status: proposed
 
@@ -1775,6 +1789,13 @@ Covers:
 `dsn~local-checks-daily-ci~1`
 
 `scripts/local-ci.sh --affected` checks the bounded contexts a change touched in about 7 minutes; the Daily CI on `master` runs everything, `Slow` tests included. A pull request has no GitHub checks.
+
+The workflows (maintainer, 2026-12-07, the same set as the reference path): `ci-build.yml` builds and
+tests on JDK 25 with Grype, the trace, copy-paste detection, and the coverage gate, builds on JDK 27, and lints the
+workflows with zizmor; it stays disabled. `daily-ci.yml` enables it and starts it on `master` once a day, with the
+`Slow` tests; `daily-ci-result.yml` reports the result and disables it again. `release.yml` attaches the gateway jar to
+a release, started by hand only; `dependencies_check.yml` scans the dependencies weekly; `broken_links_checker.yml`
+checks the Markdown links weekly. The generated and release files are kept by `scripts/project-files.py` (ADR-3).
 
 Status: proposed
 

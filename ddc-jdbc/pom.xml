@@ -5,9 +5,9 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>io.github.skyglass.ddc</groupId>
-        <artifactId>ddc-parent</artifactId>
+        <artifactId>ddc-jdbc-generated-parent</artifactId>
         <version>${revision}</version>
-        <relativePath>../parent/pom.xml</relativePath>
+        <relativePath>ddc_generated_parent.pom</relativePath>
     </parent>
     <artifactId>ddc-jdbc</artifactId>
     <name>JDBC driver</name>

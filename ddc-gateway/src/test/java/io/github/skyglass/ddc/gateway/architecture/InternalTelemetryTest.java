@@ -23,7 +23,7 @@ class InternalTelemetryTest {
 
     // [utest -> dsn~no-telemetry~1]
     @ParameterizedTest
-    @ValueSource(strings = { ".github/workflows/daily-ci.yml" })
+    @ValueSource(strings = { ".github/workflows/ci-build.yml" })
     void everyWorkflowTurnsOffTestcontainersChecks(final String file) throws IOException {
         assertThat(Files.readString(ROOT.resolve(file))).as(file).contains("TESTCONTAINERS_CHECKS_DISABLE: \"true\"");
     }

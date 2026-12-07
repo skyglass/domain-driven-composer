@@ -1,0 +1,56 @@
+# Once a week, the dependencies of master are scanned for vulnerabilities published since the last build, and the
+# available updates are listed in the job summary.
+name: Check Dependencies
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "42 22 * * 0"
+
+permissions: {}
+
+jobs:
+  check-dependencies:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    permissions:
+      contents: read
+    concurrency:
+      group: ${{ github.workflow }}-check-dependencies
+      cancel-in-progress: true
+    steps:
+      - name: Checkout the repository
+        id: checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up JDK 25
+        id: setup-java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: Build the application jar
+        run: ./mvnw --batch-mode --no-transfer-progress package -DskipTests -DskipUnitTests=true -Djacoco.skip=true
+      - name: Scan dependencies for vulnerabilities
+        id: scan
+        uses: anchore/scan-action@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2 # v7.4.0
+        env:
+          GRYPE_NAME: ddc-gateway
+        with:
+          path: ddc-gateway/target
+          fail-build: true
+          severity-cutoff: high
+          config: .grype.yaml
+      - name: List the available dependency updates
+        if: ${{ always() }}
+        run: |
+          {
+            echo "### Available dependency updates"
+            echo '```'
+            ./mvnw --batch-mode --no-transfer-progress versions:display-dependency-updates -DprocessDependencyManagement=true \
+                | grep -E '\->' | sed 's/^\[INFO\] *//' | sort -u || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

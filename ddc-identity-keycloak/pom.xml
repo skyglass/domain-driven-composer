@@ -5,9 +5,9 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>io.github.skyglass.ddc</groupId>
-        <artifactId>ddc-parent</artifactId>
+        <artifactId>ddc-identity-keycloak-generated-parent</artifactId>
         <version>${revision}</version>
-        <relativePath>../parent/pom.xml</relativePath>
+        <relativePath>ddc_generated_parent.pom</relativePath>
     </parent>
     <artifactId>ddc-identity-keycloak</artifactId>
     <name>Keycloak identity plugin</name>

@@ -1,0 +1,38 @@
+# Once a week, every Markdown link of the repository is checked; links never decide a build or a release.
+name: Broken Links Checker
+
+on:
+  schedule:
+    - cron: "0 5 * * 0"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  link-checker:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - id: checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: configure-broken-links-checker
+        name: Configure broken links checker
+        run: |
+          mkdir -p ./target
+          echo '{"aliveStatusCodes": [429, 200], "ignorePatterns": [{"pattern": "^https?://localhost"}]}' \
+              > ./target/broken_links_checker.json
+      - id: run-broken-links-checker
+        uses: tcort/github-action-markdown-link-check@e7c7a18363c842693fadde5d41a3bd3573a7a225 # main, no release yet
+        with:
+          use-quiet-mode: "yes"
+          use-verbose-mode: "yes"
+          config-file: ./target/broken_links_checker.json
