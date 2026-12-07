@@ -113,3 +113,12 @@ reference setup finished, and the plan follows its finished path for PostgreSQL 
 * The target after that: replicable schemas, as the reference aims, with annotations that turn a replicable schema into
   a time-series schema powered by event sourcing (the composer issues from `describe-aggregates-with-annotations-and-
   compile-a-domain-schema` on, and `replicate-a-journaled-schema-to-a-subscriber-database`).
+
+## Decided: the JDBC driver first, over pluggable database providers (2026-12-07)
+
+* High priority: the gateway's own JDBC driver with Keycloak login, a thin driver over a database-neutral protocol on
+  WebSocket, as the reference setup does for its database (ADR-152, ADR-153, superseding ADR-107), right after the
+  probes of the drivers and of PostgreSQL's OpenID login.
+* Every database interaction, the OpenID login included, is a pluggable provider (ADR-151); PostgreSQL is the first.
+* OS-2: Apache Iceberg keeps the event history, and PostgreSQL is its analytical backup
+  (`keep-the-event-history-in-apache-iceberg-with-postgresql-as-analytical-backup`).

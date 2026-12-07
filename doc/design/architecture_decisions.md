@@ -1229,6 +1229,51 @@ Covers:
 
 `ddc-jdbc` registers `jdbc:ddc://host1,host2/db`, chooses the plugin's driver by the `database` parameter or the gateway's announcement (`DatabaseDriverProvider` in the SPI; the PostgreSQL plugin wraps its own driver), adds multi-host failover, token login, and `DdcConnection.send(message)` for event-sourcing messages, and passes everything else through, so any JDBC tool works and nothing database-specific enters the driver.
 
+Status: superseded by ADR-153
+
+Covers:
+- `constr~database-neutral-core~1`
+
+#### ADR-151: Every database interaction is a pluggable provider
+`dsn~pluggable-database-providers~1`
+
+A `DatabaseProvider` of `ddc-database-spi` owns everything database-specific of the gateway: its capabilities, the
+session opened with the client's own login (an OpenID token forwarded where the database validates it), statements,
+prepared statements, batches, fetches, transactions, metadata, the type mapping, and errors as the database gave them.
+The ports of ADR-56 become optional parts of a provider. Anyone can write one, prove it with
+`DatabaseProviderCompatibilityKit`, and plug its jar in; PostgreSQL is the first, Apache Iceberg the next, keeping the
+event history with PostgreSQL as its analytical backup (OS-2, maintainer 2026-12-07,
+`keep-the-event-history-in-apache-iceberg-with-postgresql-as-analytical-backup`).
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
+
+#### ADR-152: The gateway serves a database-neutral protocol over WebSocket
+`dsn~database-neutral-protocol-over-websocket~1`
+
+Besides a provider's native wire protocol (ADR-57), the gateway serves its own protocol: JSON messages over a WebSocket
+on Jetty, through Traefik, modelled on the published WebSocket protocol of the reference setup's database (login,
+execute, batches, prepared statements, chunked fetch, cancel, attributes, transactions, metadata). Each session opens a
+session of the schema's provider with the client's own login, so one thin driver per language serves every database.
+The protocol is documented and checked against the code.
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
+
+#### ADR-153: The JDBC driver is a thin driver over the gateway protocol
+`dsn~jdbc-driver-over-the-gateway-protocol~1`
+
+`ddc-jdbc` implements `java.sql` over the protocol of ADR-152, with failover, reconnect, and a Keycloak login (client ID
+and secret, or a renewed token); types, metadata, and errors are the provider's. A provider may ship a drop-in artifact
+that registers its database's own URL prefix (`ddc-jdbc-postgresql` registers `jdbc:postgresql:`), so an application
+only replaces a jar. A conformance corpus compares it with the database's own driver used directly. It supersedes
+ADR-107: delegating to each database's own driver would need a native wire protocol, which a store such as Iceberg does
+not have (maintainer, 2026-12-07).
+
 Status: proposed
 
 Covers:
