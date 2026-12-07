@@ -41,6 +41,10 @@ Journal every committed transaction of a replicable schema on the reference and 
 
 ## Tasks
 
+- [ ] Start the shared PostgreSQL container with `-c wal_level=logical`, which needs a restart and so cannot be set by
+      a test; with the first test that changes the shared PostgreSQL's system settings (`ALTER SYSTEM`, a reload), add
+      the Failsafe group `DatabaseSystemSettings`: its tests run last, in one JVM, on the same container, and restore
+      the settings afterwards (ADR-35, maintainer, 2026-12-07).
 - [ ] Write the statements `CREATE REPLICABLE SCHEMA` and `DROP REPLICABLE SCHEMA` and their declaration aggregate.
 - [ ] Write `NativeTransactionLogReader`, its cases in `DatabaseProviderCompatibilityKit` (a redelivery after a restart
       included), and its PostgreSQL implementation by logical decoding.

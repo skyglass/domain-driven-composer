@@ -159,10 +159,22 @@ A developer never edits generated code; to change it, change the annotations or 
 * Source `scripts/testcontainers-env.sh` before Maven. It reuses the shared container and finds Docker or the
   rootless podman socket.
 * `SharedTestDatabase` (`ddc-test-support`) starts or reuses one PostgreSQL 18 container for every test JVM of a
-  build. It follows three rules (ADR-35, `manage-test-docker`):
-  1. It starts the container before any `Testcontainers.exposeHostPorts`.
-  2. A JVM that creates the container counts the once-per-build purge as done.
-  3. Creating the shared network tolerates `409 Conflict`.
+  build, on the network `ddc_test_network` as `ddc-postgresql`. It follows these rules (ADR-35, `manage-test-docker`):
+  1. It starts the container under a lock of the machine, before any `Testcontainers.exposeHostPorts`
+     (`SharedTestDatabase.exposeHostPorts`): port forwarding changes the reuse hash.
+  2. The build is its `target/` folder: the first JVM purges the database once under `BuildLock`
+     (`target/shared-test-database.lock`) and records it in `target/shared-test-database.purged`; a second JVM never
+     purges, and `mvn clean` purges again (`OncePerBuildPurge`).
+  3. Creating the shared network tolerates `409 Conflict` (`TestNetwork`).
+  4. A statement that collides with another JVM's change of roles, grants, or schemas is repeated
+     (`DatabaseCollisions.execute`).
+  5. `SharedTestDatabase.passwordReference()` gives the password as a `file:` secret reference, written atomically.
+* Failsafe runs the integration tests in groups by Docker environment, one after the other, each in two JVMs: the
+  shared database first, then the tests tagged `Keycloak`, then those tagged `ReverseProxy` (Traefik, Vault, and other
+  containers of their own), each with its summary file in `target/failsafe-reports/`. A module turns on the group it
+  has tests for (`failsafe.keycloak-group.skip`, `failsafe.reverse-proxy-group.skip`: `false`). The Cucumber suites run in one
+  JVM of their own (ADR-7). `IntegrationTestIsolationArchitectureTest` refuses a test that starts a container without
+  its tag.
 * A test isolates by unique names (roles, schemas, aggregates), removes only what it created, and never touches the
   gateway's configuration schema. It does the DBA's part (roles, grants, subject mappings) in a DBA fixture of its own
   (`write-integration-and-end-to-end-tests`).

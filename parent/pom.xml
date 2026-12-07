@@ -47,6 +47,9 @@
         <skipUnitTests>false</skipUnitTests>
         <!-- JVMs that run the integration tests at once against the one shared database container (ADR-35). -->
         <integration-test.fork-count>2</integration-test.fork-count>
+        <!-- A module turns on the group of integration tests it has (ADR-35); an empty group warns. -->
+        <failsafe.keycloak-group.skip>true</failsafe.keycloak-group.skip>
+        <failsafe.reverse-proxy-group.skip>true</failsafe.reverse-proxy-group.skip>
     </properties>
     <dependencyManagement>
         <dependencies>
@@ -54,6 +57,12 @@
                 <groupId>org.springframework.vault</groupId>
                 <artifactId>spring-vault-core</artifactId>
                 <version>${spring-vault.version}</version>
+            </dependency>
+            <dependency>
+                <!-- The Docker API of Testcontainers, which TestNetwork calls directly. -->
+                <groupId>com.github.docker-java</groupId>
+                <artifactId>docker-java-api</artifactId>
+                <version>3.7.1</version>
             </dependency>
             <dependency>
                 <groupId>org.springdoc</groupId>
@@ -225,11 +234,40 @@
                         <excludedGroups>${test.excludeTags}</excludedGroups>
                     </configuration>
                     <executions>
+                        <!-- Integration tests run in groups by their Docker environment, each in its own JVMs, one group
+                             after the other: the shared database, then Keycloak, then containers of their own (ADR-35). -->
                         <execution>
                             <goals>
                                 <goal>integration-test</goal>
                                 <goal>verify</goal>
                             </goals>
+                            <configuration>
+                                <excludedGroups>${test.excludeTags},Keycloak,ReverseProxy</excludedGroups>
+                            </configuration>
+                        </execution>
+                        <execution>
+                            <id>keycloak-group</id>
+                            <goals>
+                                <goal>integration-test</goal>
+                                <goal>verify</goal>
+                            </goals>
+                            <configuration>
+                                <skip>${failsafe.keycloak-group.skip}</skip>
+                                <groups>Keycloak</groups>
+                                <summaryFile>${project.build.directory}/failsafe-reports/failsafe-summary-keycloak.xml</summaryFile>
+                            </configuration>
+                        </execution>
+                        <execution>
+                            <id>reverse-proxy-group</id>
+                            <goals>
+                                <goal>integration-test</goal>
+                                <goal>verify</goal>
+                            </goals>
+                            <configuration>
+                                <skip>${failsafe.reverse-proxy-group.skip}</skip>
+                                <groups>ReverseProxy</groups>
+                                <summaryFile>${project.build.directory}/failsafe-reports/failsafe-summary-reverse-proxy.xml</summaryFile>
+                            </configuration>
                         </execution>
                     </executions>
                 </plugin>
