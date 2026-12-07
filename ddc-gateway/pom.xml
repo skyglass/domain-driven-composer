@@ -5,9 +5,9 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>io.github.skyglass.ddc</groupId>
-        <artifactId>ddc-parent</artifactId>
+        <artifactId>ddc-gateway-generated-parent</artifactId>
         <version>${revision}</version>
-        <relativePath>../parent/pom.xml</relativePath>
+        <relativePath>ddc_generated_parent.pom</relativePath>
     </parent>
     <artifactId>ddc-gateway</artifactId>
     <name>Gateway</name>
@@ -82,6 +82,30 @@
             <!-- The virtual thread pool of the request threads. -->
             <groupId>org.eclipse.jetty</groupId>
             <artifactId>jetty-util</artifactId>
+        </dependency>
+        <dependency>
+            <!-- The OpenAPI document and Swagger UI (ADR-157). -->
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.swagger.core.v3</groupId>
+            <artifactId>swagger-models-jakarta</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.swagger.core.v3</groupId>
+            <artifactId>swagger-core-jakarta</artifactId>
+        </dependency>
+        <dependency>
+            <!-- Reads the Javadoc that therapi-runtime-javadoc-scribe keeps, as OpenAPI descriptions (ADR-157). -->
+            <groupId>com.github.therapi</groupId>
+            <artifactId>therapi-runtime-javadoc</artifactId>
+            <scope>runtime</scope>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -175,6 +199,12 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <!-- GenericContainer, which IntegrationTestIsolationArchitectureTest recognizes (ADR-35). -->
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>io.github.skyglass.ddc</groupId>
             <artifactId>ddc-test-support</artifactId>
             <scope>test</scope>
@@ -190,6 +220,12 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <!-- Waits for module events delivered after the commit (ModuleEventsIT). -->
+            <groupId>org.awaitility</groupId>
+            <artifactId>awaitility</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.mockito</groupId>
             <artifactId>mockito-core</artifactId>
             <scope>test</scope>
@@ -197,6 +233,20 @@
     </dependencies>
     <build>
         <plugins>
+            <plugin>
+                <!-- Keeps the Javadoc of the controllers and their models for the OpenAPI document (ADR-157). -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>com.github.therapi</groupId>
+                            <artifactId>therapi-runtime-javadoc-scribe</artifactId>
+                            <version>${therapi-javadoc.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
+            </plugin>
             <plugin>
                 <!-- Sets ${org.mockito:mockito-core:jar}, so the test JVMs load Mockito as an agent instead of attaching it. -->
                 <groupId>org.apache.maven.plugins</groupId>

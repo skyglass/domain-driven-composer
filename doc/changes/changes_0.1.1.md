@@ -1,0 +1,104 @@
+# Domain-Driven Composer 0.1.1, released ????-??-??
+
+## Summary
+
+* The gateway publishes its OpenAPI document at `/v3/api-docs` with Swagger UI, and its modules exchange events that
+  are retried, kept as failed publications instead of lost, and have their effect once.
+* Every change is checked by the general architecture tests, and a daily CI build runs on `master`.
+
+## Documentation
+
+## Features
+
+* GH-4: Adopt the Spring Platform and the General Architecture Tests
+
+## Dependency Updates
+
+### Database SPI
+
+#### Compile Dependency Updates
+
+* Updated `io.github.skyglass.ddc:ddc-errors:0.1.0` to `0.1.1`
+
+### PostgreSQL database plugin
+
+#### Compile Dependency Updates
+
+* Updated `io.github.skyglass.ddc:ddc-database-spi:0.1.0` to `0.1.1`
+
+### Identity SPI
+
+#### Compile Dependency Updates
+
+* Updated `io.github.skyglass.ddc:ddc-errors:0.1.0` to `0.1.1`
+
+### Keycloak identity plugin
+
+#### Compile Dependency Updates
+
+* Updated `io.github.skyglass.ddc:ddc-identity-spi:0.1.0` to `0.1.1`
+
+### Domain composer
+
+#### Compile Dependency Updates
+
+* Updated `io.github.skyglass.ddc:ddc-database-spi:0.1.0` to `0.1.1`
+* Updated `io.github.skyglass.ddc:ddc-model:0.1.0` to `0.1.1`
+
+#### Test Dependency Updates
+
+* Updated `io.github.skyglass.ddc:ddc-database-postgresql:0.1.0` to `0.1.1`
+
+### Java client
+
+#### Compile Dependency Updates
+
+* Updated `io.github.skyglass.ddc:ddc-model:0.1.0` to `0.1.1`
+
+### JDBC driver
+
+#### Compile Dependency Updates
+
+* Updated `io.github.skyglass.ddc:ddc-database-spi:0.1.0` to `0.1.1`
+
+### Test support
+
+#### Compile Dependency Updates
+
+* Added `org.assertj:assertj-core:3.27.7`
+
+#### Test Dependency Updates
+
+* Removed `org.assertj:assertj-core:3.27.7`
+
+### Gateway
+
+#### Compile Dependency Updates
+
+* Updated `io.github.skyglass.ddc:ddc-database-spi:0.1.0` to `0.1.1`
+* Updated `io.github.skyglass.ddc:ddc-errors:0.1.0` to `0.1.1`
+* Updated `io.github.skyglass.ddc:ddc-identity-spi:0.1.0` to `0.1.1`
+* Updated `io.github.skyglass.ddc:ddc-model:0.1.0` to `0.1.1`
+* Added `io.swagger.core.v3:swagger-core-jakarta:2.2.55`
+* Added `io.swagger.core.v3:swagger-models-jakarta:2.2.55`
+* Added `org.springdoc:springdoc-openapi-starter-common:3.1.1`
+
+#### Runtime Dependency Updates
+
+* Added `com.github.therapi:therapi-runtime-javadoc:0.15.0`
+* Updated `io.github.skyglass.ddc:ddc-database-postgresql:0.1.0` to `0.1.1`
+* Updated `io.github.skyglass.ddc:ddc-identity-keycloak:0.1.0` to `0.1.1`
+* Added `org.springdoc:springdoc-openapi-starter-webmvc-ui:3.1.1`
+
+#### Test Dependency Updates
+
+* Updated `io.github.skyglass.ddc:ddc-test-support:0.1.0` to `0.1.1`
+* Added `org.awaitility:awaitility:4.3.0`
+* Added `org.testcontainers:testcontainers:2.0.5`
+
+### Demo application
+
+#### Compile Dependency Updates
+
+* Updated `io.github.skyglass.ddc:ddc-client:0.1.0` to `0.1.1`
+* Updated `io.github.skyglass.ddc:ddc-composer:0.1.0` to `0.1.1`

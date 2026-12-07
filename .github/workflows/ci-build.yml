@@ -1,0 +1,190 @@
+# The full build of the project (ADR-34). It stays disabled between runs: daily-ci.yml enables it, starts it once a day on
+# master, and daily-ci-result.yml disables it again, so a push or a pull request uses no GitHub Actions minutes and
+# scripts/local-ci.sh is the check of every change. Only the daily run (workflow_dispatch) includes the Slow tests.
+name: CI Build
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    permissions:
+      contents: read
+    concurrency:
+      group: ${{ github.workflow }}-build-and-test-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      # Internal runs send no telemetry (constr~no-internal-telemetry~1).
+      TESTCONTAINERS_CHECKS_DISABLE: "true"
+      TESTCONTAINERS_REUSE_ENABLE: "true"
+    steps:
+      - name: Checkout the repository
+        id: checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up JDK 25
+        id: setup-java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: Prepare Maven Wrapper
+        id: prepare-maven-wrapper
+        run: MVNW_VERBOSE=true ./mvnw -version
+      - name: Enable Testcontainers reuse
+        id: enable-testcontainer-reuse
+        run: echo 'testcontainers.reuse.enable=true' > "$HOME/.testcontainers.properties"
+      - name: Build the application jar
+        id: build-jar
+        timeout-minutes: 5
+        # -DskipUnitTests: the parent POM binds Surefire's skipTests to it; the Maven step below runs every test.
+        run: |
+          ./mvnw --batch-mode --no-transfer-progress package --projects '!:ddc-root' \
+              -DskipTests -DskipUnitTests=true -Djacoco.skip=true
+      # Grype downloads its vulnerability database on every run; a cache with a daily key restores the database of the
+      # first build of the day, and Grype still checks for a newer one.
+      - name: Name the day of the Grype vulnerability database
+        id: grype-db-day
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+      - name: Restore the Grype vulnerability database of the day
+        id: grype-db-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/grype-db
+          key: grype-db-${{ steps.grype-db-day.outputs.day }}
+      - name: Scan dependencies for vulnerabilities
+        id: scan
+        uses: anchore/scan-action@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2 # v7.4.0
+        env:
+          GRYPE_NAME: ddc-gateway
+          GRYPE_DB_CACHE_DIR: ${{ runner.temp }}/grype-db
+        with:
+          path: ddc-gateway/target
+          fail-build: true
+          output-format: sarif
+          severity-cutoff: high
+          cache-db: false
+          config: .grype.yaml
+      - name: Upload vulnerability scan report
+        id: upload-scan-report
+        if: ${{ always() && steps.scan.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: vulnerability-scan-results
+          path: ${{ steps.scan.outputs.sarif }}
+          if-no-files-found: error
+      # The whole project: unit and integration tests, ArchUnit and Spring Modulith tests, the requirements trace, and
+      # copy-paste detection. A push or pull request build stays under 10 minutes (ADR-34).
+      - name: Run tests and build with Maven
+        id: build-verify
+        timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 40 || 15 }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            excluded_tags=pending,Benchmark
+          else
+            excluded_tags=pending,Slow,Benchmark
+          fi
+          ./mvnw --batch-mode --no-transfer-progress verify -DtrimStackTrace=false \
+              "-Dtest.excludeTags=$excluded_tags"
+      - name: Upload tracing and coverage reports
+        id: upload-reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-reports
+          path: |
+            target/tracing-report.html
+            */target/site/jacoco*/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Check test coverage (at least 90% by unit tests)
+        id: check-coverage
+        run: scripts/check-coverage.sh all
+      - name: Upload the gateway jar
+        id: upload-artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: artifacts
+          path: ddc-gateway/target/ddc-gateway-*.jar
+          retention-days: 5
+
+  next-java-compatibility:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    permissions:
+      contents: read
+    concurrency:
+      group: ${{ github.workflow }}-next-java-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      TESTCONTAINERS_CHECKS_DISABLE: "true"
+    steps:
+      - name: Checkout the repository
+        id: checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up JDK 25 and JDK 27
+        id: setup-java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |-
+            25
+            27
+          cache: maven
+      # -Djava.version selects the JDK 27 toolchain and release level; the integration tests run once, in
+      # build-and-test.
+      - name: Build and test with JDK 27
+        id: build-next-java
+        run: |
+          ./mvnw --batch-mode --no-transfer-progress clean verify --projects '!:ddc-root' \
+              -DtrimStackTrace=false -Djava.version=27 -Djacoco.skip=true -DskipITs
+
+  lint-github-actions:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    permissions:
+      contents: read
+    concurrency:
+      group: ${{ github.workflow }}-lint-github-actions-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - name: Checkout the repository
+        id: checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Lint GitHub actions with zizmor
+        id: lint-github-actions
+        uses: zizmorcore/zizmor-action@53290badfa369cb0bf7ad16342cb62c2fa47ac7b # v0.8.0
+        with:
+          advanced-security: false
+
+  build:
+    needs:
+      - build-and-test
+      - next-java-compatibility
+      - lint-github-actions
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Report the build
+        run: echo "### All jobs of the CI build passed" >> "$GITHUB_STEP_SUMMARY"

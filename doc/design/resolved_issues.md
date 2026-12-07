@@ -126,9 +126,44 @@ reference setup finished, and the plan follows its finished path for PostgreSQL 
 ## Decided: Iceberg through any REST catalog, and the consistency audit of GH-1 (2026-12-07)
 
 * Iceberg is reached only through the REST Catalog specification, with multi-table transactions required; the gateway
-  is the SQL engine (Calcite); writes are buffered and batched; the data lives in object storage (S3, MinIO), never on
+  is the SQL engine (Calcite); writes are buffered and batched; the data lives in object storage (S3, SeaweedFS), never on
   EBS (ADR-154). Issue 033 is split into the catalog probe and four slices (033 to 033.4).
 * Audit A1 to A6: the C4 views and the building blocks follow ADR-151 to ADR-153 and show Traefik, Jetty, and Vault;
   `DomainClassCucumberTest` belongs to 005.1 and `GatewayCucumberIT` to 011.1; the smoke set names when each test
   arrives; `AGENTS.md` describes the driver, the authorizing database, and the providers; 001.2 replaces the
   environment credentials.
+
+## Decided: the gateway as the Iceberg catalog, and state checkpoints (2026-12-07)
+
+* The gateway is the Iceberg catalog, with its pointers in the analytical PostgreSQL database; a save writes its files to
+  object storage, then commits the pointer swaps, the state, the idempotency keys, and the outbox in one PostgreSQL
+  transaction; the gateway is the only engine and reader; permissions mirror the analytical tables' grants; no history
+  copy in PostgreSQL; the analytical schema is replicable. External catalogs, Iceberg's JDBC catalog, and Spark or DuckDB
+  as clients are rejected (ADR-154, issues 033 to 033.5, 001.3).
+* State checkpoints are written by the partition's owner by the aggregate's policy, committed like a save, each with the
+  event position it covers (ADR-110, issues 009.7, 009.4, 028, 033.4, the glossary).
+
+## Decided: object storage behind one port (2026-12-07)
+
+* As on the reference path: the filesystem in unit and integration tests, SeaweedFS in Testcontainers tests and the local
+  Compose environment, Amazon S3 in the AWS demo, one contract test across the three; MinIO is not used (ADR-155, issue
+  033).
+
+## Decided: replicable virtual schemas based on a customer's Iceberg installation (2026-12-07)
+
+* Replaces the gateway-as-catalog design recorded earlier the same day: the customer's REST catalog keeps the tables,
+  `CREATE REPLICABLE VIRTUAL SCHEMA ... BASED ON ICEBERG` copies a snapshot into the PostgreSQL reference and
+  subscribers, the Iceberg transaction log decides every write, and the PostgreSQL databases follow it in log order
+  with chained checksums (ADR-154).
+* The demo works in OS-1, after the PostgreSQL path: issues 033 to 033.3 (OS-1), 033.4 (OS-2). The demo and container
+  tests run Apache Polaris on SeaweedFS. The gateway's own SQL engine and the read-only catalog for external engines are
+  dropped, because the customer's catalog already serves its own engines.
+
+## Decided: replicable virtual schemas with their own transaction log (2026-12-07)
+
+* Replaces the previous entry of the same day: `BASED ON ICEBERG` only copies a customer's namespace once; the schema has
+  its own transaction log in object storage, written only through the gateway, in the proprietary format (the first
+  demo) or the Iceberg-compatible format with the gateway's own catalog; the PostgreSQL adapters of both formats form the
+  module `ddc-database-postgresql-transaction-logs` of the PostgreSQL provider's distribution (ADR-154, ADR-156).
+* The proprietary log is also the log of journaled schemas (`replicate-a-journaled-schema-to-a-subscriber-database`);
+  ADR-62 is superseded. Issues 033 to 033.4 (OS-1), 033.5 (OS-2).

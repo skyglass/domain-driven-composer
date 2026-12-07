@@ -149,6 +149,7 @@ if [[ ${#slow_tests[@]} -gt 0 ]]; then
     # Slow tests leave temporary files behind when they fail or are stopped; delete them also after a failed step.
     trap 'scripts/test-temp-cleanup.sh || true' EXIT
 fi
+run_step project-files python3 -I scripts/project-files.py check
 run_step lint-workflows lint_workflows
 if [[ "$affected" == true ]]; then
     git fetch --quiet origin master

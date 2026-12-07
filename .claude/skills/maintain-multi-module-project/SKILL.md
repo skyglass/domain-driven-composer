@@ -1,7 +1,7 @@
 ---
 name: maintain-multi-module-project
-description: Maintain the Maven multi-module build and the Spring Modulith application modules - add or remove a module, extract duplicated code into a cohesive module, review module dependencies for coupling, and keep the parent POM, ADRs, and docs in sync. Use when adding a module, moving code between modules, finding duplicated code, changing module dependencies, or reviewing module structure.
-argument-hint: "add <module> | extract <code> | review"
+description: Maintain the Maven multi-module build and the Spring Modulith application modules - add or remove a module, extract duplicated code into a cohesive module, review module dependencies for coupling, and keep the parent POM, ADRs, and docs in sync. Use when adding a module, moving code between modules, finding duplicated code, changing module dependencies, or reviewing module structure. Also generates every module's ddc_generated_parent.pom and updates the Maven dependencies (scripts/project-files.py).
+argument-hint: "add <module> | update dependencies | extract <code> | review"
 ---
 
 # Maintain the multi-module project
@@ -61,16 +61,36 @@ application that depends only on `ddc-client` and, at build time, on
 
 1. Check that the module has one purpose and does not duplicate an
    existing one (rule 1).
-2. Create `<module>/pom.xml` with version `${revision}` and `parent/pom.xml`
-   as its parent, add it to the root `pom.xml` `<modules>` and (if used by
-   other modules) to the `dependencyManagement` of `parent/pom.xml`, and give
-   it its error-code prefix in `error_code_config.yml` (ADR-48).
+2. Create `<module>/pom.xml` with version `${revision}`, add it to the root
+   `pom.xml` `<modules>` and (if used by other modules) to the
+   `dependencyManagement` of `parent/pom.xml`, and give it its error-code prefix
+   in `error_code_config.yml` (ADR-48). Then run
+   `scripts/project-files.py generate-poms`: it writes the module's
+   `ddc_generated_parent.pom` from `parent/pom.xml` and makes it the module's
+   parent (ADR-3). Never edit a generated parent; change `parent/pom.xml` and
+   generate again.
 3. Use the package `io.github.skyglass.ddc.<area>` (`io.github.skyglass.ddc.gateway.<area>` inside the gateway); keep the module's API
    in its top-level package.
 4. Add the module to the Building Block View and, if it is a deployable,
    to ADR-1, the Deployment View, CI, and `scripts/sonar-local.sh` (if
    paths change).
 5. Run `./mvnw verify`.
+
+## update dependencies
+
+Run when the user asks, when Grype reports a vulnerable dependency, before a release, and when the weekly
+"Check Dependencies" run lists updates.
+
+1. `scripts/project-files.py update-dependencies`: raises every version property and every managed version of
+   `parent/pom.xml` to its latest minor or patch release (no alpha, beta, milestone, or release candidate) and rewrites
+   `## Dependency Updates` of the current changes file against the previous release tag. A major update is a decision
+   for the maintainer: list it, do not apply it.
+2. Read the diff of `parent/pom.xml`: a version the Spring Boot BOM manages stays with the BOM; revert an update a
+   comment there pins, and keep the comment's reason.
+3. A fixed vulnerability goes into `## Security Issues` of the changes file (Dependency, Vulnerability, Affected,
+   Fixed in), and its entry in `.grype.yaml` is removed.
+4. Run `scripts/local-ci.sh --affected` (everything is affected by `parent/pom.xml`) and `scripts/project-files.py
+   check`; commit with the dependency changes in the body.
 
 ## extract `<code>`
 

@@ -16,8 +16,8 @@
 5. Run `scripts/local-ci.sh --affected`; a green compilation is not enough.
 6. Record the `## Acceptance Evidence` of every acceptance criterion; every row must be `Verified` (ADR-13).
 7. Finish by moving the changeset to `doc/changesets/<version>/` under its GitHub issue number (`<NNN>-<slug>.md`,
-   where `<version>` is `revision` in `parent/pom.xml`). Add `* GH-<N>: <title>` to
-   `doc/changes/changes_<version>.md`, under the section of its label.
+   where `<version>` is `revision` in `parent/pom.xml`). `scripts/project-files.py sync-changes` adds
+   `* GH-<N>: <title>` to `doc/changes/changes_<version>.md`, under the section of its label.
 
 Enable the local Git hooks once per checkout with `scripts/install-git-hooks.sh`. Before a commit that changes the
 diagrams, the decisions, the domain documents, the scenarios, or their architecture tests, the hook runs
@@ -100,6 +100,8 @@ A backlog issue that is not yet started carries `Overall: PENDING`; the issue's 
 * `pom.xml`: the root aggregator, with the module list and the OpenFastTrace trace over `doc/` and every module.
 * `parent/pom.xml`: `ddc-parent`, with the project version (`revision`), every library and plugin version, and the
   test configuration (ADR-3).
+* `<module>/ddc_generated_parent.pom`: each module's generated parent, between the module and `ddc-parent`; never edit
+  it, run `scripts/project-files.py generate-poms` (ADR-3).
 * `ddc-errors/`: error codes with mitigations (ADR-48).
 * `ddc-database-spi/`: the database-neutral ports (ADR-56). `ddc-database-postgresql/` is the PostgreSQL plugin.
 * `ddc-identity-spi/`: the OpenID Connect ports (ADR-61). `ddc-identity-keycloak/` is the Keycloak plugin.
@@ -171,7 +173,7 @@ A developer never edits generated code; to change it, change the annotations or 
 
 | Test | Rule |
 |---|---|
-| `ModularityTest` | Spring Modulith module boundaries (ADR-4) |
+| `ModularityTest` | Spring Modulith module boundaries (ADR-4), and the committed module views in `doc/design/modules/`: a changed module rewrites them and fails once, so commit them |
 | `HexagonalArchitectureTest` | layers of each module (ADR-20) |
 | `DatabaseNeutralityArchitectureTest` | no database-specific dependency outside a plugin (ADR-56) |
 | `DomainModelSynchronizationArchitectureTest` | Code Mapping tables and Java types (ADR-18) |
@@ -205,8 +207,9 @@ A use case keeps its glue and fixture in the test package of its scenarios (ADR-
   `~/.m2/toolchains.xml`.
 * Unit tests are named `*Test` and run in Surefire. Integration tests are named `*IT` and run in Failsafe, in two JVMs
   against the one shared container.
-* **Daily CI (ADR-34).** `.github/workflows/daily-ci.yml` runs the full build on `master` once a day, `Slow` tests
-  included, and Grype. A pull request has no GitHub checks. Every change is checked by its scope with
+* **Daily CI (ADR-34).** `.github/workflows/daily-ci.yml` enables the disabled `ci-build.yml` and starts it on
+  `master` once a day, `Slow` tests included, with Grype; `daily-ci-result.yml` reports the result at 04:45 UTC and
+  disables `ci-build.yml` again. A pull request has no GitHub checks. Every change is checked by its scope with
   `scripts/local-ci.sh --affected` (`--sonar` before a merge). `scripts/affected-tests.py` selects these tests from
   `git diff origin/master`:
   * the changed library modules;
@@ -266,7 +269,7 @@ A check passes only with proof that it ran on something. Report:
 
 | Test | Why it is slow | Run it when |
 |---|---|---|
-| none yet | | |
+| `ModuleEventsIT.deliversAnEventLeftIncompleteAfterARestart` | starts a second gateway (about 11 s) | a change to module events, the registry migration, or startup (ADR-134) |
 
 ## Test coverage
 

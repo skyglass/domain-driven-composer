@@ -1,40 +1,64 @@
-# The full regression check, once a day on master (ADR-34): every test, Slow ones included, the trace, and Grype.
-# Pull requests have no GitHub checks; each change is checked locally with scripts/local-ci.sh --affected.
+# Starts ci-build.yml once a day on master (ADR-34). ci-build.yml stays disabled between runs, so that a push or a pull
+# request uses no GitHub Actions minutes, and scripts/local-ci.sh is the check of every change. This job does not wait for
+# the build: daily-ci-result.yml reports its result and disables ci-build.yml again.
 name: Daily CI
-
 on:
   schedule:
     - cron: "0 3 * * *"
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: daily-ci
   cancel-in-progress: false
 
 jobs:
-  build-and-test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+  start-ci-build:
+    runs-on: ubuntu-24.04
+    # The job only starts the CI build and checks that GitHub runs it, so it ends within minutes.
+    timeout-minutes: 15
+    permissions:
+      actions: write
     env:
-      TESTCONTAINERS_REUSE_ENABLE: "true"
-      TESTCONTAINERS_CHECKS_DISABLE: "true"
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "25"
-          cache: maven
-      - name: Build and test with Slow tests
-        run: ./mvnw --batch-mode --no-transfer-progress clean verify -Dtest.excludeTags=pending,Benchmark
-      - name: Scan dependencies with Grype
-        uses: anchore/scan-action@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2
-        with:
-          path: ddc-gateway/target
-          fail-build: true
-          severity-cutoff: high
+      - name: Enable the CI build
+        run: gh workflow enable ci-build.yml
+      - name: Start the CI build on master, and check that GitHub starts it
+        # A build GitHub leaves queued for 10 minutes is cancelled; five failed calls of GitHub's API in a row end the
+        # check.
+        run: |
+          started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          gh workflow run ci-build.yml --ref master
+          run=""
+          for _ in $(seq 1 30); do
+            run="$(gh run list --workflow ci-build.yml --event workflow_dispatch --limit 1 --created ">=$started" --json databaseId --jq '.[0].databaseId // empty' || true)"
+            [ -n "$run" ] && break
+            sleep 10
+          done
+          test -n "$run"
+          echo "CI build: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$run" >> "$GITHUB_STEP_SUMMARY"
+          failures=0
+          for _ in $(seq 1 20); do
+            if status="$(gh run view "$run" --json status --jq '.status')"; then
+              failures=0
+              case "$status" in
+                in_progress|completed) exit 0 ;;
+              esac
+            else
+              failures=$((failures + 1))
+              if [ "$failures" -ge 5 ]; then
+                echo "GitHub's API failed five times in a row." >> "$GITHUB_STEP_SUMMARY"
+                exit 1
+              fi
+            fi
+            sleep 30
+          done
+          echo "GitHub did not start the CI build within 10 minutes; it is cancelled." >> "$GITHUB_STEP_SUMMARY"
+          gh run cancel "$run" || true
+          exit 1
+      - name: Disable the CI build again when it did not start
+        if: ${{ failure() }}
+        run: gh workflow disable ci-build.yml

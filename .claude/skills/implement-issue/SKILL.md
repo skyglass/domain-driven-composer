@@ -84,8 +84,9 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
    * **Time budget (`AGENTS.md`):** the scoped check about 7 minutes; at 10 or more, warn the user with the measured
      time, the slowest steps and tests, and suggested actions, and shorten the runs only after the user confirms; runs
      with `Slow` tests up to 30 minutes, with the same warning above it.
-   * **Before the check:** after dependency or module changes, update `parent/pom.xml` and the `## Dependency
-     Updates` of the changes file (ADR-3) first.
+   * **Before the check:** after dependency or module changes, update `parent/pom.xml`, run
+     `scripts/project-files.py generate-poms` after a module change, and `scripts/project-files.py dependency-updates`
+     for the `## Dependency Updates` of the changes file (ADR-3).
    * **Docker and Testcontainers:** never run two Maven or Testcontainers runs at once. Restart Docker only after a
      Testcontainers port failure (connection refused, TLS handshake, non-TLS response): wait for Maven to exit, clean the
      test containers, restart Docker, and rerun only the failed test; never mask it in application code.

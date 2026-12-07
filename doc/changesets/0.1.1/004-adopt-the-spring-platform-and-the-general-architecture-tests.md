@@ -1,4 +1,4 @@
-# Adopt the Spring Platform and the General Architecture Tests
+# GH-4 Adopt the Spring Platform and the General Architecture Tests
 
 **Milestone:** OS-1
 
@@ -64,16 +64,32 @@ None of its own: the guardrails apply to every later slice.
 
 ## Tasks
 
-- [ ] Add ADR-134 to ADR-136 as `proposed` (done), then promote them to `draft` with their evidence.
-- [ ] Add the Spring Modulith event modules and the registry migration; write the delivery, resubmission, retry,
+- [x] Add ADR-134 to ADR-136 as `proposed` (done), then promote them to `draft` with their evidence.
+- [x] Add the Spring Modulith event modules and the registry migration; write the delivery, resubmission, retry,
       dead-letter, and redelivery tests.
-- [ ] Add the `Documenter` views to `ModularityTest` and commit them.
-- [ ] Add springdoc and therapi; document the `/v3/api-docs` and `/swagger-ui` endpoints in the user guide.
-- [ ] Write the general architecture tests with their fixtures; promote their decisions to `draft`.
-- [ ] Add the domain and REST tests to the Tasks of their owning issues: the first REST endpoint, the first use case,
+- [x] Add the `Documenter` views to `ModularityTest` and commit them.
+- [x] Add springdoc and therapi; document the `/v3/api-docs` and `/swagger-ui` endpoints in the user guide.
+- [x] Write the general architecture tests with their fixtures; promote their decisions to `draft`.
+- [x] Add the domain and REST tests to the Tasks of their owning issues: the first REST endpoint, the first use case,
       the first domain class (005.1), event policies (010.2), processes (025), and channel adapters (022).
-- [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [x] Run the product discovery review before committing a visible change.
+- [x] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+
+## Acceptance Evidence
+
+| Acceptance criterion | Evidence | Status |
+|---|---|---|
+| An event published in a committed transaction is delivered once after the commit, and one left incomplete by a crash is delivered after a restart | `ModuleEventsIT` on the shared database: `deliversAnEventOnceAfterItsTransactionCommits` (not before the commit, once, on the shared `ddc-task-` executor), `deliversNoEventOfARolledBackTransaction`, and `deliversAnEventLeftIncompleteAfterARestart` (`Slow`, a second gateway delivers a publication left `PROCESSING`); 7 of 7 passed 2026-12-07, traced to `dsn~module-events-in-the-publication-registry~1` | Verified |
+| A failing module listener retries by its policy, then routes the event to its dead-letter channel; a redelivered event has its effect once | `ModuleEventsIT`: `retriesAFailingListenerByItsPolicyAndSucceeds` (3 attempts, one effect), `keepsTheEventAsAFailedPublicationAfterTheLastAttemptAndDeliversItWhenResubmitted` (`FAILED` after the last attempt, delivered once on resubmission), `hasTheEffectOfAResentEventOnce`, `hasTheEffectOfARedeliveredEventOnce`; `ProcessedModuleEventsTest`; dead letters and processed marks recorded in ADR-134 (maintainer, 2026-12-07) | Verified |
+| `ModularityTest` writes the module views, and the build fails when the committed views are out of date | `ModularityTest.committedModuleViewsMatchTheModules`: the first run wrote `doc/design/modules/` and failed, the second passed; the views are committed | Verified |
+| `/v3/api-docs` answers and publishes the problem-details schema of the error answers | `GatewayApplicationIT.publishesTheOpenApiDocumentWithTheProblemDetailsSchema` (200, title, `ProblemDetail`), `OpenApiConfigurationTest`; ADR-157 `draft` with `impl, utest, itest` | Verified |
+| Each general architecture test fails on a deliberately broken fixture class and passes on the product | `JvmDefaults`, `TimeZoneRules`, `Naming`, `BackgroundWork`, `TransactionBoundary`, `IntegrationTestIsolation`, `DesignRecords`, `InternalTelemetry`, `ModularityMetrics`, and `SensitiveData` tests each check a fixture under `io.github.skyglass.fixtures` and the production classes; all passed in the scoped check | Verified |
+| Each decision these tests enforce is `draft` with `Needs` and a test traced to it | ADR-19, 23, 35, 49, 54, 55, 134, 135, 136, 157 and `constr~architecture-decision-evidence~1` are `draft` with `Needs`; the trace found no defects in 587 items | Verified |
+
+Validation: `scripts/local-ci.sh --affected --sonar` 2026-12-07 (scope code): project files, zizmor, JDK 27 build, verify with
+54 unit and architecture tests and 11 integration tests (2 skipped: the isolation fixtures), unit coverage of the 6
+changed classes 92.1%, Grype without vulnerabilities; Sonar's 6 findings fixed (one fixture exception's stale path
+corrected), recheck 0 issues, 0 hotspots, maintainability at its baseline. GitHub's CI build of PR #5 is green.
 
 ## Trace Targets
 

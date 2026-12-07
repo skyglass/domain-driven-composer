@@ -49,6 +49,19 @@ class GatewayApplicationIT {
                 .isPositive();
     }
 
+    // [itest -> dsn~openapi-from-javadoc~1]
+    @Test
+    void publishesTheOpenApiDocumentWithTheProblemDetailsSchema() throws Exception {
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            final HttpResponse<String> response = client.send(
+                    HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v3/api-docs")).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(response.body()).contains("\"openapi\"", "Domain-Driven Composer Gateway API",
+                    "\"ProblemDetail\"");
+        }
+    }
+
     // [itest -> dsn~web-server-jetty-behind-traefik~1]
     @Test
     void answersReadinessOverCleartextHttp2() throws Exception {

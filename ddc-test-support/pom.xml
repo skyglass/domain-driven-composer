@@ -5,9 +5,9 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>io.github.skyglass.ddc</groupId>
-        <artifactId>ddc-parent</artifactId>
+        <artifactId>ddc-test-support-generated-parent</artifactId>
         <version>${revision}</version>
-        <relativePath>../parent/pom.xml</relativePath>
+        <relativePath>ddc_generated_parent.pom</relativePath>
     </parent>
     <artifactId>ddc-test-support</artifactId>
     <name>Test support</name>
@@ -29,7 +29,6 @@
         <dependency>
             <groupId>org.assertj</groupId>
             <artifactId>assertj-core</artifactId>
-            <scope>test</scope>
         </dependency>
     </dependencies>
 

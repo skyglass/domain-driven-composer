@@ -13,7 +13,7 @@ A decision nobody enforces erodes; the trace shows which decisions the code real
 
 Status: proposed
 
-Needs: dsn
+Needs: dsn, utest
 
 ### Database-Neutral Core
 `constr~database-neutral-core~1`

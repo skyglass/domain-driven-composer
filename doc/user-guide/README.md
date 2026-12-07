@@ -35,6 +35,33 @@ Settings, with their defaults:
 | `server.jetty.max-connections` | 10000 | open connections per instance |
 | `server.jetty.connection-idle-timeout` | 5s | how long an idle connection stays open |
 | `ddc.gateway.shutdown.readiness-drain` | 10s | how long readiness is down before the server stops |
+| `ddc.gateway.background.shutdown-timeout` | 30s | how long a stopping instance waits for running background work: jobs, retries, and module listeners |
+
+## API documentation
+
+Each instance publishes its OpenAPI document and an interactive Swagger UI:
+
+* `/v3/api-docs`: the OpenAPI document, in JSON (`/v3/api-docs.yaml` in YAML). Every error answer is the problem detail
+  of its `ProblemDetail` schema: a `status`, a `title`, a `detail`, and the error code with its mitigations.
+* `/swagger-ui.html`: Swagger UI for the same document, to try a request from the browser.
+
+```shell
+curl http://gateway:8080/v3/api-docs
+{"openapi":"3.1.0","info":{"title":"Domain-Driven Composer Gateway API","version":"v1",...}
+```
 
 The database wire protocol gets its own Traefik TCP entry point with TLS passed through to the gateway; it comes with
 `pass-postgresql-statements-through-with-the-clients-own-login`.
+
+## Module events
+
+The gateway's modules exchange events through a publication registry in the configuration database. A listener that
+fails is retried 3 times, 1s, 2s, and 4s apart; after that its event waits as a failed publication until it is
+resubmitted, and an instance that starts delivers what a stopped one left incomplete.
+
+| Setting | Default | What it limits |
+|---|---|---|
+| `ddc.gateway.module-events.retry.max-retries` | 3 | retries after a listener's first failed attempt |
+| `ddc.gateway.module-events.retry.delay` | 1s | the wait before the first retry |
+| `ddc.gateway.module-events.retry.multiplier` | 2 | how much each further wait grows |
+| `ddc.gateway.module-events.retry.max-delay` | 30s | the longest wait between two attempts |

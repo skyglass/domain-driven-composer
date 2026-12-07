@@ -112,11 +112,22 @@ commits with the transaction that publishes it and is delivered to `@Application
 an incomplete one is resubmitted on restart, so every instance sees the registry, not a local cache (ADR-52). Each
 listener is a consumer with a retry policy and a dead-letter channel, and declares its effect (ADR-115 to ADR-118).
 
-This is the one agreed exception to ADR-77 and ADR-95 (maintainer, 2026-12-07): the registry is Spring's own outbox,
-not state an aggregate holds. When `generate-the-event-state-and-outbox-tables-in-the-dialect-of-a-plugin` generates
-outboxes, the registry moves onto the gateway's generated outbox, and this decision is superseded.
+Until the consumer groups of ADR-115 to ADR-118 exist, a listener is annotated `@ModuleEventListener`: it retries by
+the policy of `ddc.gateway.module-events.retry.*` (Spring's `@Retryable`, each attempt in a new transaction); after
+the last attempt its publication stays `FAILED` in the registry, which is its dead-letter channel, and is delivered
+again when `FailedEventPublications` resubmits it (maintainer, 2026-12-07). A listener writes its processed mark
+`(listener, event ID)` with `ProcessedModuleEvents` in the transaction of its effect, so a redelivered or resent event
+has its effect once.
 
-Status: proposed
+This is the one agreed exception to ADR-77 and ADR-95 (maintainer, 2026-12-07): the registry is Spring's own outbox,
+and the processed marks its idempotency table, not state an aggregate holds. When
+`generate-the-event-state-and-outbox-tables-in-the-dialect-of-a-plugin` generates outboxes, the registry and the
+processed marks move onto the gateway's generated outbox and idempotency table, failed publications become
+`DeadLetter` aggregates (ADR-115), and this decision is superseded.
+
+Status: draft
+
+Needs: impl, utest, itest
 
 Covers:
 - `constr~java-spring-boot-platform~1`
@@ -128,7 +139,9 @@ Text is read and written with an explicit charset (UTF-8), formatting names its 
 carry their zone; `LocalDateTime.now()`, `new Date()`, and the default-charset constructors are forbidden. The same
 build answers the same on every host, in every container, and in every replay (ADR-99).
 
-Status: proposed
+Status: draft
+
+Needs: utest
 
 Covers:
 - `constr~java-spring-boot-platform~1`
@@ -140,10 +153,57 @@ Fields that hold a credential, a token, or personal data (`@PersonalData`, ADR-1
 exception message, and their types' `toString()` redacts them. Row values of a client's statements are customer data
 and are redacted the same way.
 
-Status: proposed
+Status: draft
+
+Needs: utest
 
 Covers:
 - `constr~personal-data-can-be-forgotten~1`
+
+#### ADR-157: The OpenAPI document comes from the controllers and their Javadoc
+`dsn~openapi-from-javadoc~1`
+
+springdoc-openapi builds the gateway's OpenAPI document at `/v3/api-docs`, and Swagger UI at `/swagger-ui.html`, from
+the controllers and their models. therapi-runtime-javadoc keeps their Javadoc at runtime, so a description is written
+once, as Javadoc; `@Tag` names a resource, and `@Operation` or `@ApiResponse` says only what Javadoc cannot. The
+problem-details schema of every error answer (ADR-48) is a component of the document from the start, so each endpoint
+refers to it instead of describing its errors again.
+
+Status: draft
+
+Needs: impl, utest, itest
+
+Covers:
+- `constr~predictable-public-api~1`
+
+#### ADR-158: Background jobs register on the shared scheduler through two registrars
+`dsn~background-jobs-through-registrars~1`
+
+Periodic work is added only through `InstanceJobRegistrar` (every instance) or `LeaderJobRegistrar` (once across the
+installation), as one bean that declares the job's name, interval, overdue limit, and work; both run it on the shared
+scheduler of ADR-55 and report it to one registry. A heartbeat job proves that the scheduler ticks: when it stops,
+liveness is DOWN and the instance restarts; an overdue job shows in readiness and a metric, and `/actuator/jobs` lists
+every job. Ordered work runs on a serial executor over the shared one (maintainer, 2026-12-07).
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-159: Old operational records are purged after their retention
+`dsn~old-records-purged-after-their-retention~1`
+
+A leader job deletes, in batches, completed event publications, failed publications, processed marks, and the records
+of every `ExpiringRecords` source that ended longer than `ddc.gateway.purge.retention` ago. The libraries' own purges
+are off, so every deletion runs once and on the shared scheduler. Failed publications are purged too, each with a log
+line, so a dead letter must be decided within the retention. Deleting processed marks makes the retention the
+idempotency window: an event resent after it has its effect again. Event-sourced history is never purged by this job:
+its retention is the snapshot and stream design's (maintainer, 2026-12-07).
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
 
 #### ADR-137: The gateway reads its secrets from Vault through secret references
 `dsn~secrets-from-vault~1`
@@ -227,7 +287,9 @@ Covers:
 
 A use case loads aggregates, calls their methods, and saves them; every business rule lives in an aggregate, a value object, or a domain service.
 
-Status: proposed
+Status: draft
+
+Needs: utest
 
 Covers:
 - `constr~spring-modulith-module-boundaries~1`
@@ -267,7 +329,9 @@ Covers:
 
 Names come from the glossary; REST paths and fields, configuration properties, metrics, OFT IDs, scenario titles, table and column names, and Java types follow the `naming` skill.
 
-Status: proposed
+Status: draft
+
+Needs: utest
 
 Covers:
 - `constr~predictable-public-api~1`
@@ -521,7 +585,9 @@ Covers:
 
 Jobs, listeners, and channel delivery share one scheduler and one virtual-thread executor with explicit limits.
 
-Status: proposed
+Status: draft
+
+Needs: impl, utest
 
 Covers:
 - `constr~horizontal-scalability~1`
@@ -917,7 +983,13 @@ Covers:
 #### ADR-110: Snapshots are configured per aggregate, derived, and used by every replay
 `dsn~configurable-derived-snapshots~1`
 
-`@Aggregate(snapshotEvery = 100)` and `@SnapshotRevision("1")`, overridden by `ddc.snapshots.<aggregate>.every-events`, `.at-points` (for example `daily`, aligned with point-in-time tables), and `.mode` (`inline` in the save's transaction, or `background` by a consumer group, the default). `<aggregate>_snapshot(hash_key, version, recorded_at, revision, state)` is derived; load, `replay(id, upTo)`, and a correction's replay start from the latest snapshot at or before their version and time with the current revision; a correction drops the snapshots after the corrected version and rebuilds them. The property tests of ADR-99 compare every replay with and without snapshots.
+`@Aggregate(snapshotEvery = 100)` and `@SnapshotRevision("1")`, overridden by `ddc.snapshots.<aggregate>.every-events`, `.at-points` (for example `daily`, aligned with point-in-time tables), and `.mode` (`inline` in the save's transaction, or `background` by a consumer group, the default). `<aggregate>_snapshot(hash_key, version, recorded_at, revision, state)` is derived. The glossary calls it a **state
+checkpoint**, set apart from Iceberg's table snapshots; the IDs and slugs that say "snapshot" stay stable. Background
+checkpoints are written by the gateway instance that owns the aggregate's partition (ADR-138), not by a central job, so
+they scale with the partitions; each records the event position (and, on Iceberg, the table snapshot) it covers, is
+committed like any other write of its store, and after a crash the partition's next owner continues from the last committed one.
+Current state is read from the state tables and needs no checkpoint; as-of reads, point-in-time tables (ADR-92), rebuilds,
+and new subscribers start from the nearest checkpoint; load, `replay(id, upTo)`, and a correction's replay start from the latest snapshot at or before their version and time with the current revision; a correction drops the snapshots after the corrected version and rebuilds them. The property tests of ADR-99 compare every replay with and without snapshots.
 
 Status: proposed
 
@@ -1241,9 +1313,9 @@ A `DatabaseProvider` of `ddc-database-spi` owns everything database-specific of 
 session opened with the client's own login (an OpenID token forwarded where the database validates it), statements,
 prepared statements, batches, fetches, transactions, metadata, the type mapping, and errors as the database gave them.
 The ports of ADR-56 become optional parts of a provider. Anyone can write one, prove it with
-`DatabaseProviderCompatibilityKit`, and plug its jar in; PostgreSQL is the first, Apache Iceberg the next, keeping the
-event history with PostgreSQL as its analytical backup (OS-2, maintainer 2026-12-07,
-`keep-the-event-history-in-iceberg-through-any-rest-catalog`).
+`DatabaseProviderCompatibilityKit`, and plug its jar in; PostgreSQL is the first, Apache Iceberg the next: a customer's
+Iceberg installation keeps the transaction log of a replicable virtual schema whose PostgreSQL databases follow it
+(ADR-154, `create-a-replicable-virtual-schema-based-on-iceberg`).
 
 Status: proposed
 
@@ -1279,29 +1351,84 @@ Status: proposed
 Covers:
 - `constr~database-neutral-core~1`
 
-#### ADR-154: Iceberg is reached through the REST Catalog specification with multi-table transactions
-`dsn~iceberg-through-the-rest-catalog-specification~1`
+#### ADR-154: A replicable virtual schema has its own transaction log, written only through the gateway
+`dsn~replicable-virtual-schemas~1`
 
-The Iceberg provider speaks only the Iceberg REST Catalog specification, through Iceberg's Java REST client, so any
-compliant catalog can serve it (maintainer, 2026-12-07). It requires the multi-table commit
-(`POST /v1/{prefix}/transactions/commit`): a save writes events, idempotency keys, and outbox together, and a batch writes
-several aggregates, so a catalog without it keeps readiness down with an error code and a mitigation; there is no
-single-table fallback. Each table commit carries `assert-ref-snapshot-id` and a no-conflict check on its partition.
+A replicable virtual schema is a schema whose PostgreSQL databases, its reference and its subscribers, follow a
+transaction log that only the gateway writes (maintainer, 2026-12-07):
 
-The gateway is the SQL engine for a provider without one of its own: fixed event-sourcing reads are planned as Iceberg
-scans, and other SQL runs on Apache Calcite with pushdown into Iceberg; large analytics go to the PostgreSQL backup.
-Writes to Iceberg are buffered and batched (ADR-149, ADR-141), so a commit's latency and its files are shared.
+* **The statement.** `CREATE REPLICABLE VIRTUAL SCHEMA <schema> USING POSTGRESQL AT <reference> [, <subscriber> ...]
+  [WITH TRANSACTION_LOG = 'PROPRIETARY' | 'ICEBERG'] [BASED ON ICEBERG <catalog connection>.<namespace>]`, through the
+  gateway; `PROPRIETARY` is the default, and `DROP REPLICABLE VIRTUAL SCHEMA` ends the declaration.
+* **Based on an existing Iceberg installation.** `BASED ON ICEBERG` reads a customer's namespace through its REST
+  catalog as of one Iceberg snapshot and copies its structure and rows into the schema's log start and into every
+  database. Afterwards the schema is completely independent of that installation: nothing is written to it, and later
+  changes there do not reach the schema. The demo and the container tests run Apache Polaris on SeaweedFS (ADR-155).
+* **Writes only through the gateway, log first.** Every write of a client is committed to the schema's transaction log
+  (ADR-156) with its idempotency key (ADR-117) and its checksum chained to the previous entry (ADR-80); that commit is
+  the transaction's commit. The reference and every subscriber then apply the entries in log order, exactly once. In each
+  database only the gateway's synchronization user may write the schema; a deviation turns readiness down.
+* **Authorization.** The client's own login reaches PostgreSQL (ADR-145); the credentials of the source catalog and of
+  the log's storage are secret references read from Vault (ADR-137).
 
-The data lives in object storage, never on block volumes: Amazon S3 on AWS (Iceberg's `S3FileIO`, with
-`write.object-storage.enabled` spreading files over hashed prefixes so that busy partitions never share one prefix's
-request rate; S3 Express One Zone for the newest data if the probe shows the latency matters), and MinIO locally and in
-the demo. The catalog's warehouse decides the location, and vended credentials scope storage access to the client's
-tables. EBS stays for the PostgreSQL backup's volumes and the instances' scratch space only: a volume belongs to one
-instance in one availability zone, so it cannot be the shared, zone-redundant store that every gateway instance writes.
+Considered and rejected: the gateway as catalog of the customer's own tables and the customer's catalog as the log
+(both recorded earlier on 2026-12-07), because the schema must not depend on the installation it started from.
 
 Status: proposed
 
 Covers:
+- `constr~database-neutral-core~1`
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-155: Object storage behind one port: the filesystem in tests, SeaweedFS in containers, S3 on AWS
+`dsn~object-storage-behind-one-port~1`
+
+Every file the product keeps in object storage goes through one storage port (maintainer, 2026-12-07, decided the same
+way as the reference path): write an object with a conditional create (`If-None-Match: *`), read, list, and delete.
+
+* **Three places, one port:** a filesystem implementation in unit and integration tests; the S3 implementation against
+  SeaweedFS (Apache-2.0) in Testcontainers tests and the local Compose environment from the first object-storage issue on;
+  and the same S3 implementation against Amazon S3 in the AWS demo.
+* **One contract test** runs the same cases, the conditional create and a lost race included, against all three.
+* Iceberg's file access (`FileIO`) goes through this port, so the Iceberg provider runs on all three places unchanged.
+* Order and leadership stay with the partitions and their owners (ADR-138); a consensus log such as Raft is added only
+  if a later design needs it, and then only for references, never for the data.
+
+Considered alternatives: MinIO, under AGPLv3, with its community edition in maintenance mode without official images
+since October 2025; a store only in containers, which makes every simple test start a container.
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
+
+#### ADR-156: The transaction log of replicable schemas lives in object storage, in one of two formats
+`dsn~transaction-log-in-object-storage~1`
+
+Every replicable schema, a journaled schema of `replicate-a-journaled-schema-to-a-subscriber-database` and a replicable
+virtual schema (ADR-154) alike, keeps its transaction log in object storage behind one `TransactionLog` port in the
+gateway's `replication` module, on the storage port of ADR-155 (maintainer, 2026-12-07). It supersedes ADR-62.
+
+* **Proprietary format, the first:** each batch of entries is a new, immutable object written with a conditional create
+  (`If-None-Match: *`) at the key of its first position, so two writers can never both claim a position; the object holds
+  the entries, their position range, and their chained checksums. Order and leadership stay with the partitions and their
+  owners (ADR-138).
+* **Iceberg-compatible format:** the entries are rows of an append-only Iceberg table in object storage, readable by any
+  Iceberg reader. Its catalog is the gateway's own: each table's pointer to its current metadata file is an event-sourced
+  aggregate of the configuration database (ADR-77), and a commit writes the files first, then swaps the pointer, checked
+  against the snapshot it expected, in one transaction of the configuration database.
+* **PostgreSQL adapters of both formats** read the entries and apply them to a PostgreSQL database, each with its
+  processed position in the same transaction (ADR-118) and the checksum verified (ADR-80). They form the module
+  `ddc-database-postgresql-transaction-logs`, part of the PostgreSQL provider's distribution and kept as a separate Maven module for now.
+
+Considered and rejected: the journal in the configuration database (ADR-62), which every instance and replica would
+depend on; the customer's Iceberg catalog as the log's catalog, which would tie the log to the installation it started
+from.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
 - `constr~database-neutral-core~1`
 
 ## Replication
@@ -1309,9 +1436,11 @@ Covers:
 #### ADR-62: The journal of journaled schemas lives in the configuration database
 `dsn~journal-in-configuration-database~1`
 
+Superseded on 2026-12-07 by ADR-156: the transaction log lives in object storage.
+
 Committed transactions of journaled schemas, read through the plugin's `ReplicationPort` (logical decoding for PostgreSQL), are appended to an event table of the configuration database, behind a journal port, so the journal survives an outage of the reference. A highly available configuration database is a deployment requirement. An embedded consensus log is considered only if a measured decision shows the configuration database cannot carry it.
 
-Status: proposed
+Status: superseded by ADR-156
 
 Covers:
 - `constr~horizontal-scalability~1`
@@ -1527,7 +1656,9 @@ Vault, or another container of their own. `ddc-test-support` provides the framew
 The container is started before any `exposeHostPorts`, because port forwarding changes the reuse hash. Tests isolate
 by unique names of their own users, roles, and schemas.
 
-Status: proposed
+Status: draft
+
+Needs: utest
 
 Covers:
 - `constr~changeset-driven-development~1`
@@ -1689,7 +1820,21 @@ Covers:
 #### ADR-3: Plain Maven plugins keep the build consistent
 `dsn~plain-maven-build~1`
 
-The version is the property `revision`; every library version comes from `parent/pom.xml` (the Spring Boot BOM first), every plugin version from its `pluginManagement`. Releases are documented by hand in `doc/changes/changes_<version>.md` (`release`, `manage-issues`). No generator owns any file of the build.
+The version is the property `revision`; every library version comes from `parent/pom.xml` (the Spring Boot BOM first), every plugin version from its `pluginManagement`. Releases are documented in `doc/changes/changes_<version>.md` (`release`, `manage-issues`).
+
+`scripts/project-files.py` keeps the generated and release files in step with their sources (maintainer, 2026-12-07),
+and `check` fails `scripts/local-ci.sh` when one drifts:
+
+* every module's parent is its generated `<module>/ddc_generated_parent.pom` (`generate-poms`), which carries the
+  module's URL, source repository, and issue tracker from `parent/pom.xml` and inherits `ddc-parent`; it is never
+  edited by hand;
+* every completed changeset has its `* GH-<N>: <title>` line in its version's changes file, in the section of its
+  GitHub label, and `doc/changes/changelog.md` lists the changes files (`sync-changes`);
+* `## Dependency Updates` lists every direct dependency and plugin of every module added, removed, or updated since the
+  previous release tag (`dependency-updates`); `update-dependencies` first raises the managed versions to their latest
+  minor or patch release;
+* a new version gets its changes file, changesets folder, and changelog entry (`new-version`), and a release its date
+  (`release-date`).
 
 Status: proposed
 
@@ -1701,6 +1846,13 @@ Covers:
 
 `scripts/local-ci.sh --affected` checks the bounded contexts a change touched in about 7 minutes; the Daily CI on `master` runs everything, `Slow` tests included. A pull request has no GitHub checks.
 
+The workflows (maintainer, 2026-12-07, the same set as the reference path): `ci-build.yml` builds and
+tests on JDK 25 with Grype, the trace, copy-paste detection, and the coverage gate, builds on JDK 27, and lints the
+workflows with zizmor; it stays disabled. `daily-ci.yml` enables it and starts it on `master` once a day, with the
+`Slow` tests; `daily-ci-result.yml` reports the result and disables it again. `release.yml` attaches the gateway jar to
+a release, started by hand only; `dependencies_check.yml` scans the dependencies weekly; `broken_links_checker.yml`
+checks the Markdown links weekly. The generated and release files are kept by `scripts/project-files.py` (ADR-3).
+
 Status: proposed
 
 Covers:
@@ -1711,7 +1863,9 @@ Covers:
 
 Scripts, CI, and containers turn off every usage report (`TESTCONTAINERS_CHECKS_DISABLE`), and no request to an external service carries personal data.
 
-Status: proposed
+Status: draft
+
+Needs: utest
 
 Covers:
 - `constr~no-internal-telemetry~1`
@@ -1721,7 +1875,9 @@ Covers:
 
 `ModularityMetricsTest` and the local Sonar ratchet (`scripts/quality-ratchet.py`) report and gate them.
 
-Status: proposed
+Status: draft
+
+Needs: utest
 
 Covers:
 - `constr~architecture-decision-evidence~1`

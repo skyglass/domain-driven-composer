@@ -1,0 +1,68 @@
+# Builds a release from master and attaches the gateway jar to its GitHub release (the release skill). Started by hand
+# only, after the release pull request is merged; the notes are the version's changes file.
+name: Release
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout the repository
+        id: checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fail if not running on master
+        if: ${{ github.ref != 'refs/heads/master' }}
+        run: |
+          echo "A release is built from master only." >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+      - name: Set up JDK 25
+        id: setup-java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: Read the version and check its changes file
+        id: version
+        run: |
+          version="$(./mvnw --batch-mode --quiet help:evaluate -Dexpression=revision -DforceStdout --projects :ddc-root)"
+          test -n "$version"
+          notes="doc/changes/changes_${version}.md"
+          grep -q "^# Domain-Driven Composer ${version}, released [0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}$" "$notes"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "notes=$notes" >> "$GITHUB_OUTPUT"
+      - name: Build the project
+        run: ./mvnw --batch-mode --no-transfer-progress clean package -DskipTests -DskipUnitTests=true -Djacoco.skip=true
+      - name: Calculate the artifact checksums
+        run: |
+          cd ddc-gateway/target
+          sha256sum ddc-gateway-*.jar > ddc-gateway.jar.sha256
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          NOTES: ${{ steps.version.outputs.notes }}
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            gh release upload "v$VERSION" ddc-gateway/target/ddc-gateway-*.jar ddc-gateway/target/ddc-gateway.jar.sha256 --clobber
+          else
+            gh release create "v$VERSION" --target master --title "Domain-Driven Composer $VERSION" --notes-file "$NOTES" \
+                ddc-gateway/target/ddc-gateway-*.jar ddc-gateway/target/ddc-gateway.jar.sha256
+          fi
+          echo "Release v$VERSION ✅" >> "$GITHUB_STEP_SUMMARY"
