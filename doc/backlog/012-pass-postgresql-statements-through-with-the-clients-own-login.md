@@ -15,10 +15,14 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
   (`ddc.gateway.protocol.port`, 5432 by default) that answers `SSLRequest` and direct TLS with the gateway's certificate
   (`ddc.gateway.protocol.keystore-file`, a PKCS12 key store; its password a secret reference, ADR-137). Traefik reaches it
   through a TCP entry point with TLS passed through (ADR-133).
+* The protocol connector has its own virtual-thread pool and at most `ddc.gateway.protocol.max-sessions` (10,000)
+  sessions per instance, apart from Jetty's request limit, so idle JDBC pool connections never block readiness. During
+  the readiness drain it stops accepting new connections, so Traefik's TCP probe fails, while open sessions finish.
 
 ## Dependencies
 
 * `keep-the-gateways-configuration-as-events-in-a-configuration-database`
+* `read-every-secret-through-secret-references-from-vault`
 
 ## Demo Slice (Rewind Bank)
 
@@ -36,7 +40,9 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
 - [ ] Write the user guide's database setup SQL and `FreshDatabaseSetup`, which applies exactly those blocks in the
       integration tests (ADR-35).
 - [ ] Write the protocol connector on Jetty; prove with `ProtocolThroughTraefikIT` (`Slow`) that a JDBC client and
-      `psql` work through Traefik's TCP entry point with TLS passed through, with `SSLRequest` and with direct TLS.
+      `psql` work through Traefik's TCP entry point with TLS passed through, with `SSLRequest` and with direct TLS;
+      that readiness still answers over HTTP while the session limit is reached; and that a draining instance refuses
+      new protocol connections and finishes its open sessions.
 - [ ] Write `GatewayApplicationIT` (smoke set).
 - [ ] Promote ADR-57 and ADR-58 to `draft`.
 - [ ] Run the product discovery review before committing a visible change.

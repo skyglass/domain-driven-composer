@@ -9,7 +9,8 @@ Run the whole OS-1 story of Rewind Bank, grown slice by slice since `prove-rewin
 ## Design (proposed, to be confirmed with the maintainer)
 
 * `ddc-demo`: the slices already built from `doc/demo/rewind-bank/`; this issue adds `bank-app` with its `CommandGateway`, repositories, raw-SQL queries, and the `account-summary` processor, `payments-feed` sending messages, and `statement-worker` on channel `ledger`.
-* A Docker Compose file with Keycloak, Traefik in front of the gateway (HTTP/2 as `h2c` and the wire protocol as TCP, ADR-133), the gateway, `bank-app` with `replicas: 3`, CloudBeaver with the product's JDBC driver, `pg-config`, `pg-reference`, and `pg-replica`, and the user guide's DBA setup SQL.
+* A Docker Compose file with Keycloak importing `config/keycloak/realm-ddc.json` (the same rules as the tests), Vault
+  with the AppRole and the secrets of the gateway and the demo's applications, Traefik in front of the gateway (HTTP/2 as `h2c` and the wire protocol as TCP, ADR-133), the gateway, `bank-app` with `replicas: 3`, CloudBeaver with the product's JDBC driver, `pg-config`, `pg-reference`, and `pg-replica`, and the user guide's DBA setup SQL.
 * `EndToEndScenariosIT#theFirstEventReachesEveryDatabase` runs the nine steps of OS-1 (`maintain-end-to-end-scenarios`), and the user guide gets a ten-minute path per persona, ending with the correction of Anna's deposit.
 * `ActorProcessUseCaseArchitectureTest` (ADR-10) and `EndToEndScenarioArchitectureTest` (ADR-31) check the actors, processes, use cases, and the end-to-end scenario.
 
@@ -23,6 +24,11 @@ Run the whole OS-1 story of Rewind Bank, grown slice by slice since `prove-rewin
 * `keep-every-bounded-context-ready-to-run-as-its-own-service`
 * `publish-the-event-api-of-each-context`
 * `describe-every-context-as-a-data-product-in-a-catalog`
+* `authorize-clients-with-keycloak-roles-and-postgresql-grants`
+* `secure-the-administration-api-with-keycloak-roles`
+* `write-synchronously-and-asynchronously-with-three-clients`
+* `run-long-reads-asynchronously-and-fetch-their-results-later`
+* `read-every-secret-through-secret-references-from-vault`
 
 ## Demo Slice (Rewind Bank)
 

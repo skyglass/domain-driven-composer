@@ -20,6 +20,7 @@ Admit logins with OpenID access tokens through a pluggable identity provider, Ke
 ## Dependencies
 
 * `pass-postgresql-statements-through-with-the-clients-own-login`
+* `share-a-real-keycloak-and-vault-in-the-test-environment`
 
 ## Demo Slice (Rewind Bank)
 

@@ -93,8 +93,10 @@ serves the plugin's protocol (ADR-57). For PostgreSQL it answers the protocol's 
 and also direct TLS (PostgreSQL 17 and later, ALPN `postgresql`). So the client's TLS ends at the instance, the relay of
 ADR-58 stays end to end, and Jetty's virtual request threads serve the sessions (ADR-132). The REST API, which validates
 Keycloak's tokens as an OAuth2 resource server (ADR-61), keeps the HTTP router with `h2c` above. A session stays on its
-instance for its whole connection, and Traefik's health check of `/actuator/health/readiness` takes a draining instance
-out for new connections.
+instance for its whole connection. Traefik's health checks of a TCP service only probe its port, not an HTTP path, so a
+draining instance stops accepting new protocol connections during the readiness drain, which fails that probe, while
+its open sessions finish (ADR-132). The protocol connector has its own thread pool and session limit, so idle sessions
+never use up the limit of HTTP requests that readiness needs.
 
 Status: proposed
 
@@ -390,6 +392,76 @@ Status: proposed
 Covers:
 - `constr~contexts-work-as-microservices~1`
 
+#### ADR-138: Client transactions are ordered in partitions derived from their aggregate roots
+`dsn~ordered-partitions-from-aggregate-roots~1`
+
+A client transaction goes to partition `hash_key mod ddc.gateway.partitions` (64), with the hash key of its aggregate root's business key (ADR-88). A partition applies its transactions one at a time in the order each session numbered them, and different partitions in parallel; a gap waits up to the reorder timeout, a resend keeps its first position, a transaction spanning partitions claims them in hash-key order, and a failed transaction becomes a dead letter that blocks nothing (`order-client-transactions-in-partitions-of-their-aggregate-roots`).
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
+
+#### ADR-139: Transaction replies never block a thread while they wait
+`dsn~non-blocking-transaction-replies~1`
+
+A session's virtual thread hands its transaction to the partition and parks on a completion; partition writers and actor mailboxes run on virtual threads (ADR-75). No `synchronized` block surrounds database I/O, so no virtual thread pins its carrier, checked with the JDK Flight Recorder's pinning events.
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
+
+#### ADR-140: Event tables are physically partitioned by partition number where that is efficient
+`dsn~physical-partitions-for-event-sourcing~1`
+
+`ddc.composer.event-tables.partition-by` is `time-and-partition` (default where the dialect supports it and the study tests show it efficient) or `time`. With `time-and-partition`, each time partition is list-partitioned by a stored `partition_no`, grouped into `physical-partitions` (16), which must divide the logical partitions; segment counts of consumer groups must divide them as well. Append, load, segment read, and as-of read are proven to prune with `EXPLAIN`.
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
+
+#### ADR-141: Batch sizes adapt to measured throughput and latency
+`dsn~adaptive-batches-from-measured-throughput~1`
+
+A partition joins waiting transactions of one login identity into one database transaction. The batch grows by one while throughput rises and latency stays below `ddc.gateway.batching.target-latency`, and halves when latency or the share of conflicts rises; `ddc.gateway.batching.mode` is `adaptive`, `fixed`, or `off` (`apply-client-transactions-in-adaptive-batches-with-backpressure`).
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
+
+#### ADR-142: A failed transaction of a batch becomes a dead letter and the rest is applied again
+`dsn~failed-batch-transactions-become-dead-letters~1`
+
+A failure rolls back the whole batch; the failing transaction is found from the error or by bisection, recorded as a dead letter before the rest is applied again in partition order, and never blocks its partition, session, or streams. `ddc.gateway.batching.max-batch-retries` bounds the bisection, after which the rest is applied one transaction at a time; transient errors retry the whole batch.
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
+
+#### ADR-143: Clients are slowed by credits, never by latency that keeps growing
+`dsn~credit-based-backpressure-for-client-transactions~1`
+
+Every partition's queue is bounded, and each session gets credits; the product's JDBC driver waits for a credit without blocking a thread, and a PostgreSQL-protocol client is slowed by reading its socket later. At `ddc.gateway.backpressure.timeout` a transaction is refused with a warning code and a mitigation (ADR-48); a busy partition slows only its own clients.
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
+
+#### ADR-144: Long reads run asynchronously, with results kept for the client's role
+`dsn~asynchronous-queries-with-expiring-results~1`
+
+A client submits a read and gets a query ID at once; the gateway runs it on the reference as the client's own role and keeps the result in an unlogged table of the schema `ddc_results`, owned by that role, until it is fetched or `ddc.gateway.async-queries.result-ttl` passes. The query's lifecycle is an event-sourced `AsynchronousQuery` aggregate of the gateway (ADR-77), so every instance can report and fetch it (`run-long-reads-asynchronously-and-fetch-their-results-later`).
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
+
 ## Scalability
 
 #### ADR-29: Recurring work is a job with a stored configuration and a schedule
@@ -463,6 +535,26 @@ Status: proposed
 
 Covers:
 - `constr~horizontal-scalability~1`
+
+#### ADR-149: A buffered schema answers asynchronous writes after a durable append
+`dsn~buffered-asynchronous-writes~1`
+
+On a schema whose write mode is `buffered`, an asynchronous transaction is appended as an event of the gateway's `BufferedTransaction` aggregate before the client's answer, then applied to the reference in batches in partition order as the client's own role; a failed apply becomes a dead letter, and a read after an asynchronous commit waits for its apply (`buffer-asynchronous-writes-of-a-schema-in-the-gateway`).
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
+
+#### ADR-150: The client chooses synchronous or asynchronous writes per transaction
+`dsn~write-mode-chosen-per-transaction~1`
+
+The first write of a transaction carries `/* ddc: async */` or `/* ddc: sync */`, or the session sets `ddc.write_mode`; without either the schema's default applies, and a later write with the other choice is refused. Without the gateway the marker is a comment.
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
 
 ## Persistence
 
@@ -1036,6 +1128,46 @@ Status: proposed
 
 Covers:
 - `constr~personal-data-can-be-forgotten~1`
+
+#### ADR-145: Every statement needs two keys: a Keycloak role and a database grant
+`dsn~two-keys-keycloak-roles-and-database-grants~1`
+
+Keycloak's client role of `ddc-gateway` for the schema says the client may use the gateway there, and PostgreSQL's grants on the client's own `NOLOGIN` role, reached by `SET ROLE` from a delegation role without data rights, say what it may do. A role never widens the grants, and PostgreSQL enforces them again when the statement runs (`authorize-clients-with-keycloak-roles-and-postgresql-grants`).
+
+Status: proposed
+
+Covers:
+- `constr~gateway-acts-for-no-one~1`
+
+#### ADR-146: The grant snapshot is kept as events of the gateway
+`dsn~grant-snapshot-as-events~1`
+
+A monitoring job on the leader reads the declared client roles' grants from `pg_catalog` in one batch every `ddc.gateway.authorization.snapshot-interval` and records only the changes as events of the `GrantSnapshot` aggregate (ADR-77); intake answers "grants not known" after `snapshot-max-age`, and the gateway never revokes anything.
+
+Status: proposed
+
+Covers:
+- `constr~gateway-acts-for-no-one~1`
+
+#### ADR-147: The access model owns client identities, the gateway owns statement policies
+`dsn~gateway-owned-statement-policies~1`
+
+The DBA's access model names each client's role and schemas, and readiness compares it with PostgreSQL without repairing it (ADR-59). What exists only in the gateway, the statement categories a client may submit on a schema and whether it may make mass changes, is set by an administrator, kept as events, and denies by default.
+
+Status: proposed
+
+Covers:
+- `constr~gateway-acts-for-no-one~1`
+
+#### ADR-148: The administration API maps Keycloak realm roles and denies by default
+`dsn~keycloak-role-based-access~1`
+
+The REST API is an OAuth2 resource server that maps `DDC_GATEWAY_PRODUCER`, `DDC_GATEWAY_OPERATOR`, `DDC_GATEWAY_SECURITY_ADMIN`, and `DDC_GATEWAY_AUDITOR` to authorities; every endpoint names its role, a producer is the token's `azp`, REST producers send DPoP-bound tokens, and an instance starts and validates with cached keys while Keycloak is down (`secure-the-administration-api-with-keycloak-roles`).
+
+Status: proposed
+
+Covers:
+- `constr~gateway-acts-for-no-one~1`
 
 ## Statement Intake
 

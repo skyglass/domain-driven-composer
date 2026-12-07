@@ -2,8 +2,6 @@
 
 ## Considered and not pursued
 
-* **A buffered transaction log with asynchronous SQL in the gateway.** The product focuses on generated, synchronous
-  aggregate transactions; replication reads the committed transactions instead (ADR-62, ADR-80).
 * **Virtual and external schemas served by the gateway.** Out of scope; reads are the database's own SQL (ADR-83).
 * **An object-relational mapper.** Repositories and DDL are generated at build time from the domain model (ADR-72).
 * **Commands sent as messages to the gateway.** Messages carry events with an expected version; commands stay in the
@@ -72,3 +70,30 @@ context its data product.
   replaces it (ADR-134, superseded in 006); JVM defaults and sensitive data get their decisions (ADR-135, ADR-136).
 * An application may log in with its client ID and client secret, which the gateway exchanges with Keycloak and never
   stores (ADR-58, `log-in-with-an-openid-token-through-the-postgresql-protocol`).
+
+## Reversed: asynchronous writes and buffering (2026-12-07)
+
+Earlier not pursued ("a buffered transaction log with asynchronous SQL in the gateway"); the maintainer changed the
+decision: a schema may use the gateway as a durable buffer for asynchronous writes, chosen per transaction
+(`buffer-asynchronous-writes-of-a-schema-in-the-gateway`, `write-synchronously-and-asynchronously-with-three-clients`),
+and long reads run asynchronously with results fetched later (`run-long-reads-asynchronously-and-fetch-their-results-later`,
+ADR-144).
+Replication still reads committed transactions (ADR-62, ADR-80); a buffered schema is not journaled for replication.
+
+## Decided: Keycloak authorization, the test environment, and the demo (2026-12-07)
+
+After the reference setup the maintainer named: two keys for every statement, Keycloak client roles per schema and
+PostgreSQL grants on the client's own `NOLOGIN` role reached by `SET ROLE`, with a grant snapshot kept as events
+(`authorize-clients-with-keycloak-roles-and-postgresql-grants`); realm roles for the administration API
+(`secure-the-administration-api-with-keycloak-roles`); one realm file for the tests and the demo, a shared reused
+Keycloak, and Vault in the test environment (`share-a-real-keycloak-and-vault-in-the-test-environment`); Keycloak with
+that realm and Vault in the demo (`run-the-first-orientation-scenario-with-rewind-bank`).
+
+## Decided: the plan-wide review of the merge of GH-1 (2026-12-07)
+
+* P1: the decisions of 014.5 and 031 exist as ADR-138 to ADR-143 (`proposed`).
+* P2: the protocol connector has its own thread pool and session limit (012).
+* P3: a draining instance stops accepting protocol connections, because Traefik's TCP probe sees only the port
+  (ADR-133, 012, 025).
+* P4: the demo and the deployment view include Vault (025).
+* P5: 012 depends on `read-every-secret-through-secret-references-from-vault`.

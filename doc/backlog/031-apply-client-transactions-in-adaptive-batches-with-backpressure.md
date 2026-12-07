@@ -80,7 +80,7 @@ Keep throughput high and steady when many clients write at once, on the ordered 
 
 * **Signals.** The partition metrics gain the batch size, the wait for a batch, batch retries, and refusals by
   backpressure (`constr~no-internal-telemetry~1`).
-* **Proposed decisions (new ADRs, `Status: proposed`):**
+* **Decisions (ADR-141 to ADR-143, `Status: proposed`):**
   * `dsn~adaptive-batches-from-measured-throughput~1`;
   * `dsn~failed-batch-transactions-become-dead-letters~1`;
   * `dsn~credit-based-backpressure-for-client-transactions~1`.
@@ -153,7 +153,7 @@ keeps serving transfers.
       may share one SQL transaction.
 - [ ] Specify the requirement and its scenarios (`@pending` first), and the Rewind Bank requirement
       `absorb-a-payday-burst`.
-- [ ] Add the three decisions as `proposed` ADRs, then promote them to `draft` with their evidence.
+- [ ] Promote ADR-141 to ADR-143 (added as `proposed`) to `draft` with their evidence.
 - [ ] Write the failed-batch handling:
   - [ ] locating the failure, and splitting the batch in halves;
   - [ ] recording the dead letter before the rest is applied again;
