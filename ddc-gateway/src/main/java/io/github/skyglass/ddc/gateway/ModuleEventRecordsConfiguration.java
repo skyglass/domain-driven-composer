@@ -11,6 +11,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
+import io.github.skyglass.ddc.errors.ErrorMessage;
+
 /**
  * The records of module events that the record purge deletes after their retention (ADR-159): completed publications,
  * failed publications (the dead letters of ADR-134, each named in the log), and processed marks. The retention is the
@@ -50,9 +52,10 @@ public class ModuleEventRecordsConfiguration {
             for (final UUID id : failed) {
                 final String listener = jdbc.sql("SELECT listener_id FROM ddc.event_publication WHERE id = ?")
                         .param(id).query(String.class).single();
-                LOG.log(Level.WARNING, "The failed publication {0} of listener {1} passed its retention unresolved "
-                        + "and is deleted; resubmit failed publications within ddc.gateway.purge.retention.", id,
-                        listener);
+                LOG.log(Level.WARNING, () -> ErrorMessage.warning("W-GW-6")
+                        .message("The failed publication {{publication}} of listener {{listener}} passed its retention "
+                                + "unresolved and is deleted.", id, listener)
+                        .mitigation("Resubmit failed publications within ddc.gateway.purge.retention.").toString());
                 jdbc.sql("DELETE FROM ddc.event_publication WHERE id = ?").param(id).update();
             }
             return failed.size();

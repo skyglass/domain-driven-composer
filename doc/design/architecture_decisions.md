@@ -410,7 +410,14 @@ Covers:
 
 `ddc-errors` builds every exception and warning message as `E-`/`W-`/`F-<MODULE>-<n>` with mitigations; each module's prefix and highest index are in `error_code_config.yml`, checked by `ErrorCatalogTest`. Only `requireNonNull` contracts stay plain.
 
-Status: proposed
+`ErrorMessage.error(code).message(...).mitigation(...)` (and `warning`, `failure`) is the builder; a message without a
+mitigation has no text. `ErrorCatalogTest` scans every module's main sources: a code must have the prefix that
+`error_code_config.yml` gives its package, be used once, and stay at or below its module's highest index, which names
+the highest code used.
+
+Status: draft
+
+Needs: impl, utest
 
 Covers:
 - `constr~predictable-public-api~1`

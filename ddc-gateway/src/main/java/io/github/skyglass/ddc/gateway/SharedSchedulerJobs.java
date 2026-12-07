@@ -6,6 +6,8 @@ import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.ScheduledFuture;
 
+import io.github.skyglass.ddc.errors.ErrorMessage;
+
 /**
  * Both registrars on the shared scheduler (ADR-55, ADR-158): every run reports to {@link BackgroundJobs}, and a failed
  * run is logged and recorded while the next one still runs. Leader jobs run on every instance until
@@ -52,8 +54,10 @@ public final class SharedSchedulerJobs implements InstanceJobRegistrar, LeaderJo
             reported.succeeded();
         } catch (final RuntimeException failure) {
             reported.failed(failure);
-            LOG.log(Level.WARNING, "A run of the job {0} failed with {1}; it runs again after its interval, and "
-                    + "/actuator/jobs shows its last failure.", name, failure.getClass().getName());
+            LOG.log(Level.WARNING, () -> ErrorMessage.warning("W-GW-4")
+                    .message("A run of the job {{job}} failed with {{failure}}; it runs again after its interval.", name,
+                            failure.getClass().getName())
+                    .mitigation("See the job's last failure in /actuator/jobs and the job's own log entries.").toString());
         }
     }
 }

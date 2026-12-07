@@ -15,7 +15,7 @@ Let a developer describe aggregates, identity, fields and their types, commands,
 
 ## Dependencies
 
-* `build-messages-with-error-codes-and-mitigations`
+* `read-every-secret-through-secret-references-from-vault` (error codes, ADR-48)
 
 ## Demo Slice (Rewind Bank)
 

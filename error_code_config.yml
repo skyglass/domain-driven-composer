@@ -26,7 +26,7 @@ error-tags:
     highest-index: 0
   GW:
     packages: [io.github.skyglass.ddc.gateway]
-    highest-index: 0
+    highest-index: 6
   DEMO:
     packages: [io.github.skyglass.ddc.demo]
     highest-index: 0
