@@ -281,9 +281,14 @@ Covers:
 #### ADR-20: Every module has hexagonal layers around a domain model
 `dsn~hexagonal-layers~1`
 
-`domain`, `application.service`, `application.port`, `internal.adapter.<technology>`, and `internal.web`; the domain reaches no infrastructure (`design-domain-architecture`, `HexagonalArchitectureTest`).
+`domain`, `application.service`, `application.port`, `internal.adapter.<technology>`, and `internal.adapter.web`; the domain reaches no infrastructure (`design-domain-architecture`, `HexagonalArchitectureTest`).
 
-Status: proposed
+`HexagonalArchitectureTest` checks the layers of every module; the rules of aggregates, entities, and repositories come
+with the gateway's first aggregate (`keep-the-gateways-configuration-as-events-in-a-configuration-database`).
+
+Status: draft
+
+Needs: utest
 
 Covers:
 - `constr~spring-modulith-module-boundaries~1`

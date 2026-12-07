@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import io.github.skyglass.ddc.ddd.ApplicationService;
 import io.github.skyglass.ddc.gateway.ExpiringRecords;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
  * module offers, at most one batch of each per run, so a run is one short transaction and a large backlog shrinks over
  * the next runs.
  */
+@ApplicationService
 public class OldRecordPurgerUseCase {
     private static final Logger LOG = System.getLogger(OldRecordPurgerUseCase.class.getName());
     private final List<ExpiringRecords> records;
