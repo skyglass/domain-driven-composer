@@ -4,19 +4,35 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
 
+import org.testcontainers.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * The one PostgreSQL container that the integration tests of a build share (ADR-35). It is started on first use and
- * reused between runs when Testcontainers reuse is enabled ({@code scripts/testcontainers-env.sh}). Making it safe
- * across several test JVMs is the work of {@code share-one-postgresql-container-across-test-jvms}.
+ * The one PostgreSQL container that the integration tests of a build share, also test JVMs that run at the same time
+ * (ADR-35). It is started on first use under a lock of the machine, on {@link TestNetwork}, and reused between runs
+ * when Testcontainers reuse is enabled ({@code scripts/testcontainers-env.sh}); its database is purged once per module
+ * build ({@link OncePerBuildPurge}). Tests isolate by unique names of their own roles and schemas.
  */
 public final class SharedTestDatabase {
 
     /** The PostgreSQL image of the supported version (ADR-79). */
     public static final String IMAGE = "postgres:18";
+
+    /** The container's name on {@link TestNetwork}, for containers that connect to it. */
+    public static final String NETWORK_ALIAS = "ddc-postgresql";
+
+    private static final Path BUILD = Path.of("target").toAbsolutePath();
 
     private SharedTestDatabase() {
     }
@@ -31,42 +47,107 @@ public final class SharedTestDatabase {
     }
 
     /**
+     * Lets containers reach ports of the host, after the shared container started: port forwarding changes the reuse
+     * hash of a container started after it (ADR-35).
+     *
+     * @param ports the host's ports
+     */
+    public static void exposeHostPorts(final int... ports) {
+        container();
+        Testcontainers.exposeHostPorts(ports);
+    }
+
+    /**
      * Writes the shared container's password to a file of the build that only its owner may read, for a secret
-     * reference (ADR-137).
+     * reference (ADR-137). It writes under a {@link BuildLock} to a temporary file and moves it into place, so a JVM
+     * never reads it half written.
      *
      * @return the reference, {@code file:<path>}
      */
+    // [impl -> dsn~shared-test-database-container~1]
     public static String passwordReference() {
-        final Path file = Path.of("target", "shared-test-database.password").toAbsolutePath();
+        return passwordReference(BUILD, container().getPassword());
+    }
+
+    static String passwordReference(final Path buildDirectory, final String password) {
+        final Path file = buildDirectory.resolve("shared-test-database.password");
+        BuildLock.whileHolding(buildDirectory.resolve("shared-test-database-password.lock"), () -> {
+            try {
+                final Path written = Files.createTempFile(buildDirectory, "shared-test-database", ".password");
+                setOwnerOnly(written);
+                Files.writeString(written, password);
+                Files.move(written, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (final IOException exception) {
+                throw new UncheckedIOException(exception);
+            }
+        });
+        return "file:" + file;
+    }
+
+    private static void setOwnerOnly(final Path file) throws IOException {
         try {
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, container().getPassword());
             Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
-        } catch (final IOException exception) {
-            throw new UncheckedIOException(exception);
         } catch (final UnsupportedOperationException _) {
             // a file system without POSIX permissions keeps its defaults
         }
-        return "file:" + file;
+    }
+
+    /**
+     * Drops what earlier builds left: every schema but {@code public} and the system's, and every role but the
+     * container's own and the system's, with what they own.
+     *
+     * @param connection a connection of the container's superuser
+     * @throws SQLException if a statement fails
+     */
+    // [impl -> dsn~shared-test-database-container~1]
+    static void purge(final Connection connection) throws SQLException {
+        final Stream<String> schemas = names(connection, "SELECT nspname FROM pg_namespace WHERE nspname NOT LIKE "
+                + "'pg\\_%' AND nspname NOT IN ('public', 'information_schema')").stream()
+                .map(schema -> "DROP SCHEMA \"" + schema + "\" CASCADE");
+        final Stream<String> roles = names(connection, "SELECT rolname FROM pg_roles WHERE rolname NOT LIKE 'pg\\_%' "
+                + "AND rolname <> current_user").stream()
+                .flatMap(role -> Stream.of("DROP OWNED BY \"" + role + "\" CASCADE", "DROP ROLE \"" + role + "\""));
+        DatabaseCollisions.execute(connection, Stream.concat(schemas, roles).toArray(String[]::new));
+    }
+
+    private static List<String> names(final Connection connection, final String query) throws SQLException {
+        final List<String> names = new ArrayList<>();
+        try (Statement statement = connection.createStatement(); ResultSet rows = statement.executeQuery(query)) {
+            while (rows.next()) {
+                names.add(rows.getString(1));
+            }
+        }
+        return names;
     }
 
     private static final class Holder {
         private static final PostgreSQLContainer CONTAINER = start();
 
         /**
-         * Starts the container and never closes it: every test JVM of a build, and the next build, reuses this one
-         * container (ADR-35). Testcontainers reuse keeps it, and the manage-test-docker skill removes it. The
+         * Starts or reuses the container and never closes it: every test JVM of a build, and the next build, reuses this
+         * one container (ADR-35). Testcontainers reuse keeps it, and the manage-test-docker skill removes it. The
          * suppressed resource rule was agreed with the maintainer on 2026-12-07.
          *
-         * @return the started container
+         * @return the started and purged container
          */
         @SuppressWarnings("java:S2095")
         private static PostgreSQLContainer start() {
             final PostgreSQLContainer container = new PostgreSQLContainer(IMAGE)
                     .withDatabaseName("ddc")
                     .withLabel("io.github.skyglass.ddc.shared-test-database", "true")
+                    .withNetwork(TestNetwork.shared())
+                    .withNetworkAliases(NETWORK_ALIAS)
                     .withReuse(true);
-            container.start();
+            BuildLock.whileHolding(Path.of(System.getProperty("java.io.tmpdir"), "ddc-shared-test-database.lock"),
+                    container::start);
+            new OncePerBuildPurge(BUILD).purgeOnce(() -> {
+                try (Connection connection = DriverManager.getConnection(container.getJdbcUrl(),
+                        container.getUsername(), container.getPassword())) {
+                    purge(connection);
+                } catch (final SQLException exception) {
+                    throw new IllegalStateException("The shared test database cannot be purged.", exception);
+                }
+            });
             return container;
         }
     }

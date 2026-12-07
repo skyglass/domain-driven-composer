@@ -18,6 +18,10 @@
 * GH-6: Register Background Jobs and Purge Old Records
 * GH-8: Read Every Secret Through Secret References from Vault
 
+## Refactorings
+
+* GH-11: Share One PostgreSQL Container Across Test JVMs
+
 ## Dependency Updates
 
 ### Database SPI
@@ -71,9 +75,14 @@
 
 #### Compile Dependency Updates
 
+* Added `com.github.docker-java:docker-java-api:3.7.1`
 * Added `org.assertj:assertj-core:3.27.7`
 * Added `org.springframework.vault:spring-vault-core:4.1.2`
 * Added `org.testcontainers:testcontainers-vault:2.0.5`
+
+#### Runtime Dependency Updates
+
+* Added `org.postgresql:postgresql:42.7.14`
 
 #### Test Dependency Updates
 
