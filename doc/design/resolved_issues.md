@@ -60,3 +60,15 @@ context its data product.
 * The Spring Modulith event registry, the module documentation, the API documentation, and the general architecture
   tests come with `adopt-the-spring-platform-and-the-general-architecture-tests` (001.1); tests of domain and REST code
   join the issues that first add that code.
+
+## Decided: secrets, the testing framework, and the planning gaps of 001.1 (2026-12-07)
+
+* Every secret is a secret reference read from Vault with an AppRole login, rotated without a restart (ADR-137,
+  `read-every-secret-through-secret-references-from-vault`, 001.2).
+* The integration tests use the reference testing framework: groups by Docker environment (`Keycloak`,
+  `ReverseProxy`), `BuildLock` and `OncePerBuildPurge` in `target/`, `TestNetwork`, `DatabaseCollisions`,
+  `FreshDatabaseSetup`, and `Canary` (ADR-35; issues 002, 001.1, 012).
+* Module events use Spring Modulith's publication registry as the one agreed exception until the generated outbox
+  replaces it (ADR-134, superseded in 006); JVM defaults and sensitive data get their decisions (ADR-135, ADR-136).
+* An application may log in with its client ID and client secret, which the gateway exchanges with Keycloak and never
+  stores (ADR-58, `log-in-with-an-openid-token-through-the-postgresql-protocol`).

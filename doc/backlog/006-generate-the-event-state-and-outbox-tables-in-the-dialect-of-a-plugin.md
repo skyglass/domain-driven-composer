@@ -29,6 +29,8 @@ Generate the DDL of every aggregate's tables at build time, in the dialect of th
 
 ## Tasks
 
+- [ ] Move the gateway's module events from Spring Modulith's publication registry onto its generated outbox, and
+      mark ADR-134 superseded.
 - [ ] Write `SqlDialect` and the PostgreSQL dialect.
 - [ ] Generate the migration.
 - [ ] Write the tests and promote ADR-56 and ADR-70 to `draft`.

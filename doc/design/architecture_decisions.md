@@ -101,6 +101,71 @@ Status: proposed
 Covers:
 - `constr~java-spring-boot-platform~1`
 
+#### ADR-134: Module events use Spring Modulith's publication registry until the generated outbox exists
+`dsn~module-events-in-the-publication-registry~1`
+
+Events between the gateway's application modules are published with Spring Modulith and recorded in its JDBC event
+publication registry, in the `ddc` schema of the configuration database, created by a Flyway migration. A publication
+commits with the transaction that publishes it and is delivered to `@ApplicationModuleListener`s after the commit;
+an incomplete one is resubmitted on restart, so every instance sees the registry, not a local cache (ADR-52). Each
+listener is a consumer with a retry policy and a dead-letter channel, and declares its effect (ADR-115 to ADR-118).
+
+This is the one agreed exception to ADR-77 and ADR-95 (maintainer, 2026-12-07): the registry is Spring's own outbox,
+not state an aggregate holds. When `generate-the-event-state-and-outbox-tables-in-the-dialect-of-a-plugin` generates
+outboxes, the registry moves onto the gateway's generated outbox, and this decision is superseded.
+
+Status: proposed
+
+Covers:
+- `constr~java-spring-boot-platform~1`
+
+#### ADR-135: Code never depends on the JVM's default charset, locale, or time zone
+`dsn~no-jvm-defaults~1`
+
+Text is read and written with an explicit charset (UTF-8), formatting names its locale, and times are `Instant` or
+carry their zone; `LocalDateTime.now()`, `new Date()`, and the default-charset constructors are forbidden. The same
+build answers the same on every host, in every container, and in every replay (ADR-99).
+
+Status: proposed
+
+Covers:
+- `constr~java-spring-boot-platform~1`
+
+#### ADR-136: Credentials and personal data never reach a log or an exception message
+`dsn~no-sensitive-data-in-logs~1`
+
+Fields that hold a credential, a token, or personal data (`@PersonalData`, ADR-131) are never passed to a logger or an
+exception message, and their types' `toString()` redacts them. Row values of a client's statements are customer data
+and are redacted the same way.
+
+Status: proposed
+
+Covers:
+- `constr~personal-data-can-be-forgotten~1`
+
+#### ADR-137: The gateway reads its secrets from Vault through secret references
+`dsn~secrets-from-vault~1`
+
+Every secret the gateway uses (the configuration database's password, the protocol connector's key store password,
+the identity plugin's client secret, and every later credential) is configured as a `SecretReference`, never as a
+value (maintainer, 2026-12-07). A reference names where the secret lives: `env:<NAME>`, `file:<path>`, or
+`vault:<kv-v2 path>#<field>`. The gateway reads Vault with Spring Vault after an AppRole login (its role ID in the
+configuration, its secret ID a mounted file). It reads a secret again for every new connection and after every
+authentication failure, so a rotated secret takes effect without a restart. While Vault cannot be reached, a secret
+already read stays in use, a secret not yet read keeps readiness down, and nothing that needs it is accepted. The
+production profile refuses a secret given as an environment variable, and a mounted file that others than the
+gateway's user can read. Spring Vault also speaks to OpenBao, Vault's open-source fork with the same API. A value read
+from Vault is never logged (ADR-136).
+
+Considered alternatives: Vault Agent or a CSI driver that writes files (the secret lies on a disk, and rotation depends
+on rereading the file); Spring Cloud Vault as a property source (it reads once at startup into the environment, where
+the actuator and logs can expose it, and a rotation needs a restart).
+
+Status: proposed
+
+Covers:
+- `constr~no-internal-telemetry~1`
+
 ## Application Structure
 
 #### ADR-4: Spring Modulith application modules per bounded context
@@ -904,6 +969,12 @@ Covers:
 
 Password (SCRAM) logins are relayed end to end; the gateway never sees a reusable secret and has no login of its own for client sessions.
 
+With an identity plugin (ADR-61), an application may also log in with its OpenID client ID as the user and its client
+secret as the password (maintainer, 2026-12-07). The secret arrives only inside the client's TLS session, which ends at
+the gateway's protocol connector (ADR-133); the gateway uses it once, for Keycloak's client credentials grant, holds it
+only in memory to renew the token before it expires, never stores or logs it (ADR-136), and acts with the token of the
+client itself, never with a login of its own. A failed login answers as a wrong password does.
+
 Status: proposed
 
 Covers:
@@ -1221,7 +1292,25 @@ Covers:
 #### ADR-35: Integration tests in two JVMs share one database container
 `dsn~shared-test-database-container~1`
 
-`SharedTestDatabase` starts or reuses one PostgreSQL container for every test JVM of a build: started before any `exposeHostPorts`, a fresh creator counts the once-per-build purge as done (a marker in the database), and network creation tolerates `409` (`manage-test-docker`). Tests isolate by unique names.
+The integration tests of a module run in groups by the Docker environment they need, one group after another, and each
+group in two JVMs at once (Failsafe `forkCount`, `integration-test.fork-count`): first the tests that need only the
+one PostgreSQL container every test JVM of a build shares (`SharedTestDatabase`, Testcontainers reuse), then those
+tagged `Keycloak`, which share one reused Keycloak container, then those tagged `ReverseProxy`, which start Traefik,
+Vault, or another container of their own. `ddc-test-support` provides the framework:
+
+* `BuildLock`: a file lock in `target/` that the test JVMs of one build share, so only one at a time starts a reused
+  container or purges the database;
+* `OncePerBuildPurge`: purges the shared database at most once per module build, recorded in `target/`, so no JVM
+  purges while another JVM's tests use it; a clean build purges again;
+* `TestNetwork`: creates `ddc_test_network` and treats a `409 Conflict` as success;
+* `DatabaseCollisions`: repeats a test's statement that collided with another JVM's change of roles, grants, or
+  schemas (PostgreSQL's `tuple concurrently updated`);
+* `FreshDatabaseSetup`: applies exactly the SQL blocks of the user guide's database setup, so the documented setup is
+  the one the tests prove;
+* `Canary`: a planted value searched for in logs, exception messages, and metrics, the evidence of ADR-136.
+
+The container is started before any `exposeHostPorts`, because port forwarding changes the reuse hash. Tests isolate
+by unique names of their own users, roles, and schemas.
 
 Status: proposed
 
