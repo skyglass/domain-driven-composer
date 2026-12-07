@@ -1555,7 +1555,15 @@ Covers:
 
 Unit acceptance tests run the scenarios of a domain class, integration acceptance tests the scenarios of a use case (`GatewayCucumberIT` and the composer's own suite), component acceptance tests the scenarios of a domain process.
 
-Status: proposed
+In the gateway, `DomainClassCucumberTest` runs every `@domain` scenario in the unit-test phase without Spring, and
+`GatewayCucumberIT` every other scenario of the gateway's contexts against the running application, with one shared
+Spring context (`CucumberSpringConfiguration`). The Cucumber suites run in their own Failsafe execution
+(`run-cucumber-suites`, one JVM) and in no other group. A harness feature (`acceptance-harness.feature`) proves the
+runner and its trace before the first use case's scenario.
+
+Status: draft
+
+Needs: impl, scn
 
 Covers:
 - `constr~cucumber-executable-specifications~1`
@@ -1771,7 +1779,7 @@ Covers:
 #### ADR-41: Domain classes with business rules are specified by dom items
 `dsn~domain-classes-specified-by-dom-items~1`
 
-`domain/<class>.md` with a `dom~` item and `<class>.feature` with one scenario per rule, run by a domain acceptance test (`specify-domain-classes`).
+`domain/<class>.md` with a `dom~` item and `<class>.feature` with one scenario per rule, tagged `@domain`, run by a domain acceptance test (`specify-domain-classes`): one suite per module (`DomainClassCucumberTest` in the gateway) with the glue `<DomainClass>DomainAcceptanceTest` in the test package of its class.
 
 Status: proposed
 

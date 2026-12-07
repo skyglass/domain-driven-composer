@@ -47,6 +47,9 @@ The testing framework of ADR-35 in `ddc-test-support`:
 - [ ] Add the Failsafe groups by Docker environment.
 - [ ] Promote ADR-35 to `draft`.
 - [ ] Document the rules in `manage-test-docker` (done) and the developer guide.
+- [ ] With the first test that changes the shared PostgreSQL's system settings (`ALTER SYSTEM`, a reload), add the
+      Failsafe group `DatabaseSystemSettings`: its tests run last, in one JVM, on the same container, and restore the
+      settings afterwards (ADR-35, maintainer, 2026-12-07).
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 

@@ -193,13 +193,16 @@ promoted to `draft`.
 
 Each type of acceptance test proves a different thing:
 
-* **Unit acceptance tests** run the scenarios of a domain class (`*DomainAcceptanceTest`, ADR-41).
+* **Unit acceptance tests** run the scenarios of a domain class, tagged `@domain`: `DomainClassCucumberTest` in the
+  unit-test phase, without Spring, with the glue `<DomainClass>DomainAcceptanceTest` (ADR-41).
 * **Integration acceptance tests** run the scenarios of a use case: `GatewayCucumberIT` for the gateway, and
   `ComposerCucumberIT` for the composer, which compiles fixture sources with the processor.
 * **Component acceptance tests** run the scenarios of a domain process.
 
 A use case keeps its glue and fixture in the test package of its scenarios (ADR-50). Pending scenarios
-(`@pending`) are left out by `test.excludeTags`.
+(`@pending`) are left out by `test.excludeTags`. The Cucumber suites run in their own Failsafe execution,
+`run-cucumber-suites`, in one JVM with one Spring context; `scripts/local-ci.sh` selects them with
+`-Dcucumber.it.test`, because `-Dit.test` selects the other executions' tests (ADR-7).
 
 ## Tests and CI
 
@@ -216,8 +219,7 @@ A use case keeps its glue and fixture in the test package of its scenarios (ADR-
   * the changed gateway contexts;
   * the architecture, layout, and catalog tests;
   * the smoke set (`GatewayApplicationIT`; `AggregateTransactionIT` from `save-and-load-an-aggregate-with-a-generated-repository`
-    on; and `GatewayCucumberIT` from `declare-each-schemas-configuration-and-route-statements-by-it` on, only when the
-    scenarios or their glue changed);
+    on; and `GatewayCucumberIT` when the glue under `bdd` changed);
   * everything, when shared code changed.
 * **Time budget:** the scoped check takes about 7 minutes. At 10 minutes or more, first warn the maintainer with the
   measured time, the slowest steps and tests, and suggested actions. A run with `Slow` tests may take up to 30

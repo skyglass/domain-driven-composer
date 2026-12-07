@@ -40,6 +40,7 @@ The gateway that serves Rewind Bank keeps its settings as events.
       steps call exactly one use case, ADR-7, ADR-21), `CommandArchitectureTest` (every command of `model.md` names its
       actor, aggregate, events, and failures), and `UseCaseDrivenApiArchitectureTest` (endpoints run use cases over the
       domain model, never CRUD on tables, ADR-19, ADR-20).
+- [ ] Remove `failIfNoTests = false` from `DomainClassCucumberTest` with the first `@domain` scenario (ADR-7).
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 
