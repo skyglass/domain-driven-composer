@@ -89,6 +89,7 @@ A backlog issue that is not yet started carries `Overall: PENDING`; the issue's 
 
 | Acceptance criterion | Evidence | Status |
 |---|---|---|
+| none yet | | |
 | A save based on an old version is refused | `scn~composition.aggregate-saver-refuses-a-save-based-on-an-old-version~1` | Verified |
 ```
 
@@ -222,6 +223,10 @@ A use case keeps its glue and fixture in the test package of its scenarios (ADR-
   * split a long test class across the two JVMs;
   * narrow what `affected-tests.py` selects;
   * remove a test that proves nothing another test does not.
+* **Measured step times** (`scripts/local-ci.sh --affected --sonar` on a code change of GH-1, 2026-12-07; the
+  logs of `/tmp/local-ci.*`): workflow lint 0 s, JDK 27 build 8 s, verify 25 s (unit and architecture tests 3 s,
+  `GatewayApplicationIT` 4 s on Jetty), coverage gate 0 s, Grype 14 s, Sonar about 1 min 50 s with its build or 15 s
+  with `--skip-build`; about 1 min without Sonar. Update these numbers when a step doubles.
 
 ### Which checks to run when
 
@@ -230,6 +235,7 @@ a change that cannot affect it.
 
 | Situation | Run | Never |
 |---|---|---|
+| none yet | | |
 | Implementing | only the new or changed tests (`-Dtest=`, `-Dit.test=`) | the scoped check, or all tests |
 | Before the merge, first time | `scripts/local-ci.sh --affected --sonar`, once | the same tests separately before it |
 | An early step failed (workflow lint, JDK 27 build) | fix it, rerun that step's command, then the scoped check | |
@@ -259,7 +265,7 @@ A check passes only with proof that it ran on something. Report:
 
 | Test | Why it is slow | Run it when |
 |---|---|---|
-| (none yet) | | |
+| none yet | | |
 
 ## Test coverage
 

@@ -32,7 +32,7 @@
         <antlr4.version>4.13.2</antlr4.version>
         <!-- JaCoCo writes its agent here; surefire and failsafe resolve it late (@{...}); empty when JaCoCo is skipped. -->
         <jacocoArgLine></jacocoArgLine>
-        <argLine>@{jacocoArgLine} --enable-native-access=ALL-UNNAMED</argLine>
+        <argLine>@{jacocoArgLine} --enable-native-access=ALL-UNNAMED -Xshare:off</argLine>
         <!-- Tags left out of a run: pending scenarios always; Slow and Benchmark in the scoped check (ADR-34). -->
         <test.excludeTags>pending,Slow,Benchmark</test.excludeTags>
         <!-- Lets a run execute only the failsafe integration tests. -->
@@ -260,12 +260,93 @@
                 <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-deploy-plugin</artifactId><version>3.1.4</version></plugin>
                 <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-site-plugin</artifactId><version>3.21.0</version></plugin>
                 <plugin><groupId>org.codehaus.mojo</groupId><artifactId>flatten-maven-plugin</artifactId><version>1.7.3</version></plugin>
+                <plugin>
+                    <!-- Builds and tests with the JDK of ${java.version} from ~/.m2/toolchains.xml (Daily CI and local-ci.sh
+                         build on 25 and 27). -->
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-toolchains-plugin</artifactId>
+                    <version>3.2.0</version>
+                    <executions>
+                        <execution>
+                            <goals><goal>toolchain</goal></goals>
+                            <configuration>
+                                <toolchains>
+                                    <jdk><version>[${java.version},${java.version}.999]</version></jdk>
+                                </toolchains>
+                            </configuration>
+                        </execution>
+                    </executions>
+                </plugin>
+                <plugin>
+                    <!-- ADR-2: every module declares what it uses. Unused declarations of the product's own modules,
+                         starters, and runtime drivers are allowed while the modules are still empty. -->
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-dependency-plugin</artifactId>
+                    <version>3.11.0</version>
+                    <executions>
+                        <execution>
+                            <id>analyze-dependencies</id>
+                            <phase>verify</phase>
+                            <goals><goal>analyze-only</goal></goals>
+                            <configuration>
+                                <failOnWarning>true</failOnWarning>
+                                <ignoreNonCompile>true</ignoreNonCompile>
+                                <ignoredUnusedDeclaredDependencies>
+                                    <ignoredUnusedDeclaredDependency>io.github.skyglass.ddc:*</ignoredUnusedDeclaredDependency>
+                                    <ignoredUnusedDeclaredDependency>org.springframework.boot:spring-boot-starter*</ignoredUnusedDeclaredDependency>
+                                    <ignoredUnusedDeclaredDependency>org.springframework.modulith:*</ignoredUnusedDeclaredDependency>
+                                    <ignoredUnusedDeclaredDependency>org.jmolecules:*</ignoredUnusedDeclaredDependency>
+                                    <ignoredUnusedDeclaredDependency>org.flywaydb:*</ignoredUnusedDeclaredDependency>
+                                    <ignoredUnusedDeclaredDependency>org.postgresql:*</ignoredUnusedDeclaredDependency>
+                                    <!-- ddc-model writes the domain schema with it from describe-aggregates-with-annotations-and-compile-a-domain-schema. -->
+                                    <ignoredUnusedDeclaredDependency>tools.jackson.core:jackson-databind</ignoredUnusedDeclaredDependency>
+                                </ignoredUnusedDeclaredDependencies>
+                                <!-- These come through starters and aggregators (spring-boot-starter-*, junit-jupiter,
+                                     archunit-junit5, cucumber-*), the intended way to depend on them. -->
+                                <ignoredUsedUndeclaredDependencies>
+                                    <ignoredUsedUndeclaredDependency>org.springframework:*</ignoredUsedUndeclaredDependency>
+                                    <ignoredUsedUndeclaredDependency>org.springframework.boot:*</ignoredUsedUndeclaredDependency>
+                                    <ignoredUsedUndeclaredDependency>org.springframework.modulith:*</ignoredUsedUndeclaredDependency>
+                                    <ignoredUsedUndeclaredDependency>org.junit.jupiter:*</ignoredUsedUndeclaredDependency>
+                                    <ignoredUsedUndeclaredDependency>com.tngtech.archunit:*</ignoredUsedUndeclaredDependency>
+                                    <ignoredUsedUndeclaredDependency>io.cucumber:*</ignoredUsedUndeclaredDependency>
+                                </ignoredUsedUndeclaredDependencies>
+                                <ignoredNonTestScopedDependencies>
+                                    <ignoredNonTestScopedDependency>org.springframework:*</ignoredNonTestScopedDependency>
+                                </ignoredNonTestScopedDependencies>
+                            </configuration>
+                        </execution>
+                    </executions>
+                </plugin>
+                <plugin>
+                    <!-- ADR-2: no duplicated code in production sources. -->
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-pmd-plugin</artifactId>
+                    <version>3.28.0</version>
+                    <configuration>
+                        <minimumTokens>100</minimumTokens>
+                        <includeTests>false</includeTests>
+                        <printFailingErrors>true</printFailingErrors>
+                        <linkXRef>false</linkXRef>
+                    </configuration>
+                    <executions>
+                        <execution>
+                            <id>copy-paste-check</id>
+                            <phase>verify</phase>
+                            <goals><goal>cpd-check</goal></goals>
+                        </execution>
+                    </executions>
+                </plugin>
             </plugins>
         </pluginManagement>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-enforcer-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-toolchains-plugin</artifactId>
             </plugin>
             <plugin>
                 <!-- Replaces ${revision} in the installed POMs. -->
@@ -291,6 +372,14 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-failsafe-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-pmd-plugin</artifactId>
             </plugin>
         </plugins>
     </build>

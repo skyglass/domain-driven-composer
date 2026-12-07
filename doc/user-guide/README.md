@@ -9,3 +9,32 @@ The user guide grows with each issue and gets a ten-minute path per persona with
 * **Analysts:** connect any PostgreSQL tool to the gateway's host. Read `<aggregate>_event` and `<aggregate>_state`,
   and use `WHERE valid @> timestamptz '...'` for the state as of a time.
 * **Administrators:** the admin REST API, health, and the audit.
+
+## Running the gateway behind Traefik
+
+The gateway runs on embedded Jetty. Put Traefik in front of it: Traefik terminates TLS and forwards HTTP/2 to each
+instance as `h2c` on the internal network (service URL `h2c://<instance>:8080`), and checks
+`/actuator/health/readiness` to choose instances. An instance that shuts down reports readiness down for 10 seconds
+first, so Traefik stops sending it new work and no request is lost.
+
+```shell
+curl --http2-prior-knowledge http://gateway:8080/actuator/health/readiness
+{"status":"UP"}
+```
+
+Settings, with their defaults:
+
+| Setting | Default | What it limits |
+|---|---|---|
+| `ddc.gateway.http2.max-concurrent-streams` | 128 | HTTP/2 streams per connection |
+| `ddc.gateway.http2.max-frames-per-second` | 10000 | frames per connection and second, against floods |
+| `ddc.gateway.http2.max-settings-keys` | 16 | entries of one SETTINGS frame |
+| `ddc.gateway.http2.stream-receive-window` | 2MB | the window of each request stream |
+| `ddc.gateway.http2.session-receive-window` | 16MB | the window of each connection, shared by its streams |
+| `ddc.gateway.http.max-concurrent-requests` | 10000 | requests in progress per instance, each on a virtual thread |
+| `server.jetty.max-connections` | 10000 | open connections per instance |
+| `server.jetty.connection-idle-timeout` | 5s | how long an idle connection stays open |
+| `ddc.gateway.shutdown.readiness-drain` | 10s | how long readiness is down before the server stops |
+
+The database wire protocol gets its own Traefik TCP entry point with TLS passed through to the gateway; it comes with
+`pass-postgresql-statements-through-with-the-clients-own-login`.

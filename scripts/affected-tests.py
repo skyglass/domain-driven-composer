@@ -43,8 +43,8 @@ LIBRARIES = {
     "ddc-test-support": ("io.github.skyglass.ddc.testsupport.**",),
     "ddc-demo": ("io.github.skyglass.ddc.demo.**",),
 }
-# Smoke set: the gateway starts and gets ready, and an aggregate transaction is stored and read back.
-SMOKE_IT = ("GatewayApplicationIT", "AggregateTransactionIT")
+# Smoke set: the gateway starts and gets ready.
+SMOKE_IT = ("GatewayApplicationIT",)  # AggregateTransactionIT joins with save-and-load-an-aggregate-with-a-generated-repository.
 MIGRATION_PREFIX = GATEWAY + "src/main/resources/db/migration/"
 MIGRATION_IT = ("ConfigurationDatabaseIT", "EventPublicationRegistryIT")
 ERROR_CODE_INDEX = "error_code_config.yml"

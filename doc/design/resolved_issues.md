@@ -10,3 +10,53 @@
   application's aggregates (`publish-domain-schemas-and-translate-event-sourcing-messages`).
 * **Extension syntax such as `AS OF TIMESTAMP` in OS-1.** Plain SQL on validity periods comes first; the syntax is
   OS-3 (`query-state-as-of-a-time-with-extension-syntax`).
+
+## Reviewed: Microservice Design and Event-Driven Architecture (2026-12-07)
+
+Two chapters of a book on cloud application architecture, confirmed by the maintainer. The client and the gateway are
+not split into microservices, but every context works as one would.
+
+* Event Storming derives each context's model from its scenarios (ADR-122): the `reconcile-domain-model` skill and
+  `generate-the-aggregate-model-from-the-domain-specification`.
+* The timeline maps to generated, annotated code, including the bases of policies (ADR-82): `sync-domain-model`,
+  `coordinate-aggregates-with-process-managers-that-are-safe-to-replay`, `group-event-handlers-into-consumer-groups`.
+* Contexts work as microservices (`constr~contexts-work-as-microservices~1`, ADR-126); Rewind Bank has the contexts
+  `accounts`, `transfers`, and `notifications`: `keep-every-bounded-context-ready-to-run-as-its-own-service`.
+* The Event API is generated per context as an AsyncAPI document (ADR-123), and published messages are thin
+  projections (ADR-125): `publish-the-event-api-of-each-context`.
+* An anti-corruption layer guards every foreign boundary (ADR-124): `publish-domain-schemas-and-translate-event-sourcing-messages`.
+* Sizing and domain services: the `design-domain-architecture` and `specify-domain-classes` skills.
+* A correction can be previewed before it is applied: `preview-a-correction-before-applying-it`.
+* Not pursued: separate deployables, several event backbones with bridges, a choice of message broker (the outbox and
+  channels decide it, ADR-78), synchronous orchestration between contexts (ADR-47), and new words for event notifiers
+  and reactive components (the skills map them onto channels, consumer groups, policies, and process managers).
+
+## Reviewed: Data Mesh foundations (2026-12-07)
+
+The four principles (domain ownership, data as a product, a self-serve platform, federated computational governance),
+confirmed by the maintainer. The composer and the gateway are the self-serve platform: one annotated model gives each
+context its data product.
+
+* Data products per context with declared ports, service levels, and lineage (ADR-127), and a catalog served as SQL
+  and kept as events (ADR-129): `describe-every-context-as-a-data-product-in-a-catalog`, with Rewind Bank's
+  `reporting` context and `daily-balances`.
+* A versioned SQL schema of published views per context (ADR-128): `publish-a-versioned-sql-schema-of-each-context`.
+* Business time beside recorded time (ADR-130): `record-the-business-time-of-every-event`, and as-of on both axes in
+  `answer-as-of-queries-across-aggregates-from-point-in-time-tables`.
+* Measured service levels: `measure-the-service-levels-of-every-data-product`, with the replication lag in
+  `replicate-a-journaled-schema-to-a-subscriber-database`.
+* Governance as code for personal data (`constr~personal-data-can-be-forgotten~1`, ADR-131):
+  `forget-personal-data-in-an-append-only-log` (OS-2).
+* Not pursued: a central data lake or warehouse (replicas and published ports serve it), a separate analytics
+  platform, and team or organization changes.
+
+## Decided: the web server and the platform of the gateway (2026-12-07)
+
+* The gateway runs on embedded Jetty with HTTP/2 behind Traefik, as already accepted from a measured evaluation, not on
+  Tomcat (ADR-132). The wire protocol goes through Traefik's own TCP entry point with TLS passed through to a protocol
+  connector on each instance's Jetty (ADR-133, `pass-postgresql-statements-through-with-the-clients-own-login`), and
+  Keycloak's tokens reach the REST API on Jetty through Traefik with HTTP/2, with a separate audience for the protocol
+  (ADR-61, `log-in-with-an-openid-token-through-the-postgresql-protocol`).
+* The Spring Modulith event registry, the module documentation, the API documentation, and the general architecture
+  tests come with `adopt-the-spring-platform-and-the-general-architecture-tests` (001.1); tests of domain and REST code
+  join the issues that first add that code.

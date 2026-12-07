@@ -45,7 +45,12 @@ root = ET.parse(report).getroot()
 # With COVERAGE_CLASSES (comma-separated paths such as io/github/skyglass/ddc/gateway/eventstore/X.java), only those classes count:
 # the scoped pre-merge check of scripts/local-ci.sh --affected gates the classes a change touched.
 import os
-selected = [name for name in os.environ.get("COVERAGE_CLASSES", "").split(",") if name]
+# The Spring Boot start class runs only as a whole application; GatewayApplicationIT covers it (maintainer, 2026-12-07).
+NOT_UNIT_TESTABLE = {"io/github/skyglass/ddc/gateway/GatewayApplication.java"} if label == "Unit test" else set()
+selected = [name for name in os.environ.get("COVERAGE_CLASSES", "").split(",") if name and name not in NOT_UNIT_TESTABLE]
+if os.environ.get("COVERAGE_CLASSES") and not selected:
+    print(f"== {label} coverage: no changed class to gate ==")
+    sys.exit(0)
 if selected:
     sources = [(package, source) for package in root.iter("package") for source in package.findall("sourcefile")
                if f"{package.get('name')}/{source.get('name')}" in selected]
@@ -67,6 +72,8 @@ limit = f"minimum {minimum:g}%" if minimum > 0 else "reported only"
 print(f"== {label} coverage: {overall:.1f}% ({limit}), {uncovered} uncovered line(s) and branch(es) ==")
 for package in root.iter("package"):
     for source in package.findall("sourcefile"):
+        if f"{package.get('name')}/{source.get('name')}" in NOT_UNIT_TESTABLE:
+            continue
         value, missing = coverage(source)
         if minimum > 0 and value < minimum:
             print(f"{package.get('name')}/{source.get('name')}: {label.upper()} COVERAGE {value:.1f}% ({missing} uncovered)")

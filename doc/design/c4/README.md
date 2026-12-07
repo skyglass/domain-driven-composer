@@ -1,5 +1,8 @@
 # C4 Architecture Views
 
-The C1 view is the diagram of [Context and Scope](../context_and_scope.md). The C2 view is the module table of the
-[Building Block View](../building_block_view.md). `bootstrap-the-spec-driven-project` adds the traced C1 and C2
-diagrams here (ADR-36), and later the generated C4 code views (ADR-37).
+* [C1: System Context](context.md)
+* [C2: Containers](containers.md)
+
+`C4ArchitectureDocumentationTest` checks that the context view shows every actor and external system and that the
+container view shows every Maven module (ADR-36). The generated C4 code views follow with
+`host-the-gateways-own-lifecycles-as-actors` (ADR-37).

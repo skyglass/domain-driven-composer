@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compares the local SonarQube's maintainability measures with their committed baseline (ADR-181).
+"""Compares the local SonarQube's maintainability measures with their committed baseline (ADR-54).
 
 Reads the answer of SonarQube's api/measures/component from standard input. The compared measures are better when lower
 and do not grow with the size of the code: the maintainability rating (1 = A ... 5 = E), the technical debt ratio, and
@@ -12,6 +12,7 @@ and state the reason in the changeset), or one got better or is new (the new bas
 Usage: scripts/quality-ratchet.py <baseline.json> < measures.json
 """
 import json
+import os
 import sys
 from decimal import Decimal, ROUND_HALF_UP
 
@@ -30,7 +31,7 @@ def main(baseline_path):
             baseline = json.load(file)
     except FileNotFoundError:
         baseline = {}
-    print("== Maintainability (ADR-181): compared * ==")
+    print("== Maintainability (ADR-54): compared * ==")
     worse, changed = [], False
     for name in COMPARED:
         current = rounded(measures[name])
@@ -44,14 +45,15 @@ def main(baseline_path):
         if name in measures:
             print(f"{name}: {rounded(measures[name])}")
     if worse:
-        print("ADR-181: worse: " + "; ".join(worse) + f"; improve it, or update {baseline_path} and state the reason "
+        print("ADR-54: worse: " + "; ".join(worse) + f"; improve it, or update {baseline_path} and state the reason "
               "in the changeset's ## Acceptance Evidence")
         return 1
     if changed:
+        os.makedirs(os.path.dirname(os.path.abspath(baseline_path)), exist_ok=True)
         with open(baseline_path, "w", encoding="utf-8") as file:
             json.dump({name: float(rounded(measures[name])) for name in COMPARED}, file, indent=2, sort_keys=True)
             file.write("\n")
-        print(f"ADR-181: a measure improved or is new; the new baseline is written to {baseline_path}: commit it")
+        print(f"ADR-54: a measure improved or is new; the new baseline is written to {baseline_path}: commit it")
         return 1
     return 0
 

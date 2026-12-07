@@ -80,6 +80,19 @@ Status: proposed
 
 Needs: dsn
 
+### Contexts Work as Microservices
+`constr~contexts-work-as-microservices~1`
+
+The client application and the gateway are not split into microservices, but every bounded context works as one would: it is sized between one aggregate and one bounded context, owns its schema, is reached only through its application services and its published events, keeps no state outside events and derived data, takes its configuration from outside, and treats the database as an attached service. Any context could move into its own process without a code change.
+
+Rationale:
+
+The cloud-native benefits (independent scaling, failure isolation, independent evolution) without the cost of distributed transactions and many deployables.
+
+Status: proposed
+
+Needs: dsn
+
 ### Event-Sourcing Integrity
 `constr~event-sourcing-integrity~1`
 
@@ -88,6 +101,19 @@ Events are the only source of truth: the event table is append-only and immutabl
 Rationale:
 
 Going back in time, replaying, and correcting are only trustworthy when history never changes.
+
+Status: proposed
+
+Needs: dsn
+
+### Personal Data Can Be Forgotten
+`constr~personal-data-can-be-forgotten~1`
+
+A person's data can be forgotten on request, although the event log is append-only and replicated: no personal field stays readable in events, state, views, replicas, or replays after it.
+
+Rationale:
+
+Data protection law requires erasure, and an immutable log must not make it impossible.
 
 Status: proposed
 

@@ -20,9 +20,9 @@ its test level (`doc/design/testing_strategy.md`). The OS-1 story ends with dead
 
 ## Delivery sequence
 
-**Next issue:** `bootstrap-the-spec-driven-project`
+**Next issue:** `adopt-the-spring-platform-and-the-general-architecture-tests`
 
-Done: none yet. The skeleton of `bootstrap-the-spec-driven-project` (skills, document layout, Maven modules, scripts,
-Daily CI, `ModularityTest`, and the specification and backlog of OS-1) is on branch `issue-001-bootstrap`.
+Done: GH-1 `bootstrap-the-spec-driven-project` (skills, document layout, Maven modules, scripts, Daily CI,
+the architecture tests, the gateway on Jetty with HTTP/2, and the specification and backlog of OS-1).
 
 Planned, in order: [`doc/backlog/`](doc/backlog/) `001` to `025` with their dotted issues for OS-1, then `026` to `030`.

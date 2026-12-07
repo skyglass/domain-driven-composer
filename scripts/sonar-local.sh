@@ -28,7 +28,9 @@ readonly STATE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/domain-driven-composer/son
 # sonar.coverage.exclusions below repeats their exclusion of the test infrastructure.
 readonly UNIT_REPORT="ddc-gateway/target/site/jacoco-unit-tests/jacoco.xml"
 readonly IT_REPORT="ddc-gateway/target/site/jacoco-integration-tests/jacoco.xml"
-# Rule exceptions agreed with the maintainer: the naming fixtures break the naming rules on purpose.
+# Rule exceptions agreed with the maintainer: the naming fixtures break the naming rules on purpose; a module or
+# context package that holds only its package-info.java is accepted until its first class arrives (2026-12-07);
+# GatewayApplication, the three-line Spring Boot start, is covered by GatewayApplicationIT, not by unit tests.
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly PROJECT_ROOT
 
@@ -145,7 +147,7 @@ run_analysis() {
         -Dsonar.host.url="$SONAR_URL" -Dsonar.projectKey="$PROJECT_KEY" \
         -Dsonar.projectName="$PROJECT_NAME" \
         -Dsonar.coverage.jacoco.xmlReportPaths="$PROJECT_ROOT/$UNIT_REPORT,$PROJECT_ROOT/$IT_REPORT" \
-        -Dsonar.coverage.exclusions='**/io/github/skyglass/ddc/testsupport/**' \
+        -Dsonar.coverage.exclusions='**/io/github/skyglass/ddc/testsupport/**,**/io/github/skyglass/ddc/gateway/GatewayApplication.java' \
         -Dsonar.exclusions='**/generated-sources/**' \
         -Dsonar.issue.ignore.multicriteria=modulePackages,acceptanceGlue,namingFixtureConstant,namingFixtureType \
         -Dsonar.issue.ignore.multicriteria.namingFixtureConstant.ruleKey=java:S115 \
@@ -153,7 +155,7 @@ run_analysis() {
         -Dsonar.issue.ignore.multicriteria.namingFixtureType.ruleKey=java:S3577 \
         -Dsonar.issue.ignore.multicriteria.namingFixtureType.resourceKey='**/io/github/skyglass/ddc/namingfixture/**' \
         -Dsonar.issue.ignore.multicriteria.modulePackages.ruleKey=java:S4032 \
-        -Dsonar.issue.ignore.multicriteria.modulePackages.resourceKey='**/io/github/skyglass/ddc/gateway/*/package-info.java' \
+        -Dsonar.issue.ignore.multicriteria.modulePackages.resourceKey='**/io/github/skyglass/ddc/**/package-info.java' \
         -Dsonar.issue.ignore.multicriteria.acceptanceGlue.ruleKey=java:S2187 \
         -Dsonar.issue.ignore.multicriteria.acceptanceGlue.resourceKey='**/*AcceptanceTest.java' \
         -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=300) || {
@@ -180,7 +182,7 @@ report_findings() {
     [[ "$issue_count" -eq 0 && "$hotspot_count" -eq 0 ]]
 }
 
-# The maintainability ratchet of ADR-181: the compared measures may not get worse than their committed baseline.
+# The maintainability ratchet of ADR-54: the compared measures may not get worse than their committed baseline.
 compare_maintainability() {
     local token="$1"
     curl -fsS -u "$token:" -G "$SONAR_URL/api/measures/component" --data-urlencode "component=$PROJECT_KEY" \
