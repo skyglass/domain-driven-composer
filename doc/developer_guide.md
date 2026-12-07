@@ -212,8 +212,9 @@ A use case keeps its glue and fixture in the test package of its scenarios (ADR-
   * the changed library modules;
   * the changed gateway contexts;
   * the architecture, layout, and catalog tests;
-  * the smoke set (`GatewayApplicationIT`, `AggregateTransactionIT`, and `GatewayCucumberIT` only when the scenarios
-    or their glue changed);
+  * the smoke set (`GatewayApplicationIT`; `AggregateTransactionIT` from `save-and-load-an-aggregate-with-a-generated-repository`
+    on; and `GatewayCucumberIT` from `declare-each-schemas-configuration-and-route-statements-by-it` on, only when the
+    scenarios or their glue changed);
   * everything, when shared code changed.
 * **Time budget:** the scoped check takes about 7 minutes. At 10 minutes or more, first warn the maintainer with the
   measured time, the slowest steps and tests, and suggested actions. A run with `Slow` tests may take up to 30

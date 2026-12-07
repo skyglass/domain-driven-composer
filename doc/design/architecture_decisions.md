@@ -1243,7 +1243,7 @@ prepared statements, batches, fetches, transactions, metadata, the type mapping,
 The ports of ADR-56 become optional parts of a provider. Anyone can write one, prove it with
 `DatabaseProviderCompatibilityKit`, and plug its jar in; PostgreSQL is the first, Apache Iceberg the next, keeping the
 event history with PostgreSQL as its analytical backup (OS-2, maintainer 2026-12-07,
-`keep-the-event-history-in-apache-iceberg-with-postgresql-as-analytical-backup`).
+`keep-the-event-history-in-iceberg-through-any-rest-catalog`).
 
 Status: proposed
 
@@ -1273,6 +1273,31 @@ that registers its database's own URL prefix (`ddc-jdbc-postgresql` registers `j
 only replaces a jar. A conformance corpus compares it with the database's own driver used directly. It supersedes
 ADR-107: delegating to each database's own driver would need a native wire protocol, which a store such as Iceberg does
 not have (maintainer, 2026-12-07).
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
+
+#### ADR-154: Iceberg is reached through the REST Catalog specification with multi-table transactions
+`dsn~iceberg-through-the-rest-catalog-specification~1`
+
+The Iceberg provider speaks only the Iceberg REST Catalog specification, through Iceberg's Java REST client, so any
+compliant catalog can serve it (maintainer, 2026-12-07). It requires the multi-table commit
+(`POST /v1/{prefix}/transactions/commit`): a save writes events, idempotency keys, and outbox together, and a batch writes
+several aggregates, so a catalog without it keeps readiness down with an error code and a mitigation; there is no
+single-table fallback. Each table commit carries `assert-ref-snapshot-id` and a no-conflict check on its partition.
+
+The gateway is the SQL engine for a provider without one of its own: fixed event-sourcing reads are planned as Iceberg
+scans, and other SQL runs on Apache Calcite with pushdown into Iceberg; large analytics go to the PostgreSQL backup.
+Writes to Iceberg are buffered and batched (ADR-149, ADR-141), so a commit's latency and its files are shared.
+
+The data lives in object storage, never on block volumes: Amazon S3 on AWS (Iceberg's `S3FileIO`, with
+`write.object-storage.enabled` spreading files over hashed prefixes so that busy partitions never share one prefix's
+request rate; S3 Express One Zone for the newest data if the probe shows the latency matters), and MinIO locally and in
+the demo. The catalog's warehouse decides the location, and vended credentials scope storage access to the client's
+tables. EBS stays for the PostgreSQL backup's volumes and the instances' scratch space only: a volume belongs to one
+instance in one availability zone, so it cannot be the shared, zone-redundant store that every gateway instance writes.
 
 Status: proposed
 
