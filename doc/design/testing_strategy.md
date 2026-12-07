@@ -82,7 +82,7 @@ behavior.
 | Rewind Bank, `@domain` | `ddc-demo` | `RewindBankDomainAcceptanceTest` (Surefire) |
 | Rewind Bank, `@integration`, `@component` | `ddc-demo` | `RewindBankCucumberIT`, `RewindBankComponentIT` (Failsafe) |
 | Composer use cases | `ddc-composer` | `ComposerCucumberIT` |
-| Gateway use cases | `ddc-gateway` | `GatewayCucumberIT` |
-| Gateway domain classes | `ddc-gateway` | `<Context>DomainAcceptanceTest` |
+| Gateway use cases | `ddc-gateway` | `GatewayCucumberIT` (Failsafe, `run-cucumber-suites`) |
+| Gateway domain classes | `ddc-gateway` | `DomainClassCucumberTest` (Surefire), glue `<DomainClass>DomainAcceptanceTest` |
 | Plugin contract | `ddc-database-postgresql` | `PostgresqlCompatibilityIT` |
 | Processes | `ddc-gateway` | `EndToEndScenariosIT` |

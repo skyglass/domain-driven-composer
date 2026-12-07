@@ -1,4 +1,4 @@
-# Starts ci-build.yml once a day on master (ADR-34). ci-build.yml stays disabled between runs, so that a push or a pull
+# Starts ci-build.yml once a day on main (ADR-34). ci-build.yml stays disabled between runs, so that a push or a pull
 # request uses no GitHub Actions minutes, and scripts/local-ci.sh is the check of every change. This job does not wait for
 # the build: daily-ci-result.yml reports its result and disables ci-build.yml again.
 name: Daily CI
@@ -26,12 +26,12 @@ jobs:
     steps:
       - name: Enable the CI build
         run: gh workflow enable ci-build.yml
-      - name: Start the CI build on master, and check that GitHub starts it
+      - name: Start the CI build on main, and check that GitHub starts it
         # A build GitHub leaves queued for 10 minutes is cancelled; five failed calls of GitHub's API in a row end the
         # check.
         run: |
           started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          gh workflow run ci-build.yml --ref master
+          gh workflow run ci-build.yml --ref main
           run=""
           for _ in $(seq 1 30); do
             run="$(gh run list --workflow ci-build.yml --event workflow_dispatch --limit 1 --created ">=$started" --json databaseId --jq '.[0].databaseId // empty' || true)"

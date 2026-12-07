@@ -10,7 +10,7 @@ flowchart LR
     spi[["Database SPI<br/>(shared kernel)"]]
     composition -- "SqlDialect" --> spi
     intake -- "WireProtocolServer, LoginForwarder" --> spi
-    replication -- "ReplicationPort, canonical rows" --> spi
+    replication -- "NativeTransactionLogReader, canonical rows" --> spi
     access -- "GrantInspector" --> spi
     intake -- "admits logins (customer/supplier)" --> access
     operations -- "configuration events" --> replication

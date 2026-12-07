@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.List;
 import java.util.Set;
 
+import io.github.skyglass.ddc.gateway.JvmDefaultsStartupCheck;
 import org.junit.jupiter.api.Test;
 
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -53,7 +54,9 @@ class JvmDefaultsArchitectureTest {
                     new Forbidden(call.getTarget().getOwner().getName(), call.getTarget().getName(), call.getTarget()
                             .getRawParameterTypes().stream().map(JavaClass::getName).toList())));
 
-    static final ArchRule NO_JVM_DEFAULTS = noClasses().should().callCodeUnitWhere(DEPENDS_ON_A_JVM_DEFAULT)
+    // JvmDefaultsStartupCheck reads the default charset only to refuse a JVM whose default is not UTF-8.
+    static final ArchRule NO_JVM_DEFAULTS = noClasses().that().doNotBelongToAnyOf(JvmDefaultsStartupCheck.class)
+            .should().callCodeUnitWhere(DEPENDS_ON_A_JVM_DEFAULT)
             .because("ADR-135: the same build answers the same on every host, container, and replay");
 
     // [utest -> dsn~no-jvm-defaults~1]

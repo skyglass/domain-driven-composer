@@ -11,7 +11,7 @@ yet; it delivers the project's foundation:
   cleartext HTTP/2 (h2c) behind Traefik, request handling on virtual threads, and a readiness drain on shutdown.
 * **The checks a change needs, in minutes.** `scripts/local-ci.sh --affected` runs the tests of the touched modules,
   the architecture and layout tests, the trace, the coverage gate of the changed classes, Grype, and the local Sonar
-  analysis; `Daily CI` runs the full build on `master`.
+  analysis; `Daily CI` runs the full build on `main`.
 * **The plan to the JDBC driver.** The backlog leads with Keycloak login forwarded to PostgreSQL, the database-neutral
   gateway protocol, the thin `ddc-jdbc` driver, and pluggable database providers, with Apache Iceberg as the event
   history in OS-2.

@@ -1,14 +1,19 @@
-# Replicate a Journaled Schema to a Subscriber Database
+# Replicate a Replicable Schema to a Subscriber Database
 
 **Milestone:** OS-1
 
 ## Goal
 
-Journal every committed transaction of a journaled schema on the reference and apply it to a subscriber database in commit order, exactly once.
+Journal every committed transaction of a replicable schema on the reference and apply it to a subscriber database in commit order, exactly once.
 
 ## Design (proposed, to be confirmed with the maintainer)
 
-* `ReplicationPort` in the SPI; the PostgreSQL plugin reads committed transactions with logical decoding (`pgoutput`, a publication of the journaled schema's tables, a replication slot) under the DBA-provided replication role.
+* `CREATE REPLICABLE SCHEMA <schema> USING POSTGRESQL AT <reference> [, <subscriber> ...]` and `DROP REPLICABLE SCHEMA
+  <schema>`, through the gateway (ADR-160). Clients keep writing the reference as before; the declaration and its
+  subscribers are an event-sourced aggregate of the gateway (ADR-77), and every statement is in the audit.
+* `NativeTransactionLogReader` in the SPI, required of every provider whose database may be a reference (ADR-160);
+  the PostgreSQL plugin reads committed transactions with logical decoding (`pgoutput`,
+  a publication of the replicable schema's tables, a replication slot) under the DBA-provided replication role.
 * `replication` appends each transaction as an entry of the schema's transaction log in object storage, in the
   proprietary format (ADR-156), and the PostgreSQL adapter of `ddc-database-postgresql-transaction-logs` applies the entries to each
   `Subscriber` (an event-sourced aggregate) with its applied position in the same transaction (ADR-64); one instance
@@ -28,22 +33,29 @@ Journal every committed transaction of a journaled schema on the reference and a
 ## Acceptance Criteria
 
 * The scenarios of `subscriber-applier` pass with two PostgreSQL containers (`Slow`, `SecondDatabase`).
+* `DatabaseProviderCompatibilityKit` runs the cases of `NativeTransactionLogReader` against the PostgreSQL provider,
+  and a reference whose provider lacks the port is refused with an error code and a mitigation.
+* `CREATE REPLICABLE SCHEMA` starts the capture and `DROP REPLICABLE SCHEMA` ends it, with its replication slot
+  removed; a write made directly on the reference, not through the gateway, reaches the subscriber too.
 * The demo slice works at its test level, and its scenarios are no longer `@pending`.
 
 ## Tasks
 
-- [ ] Write the replication port and its PostgreSQL implementation.
+- [ ] Write the statements `CREATE REPLICABLE SCHEMA` and `DROP REPLICABLE SCHEMA` and their declaration aggregate.
+- [ ] Write `NativeTransactionLogReader`, its cases in `DatabaseProviderCompatibilityKit` (a redelivery after a restart
+      included), and its PostgreSQL implementation by logical decoding.
 - [ ] Write `JournalEntry`, `Subscriber`, the apply job.
 - [ ] Report the replication lag as the freshness of each replicated data product (ADR-127,
       `measure-the-service-levels-of-every-data-product`).
-- [ ] Promote ADR-156 (its proprietary format), ADR-63, and ADR-64 to `draft`.
+- [ ] Promote ADR-160, ADR-156 (its proprietary format), ADR-63, and ADR-64 to `draft`.
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 
 ## Trace Targets
 
+* dsn~replicable-schemas-share-the-gateways-transaction-log~1
 * dsn~transaction-log-in-object-storage~1
-* req~replicate-journaled-schemas-to-subscribers~1
+* req~replicate-replicable-schemas-to-subscribers~1
 * dsn~applied-position-in-subscriber~1
 
 ## Planning Audit

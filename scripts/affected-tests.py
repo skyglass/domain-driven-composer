@@ -134,7 +134,7 @@ def select(files):
 
 
 def main():
-    base = sys.argv[1] if len(sys.argv) > 1 else "origin/master"
+    base = sys.argv[1] if len(sys.argv) > 1 else "origin/main"
     for key, value in select(changed_files(base)).items():
         print(f"{key}='{value}'")
 

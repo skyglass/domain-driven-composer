@@ -152,8 +152,8 @@ fi
 run_step project-files python3 -I scripts/project-files.py check
 run_step lint-workflows lint_workflows
 if [[ "$affected" == true ]]; then
-    git fetch --quiet origin master
-    eval "$(python3 -I scripts/affected-tests.py origin/master)"
+    git fetch --quiet origin main
+    eval "$(python3 -I scripts/affected-tests.py origin/main)"
     echo "Scope: $SCOPE; unit tests: $UNIT_TESTS; integration tests: ${IT_TESTS:-none}"
     if [[ "$SCOPE" == docs ]]; then
         run_step documents check_documents

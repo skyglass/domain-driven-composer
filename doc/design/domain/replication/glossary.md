@@ -4,9 +4,11 @@ The ubiquitous language of the replication bounded context (naming: ADR-23). Act
 
 | Term | Definition |
 |---|---|
-| Journaled schema | A schema whose committed transactions the gateway records in its journal and applies to every subscriber. |
-| Subscriber | A database that receives every transaction of a journaled schema in commit order and can become the reference. |
-| Journal | The ordered record of the committed transactions of the journaled schemas, kept in the configuration database. |
+| Replicable schema | A schema declared with `CREATE REPLICABLE SCHEMA`, whose committed transactions the gateway captures from the reference database's native transaction log into its transaction log and applies to every subscriber (ADR-160). |
+| Exclusive replicable virtual schema | A replicable schema that only the gateway writes: a write commits to the transaction log first, and the reference and the subscribers follow it (ADR-154, ADR-160). |
+| Native transaction log | A database's own record of its committed transactions, such as PostgreSQL's write-ahead log; the gateway reads it through the provider's `NativeTransactionLogReader` and translates it into its transaction log (ADR-160). |
+| Subscriber | A database that receives every transaction of a replicable schema in commit order and can become the reference. |
+| Journal | The ordered record of the committed transactions of the replicable schemas, kept in the configuration database. |
 | Chained checksum | The checksum of a transaction's canonical rows together with the checksum of the previous journal entry, so that a lost, reordered, or changed transaction changes every later checksum. |
 | Applied position | The last journal position a subscriber applied, stored in the subscriber in the same transaction. |
 | Promotion | Making a subscriber the reference after the reference has been unreachable for the configured time. |

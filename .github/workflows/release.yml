@@ -1,4 +1,4 @@
-# Builds a release from master and attaches the gateway jar to its GitHub release (the release skill). Started by hand
+# Builds a release from main and attaches the gateway jar to its GitHub release (the release skill). Started by hand
 # only, after the release pull request is merged; the notes are the version's changes file.
 name: Release
 on:
@@ -26,10 +26,10 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Fail if not running on master
-        if: ${{ github.ref != 'refs/heads/master' }}
+      - name: Fail if not running on main
+        if: ${{ github.ref != 'refs/heads/main' }}
         run: |
-          echo "A release is built from master only." >> "$GITHUB_STEP_SUMMARY"
+          echo "A release is built from main only." >> "$GITHUB_STEP_SUMMARY"
           exit 1
       - name: Set up JDK 25
         id: setup-java
@@ -62,7 +62,7 @@ jobs:
           if gh release view "v$VERSION" > /dev/null 2>&1; then
             gh release upload "v$VERSION" ddc-gateway/target/ddc-gateway-*.jar ddc-gateway/target/ddc-gateway.jar.sha256 --clobber
           else
-            gh release create "v$VERSION" --target master --title "Domain-Driven Composer $VERSION" --notes-file "$NOTES" \
+            gh release create "v$VERSION" --target main --title "Domain-Driven Composer $VERSION" --notes-file "$NOTES" \
                 ddc-gateway/target/ddc-gateway-*.jar ddc-gateway/target/ddc-gateway.jar.sha256
           fi
           echo "Release v$VERSION ✅" >> "$GITHUB_STEP_SUMMARY"

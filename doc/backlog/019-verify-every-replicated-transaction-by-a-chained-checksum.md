@@ -14,7 +14,7 @@ Make the replicated event log tamper-evident: every journal entry carries a chec
 
 ## Dependencies
 
-* `replicate-a-journaled-schema-to-a-subscriber-database`
+* `replicate-a-replicable-schema-to-a-subscriber-database`
 * `detect-state-changes-by-a-hashdiff-of-each-state-row`
 
 ## Demo Slice (Rewind Bank)

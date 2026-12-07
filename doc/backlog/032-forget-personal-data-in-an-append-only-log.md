@@ -15,7 +15,7 @@ Let a person be forgotten although events are append-only and replicated: person
 ## Dependencies
 
 * `save-and-load-an-aggregate-with-a-generated-repository`
-* `replicate-a-journaled-schema-to-a-subscriber-database`
+* `replicate-a-replicable-schema-to-a-subscriber-database`
 * `correct-an-event-by-rewinding-and-replaying`
 * `describe-every-context-as-a-data-product-in-a-catalog`
 

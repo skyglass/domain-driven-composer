@@ -7,6 +7,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.scheduling.concurrent.SimpleAsyncTaskScheduler;
+import org.springframework.core.task.SimpleAsyncTaskExecutor;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.springframework.boot.task.SimpleAsyncTaskExecutorBuilder;
 import org.springframework.boot.task.SimpleAsyncTaskSchedulerBuilder;
 
@@ -42,5 +45,19 @@ class BackgroundWorkConfigurationTest {
         } finally {
             executor.close();
         }
+    }
+
+    // [utest -> dsn~background-jobs-through-registrars~1]
+    @Test
+    void wiresTheRegistrarsToTheSharedSchedulerAndTheRegistry() {
+        final var jobs = configuration.backgroundJobs(new SimpleMeterRegistry());
+        final var scheduler = new SimpleAsyncTaskScheduler();
+        final var executor = new SimpleAsyncTaskExecutor();
+        final BackgroundWork background = configuration.backgroundWork(scheduler, executor, jobs);
+        assertThat(background.scheduler()).isSameAs(scheduler);
+        assertThat(background.executor()).isSameAs(executor);
+        assertThat(background.jobs()).isSameAs(jobs);
+        assertThat(configuration.sharedSchedulerJobs(background)).isInstanceOf(InstanceJobRegistrar.class)
+                .isInstanceOf(LeaderJobRegistrar.class);
     }
 }

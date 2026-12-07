@@ -129,10 +129,10 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
    pipeline are all clean, report that the PR is ready for the user to
    merge, starting with what a persona can do now (the PR's section of that name). Never merge the PR
    yourself unless the user explicitly authorizes that action.
-10. **After the PR is merged into `master`** (by the user, or by you with the
-    user's explicit authorization): switch to `master` and fast-forward it
-    (`git switch master && git pull --ff-only`), delete the merged branch locally and on origin with the
-    `clean-merged-branch` skill. Then, and only after the merge reached `origin/master`, start the next
+10. **After the PR is merged into `main`** (by the user, or by you with the
+    user's explicit authorization): switch to `main` and fast-forward it
+    (`git switch main && git pull --ff-only`), delete the merged branch locally and on origin with the
+    `clean-merged-branch` skill. Then, and only after the merge reached `origin/main`, start the next
     executable backlog issue ("Which issue is next?" in `manage-issues`), the one whose
     gap review step 4 already confirmed, with `create-pr-for-backlog-issue`: create its GitHub issue, branch, and
     pull request at once, with no changes on the branch (its step 3).

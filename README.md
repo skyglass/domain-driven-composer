@@ -11,7 +11,7 @@ hand-written SQL and no object-relational mapper.
   replay, and correct a wrong event by replaying everything after it.
 * **A SQL gateway in front of your database.** Clients keep their drivers and change only the host. The gateway
   forwards each client's own login, passes SQL through, and translates event-sourcing messages. It replicates
-  journaled schemas to subscriber databases with a checksum chained over every transaction.
+  schemas to subscriber databases through its own transaction log, with a checksum chained over every transaction.
 * **Any database, PostgreSQL first.** Everything database-specific is a plugin behind database-neutral ports.
 
 The demo, **Rewind Bank**, moves money between customers' accounts. It replicates every transaction to a second

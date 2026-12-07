@@ -17,7 +17,8 @@ Process: `bp~build-and-run-an-event-sourced-application~1`. Deployment: Docker C
 (pending).
 
 The test follows the nine steps of OS-1 as Dana, Ada, Priya, Marco, Carl, and Ben, with Rewind Bank. It checks on each database, with SQL,
-that the events, the state, and the checksums are the same.
+that the events, the state, and the checksums are the same, and that the `INSERT` of the Java client ran on
+`pg-reference` under the client's own role while Ben's read-only role was refused by PostgreSQL.
 
 ## E2E-2: Survive an Outage of the Reference Database
 

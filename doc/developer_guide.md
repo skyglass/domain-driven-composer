@@ -193,13 +193,16 @@ promoted to `draft`.
 
 Each type of acceptance test proves a different thing:
 
-* **Unit acceptance tests** run the scenarios of a domain class (`*DomainAcceptanceTest`, ADR-41).
+* **Unit acceptance tests** run the scenarios of a domain class, tagged `@domain`: `DomainClassCucumberTest` in the
+  unit-test phase, without Spring, with the glue `<DomainClass>DomainAcceptanceTest` (ADR-41).
 * **Integration acceptance tests** run the scenarios of a use case: `GatewayCucumberIT` for the gateway, and
   `ComposerCucumberIT` for the composer, which compiles fixture sources with the processor.
 * **Component acceptance tests** run the scenarios of a domain process.
 
 A use case keeps its glue and fixture in the test package of its scenarios (ADR-50). Pending scenarios
-(`@pending`) are left out by `test.excludeTags`.
+(`@pending`) are left out by `test.excludeTags`. The Cucumber suites run in their own Failsafe execution,
+`run-cucumber-suites`, in one JVM with one Spring context; `scripts/local-ci.sh` selects them with
+`-Dcucumber.it.test`, because `-Dit.test` selects the other executions' tests (ADR-7).
 
 ## Tests and CI
 
@@ -208,16 +211,15 @@ A use case keeps its glue and fixture in the test package of its scenarios (ADR-
 * Unit tests are named `*Test` and run in Surefire. Integration tests are named `*IT` and run in Failsafe, in two JVMs
   against the one shared container.
 * **Daily CI (ADR-34).** `.github/workflows/daily-ci.yml` enables the disabled `ci-build.yml` and starts it on
-  `master` once a day, `Slow` tests included, with Grype; `daily-ci-result.yml` reports the result at 04:45 UTC and
+  `main` once a day, `Slow` tests included, with Grype; `daily-ci-result.yml` reports the result at 04:45 UTC and
   disables `ci-build.yml` again. A pull request has no GitHub checks. Every change is checked by its scope with
   `scripts/local-ci.sh --affected` (`--sonar` before a merge). `scripts/affected-tests.py` selects these tests from
-  `git diff origin/master`:
+  `git diff origin/main`:
   * the changed library modules;
   * the changed gateway contexts;
   * the architecture, layout, and catalog tests;
   * the smoke set (`GatewayApplicationIT`; `AggregateTransactionIT` from `save-and-load-an-aggregate-with-a-generated-repository`
-    on; and `GatewayCucumberIT` from `declare-each-schemas-configuration-and-route-statements-by-it` on, only when the
-    scenarios or their glue changed);
+    on; and `GatewayCucumberIT` when the glue under `bdd` changed);
   * everything, when shared code changed.
 * **Time budget:** the scoped check takes about 7 minutes. At 10 minutes or more, first warn the maintainer with the
   measured time, the slowest steps and tests, and suggested actions. A run with `Slow` tests may take up to 30
@@ -251,11 +253,11 @@ a change that cannot affect it.
 
 ```shell
 source scripts/testcontainers-env.sh
-eval "$(python3 -I scripts/affected-tests.py origin/master)"
+eval "$(python3 -I scripts/affected-tests.py origin/main)"
 ./mvnw --batch-mode clean verify -Dtest.excludeTags=pending,Slow,Benchmark -Dtest="$UNIT_TESTS" \
     -Dsurefire.failIfNoSpecifiedTests=false -Dit.test=GatewayApplicationIT -Dfailsafe.failIfNoSpecifiedTests=false
 COVERAGE_CLASSES="$CHANGED_CLASSES" scripts/check-coverage.sh unit
-grype dir:ddc-gateway/target --config .grype.yaml --fail-on high -q -o table
+.tools/grype/grype dir:ddc-gateway/target --config .grype.yaml --fail-on high -q -o table
 COVERAGE_CLASSES="$CHANGED_CLASSES" scripts/sonar-local.sh --skip-build
 ```
 

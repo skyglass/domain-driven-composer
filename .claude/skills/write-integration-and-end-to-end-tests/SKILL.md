@@ -36,7 +36,7 @@ does, in a DBA fixture of its own scenario, as the test container's DBA:
 * **Token logins:** a Keycloak account of the test's own and a PostgreSQL role mapped to its subject (see "Slow and
   isolated").
 * **Schemas and their tables:** the test creates them as DBA, with the grants its access model declares
-  (`FreshDatabaseSetupIT` applies the setup page's journaled-schema part).
+  (`FreshDatabaseSetupIT` applies the setup page's replicable-schema part).
 * **Names:** every user, role, and schema gets the test's suffix, so two JVMs never meet (ADR-35).
 * **Session parameters:** the gateway's connections set the declared values. A test never changes the shared
   container's system values (see "Slow and isolated").

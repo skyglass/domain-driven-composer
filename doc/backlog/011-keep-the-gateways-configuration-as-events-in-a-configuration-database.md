@@ -11,7 +11,8 @@ Give the gateway its configuration database, migrated by Flyway, and persist its
 * `ddc-gateway` runs the composer as its own annotation processor (ADR-77); `ConfigurationSetting` is an `@Aggregate` with `SettingChanged` events; its generated migration and `V1__create_configuration_schema.sql` run with Flyway at startup, under Flyway's lock, so instances that start together migrate once (ADR-6).
 * Spring Modulith's event publication registry uses the same database (ADR-5).
 * Settings are read from the state table; an instance learns of a change from LISTEN/NOTIFY as a wake-up and the state as the truth (ADR-47, ADR-52).
-* `HexagonalArchitectureTest` (ADR-20) and `JMoleculesArchitectureTest` (ADR-42) start with the gateway's first module code.
+* `HexagonalArchitectureTest` (ADR-20) checks the layers since GH-6; it gains the rules of aggregates, entities, and
+  repositories with the gateway's first aggregate, and `JMoleculesArchitectureTest` (ADR-42) starts here.
 
 ## Dependencies
 
@@ -32,12 +33,14 @@ The gateway that serves Rewind Bank keeps its settings as events.
 - [ ] Wire the composer into the gateway build.
 - [ ] Write `ConfigurationSetting` and its use cases.
 - [ ] Promote ADR-6, ADR-67, ADR-77 to `draft`.
-- [ ] Add `HexagonalArchitectureTest` and `JMoleculesArchitectureTest`; promote ADR-20 and ADR-42 to `draft`.
+- [ ] Add the aggregate, entity, and repository rules to `HexagonalArchitectureTest`; add `JMoleculesArchitectureTest`;
+      promote ADR-42 to `draft`.
 - [ ] Add the use-case tests of the first use case (from `adopt-the-spring-platform-and-the-general-architecture-tests`):
       `UseCaseArchitectureTest` (every use case has its `<Name>UseCaseAcceptanceTest` glue and fixture, and its `@When`
       steps call exactly one use case, ADR-7, ADR-21), `CommandArchitectureTest` (every command of `model.md` names its
       actor, aggregate, events, and failures), and `UseCaseDrivenApiArchitectureTest` (endpoints run use cases over the
       domain model, never CRUD on tables, ADR-19, ADR-20).
+- [ ] Remove `failIfNoTests = false` from `DomainClassCucumberTest` with the first `@domain` scenario (ADR-7).
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 

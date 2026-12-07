@@ -10,7 +10,7 @@ The user asked for the whole flow, so this skill is the exception to the
 `manage-issues` "create" rule that stops after adding a backlog issue.
 
 **Never merge the pull request.** The user reviews and merges it manually.
-Do not push to `master`.
+Do not push to `main`.
 
 ## Start and finish
 
@@ -28,7 +28,7 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
    the highest backlog number, and all its sections derived from the
    requirements and design. Never renumber other backlog files.
 2. **Run the `create-pr-for-backlog-issue` steps** for that changeset:
-   create GitHub issue `N`, branch `issue<N>` from `origin/master`, **resolve
+   create GitHub issue `N`, branch `issue<N>` from `origin/main`, **resolve
    every entry of `doc/design/open_issues.md` with the user first**
    (`manage-issues` "resolve open issues": confirmed backlog issue, entry
    moved to `doc/design/resolved_issues.md`; wait for the confirmation and

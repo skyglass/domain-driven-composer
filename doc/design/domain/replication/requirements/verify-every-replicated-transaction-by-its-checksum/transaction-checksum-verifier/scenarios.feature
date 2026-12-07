@@ -6,7 +6,7 @@ Feature: transaction-checksum-verifier
   # Covers: req~verify-every-replicated-transaction-by-its-checksum~1
   # Covers: uc~replication.transaction-checksum-verifier~1
   Scenario: Verify an applied transaction by its chained checksum
-    Given schema "bank" is journaled with subscriber "replica-1"
+    Given schema "bank" is replicable with subscriber "replica-1"
     When the client places account "acc-42" through the gateway
     Then the journal entry of that transaction has a checksum chained to the previous entry
     And "replica-1" computes the same checksum from the rows it applied

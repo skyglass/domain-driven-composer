@@ -46,6 +46,8 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
       new protocol connections and finishes its open sessions.
 - [ ] Write `GatewayApplicationIT` (smoke set).
 - [ ] Promote ADR-57 and ADR-58 to `draft`.
+- [ ] Add `DatabaseLoginTimeoutArchitectureTest`: every connection to PostgreSQL is opened by the one class that sets
+      its login timeout, so a login never hangs on an unreachable database (maintainer, 2026-12-07).
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 

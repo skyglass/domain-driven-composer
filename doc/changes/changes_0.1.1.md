@@ -4,13 +4,16 @@
 
 * The gateway publishes its OpenAPI document at `/v3/api-docs` with Swagger UI, and its modules exchange events that
   are retried, kept as failed publications instead of lost, and have their effect once.
-* Every change is checked by the general architecture tests, and a daily CI build runs on `master`.
+* Every change is checked by the general architecture tests, and a daily CI build runs on `main`.
+* Operators see every background job of an instance at `/actuator/jobs`; liveness restarts an instance whose
+  scheduler stopped, and old module event records are purged after a retention of 7 days.
 
 ## Documentation
 
 ## Features
 
 * GH-4: Adopt the Spring Platform and the General Architecture Tests
+* GH-6: Register Background Jobs and Purge Old Records
 
 ## Dependency Updates
 
@@ -79,6 +82,7 @@
 * Updated `io.github.skyglass.ddc:ddc-errors:0.1.0` to `0.1.1`
 * Updated `io.github.skyglass.ddc:ddc-identity-spi:0.1.0` to `0.1.1`
 * Updated `io.github.skyglass.ddc:ddc-model:0.1.0` to `0.1.1`
+* Added `io.micrometer:micrometer-core:1.17.2`
 * Added `io.swagger.core.v3:swagger-core-jakarta:2.2.55`
 * Added `io.swagger.core.v3:swagger-models-jakarta:2.2.55`
 * Added `org.springdoc:springdoc-openapi-starter-common:3.1.1`

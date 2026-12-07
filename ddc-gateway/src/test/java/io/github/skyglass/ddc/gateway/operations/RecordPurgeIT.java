@@ -1,0 +1,101 @@
+package io.github.skyglass.ddc.gateway.operations;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import io.github.skyglass.ddc.gateway.ExpiringRecords;
+import io.github.skyglass.ddc.gateway.operations.application.service.OldRecordPurgerUseCase;
+import io.github.skyglass.ddc.testsupport.SharedTestDatabase;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+/**
+ * The record purge on the shared database (ADR-159): completed and failed publications and processed marks older than
+ * the retention go, younger ones stay. Its rows are 30 and 1 days old, with IDs of their own, so other tests' rows,
+ * which are minutes old, never meet the cutoff.
+ */
+@SpringBootTest
+class RecordPurgeIT {
+    private static final Duration OLD = Duration.ofDays(30);
+    private static final Duration YOUNG = Duration.ofDays(1);
+
+    @Autowired
+    private OldRecordPurgerUseCase purge;
+
+    @Autowired
+    private List<ExpiringRecords> records;
+
+    @Autowired
+    private JdbcClient jdbc;
+
+    @DynamicPropertySource
+    static void configurationDatabase(final DynamicPropertyRegistry registry) {
+        final var database = SharedTestDatabase.container();
+        registry.add("spring.datasource.url", database::getJdbcUrl);
+        registry.add("spring.datasource.username", database::getUsername);
+        registry.add("spring.datasource.password", database::getPassword);
+    }
+
+    // [itest -> dsn~old-records-purged-after-their-retention~1]
+    @Test
+    void deletesWhatEndedBeforeTheRetentionAndKeepsTheRest() {
+        final UUID oldCompleted = publication(OLD, "COMPLETED");
+        final UUID youngCompleted = publication(YOUNG, "COMPLETED");
+        final UUID oldFailed = publication(OLD, "FAILED");
+        final UUID youngFailed = publication(YOUNG, "FAILED");
+        final UUID oldMark = mark(OLD);
+        final UUID youngMark = mark(YOUNG);
+
+        purge.purge();
+
+        assertThat(publicationExists(oldCompleted)).isFalse();
+        assertThat(publicationExists(oldFailed)).isFalse();
+        assertThat(markExists(oldMark)).isFalse();
+        assertThat(publicationExists(youngCompleted)).isTrue();
+        assertThat(publicationExists(youngFailed)).isTrue();
+        assertThat(markExists(youngMark)).isTrue();
+    }
+
+    // [itest -> dsn~old-records-purged-after-their-retention~1]
+    @Test
+    void offersTheRegistrysRecordsToThePurge() {
+        assertThat(records).extracting(ExpiringRecords::name).contains("completed module event publications",
+                "failed module event publications", "module event processed marks");
+    }
+
+    private UUID publication(final Duration age, final String status) {
+        final UUID id = UUID.randomUUID();
+        final Timestamp time = Timestamp.from(Instant.now().minus(age));
+        jdbc.sql("""
+                INSERT INTO ddc.event_publication (id, listener_id, event_type, serialized_event, publication_date,
+                completion_date, status, completion_attempts) VALUES (?, 'record-purge-it', 'test', '{}', ?, ?, ?, 1)""")
+                .params(id, time, "COMPLETED".equals(status) ? time : null, status).update();
+        return id;
+    }
+
+    private UUID mark(final Duration age) {
+        final UUID id = UUID.randomUUID();
+        jdbc.sql("INSERT INTO ddc.module_event_processed (listener_id, event_id, processed_at) VALUES (?, ?, ?)")
+                .params("record-purge-it", id, Timestamp.from(Instant.now().minus(age))).update();
+        return id;
+    }
+
+    private boolean publicationExists(final UUID id) {
+        return jdbc.sql("SELECT count(*) FROM ddc.event_publication WHERE id = ?").param(id).query(Long.class)
+                .single() > 0;
+    }
+
+    private boolean markExists(final UUID id) {
+        return jdbc.sql("SELECT count(*) FROM ddc.module_event_processed WHERE event_id = ?").param(id)
+                .query(Long.class).single() > 0;
+    }
+}

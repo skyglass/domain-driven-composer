@@ -13,17 +13,19 @@ Domain-Driven Composer turns an annotated Java domain model into event-sourced p
   event table, the only source of truth. The state is derived from the events, and every state can be rebuilt by
   replaying them, now or as of any time (`constr~event-sourcing-integrity~1`).
 * **A SQL gateway in front of the database.** It speaks the database's wire protocol and forwards each client's own
-  login. It passes SQL through unchanged and replicates journaled schemas to subscriber databases, with a chained
-  checksum per transaction (ADR-80).
+  login. It passes SQL through unchanged and replicates schemas to subscriber databases through its own transaction
+  log, with a chained checksum per transaction: a replicable schema is captured from the database's write-ahead log,
+  and an exclusive replicable virtual schema is written only through the gateway (ADR-80, ADR-160).
 * **Self-hosting.** The gateway keeps its own state event-sourced with the composer (ADR-77).
-* **A JDBC driver of the gateway.** `ddc-jdbc` is a thin driver over the gateway's database-neutral protocol on
-  WebSocket, with Keycloak login; a provider's drop-in artifact keeps the database's own URLs (ADR-152, ADR-153).
+* **A JDBC driver of the gateway.** `ddc-jdbc`, the main supported client of OS-1, is a thin driver over the
+  gateway's database-neutral protocol on WebSocket, with Keycloak login; a provider's drop-in artifact keeps the database's own URLs (ADR-152, ADR-153).
 * **The database authorizes.** PostgreSQL checks each client's own login and its role's grants decide; Keycloak issues
   tokens and admits clients; the gateway acts for no one (ADR-58, ADR-61, ADR-145).
 * **Database neutrality.** Every database interaction is a pluggable provider: PostgreSQL first, Apache Iceberg next
-  (OS-1: replicable virtual schemas with their own transaction log in object storage, proprietary or Iceberg-compatible,
-  optionally based on a customer's Iceberg installation, ADR-154, ADR-156). Nothing outside a provider depends on a specific
-  database (`constr~database-neutral-core~1`, ADR-56, ADR-151).
+  (OS-1: exclusive replicable virtual schemas with their own transaction log in object storage, proprietary or
+  Iceberg-compatible, optionally based on a customer's Iceberg installation or an existing PostgreSQL schema, ADR-154,
+  ADR-156). Nothing outside a provider depends on a specific database (`constr~database-neutral-core~1`, ADR-56,
+  ADR-151).
 
 ## Status reports
 
@@ -36,7 +38,7 @@ Domain-Driven Composer turns an annotated Java domain model into event-sourced p
 * Ask before any decision of your own: renaming, restructuring, keeping or removing more than the request says.
   Apply explicit requests exactly as given. Ask only real decisions, briefly, in plain text.
 * Never merge without an explicit "merge". Never open other issues, branches, or pull requests unless asked, except
-  the next issue's right after a merge reached `origin/master` (`create-pr-for-backlog-issue`, step 3).
+  the next issue's right after a merge reached `origin/main` (`create-pr-for-backlog-issue`, step 3).
 * Keep the first milestone as simple as works; governance complexity goes to later issues.
 * Install a missing tool (user-level) instead of skipping a check.
 * Never change CI workflow files unless asked for that exact change, and keep it minimal: edit the existing file,
@@ -122,7 +124,7 @@ Domain-Driven Composer turns an annotated Java domain model into event-sourced p
   recheck, never the whole check again.
 * Tag a test `Slow` when its own run takes more than about 5 s or it starts a container of its own; it runs in the
   daily build only. A pull-request check stays under 10 minutes.
-* GitHub Actions runs the full build once a day on `master` (`Daily CI`, ADR-34); a pull request has no GitHub
+* GitHub Actions runs the full build once a day on `main` (`Daily CI`, ADR-34); a pull request has no GitHub
   checks. Look at the latest `Daily CI` run each day and fix what it reports first.
 * Integration tests share one PostgreSQL container per build across test JVMs (`SharedTestDatabase`, ADR-35):
   `source scripts/testcontainers-env.sh`, and clean up afterwards with `manage-test-docker`.

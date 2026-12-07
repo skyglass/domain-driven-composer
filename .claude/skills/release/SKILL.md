@@ -26,7 +26,7 @@ explicitly asks. Nothing is deployed to a Maven repository unless the user asks 
 
 ## Publish
 
-After the merge, and only when the user asks: tag `v<version>` on `master` and create the GitHub release with the
+After the merge, and only when the user asks: tag `v<version>` on `main` and create the GitHub release with the
 changes file as its notes (`gh release create`). Never start, rerun, or cancel a workflow yourself.
 
 ## Start the next version

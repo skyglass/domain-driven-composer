@@ -95,7 +95,7 @@ def generated_parent(module):
     <scm>
         <connection>scm:git:{url}.git</connection>
         <developerConnection>scm:git:{url}.git</developerConnection>
-        <url>{url}/tree/master/{module}</url>
+        <url>{url}/tree/main/{module}</url>
     </scm>
     <issueManagement>
         <system>GitHub Issues</system>

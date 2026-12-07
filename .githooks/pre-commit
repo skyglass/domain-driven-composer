@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+exec scripts/check-c4-arc42-oft-sync.sh

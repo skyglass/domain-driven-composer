@@ -12,6 +12,10 @@
     <artifactId>ddc-gateway</artifactId>
     <name>Gateway</name>
     <description>The Spring Boot gateway: statement intake (pass-through with the client's own login), access, operations, and replication as Spring Modulith application modules (ADR-4)</description>
+    <properties>
+        <!-- The Cucumber suites' own selection; scripts/local-ci.sh sets it with -Dit.test (ADR-7). -->
+        <cucumber.it.test>**/*CucumberIT.java</cucumber.it.test>
+    </properties>
     <dependencies>
         <dependency>
             <groupId>io.github.skyglass.ddc</groupId>
@@ -112,6 +116,11 @@
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
         <dependency>
+            <!-- The metrics of the background jobs (ADR-158). -->
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-core</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-jdbc</artifactId>
         </dependency>
@@ -186,6 +195,11 @@
         <dependency>
             <groupId>org.junit.platform</groupId>
             <artifactId>junit-platform-suite</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.platform</groupId>
+            <artifactId>junit-platform-suite-api</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -272,7 +286,35 @@
                 <configuration>
                     <classesDirectory>${project.build.outputDirectory}</classesDirectory>
                     <argLine>${argLine} -javaagent:${org.mockito:mockito-core:jar}</argLine>
+                    <!-- The Cucumber suites run only in run-cucumber-suites. -->
+                    <excludes><exclude>**/*CucumberIT.java</exclude></excludes>
                 </configuration>
+                <executions>
+                    <!-- The Cucumber suites select their features by a path relative to the module and share one Spring
+                         context, so they run in one JVM of their own, after the other integration tests (ADR-7). -->
+                    <execution>
+                        <id>run-cucumber-suites</id>
+                        <phase>integration-test</phase>
+                        <goals><goal>integration-test</goal></goals>
+                        <configuration>
+                            <!-- Its own selection: -Dit.test selects the other executions' tests, which never include the
+                                 Cucumber suites (scripts/local-ci.sh, scoped check). -->
+                            <test>${cucumber.it.test}</test>
+                            <includes><include>**/*CucumberIT.java</include></includes>
+                            <excludes combine.self="override"/>
+                            <forkCount>1</forkCount>
+                            <summaryFile>${project.build.directory}/failsafe-reports/failsafe-summary-cucumber.xml</summaryFile>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>verify-cucumber-suites</id>
+                        <phase>verify</phase>
+                        <goals><goal>verify</goal></goals>
+                        <configuration>
+                            <summaryFile>${project.build.directory}/failsafe-reports/failsafe-summary-cucumber.xml</summaryFile>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <!-- The coverage reports that scripts/check-coverage.sh reads, over the gateway and the libraries it uses. -->

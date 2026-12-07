@@ -49,6 +49,23 @@ class GatewayApplicationIT {
                 .isPositive();
     }
 
+    // [itest -> dsn~background-jobs-through-registrars~1]
+    @Test
+    void listsTheBackgroundJobsAndKeepsLivenessUp() throws Exception {
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            final HttpResponse<String> jobs = client.send(
+                    HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/actuator/jobs")).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(jobs.statusCode()).isEqualTo(200);
+            assertThat(jobs.body()).contains("\"scheduler-heartbeat\"", "\"record-purge\"", "\"LEADER\"");
+            final HttpResponse<String> liveness = client.send(HttpRequest
+                    .newBuilder(URI.create("http://localhost:" + port + "/actuator/health/liveness")).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(liveness.statusCode()).isEqualTo(200);
+            assertThat(liveness.body()).contains("UP");
+        }
+    }
+
     // [itest -> dsn~openapi-from-javadoc~1]
     @Test
     void publishesTheOpenApiDocumentWithTheProblemDetailsSchema() throws Exception {

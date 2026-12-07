@@ -1,4 +1,4 @@
-# Once a week, the dependencies of master are scanned for vulnerabilities published since the last build, and the
+# Once a week, the dependencies of main are scanned for vulnerabilities published since the last build, and the
 # available updates are listed in the job summary.
 name: Check Dependencies
 on:

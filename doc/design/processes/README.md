@@ -6,7 +6,7 @@ The global business processes (ADR-33). Each references the use cases of the bou
 
 `bp~build-and-run-an-event-sourced-application~1`
 
-Milestone: OS-1. The DBA prepares a reference and a subscriber database and the administrator registers a journaled schema; a developer annotates the aggregates of an application, builds it, and the application saves and loads its aggregates through the gateway as events and state in its own database, while a second client sends event-sourcing messages the gateway translates into the same SQL; every transaction reaches the subscriber in commit order, verified by its chained checksum, and a direct write to the subscriber is detected; a consumer receives the events of a channel, an analyst queries the state now and as of a time with SQL, the domain model evolves without breaking older clients, and a wrong event is corrected by rewinding and replaying.
+Milestone: OS-1. The DBA prepares a reference and a subscriber database and the administrator registers a replicable schema; a developer annotates the aggregates of an application, builds it, and the application saves and loads its aggregates through the gateway as events and state in its own database, while a second client sends event-sourcing messages the gateway translates into the same SQL; every transaction reaches the subscriber in commit order, verified by its chained checksum, and a direct write to the subscriber is detected; a consumer receives the events of a channel, an analyst queries the state now and as of a time with SQL, the domain model evolves without breaking older clients, and a wrong event is corrected by rewinding and replaying.
 
 Status: proposed
 
