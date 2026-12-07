@@ -175,6 +175,12 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <!-- GenericContainer, which IntegrationTestIsolationArchitectureTest recognizes (ADR-35). -->
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>io.github.skyglass.ddc</groupId>
             <artifactId>ddc-test-support</artifactId>
             <scope>test</scope>

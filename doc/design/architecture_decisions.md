@@ -128,7 +128,9 @@ Text is read and written with an explicit charset (UTF-8), formatting names its 
 carry their zone; `LocalDateTime.now()`, `new Date()`, and the default-charset constructors are forbidden. The same
 build answers the same on every host, in every container, and in every replay (ADR-99).
 
-Status: proposed
+Status: draft
+
+Needs: utest
 
 Covers:
 - `constr~java-spring-boot-platform~1`
@@ -140,7 +142,9 @@ Fields that hold a credential, a token, or personal data (`@PersonalData`, ADR-1
 exception message, and their types' `toString()` redacts them. Row values of a client's statements are customer data
 and are redacted the same way.
 
-Status: proposed
+Status: draft
+
+Needs: utest
 
 Covers:
 - `constr~personal-data-can-be-forgotten~1`
@@ -227,7 +231,9 @@ Covers:
 
 A use case loads aggregates, calls their methods, and saves them; every business rule lives in an aggregate, a value object, or a domain service.
 
-Status: proposed
+Status: draft
+
+Needs: utest
 
 Covers:
 - `constr~spring-modulith-module-boundaries~1`
@@ -267,7 +273,9 @@ Covers:
 
 Names come from the glossary; REST paths and fields, configuration properties, metrics, OFT IDs, scenario titles, table and column names, and Java types follow the `naming` skill.
 
-Status: proposed
+Status: draft
+
+Needs: utest
 
 Covers:
 - `constr~predictable-public-api~1`
@@ -521,7 +529,9 @@ Covers:
 
 Jobs, listeners, and channel delivery share one scheduler and one virtual-thread executor with explicit limits.
 
-Status: proposed
+Status: draft
+
+Needs: impl, utest
 
 Covers:
 - `constr~horizontal-scalability~1`
@@ -1571,7 +1581,9 @@ Vault, or another container of their own. `ddc-test-support` provides the framew
 The container is started before any `exposeHostPorts`, because port forwarding changes the reuse hash. Tests isolate
 by unique names of their own users, roles, and schemas.
 
-Status: proposed
+Status: draft
+
+Needs: utest
 
 Covers:
 - `constr~changeset-driven-development~1`
@@ -1755,7 +1767,9 @@ Covers:
 
 Scripts, CI, and containers turn off every usage report (`TESTCONTAINERS_CHECKS_DISABLE`), and no request to an external service carries personal data.
 
-Status: proposed
+Status: draft
+
+Needs: utest
 
 Covers:
 - `constr~no-internal-telemetry~1`
@@ -1765,7 +1779,9 @@ Covers:
 
 `ModularityMetricsTest` and the local Sonar ratchet (`scripts/quality-ratchet.py`) report and gate them.
 
-Status: proposed
+Status: draft
+
+Needs: utest
 
 Covers:
 - `constr~architecture-decision-evidence~1`

@@ -35,6 +35,7 @@ Settings, with their defaults:
 | `server.jetty.max-connections` | 10000 | open connections per instance |
 | `server.jetty.connection-idle-timeout` | 5s | how long an idle connection stays open |
 | `ddc.gateway.shutdown.readiness-drain` | 10s | how long readiness is down before the server stops |
+| `ddc.gateway.background.shutdown-timeout` | 30s | how long a stopping instance waits for running background work: jobs, retries, and module listeners |
 
 The database wire protocol gets its own Traefik TCP entry point with TLS passed through to the gateway; it comes with
 `pass-postgresql-statements-through-with-the-clients-own-login`.
