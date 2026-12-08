@@ -1,8 +1,19 @@
-<!-- Kept current by the maintain-security-considerations skill; issue write-the-threat-model completes it. -->
 # Availability and Failure Handling
 
-Assessment pending: `write-the-threat-model` writes this area's threats and mitigations.
+Yes. The gateway stands between clients and their database, so its failures are theirs.
 
-## Applicable Questions
+## Main Threats
 
-* What fails closed, and what keeps working when a dependency is down (`define-degraded-operation-when-a-dependency-is-unavailable`)?
+None recorded yet; see the open threats below.
+
+## Required Controls
+
+* fail closed, and keep what can work running when a dependency is down
+
+## Mitigations
+
+No threat recorded yet.
+
+## Residual Risk and Open Threats
+
+* Open: the threats to availability (`define-degraded-operation-when-a-dependency-is-unavailable`, `write-the-threat-model`).

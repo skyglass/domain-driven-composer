@@ -37,8 +37,8 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
    test (`enforce-architecture-rules`) or a build check (`AGENTS.md`,
    "Traceable decisions").
 
-   **Security, before any code:** answer the security areas for the change and record each new threat with its
-   mitigation (`maintain-security-considerations`).
+   **Security, before any code:** answer the nine documents of the security assessment for the change, and record each
+   new threat with the decision that mitigates it (`maintain-security-requirements`).
 
    **Planning audit gate (ADR-12), before any code:** write the
    changeset's `## Planning Audit` in the format of
@@ -433,6 +433,9 @@ a `[utest -> ...]` or `[itest -> ...]` tag the item does not declare. When a
 test of another kind traces an item correctly, add the kind to `Needs:`
 rather than removing the tag.
 
-> **Requirements and decisions:** a requirement (`req~`) declares `Needs: scn` and is proven by its scenarios only. A
-> decision (`dsn~`, an ADR) is only for an important technical decision that the client does not see; it never
-> covers a requirement, and behavior a client sees is a requirement with scenarios, not an ADR (`AGENTS.md`).
+> **Requirements, threats, and decisions (`AGENTS.md`):** a requirement (`req~`) lives in its bounded context, a
+> product-wide one in `doc/design/domain/requirements/global/`, a security one that no context owns in
+> `doc/design/domain/requirements/security/`; it covers its feature and needs `scn`, plus `dsn` when a decision covers
+> it. A constraint (`constr~`) and a threat (`thrt~`, in the security assessment, ADR-163) need `dsn`; a threat covers
+> nothing. A decision (`dsn~`, an ADR) covers at least one requirement, constraint, or threat, never nothing. Behavior
+> a client sees is always a requirement with scenarios, never only an ADR; code and test tags never point at a `req~`.

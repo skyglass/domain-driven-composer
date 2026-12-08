@@ -73,9 +73,21 @@ Domain-Driven Composer turns an annotated Java domain model into event-sourced p
 * Start every workflow from `scripts/workflow-state.py` and end it with the workflow handoff of the developer guide
   (ADR-11). A changeset passes its planning audit before any code (ADR-12). It proves each acceptance criterion in
   `## Acceptance Evidence` before it is completed (ADR-13).
-* **Requirements and decisions:**
-  * A requirement (`req~`) is proven by its scenarios only (`Needs: scn`).
-  * A decision (`dsn~`, an ADR) is only for a technical decision the client does not see.
+* **Requirements, threats, and decisions (trace rules):**
+  * A requirement (`req~`) lives in its bounded context (`doc/design/domain/<context>/requirements/<req>/`); a
+    product-wide one in `doc/design/domain/requirements/global/<req>/`; a security requirement that no context owns in
+    `doc/design/domain/requirements/security/<req>/`, listed under "Security Requirements" in
+    `doc/system_requirements.md`. It covers its feature and needs `scn` (scenarios with acceptance tests), plus `dsn`
+    when a decision covers it.
+  * A constraint (`constr~`, `doc/design/constraints.md`) needs `dsn`.
+  * A threat (`thrt~`) lives in one of the nine documents of the security assessment in `doc/design/security/`
+    (ADR-163), covers nothing, like a requirement, and needs `dsn`.
+  * A decision (`dsn~`, an ADR in `doc/design/architecture_decisions.md`) covers at least one requirement, constraint,
+    or threat it serves, never nothing, and needs `impl`, `utest`, or `itest` as enforced.
+  * Behavior a client sees is always a requirement with scenarios, never only an ADR. Code and test tags
+    (`[impl -> ...]`, `[utest -> ...]`) never point at a `req~`. Threats and constraints reach their ADRs through
+    `Needs: dsn`: the ADR lists them under `Covers`, and the trace fails when one has no ADR.
+  * Every change keeps the security assessment current (`maintain-security-requirements`).
   * Every general decision gets an ADR in `doc/design/architecture_decisions.md` or a constraint in
     `doc/design/constraints.md`, with a stable ID. It starts `Status: proposed`. The issue that enforces it promotes
     it to `draft` with `Needs` and evidence: an ArchUnit test (`enforce-architecture-rules`) or a build check.

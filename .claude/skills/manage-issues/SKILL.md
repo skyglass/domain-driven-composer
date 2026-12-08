@@ -300,6 +300,9 @@ When the user says a completed issue has a different GitHub number:
    changesets, and `* GH-<old>:` with `* GH-<new>:` in
    `doc/changes/changes_<version>.md`.
 
-> **Requirements and decisions:** a requirement (`req~`) declares `Needs: scn` and is proven by its scenarios only. A
-> decision (`dsn~`, an ADR) is only for an important technical decision that the client does not see; it never
-> covers a requirement, and behavior a client sees is a requirement with scenarios, not an ADR (`AGENTS.md`).
+> **Requirements, threats, and decisions (`AGENTS.md`):** a requirement (`req~`) lives in its bounded context, a
+> product-wide one in `doc/design/domain/requirements/global/`, a security one that no context owns in
+> `doc/design/domain/requirements/security/`; it covers its feature and needs `scn`, plus `dsn` when a decision covers
+> it. A constraint (`constr~`) and a threat (`thrt~`, in the security assessment, ADR-163) need `dsn`; a threat covers
+> nothing. A decision (`dsn~`, an ADR) covers at least one requirement, constraint, or threat, never nothing. Behavior
+> a client sees is always a requirement with scenarios, never only an ADR; code and test tags never point at a `req~`.

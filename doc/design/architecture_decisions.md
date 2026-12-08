@@ -1094,6 +1094,50 @@ Status: proposed
 Covers:
 - `constr~event-sourcing-integrity~1`
 
+#### ADR-163: Security requirements and threats are a traced assessment of nine documents
+`dsn~security-assessment-documents~1`
+
+The security assessment is nine documents in `doc/design/security/`, one per area, linked from
+`doc/design/security_considerations.md` (maintainer, 2026-12-08). Each answers `Yes.` or `No.` with the reason, then has
+`## Main Threats` (each a `### <Threat>` heading with its `thrt~` ID, one sentence, its threat-model row, `Status`, and
+`Needs: dsn`, but no `Covers`), `## Required Controls`, `## Mitigations` (a table of each threat and its decisions), and
+`## Residual Risk and Open Threats`. A threat without a decision yet is an open threat with its backlog slug, not a
+`thrt~` item. `doc/design/security/threat_model.md` is the table of what each compromise can reach.
+`SecurityAssessmentArchitectureTest` checks the answers, the sections, `Needs: dsn`, the mitigation tables, and that
+threats are defined nowhere else; the trace checks that every threat is covered by a decision.
+
+Status: draft
+
+Needs: utest
+
+Covers:
+- `constr~every-change-is-security-assessed~1`
+
+#### ADR-164: Token logins need a database-only scope
+`dsn~database-only-scope-for-token-logins~1`
+
+`pg_hba.conf`'s `oauth` line requires the scope `ddc-database`, which the realm grants only to clients that may log in
+to the database, because the chosen validator does not check a token's audience (`probe-postgresqls-openid-login`,
+maintainer, 2026-12-08). A token without the scope is refused.
+
+Status: proposed
+
+Covers:
+- `thrt~a-token-issued-for-another-purpose-logs-in~1`
+
+#### ADR-165: Every commit is scanned for secrets
+`dsn~secret-scan-of-every-commit~1`
+
+The pre-commit hook scans the staged changes with gitleaks, and `scripts/local-ci.sh` scans the branch's own commits
+before a merge; a finding stops the commit or the merge. A false positive is recorded in `.gitleaksignore` only with
+the maintainer's confirmation and its reason (maintainer, 2026-12-08).
+
+Status: proposed
+
+Covers:
+- `thrt~a-secret-is-committed-to-the-repository~1`
+- `constr~no-secrets-in-the-repository~1`
+
 #### ADR-112: Deadlines are events of the aggregate's own stream
 `dsn~durable-deadlines~1`
 
@@ -1839,6 +1883,7 @@ Needs: impl, utest, itest
 
 Covers:
 - `constr~changeset-driven-development~1`
+- `thrt~the-gateway-trusts-an-unknown-database~1`
 
 #### ADR-36: C4 diagrams are traceable structural evidence
 `dsn~c4-diagrams-as-evidence~1`

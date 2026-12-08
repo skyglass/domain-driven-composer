@@ -26,9 +26,9 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
    do not delete lock files, modify Maven cache contents, or replace the
    cache with a partial copy. Record this as a sandbox-environment resolution,
    not a project warning.
-2. **Security audit:** the PR's security areas are answered, every threat it touches is a `thrt~` item that a mitigation
-   covers, every mitigation it implemented is `draft` with its tests, the branch has no secret (gitleaks), and Grype and
-   Sonar's security findings are fixed (`maintain-security-considerations`).
+2. **Security audit:** the security assessment answers the PR's change, every threat it touches is a `thrt~` item that a
+   decision covers, every mitigating decision it implemented is `draft` with its tests, the branch has no secret (gitleaks), and Grype and
+   Sonar's security findings are fixed (`maintain-security-requirements`).
    Check that every general decision the PR made or applied is an ADR or
    constraint with a trace ID and, when implemented, its evidence (ArchUnit
    test, build check, or tests); a decision that exists only in backlog

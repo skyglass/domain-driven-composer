@@ -123,8 +123,11 @@ trace with fewer needs:
 
 * New items use `Status: proposed`. A proposed `dsn` declares only `Covers`, no `Needs`.
 * A proposed scenario declares `# Covers:` but no `# Needs:`, and its feature file is tagged `@pending`.
-* Requirements declare `Needs: scn` from the start. A decision is only for a technical decision the client does not
-  see; it never covers a requirement.
+* Requirements declare `Needs: scn` from the start, plus `dsn` when a decision covers them. Constraints and threats
+  (`thrt~`, in the security assessment, ADR-163) declare `Needs: dsn`; a threat covers nothing. A decision covers at
+  least one requirement, constraint, or threat, never nothing. Behavior a client sees is always a requirement with
+  scenarios, never only an ADR, and code and test tags never point at a `req~` (`AGENTS.md`, "Requirements, threats,
+  and decisions").
 
 The changeset that implements an item does the following in the same pull request:
 

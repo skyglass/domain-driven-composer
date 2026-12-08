@@ -1,0 +1,40 @@
+# Affects Authentication / Authorization
+
+Yes. The gateway forwards each client's own login to PostgreSQL (ADR-58): a SCRAM password login is relayed, and an OpenID token is forwarded as OAUTHBEARER and checked by PostgreSQL's validator module; PostgreSQL's grants decide, and Keycloak only admits (ADR-145).
+
+## Main Threats
+
+### The Gateway Acts With Rights of Its Own
+`thrt~gateway-acts-with-rights-of-its-own~1`
+
+A gateway that logs in with a role of its own, or switches to a client's role, would let a compromised instance read or write any client's data. Threat model: row T1.
+
+Status: proposed
+
+Needs: dsn
+
+### A Token Issued for Another Purpose Logs In
+`thrt~a-token-issued-for-another-purpose-logs-in~1`
+
+The chosen validator module does not check a token's audience, so a valid token the realm issued to another client could open a database session. Threat model: row T2.
+
+Status: proposed
+
+Needs: dsn
+
+## Required Controls
+
+* forward the client's own login; never hold a role that can act as a client
+* let PostgreSQL decide every right; Keycloak can only refuse
+* accept only tokens that carry the database-only scope
+
+## Mitigations
+
+| Threat | Decisions |
+|---|---|
+| `thrt~gateway-acts-with-rights-of-its-own~1` | ADR-58 `dsn~forwarded-client-login~1`, ADR-145 `dsn~postgresql-authorizes-keycloak-admits~1` |
+| `thrt~a-token-issued-for-another-purpose-logs-in~1` | ADR-164 `dsn~database-only-scope-for-token-logins~1` |
+
+## Residual Risk and Open Threats
+
+* Token logins rest on a validator module that is still marked experimental (`probe-postgresqls-openid-login`).

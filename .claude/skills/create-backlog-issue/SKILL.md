@@ -25,8 +25,8 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
    backlog number, and all its sections derived from the requirements and
    design. Never renumber other backlog files; if the issue should come
    earlier, say so and let the user decide.
-2. Add a `**Security:**` line to the issue's Design: the security areas it touches and the threats it must mitigate,
-   or "none" (`maintain-security-considerations`).
+2. Add a `**Security:**` line to the issue's Design: the documents of the security assessment it touches and the threats
+   it must mitigate, or "none" (`maintain-security-requirements`).
 3. Report the backlog number, the slug, and its Dependencies, then stop.
 
 ## Do not
@@ -40,6 +40,9 @@ For the whole flow the user asks explicitly with "create pr for backlog issue
 N" (`create-pr-for-backlog-issue`) or "create backlog issue and pr described
 by -- ..." (`create-backlog-issue-and-pr`).
 
-> **Requirements and decisions:** a requirement (`req~`) declares `Needs: scn` and is proven by its scenarios only. A
-> decision (`dsn~`, an ADR) is only for an important technical decision that the client does not see; it never
-> covers a requirement, and behavior a client sees is a requirement with scenarios, not an ADR (`AGENTS.md`).
+> **Requirements, threats, and decisions (`AGENTS.md`):** a requirement (`req~`) lives in its bounded context, a
+> product-wide one in `doc/design/domain/requirements/global/`, a security one that no context owns in
+> `doc/design/domain/requirements/security/`; it covers its feature and needs `scn`, plus `dsn` when a decision covers
+> it. A constraint (`constr~`) and a threat (`thrt~`, in the security assessment, ADR-163) need `dsn`; a threat covers
+> nothing. A decision (`dsn~`, an ADR) covers at least one requirement, constraint, or threat, never nothing. Behavior
+> a client sees is always a requirement with scenarios, never only an ADR; code and test tags never point at a `req~`.

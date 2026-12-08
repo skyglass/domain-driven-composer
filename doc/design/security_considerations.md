@@ -1,32 +1,29 @@
 # Security Considerations
 
-The security requirements and threats of the gateway and the composer, one document per area. Each area answers whether
-the product touches it, names its threats (`thrt~`, `Needs: dsn`), the controls required, and the mitigations that
-cover them: existing decisions by their ID, or new `dsn~` items. The trace fails on a threat without a mitigation and on
-a mitigation without its evidence. Every change updates them (`maintain-security-considerations`), and
-`write-the-threat-model` completes them with STRIDE per trust boundary.
+The security assessment of the gateway and the composer (ADR-163): nine documents, each answering whether the product
+touches its area, with its main threats (`thrt~`, `Needs: dsn`, covering nothing), the controls required, a table of
+the decisions that mitigate each threat, and the residual risk and open threats. A threat without a decision yet is an
+open threat with its backlog slug, not a `thrt~` item. `SecurityAssessmentArchitectureTest` checks the shape, and the
+trace checks that a decision covers every threat. Every change keeps them current (`maintain-security-requirements`).
 
 ## Security Assessment
 
-* [Authentication and Authorization](security/authentication_and_authorization.md)
-* [Sensitive Data Handling](security/sensitive_data.md)
-* [External Interfaces and APIs](security/external_interfaces.md)
-* [New Dependencies and Services](security/dependencies_and_services.md)
-* [Infrastructure and Configuration](security/infrastructure_and_configuration.md)
-
-## Other Security Considerations
-
-* [Data at Rest and Personal Data](security/data_at_rest.md)
-* [Accountability and Audit](security/accountability_and_audit.md)
+* [Affects Authentication / Authorization](security/affects_authentication_authorization.md)
+* [Introduces or Modifies Sensitive Data Handling, Security-Relevant Processing, or Data Access Behavior](security/introduces_or_modifies_sensitive_data_handling_security_relevant_processing_or_data_access_behavior.md)
+* [Impacts External Interfaces / APIs](security/impacts_external_interfaces_apis.md)
+* [Involves New Dependencies or Services](security/involves_new_dependencies_or_services.md)
+* [Affects Infrastructure or Configuration](security/affects_infrastructure_or_configuration.md)
+* [Data at Rest, PII, and Local Persistence](security/data_at_rest_pii_and_local_persistence.md)
+* [Accountability, Compliance, and Auditability](security/accountability_compliance_and_auditability.md)
 * [Availability and Failure Handling](security/availability_and_failure_handling.md)
-* [Trust Boundaries](security/trust_boundaries.md)
+* [Tier Segregation and Trusted-Operator Boundary](security/tier_segregation_and_trusted_operator_boundary.md)
+
+## Threat Model
+
+[Threat Model](security/threat_model.md): what each compromise or mistake can reach, one row per threat.
 
 ## Security Requirements
 
-A security requirement that clients see is a requirement of the bounded context it belongs to, with its scenarios there
-(ADR-9), and is listed under "Security Requirements" in [System Requirements](../system_requirements.md).
-
-## Residual Risk
-
-* Token logins depend on a validator module that is still marked experimental, and most managed PostgreSQL services do
-  not let a customer load one (`probe-postgresqls-openid-login`).
+A security requirement stays in the bounded context that owns it; one that no context owns lives in
+`doc/design/domain/requirements/security/<requirement>/`. Each is listed under "Security Requirements" in
+[System Requirements](../system_requirements.md).

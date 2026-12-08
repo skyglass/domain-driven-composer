@@ -258,6 +258,20 @@ Status: proposed
 
 Needs: dsn
 
+### Every Change Is Security-Assessed
+`constr~every-change-is-security-assessed~1`
+
+Every change answers the nine areas of the security assessment, and every threat it finds is a `thrt~` item that a
+decision covers, or an open threat with its backlog issue.
+
+Rationale:
+
+Security requirements stay current only if each change keeps them so (maintainer, 2026-12-08).
+
+Status: proposed
+
+Needs: dsn
+
 ### Recorded Assumptions
 `constr~recorded-assumptions~1`
 

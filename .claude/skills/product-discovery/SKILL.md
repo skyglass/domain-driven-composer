@@ -50,7 +50,7 @@ guide pages the change touches.
    out from the user guide alone? *Viability:* what does it cost to run and operate: threads, memory, storage growth,
    on-call load? *Feasibility:* did real PostgreSQL confirm it, or is it an assumption (`document-database-issue`)? *Ethical:*
    security, privacy, customer data in logs, telemetry (`constr~no-internal-telemetry~1`); a new threat is in the
-   security considerations with its mitigation (`maintain-security-considerations`).
+   security considerations with its mitigation (`maintain-security-requirements`).
 4. **Usability, as a designer sees it.**
    * *First contact:* a new operator or developer succeeds from the user guide, with an example request and answer,
      without reading code.
