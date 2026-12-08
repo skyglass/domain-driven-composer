@@ -77,11 +77,15 @@ broker, change-data capture, or stream processor runs.
   failure tests of ADR-162.
 * The windows read from `demand_by_minute` equal the counts over the typed event views, also after a rebuild by replay.
 * The user guide has a ten-minute path for Tidal Market.
+* `market-app`'s and `shop-feed`'s models are generated from `doc/demo/tidal-market/` by `regenerate-the-domain-model`:
+  annotated aggregates, commands, and versioned events with their channels, the domain schema in their jars, and their
+  tables (maintainer, 2026-12-08).
 
 ## Tasks
 
 - [ ] Write `doc/demo/tidal-market/` (story, event-storming timeline, context map, model, glossary, scenarios).
-- [ ] Write `market-app`, `shop-feed`, the price formula, the flash sale with its deadline, and the alert.
+- [ ] Write `market-app`, `shop-feed`, the price formula, the flash sale with its deadline, and the alert, with their
+      annotated models generated from the demo's domain model (`regenerate-the-domain-model`).
 - [ ] Write the Compose file with SeaweedFS and the end-to-end test.
 - [ ] Write the user guide's ten-minute path.
 - [ ] Run the product discovery review before committing a visible change.

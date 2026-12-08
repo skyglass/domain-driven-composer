@@ -27,7 +27,11 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
    earlier, say so and let the user decide.
 2. Add a `**Security:**` line to the issue's Design: the documents of the security assessment it touches and the threats
    it must mitigate, or "none" (`maintain-security-requirements`).
-3. Report the backlog number, the slug, and its Dependencies, then stop.
+3. When the issue adds or changes a stored element (an aggregate, field, command, event, version, channel, or business
+   process), list those elements in its Design with step 1 of `regenerate-the-domain-model`
+   (`derive-the-domain-model-from-acceptance-criteria`), without writing them; name an upgrade by expand and contract
+   when the element is deployed (`upgrade-a-deployed-domain-model`).
+4. Report the backlog number, the slug, and its Dependencies, then stop.
 
 ## Do not
 

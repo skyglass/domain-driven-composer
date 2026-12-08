@@ -39,6 +39,9 @@ E2E-1: the whole story on Docker Compose, with step 14: the analyst finds the da
 
 * E2E-1 passes on the Compose environment.
 * Every OS-1 requirement is `draft` with green scenarios.
+* `bank-app`'s model is generated from `doc/demo/rewind-bank/` by `regenerate-the-domain-model`: annotated aggregates,
+  commands, and versioned events with their channels, the domain schema in its jar, and its tables, with no hand-written
+  shape (maintainer, 2026-12-08).
 * The demo slice works at its test level, and its scenarios are no longer `@pending`.
 
 ## Tasks
@@ -46,7 +49,9 @@ E2E-1: the whole story on Docker Compose, with step 14: the analyst finds the da
 - [ ] Route the gateway through Traefik in the Compose file; prove with `TraefikTopologyIT` (`Slow`) that HTTP/2
       arrives at the instance as `h2c` on one upstream connection and that a draining instance gets no new connection
       on either entry point; promote ADR-133 to `draft`.
-- [ ] Specify and write Rewind Bank, the Compose file, and the end-to-end test.
+- [ ] Specify and write Rewind Bank, the Compose file, and the end-to-end test; generate `bank-app`'s annotated model,
+      schema, and tables from the demo's domain model (`regenerate-the-domain-model`), replacing the hand-annotated
+      `Account` of GH-19.
 - [ ] Write the user guide's ten-minute paths.
 - [ ] Add `ActorProcessUseCaseArchitectureTest` and `EndToEndScenarioArchitectureTest`; promote ADR-10 and ADR-31 to `draft`.
 - [ ] Add `ProcessGraphArchitectureTest` (every process diagram is a sound flow: one start, reachable ends, no dead

@@ -91,6 +91,8 @@ Rewind Bank's `doc/demo/rewind-bank/event_storming.md` is the worked example.
 2. List the gaps (terms, aggregates, values, invariants, use case, failures, process step) before editing.
 3. Update glossary and `model.md` first, then `entity_model_relationship.md`, `use_cases.md`, and the process.
 4. When an actor, boundary, entity, relationship, cardinality, or process step changed, run `reconcile-diagrams`.
+   When an aggregate, field, command, event, version, channel, or process changed, derive it with
+   `derive-the-domain-model-from-acceptance-criteria` and hand the rest of the chain to `regenerate-the-domain-model`.
 5. Check that every scenario's actor, input, outcome, and refusal is in the documents; never copy a scenario into prose.
 6. Report the mapping, the changed files, and every gap left open (a backlog issue or `open_issues.md` entry, confirmed by
    the user).

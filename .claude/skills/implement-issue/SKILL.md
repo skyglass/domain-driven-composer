@@ -151,9 +151,9 @@ finds a gap goes back to the step that owns the artifact, instead of making two 
 | Step | Reconcile | With | Skill |
 |---|---|---|---|
 | 1 | the acceptance scenarios (`scenarios.feature`, still `@pending`) | the backlog issue's description, acceptance criteria, and tasks: every criterion has a scenario, every scenario serves a criterion or a design reference, and nothing a later issue owns; every scenario group is one requirement and one use case ("Requirements, use cases, and scenario groups") | this skill, steps 2 and 3 |
-| 2 | the domain model (glossary, `model.md`, entity relationships, use cases, processes), then its diagrams | the reconciled scenarios | `reconcile-domain-model`, then `reconcile-diagrams` |
+| 2 | the domain model (glossary, `model.md`, entity relationships, use cases, processes), then its diagrams | the reconciled scenarios | `reconcile-domain-model` with `derive-the-domain-model-from-acceptance-criteria`, then `reconcile-diagrams` |
 | 3 | the acceptance tests (Cucumber glue and fixtures), red first | the reconciled scenarios and domain model | `reconcile-acceptance-tests` |
-| 4 | the code (use case, domain rules, ports, adapters, controller, Code Mapping) | the scenarios, the domain model, and the acceptance tests, until every scenario is green | `reconcile-acceptance-tests` ("Green phase"), `sync-domain-model`, `design-domain-architecture`, `design-rest-endpoint` |
+| 4 | the code (use case, domain rules, ports, adapters, controller, Code Mapping) | the scenarios, the domain model, and the acceptance tests, until every scenario is green | `reconcile-acceptance-tests` ("Green phase"), `sync-domain-model`, `design-domain-architecture`, `design-rest-endpoint`; for a stored element, steps 2 to 5 of `regenerate-the-domain-model` (annotate, compile the schema, generate the tables, upgrade a deployed model) |
 
 Step 1 changes the changeset when the scenarios show that a criterion or task is missing, vague, or belongs to another
 issue (with the user's confirmation, as for any scope change). The red acceptance tests of step 3 stay local; a commit
