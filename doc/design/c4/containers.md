@@ -21,6 +21,7 @@ C4Container
         Container(idspi, "ddc-identity-spi", "Library", "Token validation ports")
         Container(keycloak, "ddc-identity-keycloak", "Plugin", "Keycloak")
         Container(testsupport, "ddc-test-support", "Test library", "Shared test database, fixtures")
+        Container(coverage, "ddc-coverage", "Build report", "Combined test coverage of every product module, never shipped")
     }
     Rel(developer, composer, "Builds with")
     Rel(demo, client, "Uses")

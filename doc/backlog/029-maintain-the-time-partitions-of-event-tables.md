@@ -21,6 +21,7 @@ Keep the time partitions of every event table ahead of time and report their siz
 ## Tasks
 
 - [ ] Write the job and its tests.
+- [ ] Drop the data of a time-series schema older than its declared retention (`collect-time-series-in-a-time-series-schema`, maintainer, 2026-12-08).
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 

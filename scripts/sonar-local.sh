@@ -24,10 +24,10 @@ readonly SONAR_MAVEN_PLUGIN="org.sonarsource.scanner.maven:sonar-maven-plugin:5.
 # server default "Sonar way core" misses common rules such as S106 and S1068.
 readonly JAVA_QUALITY_PROFILE="Sonar way comprehensive"
 readonly STATE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/domain-driven-composer/sonar"
-# Separate JaCoCo reports over all modules (ddc-gateway/pom.xml), checked by scripts/check-coverage.sh.
+# Separate JaCoCo reports over all modules (ddc-coverage/pom.xml), checked by scripts/check-coverage.sh.
 # sonar.coverage.exclusions below repeats their exclusion of the test infrastructure.
-readonly UNIT_REPORT="ddc-gateway/target/site/jacoco-unit-tests/jacoco.xml"
-readonly IT_REPORT="ddc-gateway/target/site/jacoco-integration-tests/jacoco.xml"
+readonly UNIT_REPORT="ddc-coverage/target/site/jacoco-unit-tests/jacoco.xml"
+readonly IT_REPORT="ddc-coverage/target/site/jacoco-integration-tests/jacoco.xml"
 # Rule exceptions agreed with the maintainer: the naming fixtures break the naming rules on purpose; a module or
 # context package that holds only its package-info.java is accepted until its first class arrives (2026-12-07);
 # GatewayApplication, the three-line Spring Boot start, is covered by GatewayApplicationIT, not by unit tests.

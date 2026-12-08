@@ -340,33 +340,6 @@
                 </executions>
             </plugin>
             <plugin>
-                <!-- The coverage reports that scripts/check-coverage.sh reads, over the gateway and the libraries it uses. -->
-                <groupId>org.jacoco</groupId>
-                <artifactId>jacoco-maven-plugin</artifactId>
-                <executions>
-                    <execution>
-                        <id>report-unit-tests</id>
-                        <phase>verify</phase>
-                        <goals><goal>report-aggregate</goal></goals>
-                        <configuration>
-                            <includeCurrentProject>true</includeCurrentProject>
-                            <dataFileIncludes><dataFileInclude>**/jacoco.exec</dataFileInclude></dataFileIncludes>
-                            <outputDirectory>${project.reporting.outputDirectory}/jacoco-unit-tests</outputDirectory>
-                        </configuration>
-                    </execution>
-                    <execution>
-                        <id>report-integration-tests</id>
-                        <phase>verify</phase>
-                        <goals><goal>report-aggregate</goal></goals>
-                        <configuration>
-                            <includeCurrentProject>true</includeCurrentProject>
-                            <dataFileIncludes><dataFileInclude>**/jacoco-it.exec</dataFileInclude></dataFileIncludes>
-                            <outputDirectory>${project.reporting.outputDirectory}/jacoco-integration-tests</outputDirectory>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
-            <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <executions>

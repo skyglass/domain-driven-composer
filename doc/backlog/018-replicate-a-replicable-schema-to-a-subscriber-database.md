@@ -19,6 +19,11 @@ Journal every committed transaction of a replicable schema on the reference and 
   `Subscriber` (an event-sourced aggregate) with its applied position in the same transaction (ADR-64); one instance
   applies (ADR-63, one instance in OS-1). The module and its adapter come from `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`; this issue adds the capture of the reference by logical decoding.
 * The generated migrations run on the subscriber before any apply.
+* **Same structure everywhere, isolated per schema (maintainer, 2026-12-08):** before a replicable schema accepts a
+  statement, the gateway brings every database to the log's structure, durably, retried with backoff, and
+  asynchronously, as steps of the schema's declaration aggregate; afterwards it keeps comparing each database's
+  structure with the log's, and a deviation turns that schema's readiness down. A failure of one schema stops only that
+  schema; every other schema goes on.
 
 ## Dependencies
 
@@ -37,6 +42,8 @@ Journal every committed transaction of a replicable schema on the reference and 
   and a reference whose provider lacks the port is refused with an error code and a mitigation.
 * `CREATE REPLICABLE SCHEMA` starts the capture and `DROP REPLICABLE SCHEMA` ends it, with its replication slot
   removed; a write made directly on the reference, not through the gateway, reaches the subscriber too.
+* A subscriber whose structure deviates, or whose reconciliation fails, stops only its own schema, is retried until it
+  recovers, and the other replicable schemas keep applying.
 * The demo slice works at its test level, and its scenarios are no longer `@pending`.
 
 ## Tasks

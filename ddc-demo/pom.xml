@@ -19,6 +19,10 @@
         </dependency>
         <dependency>
             <groupId>io.github.skyglass.ddc</groupId>
+            <artifactId>ddc-model</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.skyglass.ddc</groupId>
             <artifactId>ddc-composer</artifactId>
         </dependency>
         <dependency>
@@ -47,5 +51,22 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
-
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <!-- The composer compiles the annotated domain model into META-INF/ddc/domain-schema.json (ADR-72). -->
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>io.github.skyglass.ddc</groupId>
+                            <artifactId>ddc-composer</artifactId>
+                            <version>${revision}</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 </project>

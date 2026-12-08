@@ -27,6 +27,7 @@
         <module>ddc-test-support</module>
         <module>ddc-gateway</module>
         <module>ddc-demo</module>
+        <module>ddc-coverage</module>
     </modules>
     <build>
         <plugins>

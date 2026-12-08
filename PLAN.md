@@ -10,9 +10,10 @@
   * evolution without breaking changes, and corrections by rewind and replay;
   * Rewind Bank end to end.
 * **OS-2, survive an outage of the reference database.** Several instances, the promotion of a subscriber,
-  snapshots, and partition maintenance; forgetting personal data in the append-only log (maintainer, 2026-12-08: no
-  OS-1 issue needs it).
-* **OS-3.** Extension syntax in the gateway (`AS OF TIMESTAMP`, `FROM STREAM`).
+  snapshots, and partition maintenance; forgetting personal data in every copy (maintainer, 2026-12-08: no
+  OS-1 issue needs it); views in asynchronous writes, the catalog of database connections, and the further integration
+  patterns of process managers.
+* **OS-3.** Extension syntax in the gateway (`AS OF TIMESTAMP`, `FROM STREAM`); audit-ledger schemas, and comparing the functions replicated writes call on every database.
 
 ## How the work is driven
 
@@ -21,7 +22,7 @@ its test level (`doc/design/testing_strategy.md`). The OS-1 story ends with dead
 
 ## Delivery sequence
 
-**Next issues:** `describe-aggregates-with-annotations-and-compile-a-domain-schema`, `generate-the-event-state-and-outbox-tables-in-the-dialect-of-a-plugin`, `save-and-load-an-aggregate-with-a-generated-repository`, `declare-each-schemas-configuration-and-route-statements-by-it`, `pass-postgresql-statements-through-with-the-clients-own-login`, `define-a-pluggable-database-provider-spi`, `serve-the-gateways-database-neutral-protocol-over-websocket`, `connect-with-the-jdbc-driver`, `write-the-threat-model`, `define-degraded-operation-when-a-dependency-is-unavailable`, `build-the-rest-api-foundation-with-problem-details`, `secure-the-administration-api-with-keycloak-roles`, `prove-http2-through-traefik-on-jetty`, `rotate-secrets-and-keys-without-a-restart`, `run-scheduled-jobs-on-the-leader-only`, `check-the-provided-grants-at-readiness-and-report-health`, `log-in-with-an-openid-token-through-the-postgresql-protocol`, `authorize-clients-with-keycloak-roles-and-postgresql-grants`, `return-database-administration-to-the-dba-with-fixtures`, `prove-that-logical-decoding-reveals-every-change-of-a-postgresql-table`, `probe-transaction-logs-in-object-storage`, `create-an-exclusive-replicable-virtual-schema-based-on-iceberg`, `create-an-exclusive-replicable-virtual-schema-based-on-a-postgresql-schema`, `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`, `route-reads-and-run-the-exclusive-replicable-virtual-schema-demo`, `keep-the-transaction-log-in-iceberg-format`
+**Next issues:** `generate-the-event-state-and-outbox-tables-in-the-dialect-of-a-plugin`, `save-and-load-an-aggregate-with-a-generated-repository`, `declare-each-schemas-configuration-and-route-statements-by-it`, `pass-postgresql-statements-through-with-the-clients-own-login`, `define-a-pluggable-database-provider-spi`, `serve-the-gateways-database-neutral-protocol-over-websocket`, `connect-with-the-jdbc-driver`, `write-the-threat-model`, `define-degraded-operation-when-a-dependency-is-unavailable`, `build-the-rest-api-foundation-with-problem-details`, `secure-the-administration-api-with-keycloak-roles`, `accept-any-openid-connect-provider`, `prove-http2-through-traefik-on-jetty`, `rotate-secrets-and-keys-without-a-restart`, `run-scheduled-jobs-on-the-leader-only`, `check-the-provided-grants-at-readiness-and-report-health`, `log-in-with-an-openid-token-through-the-postgresql-protocol`, `authorize-clients-with-keycloak-roles-and-postgresql-grants`, `return-database-administration-to-the-dba-with-fixtures`, `prove-that-logical-decoding-reveals-every-change-of-a-postgresql-table`, `log-the-gateways-own-users-in-with-tokens-and-guide-the-cutover`, `probe-transaction-logs-in-object-storage`, `create-an-exclusive-replicable-virtual-schema-based-on-iceberg`, `create-an-exclusive-replicable-virtual-schema-based-on-a-postgresql-schema`, `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`, `route-reads-and-run-the-exclusive-replicable-virtual-schema-demo`, `keep-the-transaction-log-in-iceberg-format`
 
 The line above names the next issues in order (maintainer, 2026-12-07; on 2026-12-08 the composer core, from the
 annotations to a saved and loaded aggregate, moved first, because the schema declaration is an aggregate of the
@@ -46,6 +47,8 @@ container per build for every test JVM, the shared test network, and the Failsaf
 shared Keycloak for the machine's tests, beside Vault on the test network). GH-15 `probe-which-protocol-postgresql-drivers-speak` (what the JDBC driver, psycopg, pgx, and `psql` send through a
 proxy that ends TLS; the gateway presents the reference database's own certificate, so channel binding passes, ADR-161). GH-17 `probe-postgresqls-openid-login` (PostgreSQL 18 with Percona's `pg_oidc_validator` logs in pgx, `psql`,
 and psycopg with Keycloak tokens, maps their subject to a role whose grants decide, and checks no audience, so the realm
-gives the database its own scope, ADR-164).
+gives the database its own scope, ADR-164). GH-19 `describe-aggregates-with-annotations-and-compile-a-domain-schema` (the
+composer's annotations and its annotation processor write the domain schema of Rewind Bank's `Account` into its jar,
+with domain types inferred or declared, and refusals with error codes, ADR-72).
 
-Planned, in order: [`doc/backlog/`](doc/backlog/) `001` to `025` with their dotted issues for OS-1, then `026` to `030`.
+Planned, in order: [`doc/backlog/`](doc/backlog/) `001` to `025` with their dotted issues for OS-1, then `026` to `030`; `031` to `037` later (`018.5`, time-series schemas, is OS-1).

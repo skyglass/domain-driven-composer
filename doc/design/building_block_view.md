@@ -14,5 +14,6 @@
 | `ddc-gateway` | `intake`, `access`, `operations`, `replication` (Spring Modulith) | SPIs, plugins at runtime, composer at build time |
 | `ddc-test-support` | the shared PostgreSQL container | |
 | `ddc-demo` | Rewind Bank, on a configured number of nodes | `ddc-client`, `ddc-jdbc`, `ddc-composer` |
+| `ddc-coverage` | the combined coverage reports of every product module, built, never shipped | every product module |
 
 `DatabaseNeutralityArchitectureTest` keeps every database-specific dependency inside a plugin (ADR-56).

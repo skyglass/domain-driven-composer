@@ -124,7 +124,7 @@ channel:
   health shows lag, dead letters, and unaccounted events per group. A standby `bank-app` node takes over the claims of
   a failed one.
 
-Settings: `ddc.consumer-groups.<group>.retry.max-attempts`, `.retry.backoff`, `.retry.non-retryable`,
+Settings: `ddc.consumer-groups.<group>.retry.max-attempts`, `.retry.backoff`, `.retry.retryable`,
 `.dead-letter.channel`, `.dead-letter.auto-retry-after`, and `.lag-limit`.
 
 ## Error codes

@@ -9,7 +9,7 @@ Each decision is an OpenFastTrace `dsn` item that covers the [constraint](constr
 #### ADR-1: A multi-module Maven build with one gateway deployable and plugin modules
 `dsn~multi-module-maven-build~1`
 
-One root aggregator and `parent/pom.xml` build the modules `ddc-errors`, `ddc-database-spi`, `ddc-database-postgresql`, `ddc-identity-spi`, `ddc-identity-keycloak`, `ddc-model`, `ddc-composer`, `ddc-client`, `ddc-test-support`, `ddc-gateway` (the one Spring Boot deployable), and `ddc-demo`. A database or identity provider is added as a new plugin module, never inside the gateway.
+One root aggregator and `parent/pom.xml` build the modules `ddc-errors`, `ddc-database-spi`, `ddc-database-postgresql`, `ddc-identity-spi`, `ddc-identity-keycloak`, `ddc-model`, `ddc-composer`, `ddc-client`, `ddc-test-support`, `ddc-gateway` (the one Spring Boot deployable), `ddc-demo`, and `ddc-coverage` (the combined coverage reports, never shipped). A database or identity provider is added as a new plugin module, never inside the gateway.
 
 Status: proposed
 
@@ -791,10 +791,54 @@ Status: proposed
 Covers:
 - `constr~event-sourcing-integrity~1`
 
+#### ADR-173: Schemas are declared only with SQL through the gateway
+`dsn~schemas-declared-only-with-sql~1`
+
+How the gateway treats a schema is declared only with SQL statements of the gateway, sent through it like any statement
+(ADR-66): `CREATE GATEWAY SCHEMA` (pass-through on a named reference database), `CREATE BUFFERED SCHEMA`, `CREATE
+REPLICABLE SCHEMA`, and `CREATE EXCLUSIVE REPLICABLE VIRTUAL SCHEMA`, with their `ALTER` and `DROP`. No file or
+property of the release declares a schema; an undeclared schema passes through to the default reference. Only the
+schema's owner or the DBA may declare it, as PostgreSQL's grants decide for the session's own role; each declaration is
+an event of the gateway's schema-declaration aggregate (ADR-77), and tests and Rewind Bank declare their schemas in their
+fixtures (maintainer, 2026-12-08, confirming the review of the reference setup).
+
+Status: proposed
+
+Covers:
+- `constr~predictable-public-api~1`
+
 #### ADR-72: Repositories and DDL are generated at build time from annotations
 `dsn~build-time-repository-generation~1`
 
-The `ddc-composer` annotation processor reads `@Aggregate`, `@AggregateId`, `@Field`, `@CommandHandler`, `@EventSourcingHandler`, `@DomainEvent(version, channels)`, and `@Upcaster` (ADR-81), writes `META-INF/ddc/domain-schema.json`, and generates a `<Aggregate>Repository` and a Flyway migration with the chosen plugin's `SqlDialect`. The application sends that SQL through the gateway, which passes it through, so replication and checksums treat it like any SQL and no client depends on a gateway parser. Gateway-side translation of JSON write documents is a later milestone (OS-3), for clients that do not use Java.
+The `ddc-composer` annotation processor reads `@Aggregate`, `@AggregateId`, `@Field`, `@CommandHandler`, `@EventSourcingHandler`, `@DomainEvent(version, channels)`, and `@Upcaster` (ADR-81), writes `META-INF/ddc/domain-schema.json`, and generates a `<Aggregate>Repository` and a Flyway migration with the chosen plugin's `SqlDialect`. The application sends that SQL through the gateway, which passes it through, so replication and checksums treat it like any SQL and no client depends on a gateway parser. Clients that do not use Java send JSON parameters, which the gateway turns into the same SQL (ADR-172).
+
+The domain schema is written since `describe-aggregates-with-annotations-and-compile-a-domain-schema`; the
+repositories and the DDL come with their issues.
+
+Status: draft
+
+Needs: impl, itest
+
+Covers:
+- `constr~database-neutral-core~1`
+
+#### ADR-172: JSON parameters become SQL through one generated statement set, in the client or in the gateway
+`dsn~json-parameters-become-sql-through-one-statement-set~1`
+
+The Service API of a context is its use cases, generated as application services with parameters that are also JSON
+documents (`generate-the-service-api-of-each-context-as-application-services`); HTTP, the gateway's protocol, and
+messaging are adapters behind their primary ports (ADR-20). The Event API's messages have JSON payloads too (ADR-123). The composer generates, per aggregate, one set of statements in the plugin's dialect (ADR-72)
+that turns those parameters into SQL. A Java client runs it in its generated repository, so the gateway passes plain SQL
+through without parsing it; every other client sends the JSON parameters and the gateway runs the same set
+(`publish-domain-schemas-and-translate-event-sourcing-messages`). Both paths write the same SQL, so replication,
+checksums, and replay never see a difference (maintainer, 2026-12-08: "convertable to sql (either in the client, or in
+the gateway, your decision)").
+
+Considered alternatives:
+
+1. Only in the gateway: every Java save would pay a parse and a translation in the hot path, and the gateway would need
+   a parser for the generated SQL's shape.
+2. Only in the client: Python, Go, and REST clients would have to generate SQL themselves, or get no guarantees.
 
 Status: proposed
 
@@ -1095,6 +1139,70 @@ Status: proposed
 Covers:
 - `constr~event-sourcing-integrity~1`
 
+#### ADR-170: A process manager describes any business process as events
+`dsn~process-managers-describe-any-business-process~1`
+
+A process manager (ADR-101) is how a client describes a business process in event sourcing, more dynamic than a saga's
+fixed sequence: a start event creates its instance, an end event closes it, and between them its diagram (ADR-45,
+ADR-46) has steps, conditional branches (exclusive, inclusive, and parallel gateways), content-based routers that choose
+the next step from the message's fields, and sub-processes, each with its own stream. The composer generates the
+routing from the diagram at build time (ADR-162); a condition is a Java predicate on the message, so the route is
+decided at run time by the content, once: the chosen branch or route is recorded as an event (`BranchChosen`,
+`RouteChosen`) with its reason, and a replay reads that event and never evaluates the condition again, so a changed
+predicate, changed data, or the clock cannot send a replay down another path. `ProcessStarted` records the version of
+the process's definition, and a new version upgrades or re-runs a running instance by rewind and replay (ADR-174). The instance's state is only its events, so every process can be traveled back in
+time and replayed, and every step runs at least once and takes effect once (ADR-162). The further integration patterns
+(splitter, aggregator, recipient list, filter, resequencer, enricher, wire tap, timer events, compensation) come with
+`apply-integration-patterns-in-process-managers` (maintainer, 2026-12-08).
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-174: A new process version re-runs running instances by rewind and replay, with reverters and compensations
+`dsn~process-definitions-evolve-by-replayed-upgrades~1`
+
+When a process definition (ADR-170) changes, every running instance is brought to the new version the event-sourcing
+way, so no long-running instance holds a release back and no breaking change has to be split (maintainer, 2026-12-08:
+"revert all the steps ... replay all steps in the new process definition ... we must have compensating transactions"
+for what cannot be reverted).
+
+* **Two modes, chosen by the build:** the composer compares the definition with the previous one. A change that cannot
+  alter any effect (a fixed step, a longer deadline, a step after every position an instance can wait in) is a **plain
+  upgrade**: each instance is replayed and records `ProcessUpgraded`. Every other change is a **re-run**.
+* **A re-run** rewinds the instance to before its first step, keeps its input events (they are facts), replays them in
+  the new definition, evaluating its conditions again, and compares the new steps with the old ones: a step with the
+  same command and payload is kept, since its idempotency key (instance, step, input) matches, and is neither reverted
+  nor sent again; a step only the old version did is reverted; a step only the new version does runs; a changed step is
+  reverted and runs anew. The old decisions stay in the history, superseded.
+* **Reverters:** a step without effect outside the process needs none; a command to an aggregate of the same system is
+  reverted out of the box by its declared inverse command or a generated reversing event of that aggregate; a step
+  whose revert needs judgement has a custom reverter; an outside effect has a declared compensating transaction, or is
+  marked irreversible and kept. A revert is a new event, never a deletion, and the target aggregate's rules decide it;
+  a refused revert goes to the step's compensation, or becomes a dead letter for a person.
+* **Guarantees:** every revert, compensation, and new step is a step of ADR-162 and ADR-171, at least once and once in
+  effect, with keys derived from the re-run and the step; one instance handles one thing at a time (ADR-111), and an
+  event that arrives during its re-run waits in its mailbox.
+* **Release:** the version ships inactive; a preview computes, for every running instance, what is kept, reverted,
+  compensated, and newly run, and which instance meets an irreversible step or a refused revert; `DefinitionActivated`
+  then starts the upgrades and re-runs, each audited. The instance's own stream says which version handles an event, and
+  a node that does not know an instance's version yet does not acknowledge its event.
+* **Corrections:** changing a decision already made is a re-run of the selected instances, completed ones included,
+  under the same mechanism (`correct-the-decisions-of-running-business-processes`).
+
+Considered alternatives:
+
+1. Draining each old version until no instance runs it: one long-running order would hold every later change back.
+2. Only non-breaking versions, with every breaking change split into an expanding and a contracting version: safe, but
+   every change pays two releases and a wait; the split stays possible when reverts are unwanted.
+3. Reverting every step and running everything again: needless effects and resends where the new version does the same.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
 #### ADR-163: Security requirements and threats are a traced assessment of nine documents
 `dsn~security-assessment-documents~1`
 
@@ -1248,7 +1356,22 @@ Covers:
 #### ADR-115: Consumer groups retry by policy, then route to a dead-letter channel in stream order
 `dsn~retry-policies-and-dead-letter-channels~1`
 
-`ddc.consumer-groups.<group>.retry.max-attempts`, `.retry.backoff` (initial, multiplier, maximum, jitter), `.retry.non-retryable` (error codes or types), and `.dead-letter.channel`, overridable by `@RetryPolicy` on a handler class. After the last attempt the event becomes a `DeadLetter` aggregate (ADR-95) in the group's channel; the later events of the same stream wait behind it for that group (sequencing by stream), other streams go on. The gateway's channel deliveries and its own handlers follow the same policy.
+`ddc.consumer-groups.<group>.retry.max-attempts`, `.retry.backoff` (initial, multiplier, maximum, jitter), `.retry.retryable` (error codes, SQL states, or exception types), and `.dead-letter.channel`, overridable by `@RetryPolicy` on a handler class. Only an error configured as retryable is retried; by default the transient ones are (a serialization failure `40001`, a deadlock `40P01`, a lost connection), and every other error goes to the dead-letter channel at once (maintainer, 2026-12-08: "dead-letter after configured number of retries (only for special configured errors)"). After the last attempt the event becomes a `DeadLetter` aggregate (ADR-95) in the group's channel; the later events of the same stream wait behind it for that group (sequencing by stream), other streams go on. The gateway's channel deliveries and its own handlers follow the same policy.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-171: A handler's effects, its processed mark, and the events it sends commit together
+`dsn~handler-effects-and-sent-events-commit-together~1`
+
+Every event handler runs in one database transaction that holds its database effects, its processed mark (ADR-117), and
+every event it sends through the `EventNotifier` API, written to the outbox (ADR-78); either all of them commit or none
+does, and a failed handler leaves nothing behind and is delivered again (at least once), then retried or dead-lettered
+by its policy (ADR-115). The framework gives every handler this guarantee without configuration; a process manager's
+step is such a handler (ADR-101, ADR-162) (maintainer, 2026-12-08: "all events, which are sent during this transaction,
+using event notifier api, must be transactional (all or nothing)").
 
 Status: proposed
 

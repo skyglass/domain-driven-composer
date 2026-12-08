@@ -10,6 +10,60 @@ The user guide grows with each issue and gets a ten-minute path per persona with
   and use `WHERE valid @> timestamptz '...'` for the state as of a time.
 * **Administrators:** the admin REST API, health, and the audit.
 
+## Describing aggregates with annotations
+
+Annotate an aggregate and its events, and add `ddc-composer` as an annotation processor: every build writes the domain
+schema, `META-INF/ddc/domain-schema.json`, into your jar. Rewind Bank's `Account` (`ddc-demo`):
+
+```xml
+<plugin>
+    <groupId>org.apache.maven.plugins</groupId>
+    <artifactId>maven-compiler-plugin</artifactId>
+    <configuration>
+        <annotationProcessorPaths>
+            <path>
+                <groupId>io.github.skyglass.ddc</groupId>
+                <artifactId>ddc-composer</artifactId>
+                <version>${ddc.version}</version>
+            </path>
+        </annotationProcessorPaths>
+    </configuration>
+</plugin>
+```
+
+```java
+@Aggregate("account")
+public class Account {
+    @AggregateId private String accountId;
+    @Field private String owner;
+    @Field(type = "DECIMAL(12,2)") private BigDecimal balance;
+    @Field private boolean needsDecision;
+}
+
+@DomainEvent(aggregate = "account", channels = "ledger")
+public record AccountOpened(String accountId, String owner) {}
+```
+
+The schema names each aggregate with its identity and fields, and each event with its version, its aggregate, its
+fields, and its channels:
+
+```json
+{
+  "aggregates" : [ { "name" : "account", "identity" : { "name" : "accountId", "type" : "TEXT" },
+                     "fields" : [ { "name" : "owner", "type" : "TEXT" }, { "name" : "balance", "type" : "DECIMAL(12,2)" }, ... ] } ],
+  "events" : [ { "name" : "AccountOpened", "version" : 1, "aggregate" : "account", ..., "channels" : [ "ledger" ] } ],
+  "channels" : [ "ledger" ]
+}
+```
+
+A domain type is `TEXT`, `INTEGER`, `DECIMAL(p,s)`, `BOOLEAN`, `TIMESTAMP`, `UUID`, or `JSON`. `@Field` without a type
+infers it from the Java type; a `BigDecimal` always names its precision and scale. A field the composer cannot store
+fails the build, reported on that field, with every refusal of the build at once and nothing written:
+
+```text
+E-COMP-3: The decimal field 'Account.balance' names no precision and scale. Declare them, for example @Field(type = "DECIMAL(12,2)").
+```
+
 ## Running the gateway behind Traefik
 
 The gateway runs on embedded Jetty. Put Traefik in front of it: Traefik terminates TLS and forwards HTTP/2 to each
