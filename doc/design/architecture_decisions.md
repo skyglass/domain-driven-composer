@@ -709,6 +709,15 @@ gateway unchanged: a client keeps its driver's defaults, also `channel_binding=r
 certificate names the gateway's host as well as the database's, and both rotate together; the key store and its
 password come from secret references (ADR-137).
 
+**Both directions (maintainer, 2026-12-08):** the key store is one Vault field holding the PKCS12 file
+(`ddc.gateway.protocol.keystore`, a secret reference like its password), read again when it rotates. Towards PostgreSQL
+the gateway is a TLS client with `verify-full`: it checks the database's certificate against the database's CA and its
+host name, with the CA certificate from `ddc.gateway.protocol.upstream-trust`, also a secret reference, which is not
+secret but is kept from tampering and rotates the same way. A database whose certificate does not match is refused
+with an error code and a mitigation, and readiness names the database. The gateway logs in with each client's own
+login (ADR-58) and presents no client certificate of its own; client certificates for its synchronization user wait
+until a database requires them.
+
 `ddc.gateway.protocol.certificate` chooses the mode, shown in health: `database` (the default, for a database whose key
 its operator holds) or `gateway` (the gateway's own certificate, for a managed database such as Amazon RDS, Cloud SQL,
 or Azure Database for PostgreSQL, whose provider never hands out the server's key, `constr~managed-postgresql-supported~1`).

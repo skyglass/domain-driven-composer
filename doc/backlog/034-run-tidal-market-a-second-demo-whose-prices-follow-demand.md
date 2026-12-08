@@ -36,7 +36,13 @@ left out, because Rewind Bank already shows transfers and their compensation.
   prices.
 * **Demand is SQL, not a stream processor:** sliding windows are queries over the typed event views of `sales` (`count(*)`
   of `ProductViewed` in the last 5 and 60 minutes, `OrderPlaced` in the last minute), run by the `pricing` group when
-  an event or its per-product minute deadline arrives; the windows are reproducible as of any time.
+  an event or its per-product minute deadline arrives; the windows are reproducible as of any time. The events are in
+  PostgreSQL: the reference and the subscriber apply every entry of the schema's transaction log (ADR-154), and
+  checkpoints only speed up as-of reads (ADR-110).
+* **Retention and demand buckets (maintainer, 2026-12-08):** the time partitions keep at least the longest window (60
+  minutes) in PostgreSQL even if older history later lives only in object storage
+  (`maintain-the-time-partitions-of-event-tables`); a consumer group keeps `demand_by_minute` (product, minute, views,
+  orders), so a window is a sum of 5 or 60 rows; a replay rebuilds it, so it stays reproducible as of any time.
 * **The price formula instead of a model:** base price × demand factor × inventory factor, blended 70/30 with the
   competitor price, times the flash-sale multiplier, clamped to the rule's min and max; a domain service with one
   scenario per rule (ADR-41).
@@ -69,6 +75,7 @@ broker, change-data capture, or stream processor runs.
   correction (property test, ADR-99).
 * Every handler of the four groups passes the idempotency review of `apply-every-event-once-per-handler` and the
   failure tests of ADR-162.
+* The windows read from `demand_by_minute` equal the counts over the typed event views, also after a rebuild by replay.
 * The user guide has a ten-minute path for Tidal Market.
 
 ## Tasks

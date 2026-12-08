@@ -13,8 +13,9 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
 * The generated repositories and any SQL tool work through the gateway unchanged.
 * The protocol is served by a protocol connector of the instance's Jetty server, a `ConnectionFactory` on its own port
   (`ddc.gateway.protocol.port`, 5432 by default) that answers `SSLRequest` and direct TLS with the reference database's own certificate and key
-  (`ddc.gateway.protocol.keystore-file`, a PKCS12 key store that names the gateway's host too; its password a secret
-  reference, ADR-137), so SCRAM channel binding passes through (ADR-161, DB-1). Traefik reaches it
+  (`ddc.gateway.protocol.keystore`, a PKCS12 key store that names the gateway's host too, read from Vault like its
+  password through secret references, ADR-137), so SCRAM channel binding passes through (ADR-161, DB-1); towards
+  PostgreSQL it verifies the database's certificate with `verify-full` against `ddc.gateway.protocol.upstream-trust`. Traefik reaches it
   through a TCP entry point with TLS passed through (ADR-133).
 * The protocol connector has its own virtual-thread pool and at most `ddc.gateway.protocol.max-sessions` (10,000)
   sessions per instance, apart from Jetty's request limit, so idle JDBC pool connections never block readiness. During
@@ -34,6 +35,9 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
 
 * The scenarios of `statement-forwarder` and `client-session-opener` pass with the PostgreSQL JDBC driver and `psql`.
 * `AggregateTransactionIT` passes through the gateway.
+* The gateway refuses a database whose certificate does not match its CA or host name, with an error code and a
+  mitigation, and readiness names it; a key store rotated in Vault is used by the next session without a restart
+  (ADR-161).
 * The JDBC driver and `psql` log in through the gateway with their default `channel_binding` and with
   `channel_binding=require` in `database` mode, and with `channel_binding=disable` in `gateway` mode, where a default
   login is refused with an error code whose mitigation names `channel_binding=disable` and token logins (ADR-161).
