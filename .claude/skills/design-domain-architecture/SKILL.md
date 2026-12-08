@@ -257,6 +257,11 @@ and outbox (ADR-78); event choreography is a policy that reacts to events (ADR-5
 * **React to an event** between contexts otherwise: the reaction is a policy in the context's `model.md` with its
   reaction kind (own state on every instance, once on the leader, or a conditional shared write), the event is in
   `doc/design/event_api.md`, and the listener's test proves that a repeated event changes nothing.
+* **Never rely on the order of listeners:** the policies of one event run in no fixed order; when one must run after
+  another, orchestrate them instead (ADR-53).
+* **A process step runs at least once and takes effect once (ADR-162):** step events with the diagram's step ID, an
+  idempotency key derived from the process, the step, and the iteration, a deadline per waiting step, then retries and a
+  dead letter.
 
 ## Maintainability first (maintainer, 2026-12-01)
 

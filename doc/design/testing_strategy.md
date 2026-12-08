@@ -59,6 +59,13 @@ flowchart LR
   asserts one effect; a retry test fails a handler a set number of times; a dead-letter test retries a dead letter
   twice and skips another, and checks the order of the stream's waiting events; a chaos test ends with a
   reconciliation that finds no unaccounted event (ADR-115 to ADR-118).
+* **A save is all or nothing:** a test injects a failure in the middle of each kind of write and finds nothing
+  partial: a command with several events whose last insert fails leaves no event, no change of state or version, no
+  outbox row, and no idempotency key, and its retry with the same key takes effect once; a save of several aggregates
+  that fails on the second leaves the first unchanged; a rolled-back save sends nothing to a channel; a handler that
+  fails after writing its effect leaves neither effect nor processed mark and takes effect once on redelivery; and two
+  saves that commit out of order are seen by a processor in order, never before both are visible, never when one rolls
+  back, and never skipped when one commits late (ADR-43, ADR-78, ADR-104, ADR-117; maintainer, 2026-12-08).
 * **Snapshots:** every replay property runs with and without snapshots and must give the same state (ADR-110).
 * **Tamper evidence:** a test changes a row behind the product's back and expects the guard, the hashdiff, or the
   checksum to catch it.

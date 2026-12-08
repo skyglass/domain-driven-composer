@@ -12,8 +12,9 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
 * The gateway's `intake` module accepts connections on virtual threads and uses `ClientSession` for its lifecycle; the reference is the one `ddc-schemas.yml` names for the schema; the gateway keeps no state of its own for a session beyond its connection.
 * The generated repositories and any SQL tool work through the gateway unchanged.
 * The protocol is served by a protocol connector of the instance's Jetty server, a `ConnectionFactory` on its own port
-  (`ddc.gateway.protocol.port`, 5432 by default) that answers `SSLRequest` and direct TLS with the gateway's certificate
-  (`ddc.gateway.protocol.keystore-file`, a PKCS12 key store; its password a secret reference, ADR-137). Traefik reaches it
+  (`ddc.gateway.protocol.port`, 5432 by default) that answers `SSLRequest` and direct TLS with the reference database's own certificate and key
+  (`ddc.gateway.protocol.keystore-file`, a PKCS12 key store that names the gateway's host too; its password a secret
+  reference, ADR-137), so SCRAM channel binding passes through (ADR-161, DB-1). Traefik reaches it
   through a TCP entry point with TLS passed through (ADR-133).
 * The protocol connector has its own virtual-thread pool and at most `ddc.gateway.protocol.max-sessions` (10,000)
   sessions per instance, apart from Jetty's request limit, so idle JDBC pool connections never block readiness. During
@@ -33,6 +34,11 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
 
 * The scenarios of `statement-forwarder` and `client-session-opener` pass with the PostgreSQL JDBC driver and `psql`.
 * `AggregateTransactionIT` passes through the gateway.
+* The JDBC driver and `psql` log in through the gateway with their default `channel_binding` and with
+  `channel_binding=require` in `database` mode, and with `channel_binding=disable` in `gateway` mode, where a default
+  login is refused with an error code whose mitigation names `channel_binding=disable` and token logins (ADR-161).
+* `FreshDatabaseSetup` applies the user guide's database setup as a role without superuser, and the PostgreSQL
+  plugin's production code issues no `ALTER SYSTEM` (`constr~managed-postgresql-supported~1`).
 * The demo slice works at its test level, and its scenarios are no longer `@pending`.
 
 ## Tasks
@@ -45,7 +51,9 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
       that readiness still answers over HTTP while the session limit is reached; and that a draining instance refuses
       new protocol connections and finishes its open sessions.
 - [ ] Write `GatewayApplicationIT` (smoke set).
-- [ ] Promote ADR-57 and ADR-58 to `draft`.
+- [ ] Write the user guide's settings for managed PostgreSQL (RDS, Cloud SQL, Azure) beside the database setup, and
+      `ManagedPostgresqlArchitectureTest`: no `ALTER SYSTEM` in the plugin's production code.
+- [ ] Promote ADR-57, ADR-58, and ADR-161 to `draft`, and `constr~managed-postgresql-supported~1` with ADR-59's evidence.
 - [ ] Add `DatabaseLoginTimeoutArchitectureTest`: every connection to PostgreSQL is opened by the one class that sets
       its login timeout, so a login never hangs on an unreachable database (maintainer, 2026-12-07).
 - [ ] Run the product discovery review before committing a visible change.
@@ -58,6 +66,7 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
 * dsn~wire-protocol-through-plugin~1
 * dsn~forwarded-client-login~1
 * dsn~http2-through-traefik~1
+* dsn~database-certificate-at-the-gateway~1
 
 ## Planning Audit
 

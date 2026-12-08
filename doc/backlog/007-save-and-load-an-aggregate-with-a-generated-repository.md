@@ -26,6 +26,10 @@ Generate a domain repository per aggregate that saves new events, the state, and
 ## Acceptance Criteria
 
 * The scenarios of `aggregate-saver` and `aggregate-loader` pass against PostgreSQL.
+* A save is all or nothing (ADR-43): Rewind Bank's `WithdrawMoney`, which records `MoneyWithdrawn` and `FeeCharged`,
+  fails on the fee's insert and leaves no event, no change of state or version, no outbox row, and no idempotency key,
+  and its retry with the same key takes effect once; a transfer between two of Anna's accounts that fails on the credit
+  leaves the debited account unchanged (ADR-105).
 * The demo slice works at its test level, and its scenarios are no longer `@pending`.
 
 ## Tasks

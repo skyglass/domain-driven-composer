@@ -167,3 +167,17 @@ reference setup finished, and the plan follows its finished path for PostgreSQL 
   module `ddc-database-postgresql-transaction-logs` of the PostgreSQL provider's distribution (ADR-154, ADR-156).
 * The proprietary log is also the log of journaled schemas (`replicate-a-journaled-schema-to-a-subscriber-database`);
   ADR-62 is superseded. Issues 033 to 033.4 (OS-1), 033.5 (OS-2).
+
+## Decided: review of Cloud Application Architecture Patterns, chapters 6 and 7 (2026-12-08)
+
+* Event-driven architecture and cloud-native storage are already covered by ADR-53, ADR-73, ADR-78, ADR-84, ADR-93,
+  ADR-101, ADR-109, ADR-110, ADR-114 to ADR-118, ADR-123, ADR-125, ADR-126, ADR-128, ADR-139, and ADR-151.
+* G1: ADR-161 gets a `gateway` mode for managed databases, whose server key the operator never holds (012).
+* G2: `constr~managed-postgresql-supported~1`: no superuser, no `ALTER SYSTEM`, no server key (012, 018).
+* G3: `constr~configuration-database-durable-on-failover~1`: a synchronous standby in production (001.4).
+* G4: ADR-53: no policy depends on the order of the listeners of its event.
+* G5: ADR-162: process steps run at least once and take effect once, with the guarantees of a BPMN engine and no engine
+  (010.2).
+* S1: a database role per bounded context of the gateway (014.6).
+* Not pursued: separate brokers and enterprise backbones, document, key-value, and graph databases, and broker
+  retention.

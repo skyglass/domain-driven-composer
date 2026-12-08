@@ -210,6 +210,40 @@ Status: proposed
 
 Needs: dsn
 
+### Managed PostgreSQL Is Supported
+`constr~managed-postgresql-supported~1`
+
+The gateway works with a managed PostgreSQL (a Database-as-a-Service such as Amazon RDS, Cloud SQL, or Azure Database for
+PostgreSQL) as well as a self-hosted one: it needs no superuser, no `ALTER SYSTEM`, no access to the server's files, and
+no server key; logical replication uses the provider's own setting and role (for example RDS's
+`rds.logical_replication` and `rds_replication`), and the user guide's database setup names them per provider.
+
+Rationale:
+
+Most customers run PostgreSQL as a managed service (review of Cloud Application Architecture Patterns, chapter 7,
+maintainer, 2026-12-08); a gateway that needs a superuser or the server's key cannot run in front of it.
+
+Status: proposed
+
+Needs: dsn
+
+### Configuration Database Is Durable on Failover
+`constr~configuration-database-durable-on-failover~1`
+
+In production, the configuration database commits synchronously to at least one standby (`synchronous_standby_names`,
+or a managed setup with synchronous replication such as Multi-AZ), so a failover never loses an event that an instance
+has already applied; readiness warns with an error code when no synchronous standby is configured.
+
+Rationale:
+
+The instances apply the configuration database's events to their own lifecycles (ADR-47, ADR-77); an event lost in an
+asynchronous failover after one instance applied it, such as a leader election, would leave two leaders (review of
+Cloud Application Architecture Patterns, chapter 7, maintainer, 2026-12-08).
+
+Status: proposed
+
+Needs: dsn
+
 ### Recorded Assumptions
 `constr~recorded-assumptions~1`
 
