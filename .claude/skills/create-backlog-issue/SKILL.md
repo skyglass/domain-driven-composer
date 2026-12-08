@@ -25,7 +25,9 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
    backlog number, and all its sections derived from the requirements and
    design. Never renumber other backlog files; if the issue should come
    earlier, say so and let the user decide.
-2. Report the backlog number, the slug, and its Dependencies, then stop.
+2. Add a `**Security:**` line to the issue's Design: the security areas it touches and the threats it must mitigate,
+   or "none" (`maintain-security-considerations`).
+3. Report the backlog number, the slug, and its Dependencies, then stop.
 
 ## Do not
 

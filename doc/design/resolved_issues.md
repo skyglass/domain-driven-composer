@@ -181,3 +181,13 @@ reference setup finished, and the plan follows its finished path for PostgreSQL 
 * S1: a database role per bounded context of the gateway (014.6).
 * Not pursued: separate brokers and enterprise backbones, document, key-value, and graph databases, and broker
   retention.
+
+## Decided: TLS in both directions, security considerations, and secret scanning (2026-12-08)
+
+* The test environment has its own CA, the shared PostgreSQL accepts TLS only, and the driver probe proves `verify-full`
+  on both sides of the relay (ADR-35, ADR-161, issue 012.2); issue 012 follows right after 012.2.
+* Token logins use Percona's validator with a database-only scope in place of the audience check (012.2).
+* Security requirements are documents of their own: `doc/design/security_considerations.md` with nine areas, threats as
+  `thrt~` items that mitigations cover, kept current by `maintain-security-considerations` and completed by 001.3.
+* gitleaks scans staged changes in the pre-commit hook and the branch's commits before a merge
+  (`constr~no-secrets-in-the-repository~1`); an OWASP ZAP baseline scan of the REST API goes to 001.5.

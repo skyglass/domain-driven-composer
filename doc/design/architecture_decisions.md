@@ -162,6 +162,7 @@ Needs: utest
 
 Covers:
 - `constr~personal-data-can-be-forgotten~1`
+- `thrt~secrets-or-personal-data-reach-a-log~1`
 
 #### ADR-157: The OpenAPI document comes from the controllers and their Javadoc
 `dsn~openapi-from-javadoc~1`
@@ -744,6 +745,8 @@ Status: proposed
 
 Covers:
 - `constr~database-neutral-core~1`
+- `thrt~channel-binding-is-downgraded~1`
+- `thrt~the-gateway-trusts-an-unknown-database~1`
 
 #### ADR-79: The PostgreSQL plugin targets PostgreSQL 18 and is pinned by study tests
 `dsn~postgresql-18-target~1`
@@ -1231,6 +1234,7 @@ Status: proposed
 
 Covers:
 - `constr~gateway-acts-for-no-one~1`
+- `thrt~gateway-acts-with-rights-of-its-own~1`
 
 #### ADR-59: The DBA provides every database identity
 `dsn~dba-provides-identities~1`
@@ -1305,6 +1309,7 @@ Status: proposed
 
 Covers:
 - `constr~gateway-acts-for-no-one~1`
+- `thrt~gateway-acts-with-rights-of-its-own~1`
 
 #### ADR-146: The grant snapshot is kept as events of the gateway
 `dsn~grant-snapshot-as-events~1`

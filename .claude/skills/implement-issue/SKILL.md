@@ -37,6 +37,9 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
    test (`enforce-architecture-rules`) or a build check (`AGENTS.md`,
    "Traceable decisions").
 
+   **Security, before any code:** answer the security areas for the change and record each new threat with its
+   mitigation (`maintain-security-considerations`).
+
    **Planning audit gate (ADR-12), before any code:** write the
    changeset's `## Planning Audit` in the format of
    `doc/developer_guide.md` ("Workflow handoff"): `Overall:`, `Sources

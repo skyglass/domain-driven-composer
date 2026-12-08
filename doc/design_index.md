@@ -19,6 +19,7 @@ This architecture follows a lightweight arc42 structure. The requirements are au
 * [Architecture Decisions](design/architecture_decisions.md)
 * [API Style Guide](design/api_style_guide.md) (ADR-24)
 * [Quality Requirements](design/quality_requirements.md)
+* [Security Considerations](design/security_considerations.md): threats, controls, and mitigations per area
 * [Risks and Technical Debt](design/risks_and_technical_debt.md)
 * [Domain Model and Specifications](design/domain/README.md), with the [context map](design/domain/context_map.md)
 * [Rewind Bank](demo/rewind-bank/README.md), the demo and driving example

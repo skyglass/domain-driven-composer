@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
+# No secret in a commit (constr~no-secrets-in-the-repository~1): gitleaks checks the staged changes.
+if ! command -v gitleaks > /dev/null; then
+    echo "gitleaks is missing: install it in ~/.local/bin (https://github.com/gitleaks/gitleaks/releases)." >&2
+    exit 1
+fi
+gitleaks git --staged --no-banner --redact .
 exec scripts/check-c4-arc42-oft-sync.sh

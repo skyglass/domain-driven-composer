@@ -112,3 +112,14 @@ Needs: feat
 | [`feat~replication~1`](design/domain/replication/feature.md) | [`req~replicate-replicable-schemas-to-subscribers~1`](design/domain/replication/requirements/replicate-replicable-schemas-to-subscribers/requirement.md) Replicate Replicable Schemas to Subscribers | `subscriber-applier` |
 |  | [`req~verify-every-replicated-transaction-by-its-checksum~1`](design/domain/replication/requirements/verify-every-replicated-transaction-by-its-checksum/requirement.md) Verify Every Replicated Transaction by Its Checksum | `transaction-checksum-verifier` |
 |  | [`req~promote-a-subscriber-when-the-reference-is-down~1`](design/domain/replication/requirements/promote-a-subscriber-when-the-reference-is-down/requirement.md) Promote a Subscriber When the Reference Is Down | `subscriber-promoter` |
+
+## Security Requirements
+
+The requirements that protect clients' data and logins, each in its bounded context with its scenarios; their threats
+and mitigations are in [Security Considerations](design/security_considerations.md).
+
+* [`req~open-sessions-with-the-clients-own-login~1`](design/domain/statement-intake/requirements/open-sessions-with-the-clients-own-login/requirement.md)
+* [`req~log-in-with-an-openid-token~1`](design/domain/access/requirements/log-in-with-an-openid-token/requirement.md)
+* [`req~check-the-provided-grants-at-readiness~1`](design/domain/access/requirements/check-the-provided-grants-at-readiness/requirement.md)
+* [`req~audit-administrator-actions~1`](design/domain/operations/requirements/audit-administrator-actions/requirement.md)
+* [`req~verify-every-replicated-transaction-by-its-checksum~1`](design/domain/replication/requirements/verify-every-replicated-transaction-by-its-checksum/requirement.md)

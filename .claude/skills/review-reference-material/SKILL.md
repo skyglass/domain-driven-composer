@@ -66,6 +66,9 @@ your suggestions" means apply directly.
 
 ## Apply
 
+* **Security:** a security idea in the material becomes a threat with its mitigation in the security considerations,
+  or a gap in the report (`maintain-security-considerations`).
+
 * **Gate first (ADR-39, `dsn~structure-only-when-it-pays-off~1`):** before applying any suggestion that adds a kind
   of item, a folder, a requirement split, or a marker scheme, answer its six questions in the report (precondition in
   the code, existing proof, gain, checked future claims, conventions, scope), and wait for the maintainer when one is

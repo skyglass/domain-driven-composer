@@ -244,6 +244,20 @@ Status: proposed
 
 Needs: dsn
 
+### No Secrets in the Repository
+`constr~no-secrets-in-the-repository~1`
+
+No password, token, key, or other secret is committed to the repository or given on a command line; secrets come
+through secret references (ADR-137), and every commit is scanned for them.
+
+Rationale:
+
+A committed secret is published with the repository and stays in its history (`AGENTS.md`, maintainer, 2026-12-08).
+
+Status: proposed
+
+Needs: dsn
+
 ### Recorded Assumptions
 `constr~recorded-assumptions~1`
 
