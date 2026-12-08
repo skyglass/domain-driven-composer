@@ -61,6 +61,6 @@ public final class PostgresqlOpenidImage {
     }
 
     private static boolean exists(final String name) {
-        return !DockerClientFactory.instance().client().listImagesCmd().withImageNameFilter(name).exec().isEmpty();
+        return !DockerClientFactory.instance().client().listImagesCmd().withReferenceFilter(name).exec().isEmpty();
     }
 }

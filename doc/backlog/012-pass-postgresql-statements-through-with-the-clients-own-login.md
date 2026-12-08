@@ -77,18 +77,23 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
 
 ## Planning Audit
 
-Overall: PENDING
+Overall: FAIL
 
-Sources read: none yet; the first workflow step of this issue completes the audit.
+Sources read: `AGENTS.md`, `PLAN.md`, this changeset, `doc/changesets/0.1.1/015-probe-which-protocol-postgresql-drivers-speak.md`,
+`doc/changesets/0.1.1/017-probe-postgresqls-openid-login.md`, `doc/experiments/driver-protocol.md`,
+`doc/experiments/postgresql-openid-login.md`, `doc/design/database_issues.md`, `doc/design/domain/use_cases.md`,
+`doc/backlog/007-save-and-load-an-aggregate-with-a-generated-repository.md`,
+`doc/backlog/011.1-declare-each-schemas-configuration-and-route-statements-by-it.md`; the trace targets in
+`doc/design/architecture_decisions.md` and `doc/design/domain/statement-intake/requirements/`.
 
 | Gate | Kind | Status | Why | Fix target |
 |---|---|---|---|---|
-| acceptance-criteria-traced | REQUIRED | PENDING | | |
-| trace-targets-exist | REQUIRED | PENDING | | |
-| dependencies-done | REQUIRED | PENDING | | |
-| open-questions-resolved | REQUIRED | PENDING | | |
-| scope-stays-in-bounds | FLAG | PENDING | | |
-| failure-paths-tested | FLAG | PENDING | | |
-| scales-without-architecture-change | FLAG | PENDING | | |
-| events-stay-the-source-of-truth | FLAG | PENDING | | |
-| built-as-the-gateways-own-client | FLAG | PENDING | | |
+| acceptance-criteria-traced | REQUIRED | FAIL | `AggregateTransactionIT` and the demo slice ("`bank-app` saves through the gateway") need the generated repository of `save-and-load-an-aggregate-with-a-generated-repository` (007), which the delivery order of `PLAN.md` puts after this issue | maintainer: move the criterion and the demo slice to 007, or let this issue's demo slice be `bank-app`'s plain JDBC statements |
+| trace-targets-exist | REQUIRED | PASS | all six exist | |
+| dependencies-done | REQUIRED | FAIL | `declare-each-schemas-configuration-and-route-statements-by-it` (011.1) is still in the backlog | maintainer: implement 011.1 first, or drop the dependency and relay to one configured reference database until 011.1 |
+| open-questions-resolved | REQUIRED | PASS | none open in `doc/design/open_issues.md` | |
+| scope-stays-in-bounds | FLAG | FLAG | `GatewayApplicationIT` exists already; the task means adding a protocol session to it | this changeset's task wording |
+| failure-paths-tested | FLAG | PASS | wrong CA or host name, a default login in `gateway` mode, a cancel, an error | |
+| scales-without-architecture-change | FLAG | PASS | sessions on virtual threads with a per-instance limit; no session state beyond the connection | |
+| events-stay-the-source-of-truth | FLAG | PASS | no state of the gateway is added | |
+| built-as-the-gateways-own-client | FLAG | PASS | no lifecycle is added; `ClientSession` stays a connection's lifecycle | |

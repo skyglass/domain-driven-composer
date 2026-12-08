@@ -22,8 +22,8 @@ import org.junit.jupiter.api.Test;
  */
 class OwaspMappingArchitectureTest {
     static final List<String> CATEGORIES = Stream.concat(
-            IntStream.rangeClosed(1, 10).mapToObj(number -> "A%02d:2021".formatted(number)),
-            IntStream.rangeClosed(1, 10).mapToObj(number -> "API%d:2023".formatted(number))).toList();
+            IntStream.rangeClosed(1, 10).mapToObj("A%02d:2021"::formatted),
+            IntStream.rangeClosed(1, 10).mapToObj("API%d:2023"::formatted)).toList();
     private static final Pattern ROW = Pattern.compile(
             "(?m)^\\| ((?:A\\d{2}:2021|API\\d{1,2}:2023)[^|]*) \\| \\[[^]]+]\\(security/([a-z_]+)\\.md\\) \\| ([^|]*) \\| (.*) \\|$");
     private static final Pattern THREAT = Pattern.compile("`(thrt~[a-z0-9-]+~\\d+)`");

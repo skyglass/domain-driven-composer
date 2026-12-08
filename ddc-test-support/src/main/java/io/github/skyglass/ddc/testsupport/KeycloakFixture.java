@@ -65,6 +65,9 @@ public final class KeycloakFixture {
     private static final Duration STARTUP_TIMEOUT = Duration.ofMinutes(3);
     private static final String PINNED_KEY = "test-pinned-rsa";
     private static final String FORM = "application/x-www-form-urlencoded";
+    /** The form field of a person's password, and the grant type that sends one. */
+    private static final String PASSWORD = "password";
+    private static final Pattern FORM_ACTION = Pattern.compile("<form[^>]*action=\"([^\"]+)\"");
     private static final Pattern ID = Pattern.compile("\"id\":\"([^\"]+)\"");
     private static final List<String> SECRETS = List.of("BANK_APP_SECRET", "PAYMENTS_FEED_SECRET",
             "STATEMENT_WORKER_SECRET", "REPORTING_JOB_SECRET", "DDC_GATEWAY_ADMISSION_SECRET", "ADA_PASSWORD",
@@ -182,27 +185,30 @@ public final class KeycloakFixture {
         final Map<String, String> cookies = new TreeMap<>();
         HttpResponse<String> page = browse(realm() + "/device?user_code=" + URLEncoder.encode(userCode,
                 StandardCharsets.UTF_8), null, cookies);
-        for (int step = 0; step < 8; step++) {
-            final Matcher form = Pattern.compile("<form[^>]*action=\"([^\"]+)\"").matcher(page.body());
-            if (!form.find()) {
-                break;
-            }
+        Matcher form = FORM_ACTION.matcher(page.body());
+        Map<String, String> fields = deviceFormFields(page.body(), userCode, person);
+        for (int step = 0; step < 8 && form.find() && !fields.isEmpty(); step++) {
             final String action = page.uri().resolve(form.group(1).replace("&amp;", "&")).toString();
-            final Map<String, String> fields = new TreeMap<>();
-            if (page.body().contains("name=\"username\"")) {
-                fields.put("username", person);
-                fields.put("password", password(person));
-                fields.put("credentialId", "");
-            } else if (page.body().contains("name=\"accept\"")) {
-                fields.put("accept", "Yes");
-            } else if (page.body().contains("name=\"device_user_code\"")) {
-                fields.put("device_user_code", userCode);
-            } else {
-                break;
-            }
             page = browse(action, encode(fields), cookies);
+            form = FORM_ACTION.matcher(page.body());
+            fields = deviceFormFields(page.body(), userCode, person);
         }
         return page.body().replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").strip();
+    }
+
+    /** @return the fields that a person fills in on this page of the device flow, none on its last page */
+    private static Map<String, String> deviceFormFields(final String page, final String userCode, final String person) {
+        final Map<String, String> fields = new TreeMap<>();
+        if (page.contains("name=\"username\"")) {
+            fields.put("username", person);
+            fields.put(PASSWORD, password(person));
+            fields.put("credentialId", "");
+        } else if (page.contains("name=\"accept\"")) {
+            fields.put("accept", "Yes");
+        } else if (page.contains("name=\"device_user_code\"")) {
+            fields.put("device_user_code", userCode);
+        }
+        return fields;
     }
 
     private HttpResponse<String> browse(final String url, final String form, final Map<String, String> cookies) {
@@ -368,7 +374,7 @@ public final class KeycloakFixture {
     private static String adminToken(final String server) {
         return field(send(HttpRequest.newBuilder(URI.create(tokenEndpointOf(server + "/realms/master")))
                 .header(CONTENT_TYPE, FORM).POST(HttpRequest.BodyPublishers.ofString(encode(Map.of("grant_type",
-                        "password", "client_id", "admin-cli", "username", ADMIN, "password", secret(ADMIN)))))
+                        PASSWORD, "client_id", "admin-cli", "username", ADMIN, PASSWORD, secret(ADMIN)))))
                 .build()), "access_token");
     }
 
