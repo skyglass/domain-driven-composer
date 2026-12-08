@@ -123,8 +123,10 @@ trace with fewer needs:
 
 * New items use `Status: proposed`. A proposed `dsn` declares only `Covers`, no `Needs`.
 * A proposed scenario declares `# Covers:` but no `# Needs:`, and its feature file is tagged `@pending`.
-* Requirements declare `Needs: scn` from the start. A decision is only for a technical decision the client does not
-  see; it never covers a requirement.
+* Requirements declare `Needs: scn` from the start. Every trace item traces upward and carries its evidence by
+  ADR-166 (requirements, constraints, threats, decisions, covered needs, evidence types, no cycles, no tags at a
+  `req~`), each rule checked by `TraceRulesArchitectureTest`; the requirement folders follow ADR-9 and the security
+  assessment ADR-163 (`AGENTS.md`, "Requirements, threats, and decisions").
 
 The changeset that implements an item does the following in the same pull request:
 
@@ -179,9 +181,11 @@ A developer never edits generated code; to change it, change the annotations or 
   `config/keycloak/realm-ddc.json` and the image `config/keycloak/compose.yml` pins (`KeycloakImage`). Every test JVM
   finds it by its name `ddc-test-keycloak` and a label with the hash of its configuration; a changed realm file,
   image, or environment replaces it. It is on `ddc_test_network` as `keycloak`, its tokens name the issuer
-  `http://keycloak:8080/realms/ddc`, and every container signs with the same pinned key. A test that needs a subject or
-  failed logins of its own creates an account (`newAccount`) and deletes it afterwards. Tests that use it are tagged
-  `Keycloak`.
+  `https://keycloak:8443/realms/ddc` (HTTPS with the test CA's certificate, as libpq's device flow requires; a container
+  that talks to it trusts the CA with `update-ca-certificates`), and every container signs with the same pinned key. A
+  container it finds whose port no longer answers is replaced. A test that needs a subject or failed logins of its own
+  creates an account (`newAccount`) and deletes it afterwards; `approveDevice` approves a device code as a person of
+  the realm. Tests that use it are tagged `Keycloak`.
 * `VaultFixture.start(...)` starts a Vault of the test's own on the same network, under an alias of its own
   (`networkUri()`); tests that start it are tagged `ReverseProxy`.
 * A test isolates by unique names (roles, schemas, aggregates), removes only what it created, and never touches the

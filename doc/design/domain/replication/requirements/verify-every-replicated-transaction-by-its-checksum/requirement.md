@@ -9,4 +9,4 @@ Status: proposed
 Covers:
 - `feat~replication~1`
 
-Needs: scn
+Needs: scn, thrt

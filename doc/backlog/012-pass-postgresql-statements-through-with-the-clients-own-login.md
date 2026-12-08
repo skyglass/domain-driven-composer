@@ -13,8 +13,9 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
 * The generated repositories and any SQL tool work through the gateway unchanged.
 * The protocol is served by a protocol connector of the instance's Jetty server, a `ConnectionFactory` on its own port
   (`ddc.gateway.protocol.port`, 5432 by default) that answers `SSLRequest` and direct TLS with the reference database's own certificate and key
-  (`ddc.gateway.protocol.keystore-file`, a PKCS12 key store that names the gateway's host too; its password a secret
-  reference, ADR-137), so SCRAM channel binding passes through (ADR-161, DB-1). Traefik reaches it
+  (`ddc.gateway.protocol.keystore`, a PKCS12 key store that names the gateway's host too, read from Vault like its
+  password through secret references, ADR-137), so SCRAM channel binding passes through (ADR-161, DB-1); towards
+  PostgreSQL it verifies the database's certificate with `verify-full` against `ddc.gateway.protocol.upstream-trust`. Traefik reaches it
   through a TCP entry point with TLS passed through (ADR-133).
 * The protocol connector has its own virtual-thread pool and at most `ddc.gateway.protocol.max-sessions` (10,000)
   sessions per instance, apart from Jetty's request limit, so idle JDBC pool connections never block readiness. During
@@ -23,17 +24,25 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
 ## Dependencies
 
 * `declare-each-schemas-configuration-and-route-statements-by-it`
+* `save-and-load-an-aggregate-with-a-generated-repository`
 * `probe-which-protocol-postgresql-drivers-speak`
 * `read-every-secret-through-secret-references-from-vault`
 
 ## Demo Slice (Rewind Bank)
 
-`@component`: `bank-app` saves through the gateway with its own login.
+`@component`: `bank-app` saves through the gateway with its own login, with the generated repository of
+`save-and-load-an-aggregate-with-a-generated-repository`, which now comes first (maintainer, 2026-12-08).
 
 ## Acceptance Criteria
 
 * The scenarios of `statement-forwarder` and `client-session-opener` pass with the PostgreSQL JDBC driver and `psql`.
 * `AggregateTransactionIT` passes through the gateway.
+* `StatementRoundTripIT` runs the JDBC driver, psycopg, pgx, and `psql` through the gateway with `verify-full` on both
+  sides, on the first Testcontainers and Compose setups: simple and prepared statements, batches and pipelines, `COPY`,
+  a cancel, and an error each return what a direct connection returns (maintainer, 2026-12-08).
+* The gateway refuses a database whose certificate does not match its CA or host name, with an error code and a
+  mitigation, and readiness names it; a key store rotated in Vault is used by the next session without a restart
+  (ADR-161).
 * The JDBC driver and `psql` log in through the gateway with their default `channel_binding` and with
   `channel_binding=require` in `database` mode, and with `channel_binding=disable` in `gateway` mode, where a default
   login is refused with an error code whose mitigation names `channel_binding=disable` and token logins (ADR-161).
@@ -70,18 +79,23 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
 
 ## Planning Audit
 
-Overall: PENDING
+Overall: FAIL
 
-Sources read: none yet; the first workflow step of this issue completes the audit.
+Sources read: `AGENTS.md`, `PLAN.md`, this changeset, `doc/changesets/0.1.1/015-probe-which-protocol-postgresql-drivers-speak.md`,
+`doc/changesets/0.1.1/017-probe-postgresqls-openid-login.md`, `doc/experiments/driver-protocol.md`,
+`doc/experiments/postgresql-openid-login.md`, `doc/design/database_issues.md`, `doc/design/domain/use_cases.md`,
+`doc/backlog/007-save-and-load-an-aggregate-with-a-generated-repository.md`,
+`doc/backlog/011.1-declare-each-schemas-configuration-and-route-statements-by-it.md`; the trace targets in
+`doc/design/architecture_decisions.md` and `doc/design/domain/statement-intake/requirements/`.
 
 | Gate | Kind | Status | Why | Fix target |
 |---|---|---|---|---|
-| acceptance-criteria-traced | REQUIRED | PENDING | | |
-| trace-targets-exist | REQUIRED | PENDING | | |
-| dependencies-done | REQUIRED | PENDING | | |
-| open-questions-resolved | REQUIRED | PENDING | | |
-| scope-stays-in-bounds | FLAG | PENDING | | |
-| failure-paths-tested | FLAG | PENDING | | |
-| scales-without-architecture-change | FLAG | PENDING | | |
-| events-stay-the-source-of-truth | FLAG | PENDING | | |
-| built-as-the-gateways-own-client | FLAG | PENDING | | |
+| acceptance-criteria-traced | REQUIRED | PASS | `AggregateTransactionIT` through the gateway and the demo slice stay here: 007, with the generated repository, now comes first (maintainer, 2026-12-08) | |
+| trace-targets-exist | REQUIRED | PASS | all six exist | |
+| dependencies-done | REQUIRED | FAIL | `declare-each-schemas-configuration-and-route-statements-by-it` (011.1) is still in the backlog; it comes first (maintainer, 2026-12-08) | passes once 011.1 is completed |
+| open-questions-resolved | REQUIRED | PASS | none open in `doc/design/open_issues.md` | |
+| scope-stays-in-bounds | FLAG | FLAG | `GatewayApplicationIT` exists already; the task means adding a protocol session to it | this changeset's task wording |
+| failure-paths-tested | FLAG | PASS | wrong CA or host name, a default login in `gateway` mode, a cancel, an error | |
+| scales-without-architecture-change | FLAG | PASS | sessions on virtual threads with a per-instance limit; no session state beyond the connection | |
+| events-stay-the-source-of-truth | FLAG | PASS | no state of the gateway is added | |
+| built-as-the-gateways-own-client | FLAG | PASS | no lifecycle is added; `ClientSession` stays a connection's lifecycle | |

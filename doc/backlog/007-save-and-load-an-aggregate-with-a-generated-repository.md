@@ -30,6 +30,8 @@ Generate a domain repository per aggregate that saves new events, the state, and
   fails on the fee's insert and leaves no event, no change of state or version, no outbox row, and no idempotency key,
   and its retry with the same key takes effect once; a transfer between two of Anna's accounts that fails on the credit
   leaves the debited account unchanged (ADR-105).
+* `AggregateTransactionIT` passes directly against PostgreSQL; through the gateway it is proven by
+  `pass-postgresql-statements-through-with-the-clients-own-login`.
 * The demo slice works at its test level, and its scenarios are no longer `@pending`.
 
 ## Tasks

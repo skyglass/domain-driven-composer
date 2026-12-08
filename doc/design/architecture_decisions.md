@@ -162,6 +162,7 @@ Needs: utest
 
 Covers:
 - `constr~personal-data-can-be-forgotten~1`
+- `thrt~secrets-or-personal-data-reach-a-log~1`
 
 #### ADR-157: The OpenAPI document comes from the controllers and their Javadoc
 `dsn~openapi-from-javadoc~1`
@@ -514,6 +515,7 @@ Status: proposed
 
 Covers:
 - `constr~database-neutral-core~1`
+- `thrt~a-client-exhausts-the-gateways-resources~1`
 
 #### ADR-144: Long reads run asynchronously, with results kept for the client's role
 `dsn~asynchronous-queries-with-expiring-results~1`
@@ -709,6 +711,15 @@ gateway unchanged: a client keeps its driver's defaults, also `channel_binding=r
 certificate names the gateway's host as well as the database's, and both rotate together; the key store and its
 password come from secret references (ADR-137).
 
+**Both directions (maintainer, 2026-12-08):** the key store is one Vault field holding the PKCS12 file
+(`ddc.gateway.protocol.keystore`, a secret reference like its password), read again when it rotates. Towards PostgreSQL
+the gateway is a TLS client with `verify-full`: it checks the database's certificate against the database's CA and its
+host name, with the CA certificate from `ddc.gateway.protocol.upstream-trust`, also a secret reference, which is not
+secret but is kept from tampering and rotates the same way. A database whose certificate does not match is refused
+with an error code and a mitigation, and readiness names the database. The gateway logs in with each client's own
+login (ADR-58) and presents no client certificate of its own; client certificates for its synchronization user wait
+until a database requires them.
+
 `ddc.gateway.protocol.certificate` chooses the mode, shown in health: `database` (the default, for a database whose key
 its operator holds) or `gateway` (the gateway's own certificate, for a managed database such as Amazon RDS, Cloud SQL,
 or Azure Database for PostgreSQL, whose provider never hands out the server's key, `constr~managed-postgresql-supported~1`).
@@ -735,6 +746,8 @@ Status: proposed
 
 Covers:
 - `constr~database-neutral-core~1`
+- `thrt~channel-binding-is-downgraded~1`
+- `thrt~the-gateway-trusts-an-unknown-database~1`
 
 #### ADR-79: The PostgreSQL plugin targets PostgreSQL 18 and is pinned by study tests
 `dsn~postgresql-18-target~1`
@@ -1082,6 +1095,126 @@ Status: proposed
 Covers:
 - `constr~event-sourcing-integrity~1`
 
+#### ADR-163: Security requirements and threats are a traced assessment of nine documents
+`dsn~security-assessment-documents~1`
+
+The security assessment is nine documents in `doc/design/security/`, one per area, linked from
+`doc/design/security_considerations.md` (maintainer, 2026-12-08). Each answers `Yes.` or `No.` with the reason, then has
+`## Main Threats` (each a `### <Threat>` heading with its `thrt~` ID, one sentence, its threat-model row, `Status`,
+`Covers` with what it endangers, and `Needs: dsn`), `## Required Controls`, `## Mitigations` (a table of each threat and its decisions), and
+`## Residual Risk and Open Threats`. A threat without a decision yet is an open threat with its backlog slug, not a
+`thrt~` item. `doc/design/security/threat_model.md` is the table of what each compromise can reach.
+`SecurityAssessmentArchitectureTest` checks the answers, the sections, `Needs: dsn`, the mitigation tables, and that
+threats are defined nowhere else; the trace checks that every threat is covered by a decision.
+
+Status: draft
+
+Needs: utest, dsn
+
+Covers:
+- `constr~every-change-is-security-assessed~1`
+
+#### ADR-164: Token logins need a database-only scope
+`dsn~database-only-scope-for-token-logins~1`
+
+`pg_hba.conf`'s `oauth` line requires the scope `ddc-database`, which the realm grants only to clients that may log in
+to the database, because the chosen validator does not check a token's audience (`probe-postgresqls-openid-login`,
+maintainer, 2026-12-08). A token without the scope is refused.
+
+Status: proposed
+
+Covers:
+- `thrt~a-token-issued-for-another-purpose-logs-in~1`
+
+#### ADR-165: Every commit is scanned for secrets
+`dsn~secret-scan-of-every-commit~1`
+
+The pre-commit hook scans the staged changes with gitleaks, and `scripts/local-ci.sh` scans the branch's own commits
+before a merge; a finding stops the commit or the merge. A false positive is recorded in `.gitleaksignore` only with
+the maintainer's confirmation and its reason (maintainer, 2026-12-08). `SecretScanArchitectureTest` checks that the
+hook and the pre-merge step run the scan, and that every ignored finding has its reason.
+
+Status: draft
+
+Needs: utest
+
+Covers:
+- `thrt~a-secret-is-committed-to-the-repository~1`
+- `constr~no-secrets-in-the-repository~1`
+
+#### ADR-166: Every trace item traces upward and carries its evidence
+`dsn~every-decision-and-threat-traces-upward~1`
+
+No decision and no threat is created out of nowhere (maintainer, 2026-12-08). The rules, each with its own test
+method in `TraceRulesArchitectureTest` unless named otherwise:
+
+| Rule | Enforced by |
+|---|---|
+| Every decision covers at least one requirement, constraint, threat, or broader ADR it serves, from the start, even while proposed | `everyDecisionCoversWhatItServes` |
+| Every threat covers the security requirement, constraint, or ADR it endangers, and needs a decision (`Needs: dsn`) | `everyThreatCoversWhatItEndangersAndNeedsADecision`, with ADR-163 |
+| A constraint is a root item: it covers nothing and needs a decision | `everyConstraintIsARootThatNeedsADecision` |
+| A covered item lists the covering type (`dsn`, `thrt`) in its `Needs`, also a proposed ADR | `everyCoveredItemListsTheCoveringType`, and the trace's unwanted-coverage check |
+| A draft or approved ADR needs at least one of `utest` or `itest`; a proposed ADR has no evidence needs | `aDraftOrApprovedDecisionNeedsATestTypeAndAProposedOneNoEvidence` |
+| `impl` only where production code carries the decision, next to the narrowest method that does, never as a placeholder; a rule ArchUnit enforces across all code needs only `utest` | the trace fails on an `impl` need without its tag; no test can tell a real carrier from a placeholder, so placing the tag is the review "Evidence of an ADR" in `enforce-architecture-rules` |
+| No chain of ADRs covering ADRs forms a cycle; the broad ADRs at the top cover a requirement or a constraint | `noChainOfDecisionsFormsACycle`, and the trace |
+| A requirement is proven by its scenarios; code and test tags never point at a `req~` | `noCodeOrTestTagPointsAtARequirement` |
+| Every ADR and constraint has a stable ID and a status, and a draft one names its evidence | `DesignRecordsArchitectureTest` |
+
+The requirement folders are ADR-9's, the security assessment ADR-163's, and the secret scan ADR-165's, each with its
+own test. `AGENTS.md`, the developer guide, and the skills refer to these ADRs instead of restating the rules.
+
+Status: draft
+
+Needs: utest
+
+Covers:
+- `constr~architecture-decision-evidence~1`
+
+#### ADR-167: Every OWASP category is mapped to its assessment area
+`dsn~owasp-categories-mapped-to-the-assessment~1`
+
+Every category of the OWASP Top 10 (2021) and of the OWASP API Security Top 10 (2023) is a row of the OWASP review in
+`doc/design/security_considerations.md`: the assessment area that answers it, its threats, and its open threats with
+the backlog issue that owns them, or the reason it does not apply (maintainer, 2026-12-08). It refines the security
+assessment. `OwaspMappingArchitectureTest` checks that every category has its row, that its area exists, that every
+threat it names is defined in an assessment document, and that every open threat names an existing backlog issue.
+
+Status: draft
+
+Needs: utest
+
+Covers:
+- `dsn~security-assessment-documents~1`
+
+#### ADR-168: A security finding becomes a threat with its decision
+`dsn~security-findings-become-threats~1`
+
+A finding of gitleaks, Grype, SonarQube (an issue or a hotspot), zizmor, or a ZAP scan that the maintainer does not
+confirm as a false positive is a security concern, not only a fix (maintainer, 2026-12-08). It becomes a threat named
+after what goes wrong, in its assessment area, with the decision that fixes or mitigates it in that area's mitigations
+table, and a security requirement with scenarios when a client can observe it. A fix that comes later makes it an open
+threat naming the backlog issue; an accepted risk needs the maintainer's confirmation; the commit that fixes a finding
+names its threat. No test sees a finding, so the rule is kept by the security audit of `merge-current-pr` (step 2),
+and the ADR stays proposed.
+
+Status: proposed
+
+Covers:
+- `dsn~security-assessment-documents~1`
+
+#### ADR-169: The gateway ends a token session when its token can no longer be renewed
+`dsn~gateway-ends-token-sessions~1`
+
+PostgreSQL checks a token only at login (`probe-postgresqls-openid-login`), so the gateway ends a token session itself
+when its token expires without renewal, and when the admission check refuses the client or the person; the client sees
+an error code whose mitigation says to log in again (maintainer, 2026-12-08). It is decided in
+`log-in-with-an-openid-token-through-the-postgresql-protocol`.
+
+Status: proposed
+
+Covers:
+- `thrt~a-token-session-outlives-its-token~1`
+
 #### ADR-112: Deadlines are events of the aggregate's own stream
 `dsn~durable-deadlines~1`
 
@@ -1222,6 +1355,7 @@ Status: proposed
 
 Covers:
 - `constr~gateway-acts-for-no-one~1`
+- `thrt~gateway-acts-with-rights-of-its-own~1`
 
 #### ADR-59: The DBA provides every database identity
 `dsn~dba-provides-identities~1`
@@ -1251,12 +1385,14 @@ PostgreSQL authorizes; the authorization server issues tokens and admits (mainta
 token is forwarded to PostgreSQL 18 with SASL OAUTHBEARER, where a validator module checks it and `pg_ident.conf` maps
 its subject to the client's role, whose grants decide; a driver without OAUTHBEARER passes the token as its password,
 and the gateway forwards it as OAUTHBEARER. The gateway checks the token's signature, issuer, and expiry as extra proof
-that can only refuse, not its audience, which is PostgreSQL's to check, and learns the client's role from the session
+that can only refuse, not its audience: the validator checks none, so the scope `ddc-database` admits a token to
+the database (ADR-164); it learns the client's role from the session
 (`current_user`). `ddc-identity-spi` keeps the provider replaceable; `ddc-identity-keycloak` is the first. Keycloak
 also serves what PostgreSQL cannot: the gateway's own identity, the administration API's roles (ADR-148), and the
 admission of clients (ADR-145). The REST API runs on Jetty behind Traefik with HTTP/2 (ADR-132, ADR-133) and validates
-the same realm's tokens; a token of the REST API's audience is refused on the protocol. Without an identity plugin, only
-forwarded password logins are accepted. The probe `probe-postgresqls-openid-login` decides the validator module.
+the same realm's tokens; a token of the REST API is refused on the protocol, since it lacks the scope `ddc-database`. Without an identity plugin, only
+forwarded password logins are accepted. The probe `probe-postgresqls-openid-login` chose Percona's
+`pg_oidc_validator` (Apache-2.0); PostgreSQL checks a token only at login (`doc/experiments/postgresql-openid-login.md`).
 
 Status: proposed
 
@@ -1296,6 +1432,7 @@ Status: proposed
 
 Covers:
 - `constr~gateway-acts-for-no-one~1`
+- `thrt~gateway-acts-with-rights-of-its-own~1`
 
 #### ADR-146: The grant snapshot is kept as events of the gateway
 `dsn~grant-snapshot-as-events~1`
@@ -1372,6 +1509,7 @@ Status: proposed
 
 Covers:
 - `constr~horizontal-scalability~1`
+- `thrt~a-client-exhausts-the-gateways-resources~1`
 
 #### ADR-107: The JDBC driver delegates to the plugin's driver
 `dsn~jdbc-driver-delegates-to-plugin~1`
@@ -1566,6 +1704,7 @@ Status: proposed
 
 Covers:
 - `constr~event-sourcing-integrity~1`
+- `thrt~a-replicated-transaction-is-altered~1`
 
 #### ADR-121: The gateway's lifecycles are actors, each owned by one instance
 `dsn~gateway-lifecycles-as-actors~1`
@@ -1659,7 +1798,7 @@ runner and its trace before the first use case's scenario.
 
 Status: draft
 
-Needs: impl, scn
+Needs: scn, utest
 
 Covers:
 - `constr~cucumber-executable-specifications~1`
@@ -1677,7 +1816,7 @@ Covers:
 #### ADR-9: Requirements and scenarios are filed by feature, requirement, and use case
 `dsn~specifications-filed-by-feature-requirement-use-case~1`
 
-`doc/design/domain/<context>/requirements/<requirement>/<use-case>/scenarios.feature`, indexed by `doc/system_requirements.md` and each `feature.md`; `SpecificationLayoutTest` keeps index and folders the same.
+`doc/design/domain/<context>/requirements/<requirement>/<use-case>/scenarios.feature`, indexed by `doc/system_requirements.md` and each `feature.md`; `SpecificationLayoutTest` keeps index and folders the same. A product-wide requirement lives in `doc/design/domain/requirements/global/<requirement>/` and covers `feat~domain-driven-composer~1`; a security requirement that no context owns lives in `doc/design/domain/requirements/security/<requirement>/` and is listed under "Security Requirements" in `doc/system_requirements.md` (maintainer, 2026-12-08); `SpecificationLayoutTest` checks both groups.
 
 Status: draft
 
@@ -1813,12 +1952,19 @@ Vault, or another container of their own. `ddc-test-support` provides the framew
 The container is started before any `exposeHostPorts`, because port forwarding changes the reuse hash. Tests isolate
 by unique names of their own users, roles, and schemas.
 
+The shared container accepts TLS only (`hostssl` in its `pg_hba.conf`, plain text rejected), with a certificate of
+`TestCertificateAuthority`, a CA created once per machine under a lock and renewed before it expires; its certificate
+names every host a test reaches PostgreSQL or the gateway by, so drivers and the gateway verify it with `verify-full`
+as in production (ADR-161, maintainer, 2026-12-08). The shared fixtures pass the CA and the key as `file:` secret
+references; a test of its own reads them from Vault.
+
 Status: draft
 
 Needs: impl, utest, itest
 
 Covers:
 - `constr~changeset-driven-development~1`
+- `thrt~the-gateway-trusts-an-unknown-database~1`
 
 #### ADR-36: C4 diagrams are traceable structural evidence
 `dsn~c4-diagrams-as-evidence~1`

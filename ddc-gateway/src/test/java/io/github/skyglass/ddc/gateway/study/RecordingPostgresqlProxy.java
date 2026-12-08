@@ -32,7 +32,9 @@ import javax.net.ssl.X509TrustManager;
 /**
  * A proxy for the driver probe that stands where the gateway will stand: it terminates the driver's TLS with its own
  * self-signed certificate, after an {@code SSLRequest} or directly with the ALPN protocol {@code postgresql}, opens its
- * own connection to PostgreSQL, over TLS or in plain text, and records the plain bytes of both directions.
+ * own connection to PostgreSQL, over TLS or in plain text, and records the plain bytes of both directions. In the
+ * verified mode it verifies PostgreSQL's certificate against a CA and an expected host name, as the gateway must
+ * (ADR-161).
  */
 final class RecordingPostgresqlProxy implements AutoCloseable {
     static final int SSL_REQUEST = 80_877_103;
@@ -44,6 +46,8 @@ final class RecordingPostgresqlProxy implements AutoCloseable {
     private final String upstreamHost;
     private final int upstreamPort;
     private final boolean upstreamTls;
+    private final String upstreamName;
+    private final boolean upstreamVerified;
     private final ServerSocket server;
     private final SSLContext serverTls;
     private final SSLContext upstreamContext;
@@ -53,15 +57,26 @@ final class RecordingPostgresqlProxy implements AutoCloseable {
     private volatile String label = "unlabelled";
 
     private RecordingPostgresqlProxy(final String upstreamHost, final int upstreamPort, final boolean upstreamTls,
-            final ServerSocket server, final SSLContext serverTls, final String certificatePem)
-            throws GeneralSecurityException {
+            final ServerSocket server, final SSLContext serverTls, final String certificatePem,
+            final Verification verification) throws GeneralSecurityException, IOException {
         this.upstreamHost = upstreamHost;
         this.upstreamPort = upstreamPort;
         this.upstreamTls = upstreamTls;
         this.server = server;
         this.serverTls = serverTls;
-        this.upstreamContext = trustAll();
+        this.upstreamVerified = verification != null;
+        this.upstreamName = verification == null ? upstreamHost : verification.expectedHost();
+        this.upstreamContext = verification == null ? trustAll() : trusting(verification.caCertificate());
         this.certificatePem = certificatePem;
+    }
+
+    /**
+     * How the proxy verifies PostgreSQL's certificate (ADR-161).
+     *
+     * @param caCertificate the PEM file of the CA that signed PostgreSQL's certificate
+     * @param expectedHost  the host name the certificate must name
+     */
+    record Verification(Path caCertificate, String expectedHost) {
     }
 
     /**
@@ -86,12 +101,18 @@ final class RecordingPostgresqlProxy implements AutoCloseable {
      * @return a started proxy, listening on every interface on a free port
      */
     static RecordingPostgresqlProxy start(final String upstreamHost, final int upstreamPort, final Path keystore,
-            final String password) throws IOException, GeneralSecurityException {
-        return start(upstreamHost, upstreamPort, true, keystore, password);
+            final String password, final Verification verification) throws IOException, GeneralSecurityException {
+        return start(upstreamHost, upstreamPort, true, keystore, password, verification);
     }
 
     private static RecordingPostgresqlProxy start(final String upstreamHost, final int upstreamPort,
             final boolean upstreamTls, final Path keystore, final String password)
+            throws IOException, GeneralSecurityException {
+        return start(upstreamHost, upstreamPort, upstreamTls, keystore, password, null);
+    }
+
+    private static RecordingPostgresqlProxy start(final String upstreamHost, final int upstreamPort,
+            final boolean upstreamTls, final Path keystore, final String password, final Verification verification)
             throws IOException, GeneralSecurityException {
         final KeyStore store = KeyStore.getInstance("PKCS12");
         try (InputStream input = Files.newInputStream(keystore)) {
@@ -101,14 +122,14 @@ final class RecordingPostgresqlProxy implements AutoCloseable {
         keys.init(store, password.toCharArray());
         final SSLContext serverTls = SSLContext.getInstance("TLS");
         serverTls.init(keys.getKeyManagers(), null, new SecureRandom());
-        final X509Certificate certificate = (X509Certificate) store.getCertificate("proxy");
+        final X509Certificate certificate = (X509Certificate) store.getCertificate(store.aliases().nextElement());
         final String pem = "-----BEGIN CERTIFICATE-----\n"
                 + Base64.getMimeEncoder(64, "\n".getBytes(StandardCharsets.US_ASCII)).encodeToString(
                         certificate.getEncoded())
                 + "\n-----END CERTIFICATE-----\n";
         final ServerSocket server = new ServerSocket(0, 50, InetAddress.getByName("0.0.0.0"));
         final RecordingPostgresqlProxy proxy = new RecordingPostgresqlProxy(upstreamHost, upstreamPort, upstreamTls,
-                server, serverTls, pem);
+                server, serverTls, pem, verification);
         Thread.ofVirtual().name("probe-proxy-accept").start(proxy::accept);
         return proxy;
     }
@@ -252,8 +273,18 @@ final class RecordingPostgresqlProxy implements AutoCloseable {
             throw new IOException("PostgreSQL refused TLS to the proxy.");
         }
         final SSLSocket tls = (SSLSocket) this.upstreamContext.getSocketFactory().createSocket(plain,
-                this.upstreamHost, this.upstreamPort, true);
-        tls.startHandshake();
+                this.upstreamName, this.upstreamPort, true);
+        if (this.upstreamVerified) {
+            final SSLParameters parameters = tls.getSSLParameters();
+            parameters.setEndpointIdentificationAlgorithm("HTTPS");
+            tls.setSSLParameters(parameters);
+        }
+        try {
+            tls.startHandshake();
+        } catch (final IOException exception) {
+            recording.note("PostgreSQL's certificate refused: " + exception.getMessage());
+            throw exception;
+        }
         recording.upstreamTls(true);
         return tls;
     }
@@ -296,6 +327,21 @@ final class RecordingPostgresqlProxy implements AutoCloseable {
     }
 
     /** The probe's PostgreSQL signs with the image's self-signed certificate; the probe proxy accepts it. */
+    private static SSLContext trusting(final Path caCertificate) throws GeneralSecurityException, IOException {
+        final KeyStore trusted = KeyStore.getInstance("PKCS12");
+        trusted.load(null, null);
+        try (InputStream input = Files.newInputStream(caCertificate)) {
+            trusted.setCertificateEntry("ca", java.security.cert.CertificateFactory.getInstance("X.509")
+                    .generateCertificate(input));
+        }
+        final javax.net.ssl.TrustManagerFactory trust = javax.net.ssl.TrustManagerFactory.getInstance(
+                javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm());
+        trust.init(trusted);
+        final SSLContext context = SSLContext.getInstance("TLS");
+        context.init(null, trust.getTrustManagers(), new SecureRandom());
+        return context;
+    }
+
     private static SSLContext trustAll() throws GeneralSecurityException {
         final X509TrustManager trustManager = new X509TrustManager() {
             @Override

@@ -7,6 +7,7 @@ import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -26,6 +27,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.skyglass.ddc.testsupport.SharedTestDatabase;
+import io.github.skyglass.ddc.testsupport.TestCertificateAuthority;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -43,6 +45,11 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * steps through {@link RecordingPostgresqlProxy}, which stands where the gateway will stand, once with TLS and once in
  * plain text to PostgreSQL. The results and transcripts go to {@code target/driver-protocol/}, and from there to
  * {@code doc/experiments/driver-protocol.md}. It runs only on demand.
+ *
+ * <p>The verified mode is the gateway's (ADR-161): PostgreSQL has a certificate of {@link TestCertificateAuthority}, the
+ * proxy presents that certificate and key and verifies PostgreSQL against the CA and its host name, and every driver
+ * verifies the proxy with {@code verify-full}; every statement kind comes back intact, and a wrong CA or host name is
+ * refused.
  */
 @Tag("Benchmark")
 @Tag("ReverseProxy")
@@ -53,10 +60,16 @@ class DriverProtocolProbeIT {
     private static final Duration PROBE_TIMEOUT = Duration.ofMinutes(15);
     /**
      * tls: the proxy presents its own certificate and talks TLS to PostgreSQL; plain: its own certificate, and plain text
-     * to PostgreSQL; same-cert: PostgreSQL's own certificate and key, and TLS to PostgreSQL.
+     * to PostgreSQL; verified: PostgreSQL's own certificate and key, and TLS to PostgreSQL verified against its CA and
+     * host name.
      */
-    private static final List<String> MODES = List.of("tls", "plain", "same-cert");
-    private static final String SERVER_KEYSTORE_PASSWORD = "driver-protocol-probe";
+    private static final List<String> MODES = List.of("tls", "plain", "verified");
+    /** The steps that must succeed through the verified proxy, for every driver that has them. */
+    private static final List<String> VERIFIED_OK = List.of("require", "verify-full", "direct-tls",
+            "channel-binding-require", "channel-binding-disable", "simple", "simple-in-session", "extended", "batch",
+            "copy", "after-idle", "reconnect");
+    /** The steps that must fail: an unknown root, a cancelled statement, a dropped connection. */
+    private static final List<String> VERIFIED_ERROR = List.of("verify-full-untrusted", "cancel", "after-drop");
 
     private final Map<String, List<String>> results = new LinkedHashMap<>();
 
@@ -64,9 +77,17 @@ class DriverProtocolProbeIT {
     @SuppressWarnings("resource") // closed in the finally block
     void recordsWhatEveryDriverSends() throws Exception {
         Files.createDirectories(OUTPUT);
-        final PostgreSQLContainer postgresql = new PostgreSQLContainer(SharedTestDatabase.IMAGE).withCommand("postgres",
-                "-c", "ssl=on", "-c", "ssl_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem", "-c",
-                "ssl_key_file=/etc/ssl/private/ssl-cert-snakeoil.key");
+        final TestCertificateAuthority authority = TestCertificateAuthority.shared();
+        final PostgreSQLContainer postgresql = new PostgreSQLContainer(SharedTestDatabase.IMAGE)
+                .withCopyToContainer(Transferable.of(Files.readAllBytes(authority.serverCertificate()), 0644),
+                        "/certs/server.pem")
+                .withCopyToContainer(Transferable.of(Files.readAllBytes(authority.serverKey()), 0600),
+                        "/certs/server.key")
+                .withCreateContainerCmdModifier(command -> command.withEntrypoint("sh", "-c",
+                        "install -o postgres -g postgres -m 0600 /certs/server.key /var/lib/postgresql/server.key "
+                                + "&& exec docker-entrypoint.sh \"$0\" \"$@\""))
+                .withCommand("postgres", "-c", "ssl=on", "-c", "ssl_cert_file=/certs/server.pem", "-c",
+                        "ssl_key_file=/var/lib/postgresql/server.key");
         postgresql.start();
         final Map<String, RecordingPostgresqlProxy> proxies = new LinkedHashMap<>();
         try {
@@ -74,11 +95,14 @@ class DriverProtocolProbeIT {
                 proxies.put(mode, RecordingPostgresqlProxy.start(postgresql.getHost(), postgresql.getMappedPort(5432),
                         "tls".equals(mode), OUTPUT));
             }
-            proxies.put("same-cert", RecordingPostgresqlProxy.start(postgresql.getHost(),
-                    postgresql.getMappedPort(5432), serverKeystore(postgresql), SERVER_KEYSTORE_PASSWORD));
+            proxies.put("verified", RecordingPostgresqlProxy.start(postgresql.getHost(),
+                    postgresql.getMappedPort(5432), authority.serverKeystore(),
+                    authority.keystorePassword(),
+                    new RecordingPostgresqlProxy.Verification(authority.caCertificate(), "localhost")));
             for (final String mode : MODES) {
-                Files.writeString(OUTPUT.resolve("root-" + mode + ".pem"), proxies.get(mode).certificatePem());
+                Files.writeString(OUTPUT.resolve("root-" + mode + ".pem"), rootOf(mode, proxies));
             }
+            refusesAWrongCaOrHostName(postgresql, authority);
             SharedTestDatabase.exposeHostPorts(proxies.values().stream().mapToInt(RecordingPostgresqlProxy::port)
                     .toArray());
             for (final String mode : MODES) {
@@ -108,21 +132,51 @@ class DriverProtocolProbeIT {
                 assertThat(this.results.get(driver + "/" + mode)).as(driver + "/" + mode)
                         .anyMatch(line -> line.startsWith("RESULT require "));
             }
+            final List<String> verified = this.results.get(driver + "/verified");
+            for (final String line : verified) {
+                final String[] parts = line.split(" ", 4);
+                if (parts.length > 2 && "RESULT".equals(parts[0]) && VERIFIED_OK.contains(parts[1])) {
+                    assertThat(parts[2]).as(driver + " " + line).isEqualTo("ok");
+                } else if (parts.length > 2 && "RESULT".equals(parts[0]) && VERIFIED_ERROR.contains(parts[1])) {
+                    assertThat(parts[2]).as(driver + " " + line).isEqualTo("error");
+                }
+            }
+            for (final String step : List.of("verify-full", "direct-tls", "simple", "extended", "batch", "copy")) {
+                assertThat(verified).as(driver + " " + step).anyMatch(line -> line.startsWith("RESULT " + step + " ok"));
+            }
         }
+        assertThat(this.results.get("refusal/verified")).containsExactly("RESULT wrong-ca refused",
+                "RESULT wrong-host refused");
     }
 
-    /** PostgreSQL's own certificate and key, which the image ships, as a PKCS12 keystore for the same-cert proxy. */
-    private static Path serverKeystore(final PostgreSQLContainer postgresql)
-            throws IOException, InterruptedException {
-        final var export = postgresql.execInContainer("openssl", "pkcs12", "-export", "-in",
-                "/etc/ssl/certs/ssl-cert-snakeoil.pem", "-inkey", "/etc/ssl/private/ssl-cert-snakeoil.key", "-name",
-                "proxy", "-out", "/tmp/server.p12", "-passout", "pass:" + SERVER_KEYSTORE_PASSWORD);
-        if (export.getExitCode() != 0) {
-            throw new IOException("openssl could not export PostgreSQL's certificate: " + export.getStderr());
+    private static String rootOf(final String mode, final Map<String, RecordingPostgresqlProxy> proxies)
+            throws IOException {
+        return "verified".equals(mode) ? Files.readString(TestCertificateAuthority.shared().caCertificate())
+                : proxies.get(mode).certificatePem();
+    }
+
+    /** A proxy that trusts another CA, or expects another host name, refuses PostgreSQL, and the client gets no session. */
+    private void refusesAWrongCaOrHostName(final PostgreSQLContainer postgresql,
+            final TestCertificateAuthority authority) throws IOException, GeneralSecurityException {
+        final Map<String, RecordingPostgresqlProxy.Verification> wrong = new LinkedHashMap<>();
+        wrong.put("wrong-ca", new RecordingPostgresqlProxy.Verification(
+                TestCertificateAuthority.untrusted(OUTPUT.toAbsolutePath()), "localhost"));
+        wrong.put("wrong-host", new RecordingPostgresqlProxy.Verification(authority.caCertificate(), "wrong.example"));
+        final Properties login = new Properties();
+        login.setProperty("user", postgresql.getUsername());
+        login.setProperty("password", postgresql.getPassword());
+        for (final Map.Entry<String, RecordingPostgresqlProxy.Verification> entry : wrong.entrySet()) {
+            try (RecordingPostgresqlProxy proxy = RecordingPostgresqlProxy.start(postgresql.getHost(),
+                    postgresql.getMappedPort(5432), authority.serverKeystore(),
+                    authority.keystorePassword(), entry.getValue())) {
+                try (Connection connection = DriverManager.getConnection("jdbc:postgresql://localhost:" + proxy.port()
+                        + "/" + postgresql.getDatabaseName() + "?sslmode=require&connectTimeout=10", login)) {
+                    remember("refusal/verified", "RESULT " + entry.getKey() + " accepted " + connection.isValid(1));
+                } catch (final SQLException _) {
+                    remember("refusal/verified", "RESULT " + entry.getKey() + " refused");
+                }
+            }
         }
-        final Path keystore = OUTPUT.resolve("driver-protocol-server.p12").toAbsolutePath();
-        postgresql.copyFileFromContainer("/tmp/server.p12", keystore.toString());
-        return keystore;
     }
 
     private void probe(final String driver, final GenericContainer<?> container, final String script,
@@ -140,8 +194,7 @@ class DriverProtocolProbeIT {
                 .withCopyToContainer(Transferable.of(resource(script)), "/probe/" + script)
                 .withCopyToContainer(Transferable.of(proxies.get("tls").certificatePem()), "/probe/root-tls.pem")
                 .withCopyToContainer(Transferable.of(proxies.get("plain").certificatePem()), "/probe/root-plain.pem")
-                .withCopyToContainer(Transferable.of(proxies.get("same-cert").certificatePem()),
-                        "/probe/root-same-cert.pem")
+                .withCopyToContainer(Transferable.of(rootOf("verified", proxies)), "/probe/root-verified.pem")
                 .withCommand(script.endsWith(".sh") ? new String[] { "-c", command.toString() }
                         : new String[] { "sh", "-c", command.toString() })
                 .withLogConsumer(frame -> follow(driver, frame, mode, proxies))

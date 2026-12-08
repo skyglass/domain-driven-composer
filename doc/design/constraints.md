@@ -13,7 +13,7 @@ A decision nobody enforces erodes; the trace shows which decisions the code real
 
 Status: proposed
 
-Needs: dsn, utest
+Needs: dsn
 
 ### Database-Neutral Core
 `constr~database-neutral-core~1`
@@ -78,7 +78,7 @@ One instance must not be a single point of failure, and load must spread over in
 
 Status: proposed
 
-Needs: dsn
+Needs: dsn, thrt
 
 ### Contexts Work as Microservices
 `constr~contexts-work-as-microservices~1`
@@ -117,7 +117,7 @@ Data protection law requires erasure, and an immutable log must not make it impo
 
 Status: proposed
 
-Needs: dsn
+Needs: dsn, thrt
 
 ### No Breaking Change
 `constr~no-breaking-change~1`
@@ -156,7 +156,7 @@ A compromised gateway can do no more than the clients it serves.
 
 Status: proposed
 
-Needs: dsn
+Needs: dsn, thrt
 
 ### Executable Specifications
 `constr~cucumber-executable-specifications~1`
@@ -239,6 +239,34 @@ Rationale:
 The instances apply the configuration database's events to their own lifecycles (ADR-47, ADR-77); an event lost in an
 asynchronous failover after one instance applied it, such as a leader election, would leave two leaders (review of
 Cloud Application Architecture Patterns, chapter 7, maintainer, 2026-12-08).
+
+Status: proposed
+
+Needs: dsn
+
+### No Secrets in the Repository
+`constr~no-secrets-in-the-repository~1`
+
+No password, token, key, or other secret is committed to the repository or given on a command line; secrets come
+through secret references (ADR-137), and every commit is scanned for them.
+
+Rationale:
+
+A committed secret is published with the repository and stays in its history (`AGENTS.md`, maintainer, 2026-12-08).
+
+Status: proposed
+
+Needs: dsn, thrt
+
+### Every Change Is Security-Assessed
+`constr~every-change-is-security-assessed~1`
+
+Every change answers the nine areas of the security assessment, and every threat it finds is a `thrt~` item that a
+decision covers, or an open threat with its backlog issue.
+
+Rationale:
+
+Security requirements stay current only if each change keeps them so (maintainer, 2026-12-08).
 
 Status: proposed
 

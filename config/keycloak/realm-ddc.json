@@ -213,6 +213,15 @@
           }
         }
       ]
+    },
+    {
+      "name": "ddc-database",
+      "description": "Allows a token to open a database session as its subject's mapped role; PostgreSQL's validator requires it because it checks no audience (ADR-164)",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
     }
   ],
   "defaultDefaultClientScopes": [
@@ -267,11 +276,15 @@
       "directAccessGrantsEnabled": true,
       "serviceAccountsEnabled": false,
       "fullScopeAllowed": true,
-      "attributes": {},
+      "attributes": {
+        "oauth2.device.authorization.grant.enabled": "true"
+      },
       "defaultClientScopes": [
         "ddc-gateway-protocol"
       ],
-      "optionalClientScopes": []
+      "optionalClientScopes": [
+        "ddc-database"
+      ]
     },
     {
       "clientId": "bank-app",
@@ -289,7 +302,9 @@
       "defaultClientScopes": [
         "ddc-gateway-protocol"
       ],
-      "optionalClientScopes": []
+      "optionalClientScopes": [
+        "ddc-database"
+      ]
     },
     {
       "clientId": "payments-feed",

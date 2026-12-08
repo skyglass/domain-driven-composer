@@ -37,6 +37,9 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
    test (`enforce-architecture-rules`) or a build check (`AGENTS.md`,
    "Traceable decisions").
 
+   **Security, before any code:** answer the nine documents of the security assessment for the change, and record each
+   new threat with the decision that mitigates it (`maintain-security-requirements`).
+
    **Planning audit gate (ADR-12), before any code:** write the
    changeset's `## Planning Audit` in the format of
    `doc/developer_guide.md` ("Workflow handoff"): `Overall:`, `Sources
@@ -53,8 +56,9 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
    before fixing; after the fix, audit again and report only what changed.
    Start step 3 only at `Overall: PASS`; `Overall` must agree with the rows.
 3. Promote the trace items the changeset names from `proposed` to `draft`
-   and add their evidence needs (`Needs: impl, utest|itest` on `dsn`
-   items, `# Needs: at` on scenarios; remove `@pending` from features).
+   and add their evidence needs on `dsn` items (`Needs: utest` and/or
+   `itest`, plus `impl` only where production code carries the decision,
+   never as a placeholder), which keep their `Covers` and any `dsn` or `thrt` need of what covers them (ADR-166); `# Needs: at` on scenarios; remove `@pending` from features).
    Choose the test kinds as in "Choosing unit or integration tests" below.
    Before changing a named trace target, apply
    `.agents/skills/reconcile-oft-trace-items/SKILL.md`: a missing explicit ID
@@ -430,6 +434,8 @@ a `[utest -> ...]` or `[itest -> ...]` tag the item does not declare. When a
 test of another kind traces an item correctly, add the kind to `Needs:`
 rather than removing the tag.
 
-> **Requirements and decisions:** a requirement (`req~`) declares `Needs: scn` and is proven by its scenarios only. A
-> decision (`dsn~`, an ADR) is only for an important technical decision that the client does not see; it never
-> covers a requirement, and behavior a client sees is a requirement with scenarios, not an ADR (`AGENTS.md`).
+> **Requirements, threats, and decisions (`AGENTS.md`):** every trace item traces upward and carries its evidence
+> (ADR-166, `TraceRulesArchitectureTest`): a decision covers what it serves, a threat what it endangers (ADR-163), a
+> constraint nothing; a covered item lists the covering type in its `Needs`; a draft ADR needs `utest` or `itest`, and
+> `impl` only where production code carries it. Requirements file by ADR-9; behavior a client sees is a requirement
+> with scenarios, and code and test tags never point at a `req~`.

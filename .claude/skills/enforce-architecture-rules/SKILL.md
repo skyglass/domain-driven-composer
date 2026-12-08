@@ -39,12 +39,34 @@ domain documents with the Java types (ADR-18, `sync-domain-model` skill). Prefer
 nested in the test over new fixture files, and pass the package pattern to the rule so the
 fixture can match it.
 
+## Evidence of an ADR
+
+ADR-166 decides what an ADR needs; this is the review that places its tags:
+
+* A draft or approved ADR needs at least one test type, `utest` or `itest`, at the test that fails when the decision
+  breaks.
+* `impl` only where production code carries the decision, next to the narrowest method that does; never as a
+  placeholder to make the trace look complete. A rule ArchUnit enforces across all code has no single method, so its
+  ADR needs only `utest`, traced at the ArchUnit test.
+* An ADR proven by scenarios or a build check also names the test that enforces it (ADR-7's
+  `CucumberSuitesArchitectureTest`), and keeps `scn` beside it.
+* A proposed ADR has no evidence needs yet, but already has its `Covers`, and lists `dsn` or `thrt` in its `Needs` as
+  soon as a narrower decision or a threat covers it.
+* No test can tell a real carrier from a placeholder: in every review, check that each `[impl -> dsn~...]` sits on
+  production code that carries the decision.
+
 ## Steps
 
 1. **Record the rule in the ADR** (`doc/design/architecture_decisions.md`):
    state it precisely, and add `Needs: utest` to the decision's `dsn`
-   item (plus `impl` when production code carries its own tags; with
-   `Status: draft` once implemented).
+   item (plus `impl` only when production code carries the decision with
+   its own tags, never as a placeholder: a rule ArchUnit enforces across all
+   code has no such method; with `Status: draft` once implemented). The decision covers what it serves (a
+   requirement, a constraint, a threat, or a broader ADR it refines), and the
+   covered item lists `dsn` in its `Needs` (ADR-166). An ADR that a narrower
+   decision or a threat covers lists `dsn` or `thrt` in its `Needs`, also
+   while proposed. A constraint never carries `utest` or `itest` itself: its
+   decision does.
 2. **Write the test** in the module whose code it checks, in
    `src/test/java/<module package>/architecture/<Topic>ArchitectureTest.java`.
    Import only the module's production classes, and give the rule a

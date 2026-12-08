@@ -116,6 +116,8 @@ Spelling is American English for everything a client sees (`canceled`,
 > `<domain_class>.feature` (snake case), its scenarios `scn~domain-<domain-class>_<rule>~1`, and its glue
 > `<DomainClass>DomainAcceptanceTest`.
 
-> **Requirements and decisions:** a requirement (`req~`) declares `Needs: scn` and is proven by its scenarios only. A
-> decision (`dsn~`, an ADR) is only for an important technical decision that the client does not see; it never
-> covers a requirement, and behavior a client sees is a requirement with scenarios, not an ADR (`AGENTS.md`).
+> **Requirements, threats, and decisions (`AGENTS.md`):** every trace item traces upward and carries its evidence
+> (ADR-166, `TraceRulesArchitectureTest`): a decision covers what it serves, a threat what it endangers (ADR-163), a
+> constraint nothing; a covered item lists the covering type in its `Needs`; a draft ADR needs `utest` or `itest`, and
+> `impl` only where production code carries it. Requirements file by ADR-9; behavior a client sees is a requirement
+> with scenarios, and code and test tags never point at a `req~`.

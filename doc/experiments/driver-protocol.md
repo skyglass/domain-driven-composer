@@ -64,6 +64,27 @@ PostgreSQL without TLS (DB-1).
 
 The raw results and transcripts of a run are in `ddc-gateway/target/driver-protocol/results.md`.
 
+## Second run: verified in both directions (2026-12-08)
+
+The maintainer asked that every part of a statement's way from the client to PostgreSQL and back be proven with
+verification before any gateway code builds on it. The `same-cert` mode became `verified`:
+
+* PostgreSQL has a certificate of the test environment's CA (`TestCertificateAuthority`), which names `localhost`,
+  `host.testcontainers.internal`, the shared container's network alias, and the gateway's test host;
+* the proxy presents that certificate and key, and verifies PostgreSQL against the CA and the host name `localhost`
+  (endpoint identification), as ADR-161 requires of the gateway;
+* every driver verifies the proxy with `verify-full` against the CA.
+
+| | JDBC | psycopg | pgx | psql |
+|---|---|---|---|---|
+| `verify-full` and direct TLS | pass | pass | pass | pass |
+| Channel binding `require` | passes | passes | passes | passes |
+| Simple, prepared, batch, `COPY` | intact | intact | intact | intact |
+| Cancel, dropped connection | cancelled, I/O error | cancelled, EOF | context deadline (DB-2), EOF | cancelled |
+
+A proxy that trusts another CA, or expects the host name `wrong.example`, refuses PostgreSQL, and the client gets no
+session. `DriverProtocolProbeIT` asserts each of these rows; the run took 145 s.
+
 ## Decision (maintainer, 2026-12-08)
 
 The gateway presents the reference database's own certificate and key and talks TLS to PostgreSQL (ADR-161), so a

@@ -13,7 +13,7 @@
 #   --sonar     also runs the local SonarQube analysis, required before a merge
 #   --slow      also runs the integration tests tagged Slow, only when the user asks
 # Logs:  a temporary directory, or LOCAL_CI_LOGS, which it prints, because `mvn clean` removes target/ while the steps run
-# Needs: JDK 25 and 27 in ~/.m2/toolchains.xml, zizmor or uvx, .tools/grype/grype or grype, and Docker or podman
+# Needs: JDK 25 and 27 in ~/.m2/toolchains.xml, zizmor or uvx, gitleaks, .tools/grype/grype or grype, and Docker or podman
 set -euo pipefail
 
 # A suspended machine freezes the tests, and a fork that sleeps past its timeout is killed, so the run keeps the machine
@@ -77,6 +77,12 @@ lint_workflows() {
     else
         uvx zizmor --offline --config .github/zizmor.yml .github/workflows
     fi
+}
+
+# Secrets in the branch's own commits (constr~no-secrets-in-the-repository~1); the pre-commit hook checks staged changes.
+scan_secrets() {
+    git fetch --quiet origin main
+    gitleaks git --no-banner --redact --log-opts="origin/main..HEAD" .
 }
 
 build_on_jdk_27() {
@@ -151,6 +157,7 @@ if [[ ${#slow_tests[@]} -gt 0 ]]; then
 fi
 run_step project-files python3 -I scripts/project-files.py check
 run_step lint-workflows lint_workflows
+run_step scan-secrets scan_secrets
 if [[ "$affected" == true ]]; then
     git fetch --quiet origin main
     eval "$(python3 -I scripts/affected-tests.py origin/main)"

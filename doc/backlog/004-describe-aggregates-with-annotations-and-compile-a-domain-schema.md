@@ -31,6 +31,8 @@ Hand-annotated `Account` compiles into the domain schema of Rewind Bank.
 - [ ] Write the annotations and the domain types.
 - [ ] Write the processor and `DomainSchema`.
 - [ ] Write the acceptance tests and remove `@pending`.
+- [ ] Write the composer's Cucumber suite (`ComposerCucumberIT`) and include the context `composition` in
+      `CucumberSuitesArchitectureTest` (ADR-7; maintainer, 2026-12-08).
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 
@@ -42,18 +44,20 @@ Hand-annotated `Account` compiles into the domain schema of Rewind Bank.
 
 ## Planning Audit
 
-Overall: PENDING
+Overall: PASS
 
-Sources read: none yet; the first workflow step of this issue completes the audit.
+Sources read: `AGENTS.md`, `PLAN.md`, this changeset, `doc/design/domain/composition/feature.md`, `use_cases.md`, and the
+scenarios of `domain-schema-compiler`, `doc/design/architecture_decisions.md` (ADR-7, ADR-42, ADR-48, ADR-72, ADR-77,
+ADR-81, ADR-119), `error_code_config.yml`, `CucumberSuitesArchitectureTest`, `doc/backlog/011.1-declare-each-schemas-configuration-and-route-statements-by-it.md`.
 
 | Gate | Kind | Status | Why | Fix target |
 |---|---|---|---|---|
-| acceptance-criteria-traced | REQUIRED | PENDING | | |
-| trace-targets-exist | REQUIRED | PENDING | | |
-| dependencies-done | REQUIRED | PENDING | | |
-| open-questions-resolved | REQUIRED | PENDING | | |
-| scope-stays-in-bounds | FLAG | PENDING | | |
-| failure-paths-tested | FLAG | PENDING | | |
-| scales-without-architecture-change | FLAG | PENDING | | |
-| events-stay-the-source-of-truth | FLAG | PENDING | | |
-| built-as-the-gateways-own-client | FLAG | PENDING | | |
+| acceptance-criteria-traced | REQUIRED | PASS | `domain-schema-compiler`'s three scenarios cover `req~describe-aggregates-with-annotations~1` | |
+| trace-targets-exist | REQUIRED | PASS | all three exist | |
+| dependencies-done | REQUIRED | PASS | GH-8 `read-every-secret-through-secret-references-from-vault` is completed | |
+| open-questions-resolved | REQUIRED | PASS | none open in `doc/design/open_issues.md` | |
+| scope-stays-in-bounds | FLAG | PASS | the composer's Cucumber suite and its place in ADR-7's test are a task (maintainer, 2026-12-08) | |
+| failure-paths-tested | FLAG | PASS | an aggregate without identity and an unsupported field type are refused with error codes (`COMP`) | |
+| scales-without-architecture-change | FLAG | PASS | build time only | |
+| events-stay-the-source-of-truth | FLAG | PASS | events with versions are part of the schema | |
+| built-as-the-gateways-own-client | FLAG | PASS | the gateway's own aggregates, the first in 011.1, use these annotations (ADR-77) | |

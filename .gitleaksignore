@@ -1,0 +1,14 @@
+# Findings of gitleaks that are not secrets, each with its reason (maintainer, 2026-12-08). Add one only with the
+# maintainer's confirmation of that exact finding (maintain-security-requirements).
+#
+# Commit e6300c7, scripts/sonar-local.sh: `curl -u` with SonarQube's documented default login of a fresh local
+# container (admin:admin), which the script replaced at once by a random password, and with the run-time variables of
+# that password and of the analysis token, never literal secrets. Since 2026-12-08 the script passes credentials to curl
+# on standard input (sonar_api), so the current file has no finding; these entries keep a scan of the whole history clean.
+e6300c7798f5f441bf2bc828cab59dbbbe9b6558:scripts/sonar-local.sh:curl-auth-user:105
+e6300c7798f5f441bf2bc828cab59dbbbe9b6558:scripts/sonar-local.sh:curl-auth-user:121
+e6300c7798f5f441bf2bc828cab59dbbbe9b6558:scripts/sonar-local.sh:curl-auth-user:123
+e6300c7798f5f441bf2bc828cab59dbbbe9b6558:scripts/sonar-local.sh:curl-auth-user:126
+e6300c7798f5f441bf2bc828cab59dbbbe9b6558:scripts/sonar-local.sh:curl-auth-user:167
+e6300c7798f5f441bf2bc828cab59dbbbe9b6558:scripts/sonar-local.sh:curl-auth-user:170
+e6300c7798f5f441bf2bc828cab59dbbbe9b6558:scripts/sonar-local.sh:curl-auth-user:186

@@ -12,7 +12,6 @@ import io.cucumber.spring.CucumberContextConfiguration;
  * configuration database in the shared PostgreSQL container (ADR-35). Each use case's fixture is added here as it
  * comes.
  */
-// [impl -> dsn~cucumber-acceptance-tests~1]
 @CucumberContextConfiguration
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 public class CucumberSpringConfiguration {

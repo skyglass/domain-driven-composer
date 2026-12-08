@@ -21,6 +21,5 @@ Needs: req
 | [`req~keep-the-gateways-own-state-as-events~1`](requirements/keep-the-gateways-own-state-as-events/requirement.md) Keep the Gateway's Own State as Events | [configuration-event-recorder](requirements/keep-the-gateways-own-state-as-events/configuration-event-recorder/scenarios.feature) |
 | [`req~audit-administrator-actions~1`](requirements/audit-administrator-actions/requirement.md) Audit Administrator Actions | [administrator-action-recorder](requirements/audit-administrator-actions/administrator-action-recorder/scenarios.feature) |
 | [`req~report-health-and-readiness~1`](requirements/report-health-and-readiness/requirement.md) Report Health and Readiness | [health-reporter](requirements/report-health-and-readiness/health-reporter/scenarios.feature) |
-| [`req~answer-errors-with-codes-and-mitigations~1`](requirements/answer-errors-with-codes-and-mitigations/requirement.md) Answer Errors with Codes and Mitigations | [error-answerer](requirements/answer-errors-with-codes-and-mitigations/error-answerer/scenarios.feature) |
 
 Model: [model](model.md), [glossary](glossary.md), [entity model](entity_model_relationship.md), [use cases](use_cases.md), [processes](processes/README.md).

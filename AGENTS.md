@@ -73,9 +73,19 @@ Domain-Driven Composer turns an annotated Java domain model into event-sourced p
 * Start every workflow from `scripts/workflow-state.py` and end it with the workflow handoff of the developer guide
   (ADR-11). A changeset passes its planning audit before any code (ADR-12). It proves each acceptance criterion in
   `## Acceptance Evidence` before it is completed (ADR-13).
-* **Requirements and decisions:**
-  * A requirement (`req~`) is proven by its scenarios only (`Needs: scn`).
-  * A decision (`dsn~`, an ADR) is only for a technical decision the client does not see.
+* **Requirements, threats, and decisions (trace rules):** every trace item traces upward and carries its evidence,
+  ADR-166 (`TraceRulesArchitectureTest`, one test per rule):
+  * A requirement (`req~`) covers its feature and needs `scn`, plus `dsn` or `thrt` when one covers it; it lives in its
+    bounded context, in `doc/design/domain/requirements/global/` when product-wide, or in
+    `doc/design/domain/requirements/security/` when a security requirement no context owns (ADR-9).
+  * A constraint (`constr~`) is a root item: it covers nothing and needs `dsn`.
+  * A threat (`thrt~`, in the nine documents of ADR-163) covers what it endangers and needs `dsn`.
+  * A decision (`dsn~`) covers what it serves (a requirement, constraint, threat, or broader ADR) from the start. A
+    draft or approved ADR needs `utest` or `itest`, and `impl` only where production code carries it, never as a
+    placeholder (`enforce-architecture-rules`, "Evidence of an ADR"); a proposed ADR has no evidence needs.
+  * A covered item lists the covering type in its `Needs`; ADR chains have no cycle; code and test tags never point
+    at a `req~`. Behavior a client sees is always a requirement with scenarios, never only an ADR.
+  * Every change keeps the security assessment current (`maintain-security-requirements`).
   * Every general decision gets an ADR in `doc/design/architecture_decisions.md` or a constraint in
     `doc/design/constraints.md`, with a stable ID. It starts `Status: proposed`. The issue that enforces it promotes
     it to `draft` with `Needs` and evidence: an ArchUnit test (`enforce-architecture-rules`) or a build check.

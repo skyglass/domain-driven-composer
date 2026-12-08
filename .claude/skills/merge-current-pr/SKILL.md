@@ -26,9 +26,16 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
    do not delete lock files, modify Maven cache contents, or replace the
    cache with a partial copy. Record this as a sandbox-environment resolution,
    not a project warning.
-2. Check that every general decision the PR made or applied is an ADR or
+2. **Security audit:** the security assessment answers the PR's change, every threat it touches is a `thrt~` item that a
+   decision covers, every mitigating decision it implemented is `draft` with its tests, the branch has no secret (gitleaks), and Grype and
+   Sonar's security findings are fixed, each fixed or open finding recorded as a threat with its decision (ADR-168),
+   and, when the PR touches an exposed interface, the OWASP review is run again for its categories (ADR-167,
+   `maintain-security-requirements`).
+   Check that every general decision the PR made or applied is an ADR or
    constraint with a trace ID and, when implemented, its evidence (ArchUnit
-   test, build check, or tests); a decision that exists only in backlog
+   test, build check, or tests), that every decision and threat it added
+   traces upward to a requirement, constraint, or ADR, and that every covered
+   item lists the covering type in its `Needs` (ADR-166); a decision that exists only in backlog
    text or a skill is a gap (`AGENTS.md`, "Traceable decisions").
    Verify each acceptance criterion with concrete code, test, and trace
    evidence: check every row of the changeset's `## Acceptance Evidence`

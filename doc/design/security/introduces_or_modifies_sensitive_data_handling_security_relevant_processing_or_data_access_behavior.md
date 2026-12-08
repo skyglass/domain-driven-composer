@@ -1,0 +1,47 @@
+# Introduces or Modifies Sensitive Data Handling, Security-Relevant Processing, or Data Access Behavior
+
+Yes. The gateway relays client statements and their rows, logins, and tokens, and reads secrets from Vault (ADR-137).
+
+## Main Threats
+
+### Secrets or Personal Data Reach a Log
+`thrt~secrets-or-personal-data-reach-a-log~1`
+
+A credential, a token, a row value, or personal data written to a log, an exception message, or a metric would leave the database's protection. Threat model: row T3.
+
+Status: proposed
+
+Covers:
+- `req~open-sessions-with-the-clients-own-login~1`
+- `constr~personal-data-can-be-forgotten~1`
+
+Needs: dsn
+
+### A Secret Is Committed to the Repository
+`thrt~a-secret-is-committed-to-the-repository~1`
+
+A password, token, or key committed to the repository is published with it and stays in its history. Threat model: row T4.
+
+Status: proposed
+
+Covers:
+- `constr~no-secrets-in-the-repository~1`
+
+Needs: dsn
+
+## Required Controls
+
+* redact credentials, tokens, row values, and personal data wherever they could be printed
+* read every secret through a secret reference, never from the repository or a command line
+* scan every commit for secrets
+
+## Mitigations
+
+| Threat | Decisions |
+|---|---|
+| `thrt~secrets-or-personal-data-reach-a-log~1` | ADR-136 `dsn~no-sensitive-data-in-logs~1` |
+| `thrt~a-secret-is-committed-to-the-repository~1` | ADR-165 `dsn~secret-scan-of-every-commit~1` |
+
+## Residual Risk and Open Threats
+
+* None recorded.

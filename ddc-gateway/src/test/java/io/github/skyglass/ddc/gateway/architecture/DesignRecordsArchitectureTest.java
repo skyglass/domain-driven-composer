@@ -13,9 +13,9 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
- * Every general decision is a record a reader and the trace can rely on ({@code constr~architecture-decision-evidence~1}):
- * each ADR and constraint has a stable OpenFastTrace ID and a status, and once it is {@code draft}`draft` it names the evidence it
- * needs.
+ * Every general decision is a record a reader and the trace can rely on (ADR-166): each ADR and constraint has a
+ * stable OpenFastTrace ID and a status, and once it is {@code draft} it names the evidence it needs. The rules of how
+ * the items trace are {@code TraceRulesArchitectureTest}.
  */
 class DesignRecordsArchitectureTest {
     private static final Path DESIGN = Path.of("..", "doc", "design");
@@ -24,16 +24,16 @@ class DesignRecordsArchitectureTest {
     private static final Pattern STATUS = Pattern.compile("(?m)^Status: (proposed|draft|approved|superseded by .+)$");
     private static final Pattern NEEDS = Pattern.compile("(?m)^Needs: \\S");
 
-    // [utest -> constr~architecture-decision-evidence~1]
+    // [utest -> dsn~every-decision-and-threat-traces-upward~1]
     @Test
     void everyDecisionAndConstraintHasAnIdAStatusAndItsNeedsOnceDraft() throws IOException {
         final List<String> problems = new ArrayList<>();
         problems.addAll(problems(Files.readString(DESIGN.resolve("architecture_decisions.md")), "#### ADR-"));
         problems.addAll(problems(Files.readString(DESIGN.resolve("constraints.md")), "### "));
-        assertThat(problems).as("constr~architecture-decision-evidence~1").isEmpty();
+        assertThat(problems).as("dsn~every-decision-and-threat-traces-upward~1").isEmpty();
     }
 
-    // [utest -> constr~architecture-decision-evidence~1]
+    // [utest -> dsn~every-decision-and-threat-traces-upward~1]
     @Test
     void reportsAMissingIdAMissingStatusAndADraftWithoutNeeds() {
         final String records = """

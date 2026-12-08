@@ -25,7 +25,9 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
    backlog number, and all its sections derived from the requirements and
    design. Never renumber other backlog files; if the issue should come
    earlier, say so and let the user decide.
-2. Report the backlog number, the slug, and its Dependencies, then stop.
+2. Add a `**Security:**` line to the issue's Design: the documents of the security assessment it touches and the threats
+   it must mitigate, or "none" (`maintain-security-requirements`).
+3. Report the backlog number, the slug, and its Dependencies, then stop.
 
 ## Do not
 
@@ -38,6 +40,8 @@ For the whole flow the user asks explicitly with "create pr for backlog issue
 N" (`create-pr-for-backlog-issue`) or "create backlog issue and pr described
 by -- ..." (`create-backlog-issue-and-pr`).
 
-> **Requirements and decisions:** a requirement (`req~`) declares `Needs: scn` and is proven by its scenarios only. A
-> decision (`dsn~`, an ADR) is only for an important technical decision that the client does not see; it never
-> covers a requirement, and behavior a client sees is a requirement with scenarios, not an ADR (`AGENTS.md`).
+> **Requirements, threats, and decisions (`AGENTS.md`):** every trace item traces upward and carries its evidence
+> (ADR-166, `TraceRulesArchitectureTest`): a decision covers what it serves, a threat what it endangers (ADR-163), a
+> constraint nothing; a covered item lists the covering type in its `Needs`; a draft ADR needs `utest` or `itest`, and
+> `impl` only where production code carries it. Requirements file by ADR-9; behavior a client sees is a requirement
+> with scenarios, and code and test tags never point at a `req~`.

@@ -45,7 +45,7 @@ class KeycloakFixtureTest {
         final var placeholders = PLACEHOLDER.matcher(realm).results().map(match -> match.group(1))
                 .collect(Collectors.toSet());
         assertThat(KeycloakFixture.environment()).containsKeys(placeholders.toArray(String[]::new));
-        assertThat(KeycloakFixture.environment()).containsEntry("KC_HOSTNAME", "http://keycloak:8080");
+        assertThat(KeycloakFixture.environment()).containsEntry("KC_HOSTNAME", "https://keycloak:8443");
         assertThat(KeycloakFixture.environment()).containsEntry("BANK_APP_SECRET", KeycloakFixture.clientSecret("bank-app"))
                 .containsEntry("BEN_PASSWORD", KeycloakFixture.password("ben"))
                 .containsEntry("DDC_GATEWAY_ADMISSION_SECRET", KeycloakFixture.clientSecret("ddc-gateway-admission"));
@@ -65,5 +65,15 @@ class KeycloakFixtureTest {
         assertThatThrownBy(() -> KeycloakImage.name(compose)).hasMessageContaining("names no Keycloak image");
         assertThatThrownBy(() -> KeycloakImage.name(folder.resolve("missing.yml")))
                 .isInstanceOf(java.io.UncheckedIOException.class);
+    }
+
+    // [utest -> dsn~shared-test-database-container~1]
+    @Test
+    void aContainerWhosePortDoesNotAnswerIsNotReused() throws IOException {
+        final int closed;
+        try (java.net.ServerSocket socket = new java.net.ServerSocket(0)) {
+            closed = socket.getLocalPort();
+        }
+        assertThat(new KeycloakFixture("localhost", closed).answers()).isFalse();
     }
 }

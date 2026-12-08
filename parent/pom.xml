@@ -65,6 +65,17 @@
                 <version>3.7.1</version>
             </dependency>
             <dependency>
+                <!-- The certificate authority of the test environment (ADR-161); not managed by the Spring Boot BOM. -->
+                <groupId>org.bouncycastle</groupId>
+                <artifactId>bcpkix-jdk18on</artifactId>
+                <version>1.85</version>
+            </dependency>
+            <dependency>
+                <groupId>org.bouncycastle</groupId>
+                <artifactId>bcprov-jdk18on</artifactId>
+                <version>1.85</version>
+            </dependency>
+            <dependency>
                 <!-- JWTs and DPoP proofs in the Keycloak tests. -->
                 <groupId>com.nimbusds</groupId>
                 <artifactId>nimbus-jose-jwt</artifactId>
