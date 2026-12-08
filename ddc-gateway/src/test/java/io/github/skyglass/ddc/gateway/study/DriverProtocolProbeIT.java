@@ -21,9 +21,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.skyglass.ddc.testsupport.SharedTestDatabase;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.postgresql.PGConnection;
@@ -161,17 +164,16 @@ class DriverProtocolProbeIT {
                 proxies.get(mode.get()).dropConnections();
             } else if (text.startsWith("RESULT ") || text.startsWith("VERSION ") || text.startsWith("OAUTH ")
                     || text.startsWith("NOTE ")) {
-                record(driver + "/" + mode.get(), text);
+                remember(driver + "/" + mode.get(), text);
             }
         }
     }
 
-    private synchronized void record(final String key, final String line) {
+    private synchronized void remember(final String key, final String line) {
         this.results.computeIfAbsent(key, _ -> new ArrayList<>()).add(line);
     }
 
-    private void jdbc(final RecordingPostgresqlProxy proxy, final String mode, final PostgreSQLContainer postgresql)
-            throws InterruptedException {
+    private void jdbc(final RecordingPostgresqlProxy proxy, final String mode, final PostgreSQLContainer postgresql) {
         final String key = "jdbc/" + mode;
         final String url = "jdbc:postgresql://localhost:" + proxy.port() + "/" + postgresql.getDatabaseName()
                 + "?connectTimeout=10&";
@@ -179,10 +181,10 @@ class DriverProtocolProbeIT {
         login.setProperty("user", postgresql.getUsername());
         login.setProperty("password", postgresql.getPassword());
         final String root = OUTPUT.resolve("root-" + mode + ".pem").toAbsolutePath().toString();
-        record(key, "VERSION pgjdbc " + DriverInfo.DRIVER_VERSION);
+        remember(key, "VERSION pgjdbc " + DriverInfo.DRIVER_VERSION);
         final boolean oauth = Arrays.stream(PGProperty.values())
                 .anyMatch(property -> property.getName().toLowerCase(Locale.ROOT).contains("oauth"));
-        record(key, "OAUTH " + (oauth ? "offered" : "not offered"));
+        remember(key, "OAUTH " + (oauth ? "offered" : "not offered"));
         jdbcStep(proxy, key, "require", () -> one(url + "sslmode=require", login));
         jdbcStep(proxy, key, "verify-full-untrusted", () -> one(url
                 + "sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory", login));
@@ -224,11 +226,10 @@ class DriverProtocolProbeIT {
                     .copyIn("COPY probe_jdbc (id, v) FROM STDIN", new StringReader("1\tc\n2\tc\n")) + " rows");
             jdbcResult(key, "cancel", () -> {
                 try (Statement sleep = session.createStatement()) {
-                    Thread.ofVirtual().start(() -> {
+                    CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS).execute(() -> {
                         try {
-                            Thread.sleep(500);
                             sleep.cancel();
-                        } catch (final InterruptedException | SQLException _) {
+                        } catch (final SQLException _) {
                             // the result shows whether the cancel arrived
                         }
                     });
@@ -236,12 +237,12 @@ class DriverProtocolProbeIT {
                     return "not cancelled";
                 }
             });
-            Thread.sleep(6000);
+            Awaitility.await().pollDelay(Duration.ofSeconds(6)).atMost(Duration.ofSeconds(7)).until(() -> true);
             jdbcResult(key, "after-idle", () -> query(session));
             proxy.dropConnections();
             jdbcResult(key, "after-drop", () -> query(session));
         } catch (final SQLException exception) {
-            record(key, "RESULT session error " + exception.getMessage());
+            remember(key, "RESULT session error " + exception.getMessage());
         }
         jdbcStep(proxy, key, "reconnect", () -> one(url + "sslmode=require&channelBinding=disable", login));
     }
@@ -254,9 +255,9 @@ class DriverProtocolProbeIT {
 
     private void jdbcResult(final String key, final String step, final SqlAction action) {
         try {
-            record(key, "RESULT " + step + " ok " + action.run());
+            remember(key, "RESULT " + step + " ok " + action.run());
         } catch (final SQLException | IOException exception) {
-            record(key, "RESULT " + step + " error " + exception.getClass().getSimpleName() + " "
+            remember(key, "RESULT " + step + " error " + exception.getClass().getSimpleName() + " "
                     + String.valueOf(exception.getMessage()).replace('\n', ' '));
         }
     }
