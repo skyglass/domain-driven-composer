@@ -123,9 +123,14 @@ trace with fewer needs:
 
 * New items use `Status: proposed`. A proposed `dsn` declares only `Covers`, no `Needs`.
 * A proposed scenario declares `# Covers:` but no `# Needs:`, and its feature file is tagged `@pending`.
-* Requirements declare `Needs: scn` from the start, plus `dsn` when a decision covers them. Constraints and threats
-  (`thrt~`, in the security assessment, ADR-163) declare `Needs: dsn`; a threat covers nothing. A decision covers at
-  least one requirement, constraint, or threat, never nothing. Behavior a client sees is always a requirement with
+* Requirements declare `Needs: scn` from the start, plus `dsn` and/or `thrt` when a decision or threat covers them.
+  A constraint is a root item: it covers nothing and needs `dsn` (plus `thrt` when a threat covers it). A threat
+  (`thrt~`, in the security assessment, ADR-163) covers what it endangers (a security requirement, a constraint, or the
+  ADR whose protection it attacks) and needs `dsn`. A decision covers at least one requirement, constraint, threat, or
+  broader ADR, never nothing, and needs `dsn` or `thrt` too when one covers it. Every covered item lists the covering
+  type in its `Needs`, and chains of ADRs never form a cycle. An ADR has its `Covers` from the start, even while
+  proposed; it gains its evidence needs (`impl` and `utest` and/or `itest`) when promoted to `draft`, and `dsn` or
+  `thrt` as soon as a narrower decision or a threat covers it (ADR-166). Behavior a client sees is always a requirement with
   scenarios, never only an ADR, and code and test tags never point at a `req~` (`AGENTS.md`, "Requirements, threats,
   and decisions").
 

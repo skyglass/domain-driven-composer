@@ -182,6 +182,15 @@ reference setup finished, and the plan follows its finished path for PostgreSQL 
 * Not pursued: separate brokers and enterprise backbones, document, key-value, and graph databases, and broker
   retention.
 
+## Decided: every decision and threat traces upward (2026-12-08)
+
+The maintainer replaced the interim rule that threats are root items: a threat covers what it endangers (a security
+requirement, a constraint, or the ADR whose protection it attacks), a decision covers a requirement, constraint, threat,
+or broader ADR, a constraint is the root and covers nothing, and every covered item lists the covering type in its
+`Needs` (ADR-166). An ADR has its `Covers` from the start and gains its evidence needs when promoted to `draft`. The six
+threats now cover two security requirements and three constraints; `constr~architecture-decision-evidence~1` needs only
+its decisions, and its tests trace to ADR-166. Applied in this pull request instead of a backlog issue (maintainer).
+
 ## Decided: requirements, threats, and decisions as trace rules (2026-12-08)
 
 The maintainer set the trace rules of `AGENTS.md`: a requirement lives in its context, in `requirements/global/`, or in

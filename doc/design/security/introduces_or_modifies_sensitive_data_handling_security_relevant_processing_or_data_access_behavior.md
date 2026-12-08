@@ -11,6 +11,10 @@ A credential, a token, a row value, or personal data written to a log, an except
 
 Status: proposed
 
+Covers:
+- `req~open-sessions-with-the-clients-own-login~1`
+- `constr~personal-data-can-be-forgotten~1`
+
 Needs: dsn
 
 ### A Secret Is Committed to the Repository
@@ -19,6 +23,9 @@ Needs: dsn
 A password, token, or key committed to the repository is published with it and stays in its history. Threat model: row T4.
 
 Status: proposed
+
+Covers:
+- `constr~no-secrets-in-the-repository~1`
 
 Needs: dsn
 

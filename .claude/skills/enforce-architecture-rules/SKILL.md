@@ -44,7 +44,12 @@ fixture can match it.
 1. **Record the rule in the ADR** (`doc/design/architecture_decisions.md`):
    state it precisely, and add `Needs: utest` to the decision's `dsn`
    item (plus `impl` when production code carries its own tags; with
-   `Status: draft` once implemented).
+   `Status: draft` once implemented). The decision covers what it serves (a
+   requirement, a constraint, a threat, or a broader ADR it refines), and the
+   covered item lists `dsn` in its `Needs` (ADR-166). An ADR that a narrower
+   decision or a threat covers lists `dsn` or `thrt` in its `Needs`, also
+   while proposed. A constraint never carries `utest` or `itest` itself: its
+   decision does.
 2. **Write the test** in the module whose code it checks, in
    `src/test/java/<module package>/architecture/<Topic>ArchitectureTest.java`.
    Import only the module's production classes, and give the rule a

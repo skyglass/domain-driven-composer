@@ -13,7 +13,7 @@ A decision nobody enforces erodes; the trace shows which decisions the code real
 
 Status: proposed
 
-Needs: dsn, utest
+Needs: dsn
 
 ### Database-Neutral Core
 `constr~database-neutral-core~1`
@@ -117,7 +117,7 @@ Data protection law requires erasure, and an immutable log must not make it impo
 
 Status: proposed
 
-Needs: dsn
+Needs: dsn, thrt
 
 ### No Breaking Change
 `constr~no-breaking-change~1`
@@ -156,7 +156,7 @@ A compromised gateway can do no more than the clients it serves.
 
 Status: proposed
 
-Needs: dsn
+Needs: dsn, thrt
 
 ### Executable Specifications
 `constr~cucumber-executable-specifications~1`
@@ -256,7 +256,7 @@ A committed secret is published with the repository and stays in its history (`A
 
 Status: proposed
 
-Needs: dsn
+Needs: dsn, thrt
 
 ### Every Change Is Security-Assessed
 `constr~every-change-is-security-assessed~1`

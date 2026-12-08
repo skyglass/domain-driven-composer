@@ -11,6 +11,9 @@ A gateway that accepted any certificate from PostgreSQL would forward clients' l
 
 Status: proposed
 
+Covers:
+- `req~open-sessions-with-the-clients-own-login~1`
+
 Needs: dsn
 
 ## Required Controls

@@ -1099,8 +1099,8 @@ Covers:
 
 The security assessment is nine documents in `doc/design/security/`, one per area, linked from
 `doc/design/security_considerations.md` (maintainer, 2026-12-08). Each answers `Yes.` or `No.` with the reason, then has
-`## Main Threats` (each a `### <Threat>` heading with its `thrt~` ID, one sentence, its threat-model row, `Status`, and
-`Needs: dsn`, but no `Covers`), `## Required Controls`, `## Mitigations` (a table of each threat and its decisions), and
+`## Main Threats` (each a `### <Threat>` heading with its `thrt~` ID, one sentence, its threat-model row, `Status`,
+`Covers` with what it endangers, and `Needs: dsn`), `## Required Controls`, `## Mitigations` (a table of each threat and its decisions), and
 `## Residual Risk and Open Threats`. A threat without a decision yet is an open threat with its backlog slug, not a
 `thrt~` item. `doc/design/security/threat_model.md` is the table of what each compromise can reach.
 `SecurityAssessmentArchitectureTest` checks the answers, the sections, `Needs: dsn`, the mitigation tables, and that
@@ -1137,6 +1137,26 @@ Status: proposed
 Covers:
 - `thrt~a-secret-is-committed-to-the-repository~1`
 - `constr~no-secrets-in-the-repository~1`
+
+#### ADR-166: Every decision and threat traces upward, and every decision is a record with evidence
+`dsn~every-decision-and-threat-traces-upward~1`
+
+No decision and no threat is created out of nowhere (maintainer, 2026-12-08). A decision covers at least one
+requirement, constraint, threat, or broader ADR it refines or carries out; a threat covers at least one item it
+endangers: a security requirement, a constraint, or the ADR whose protection it attacks. A constraint is a root item
+and covers nothing. Every covered item lists the covering type in its `Needs` (`dsn` or `thrt`), and chains of ADRs
+covering ADRs form no cycle. Every ADR and constraint has a stable ID and a status, and a `draft` one names its
+evidence. An ADR has its `Covers` from the start, even while proposed; promoted to `draft`, it needs its evidence
+(`impl` and `utest` and/or `itest`); as soon as a narrower decision or a threat covers it, it needs `dsn` or `thrt`,
+also while proposed. `DesignRecordsArchitectureTest` checks the records, that every decision and threat covers
+something, and that a covered ADR lists the covering type; the trace checks the needs, unwanted coverage, and cycles.
+
+Status: draft
+
+Needs: utest
+
+Covers:
+- `constr~architecture-decision-evidence~1`
 
 #### ADR-112: Deadlines are events of the aggregate's own stream
 `dsn~durable-deadlines~1`

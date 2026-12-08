@@ -13,16 +13,18 @@ The security assessment is nine traced documents (ADR-163, `dsn~security-assessm
 
 | Item | Lives in | Covers | Needs |
 |---|---|---|---|
-| requirement `req~` | its bounded context, `doc/design/domain/<context>/requirements/<req>/` | its feature | `scn`, plus `dsn` when a decision covers it |
-| product-wide requirement | `doc/design/domain/requirements/global/<req>/` | the product feature | `scn` (+ `dsn`) |
-| security requirement | its context, or `doc/design/domain/requirements/security/<req>/` when no context owns it; listed under "Security Requirements" in `doc/system_requirements.md` | its feature | `scn` (+ `dsn`) |
-| constraint `constr~` | `doc/design/constraints.md` | — | `dsn` |
-| threat `thrt~` | one of the nine documents in `doc/design/security/` | nothing: a root item | `dsn` |
-| decision `dsn~` (ADR) | `doc/design/architecture_decisions.md` | at least one `req`, `constr`, or `thrt`; never nothing | `impl`, `utest`, `itest` as enforced |
+| requirement `req~` | its bounded context, `doc/design/domain/<context>/requirements/<req>/` | its feature | `scn`, plus `dsn` and/or `thrt` when one covers it |
+| product-wide requirement | `doc/design/domain/requirements/global/<req>/` | the product feature | `scn` (+ `dsn`, `thrt`) |
+| security requirement | its context, or `doc/design/domain/requirements/security/<req>/` when no context owns it; listed under "Security Requirements" in `doc/system_requirements.md` | its feature | `scn` (+ `dsn`, `thrt`) |
+| constraint `constr~` | `doc/design/constraints.md` | nothing: a root item, never an ADR | `dsn`, plus `thrt` when a threat covers it |
+| threat `thrt~` | one of the nine documents in `doc/design/security/` | at least one item it endangers: a security requirement, a constraint, or the ADR whose protection it attacks | `dsn` |
+| decision `dsn~` (ADR) | `doc/design/architecture_decisions.md` | at least one `req`, `constr`, `thrt`, or a broader `dsn` it refines or carries out; never nothing | `impl`, `utest`, `itest` as enforced, plus `dsn` and/or `thrt` when one covers it |
 
-Behavior a client sees is always a requirement with scenarios, never only an ADR. Code and test tags never point at a
-`req~`. A threat reaches its ADRs through `Needs: dsn`: the ADR lists it under `Covers`, and the trace fails when it
-has none.
+No decision and no threat is created out of nowhere; an ADR has its `Covers` from the start, even while proposed, and
+gains its evidence needs (`impl` and `utest` and/or `itest`) when promoted to `draft` (ADR-166). Every covered item lists the covering type in its `Needs`, or the
+trace reports unwanted coverage; chains of ADRs covering ADRs never form a cycle. A threat that attacks an ADR's
+protection covers that ADR (which adds `thrt` to its `Needs`) and still needs its own mitigating decision. Behavior a
+client sees is always a requirement with scenarios, never only an ADR. Code and test tags never point at a `req~`.
 
 ## The nine documents
 
@@ -36,7 +38,7 @@ Each has this shape, checked by `SecurityAssessmentArchitectureTest`:
 
 1. the answer, `Yes.` or `No.`, with the reason;
 2. `## Main Threats`: one `### <Threat>` heading each, with its `thrt~` ID, one sentence, its threat-model row
-   (`doc/design/security/threat_model.md`), `Status:`, and `Needs: dsn`, but no `Covers`;
+   (`doc/design/security/threat_model.md`), `Status:`, `Covers:` (what it endangers), and `Needs: dsn`;
 3. `## Required Controls`;
 4. `## Mitigations`: a table of each threat and its decisions;
 5. `## Residual Risk and Open Threats`: a threat without a decision yet is listed here with its backlog slug, not as a
@@ -46,7 +48,9 @@ Each has this shape, checked by `SecurityAssessmentArchitectureTest`:
 
 1. **Answer the nine documents** for the change, one line each, in the changeset's planning audit.
 2. **For each "yes", find the threats:** what could an attacker, a compromised component, or a mistake do through this
-   change? Name each by ADR-23 as what goes wrong (`the-gateway-trusts-an-unknown-database`).
+   change? Name each by ADR-23 as what goes wrong (`the-gateway-trusts-an-unknown-database`), and let it cover what it
+   endangers: a security requirement, a constraint, or the ADR whose protection it attacks; that item adds `thrt` to
+   its `Needs`.
 3. **Mitigate each threat by a decision:** an existing ADR adds it to its `Covers:`, or a new ADR does. Add its row to
    the threat model and to the document's mitigations table. A threat without a decision in the issue's scope is an
    open threat with a backlog issue the maintainer confirms; an accepted risk goes under "Residual Risk" only with the
@@ -68,7 +72,7 @@ Each has this shape, checked by `SecurityAssessmentArchitectureTest`:
 
 ## Do not
 
-* define a `thrt~` outside the nine documents, or give it a `Covers:`;
+* define a `thrt~` outside the nine documents, or leave it covering nothing;
 * write an ADR that covers nothing;
 * restate a decision's rule in a skill or backlog issue: refer to its ID;
 * name other projects in these documents.

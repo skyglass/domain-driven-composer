@@ -116,9 +116,12 @@ your suggestions" means apply directly.
   to the open pull request (or follow the user's instruction when none is
   open), and check its CI and warnings.
 
-> **Requirements, threats, and decisions (`AGENTS.md`):** a requirement (`req~`) lives in its bounded context, a
-> product-wide one in `doc/design/domain/requirements/global/`, a security one that no context owns in
-> `doc/design/domain/requirements/security/`; it covers its feature and needs `scn`, plus `dsn` when a decision covers
-> it. A constraint (`constr~`) and a threat (`thrt~`, in the security assessment, ADR-163) need `dsn`; a threat covers
-> nothing. A decision (`dsn~`, an ADR) covers at least one requirement, constraint, or threat, never nothing. Behavior
-> a client sees is always a requirement with scenarios, never only an ADR; code and test tags never point at a `req~`.
+> **Requirements, threats, and decisions (`AGENTS.md`):** no decision and no threat is created out of nowhere. A
+> requirement (`req~`) lives in its bounded context, a product-wide one in `doc/design/domain/requirements/global/`, a
+> security one that no context owns in `doc/design/domain/requirements/security/`; it covers its feature and needs
+> `scn`, plus `dsn` and/or `thrt` when one covers it. A constraint (`constr~`) is a root item that covers nothing and
+> needs `dsn`. A threat (`thrt~`, in the security assessment, ADR-163) covers what it endangers (a security
+> requirement, a constraint, or an ADR) and needs `dsn`. A decision (`dsn~`, an ADR) covers at least one requirement,
+> constraint, threat, or broader ADR, from the start, even while proposed; promoted to `draft`, it needs its evidence
+> (`impl` and `utest` and/or `itest`). Every covered item lists the covering type in its `Needs`, also a proposed ADR;
+> ADR chains have no cycle (ADR-166). Behavior a client sees is always a requirement with scenarios; code and test tags never point at a `req~`.

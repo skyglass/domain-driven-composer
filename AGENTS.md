@@ -74,19 +74,30 @@ Domain-Driven Composer turns an annotated Java domain model into event-sourced p
   (ADR-11). A changeset passes its planning audit before any code (ADR-12). It proves each acceptance criterion in
   `## Acceptance Evidence` before it is completed (ADR-13).
 * **Requirements, threats, and decisions (trace rules):**
+  * No decision and no threat is created out of nowhere: each traces upward to a requirement, a constraint, or an ADR.
   * A requirement (`req~`) lives in its bounded context (`doc/design/domain/<context>/requirements/<req>/`); a
     product-wide one in `doc/design/domain/requirements/global/<req>/`; a security requirement that no context owns in
     `doc/design/domain/requirements/security/<req>/`, listed under "Security Requirements" in
     `doc/system_requirements.md`. It covers its feature and needs `scn` (scenarios with acceptance tests), plus `dsn`
-    when a decision covers it.
-  * A constraint (`constr~`, `doc/design/constraints.md`) needs `dsn`.
+    and/or `thrt` when a decision or threat covers it.
+  * A constraint (`constr~`, `doc/design/constraints.md`) is a root item: it covers nothing, never an ADR. It needs
+    `dsn`, plus `thrt` when a threat covers it.
   * A threat (`thrt~`) lives in one of the nine documents of the security assessment in `doc/design/security/`
-    (ADR-163), covers nothing, like a requirement, and needs `dsn`.
-  * A decision (`dsn~`, an ADR in `doc/design/architecture_decisions.md`) covers at least one requirement, constraint,
-    or threat it serves, never nothing, and needs `impl`, `utest`, or `itest` as enforced.
+    (ADR-163). It covers at least one item it endangers: a security requirement, a constraint, or the ADR whose
+    protection it attacks. It needs `dsn`, its mitigating decision.
+  * A decision (`dsn~`, an ADR in `doc/design/architecture_decisions.md`) covers at least one item it serves: a
+    requirement, a constraint, a threat, or a broader ADR it refines or carries out. It needs `impl`, `utest`, or
+    `itest` as enforced, plus `dsn` and/or `thrt` when a decision or threat covers it. Chains of ADRs covering ADRs
+    never form a cycle; the broad ADRs at the top cover a requirement or a constraint.
+  * An ADR traces upward from the start: even a proposed ADR has its `Covers`. Downward it needs, once the issue that
+    enforces it promotes it to `draft`, its evidence (`impl` and `utest` and/or `itest`, tagged next to the narrowest
+    method or test; a proposed ADR has none yet), and, as soon as a narrower decision or a threat covers it, `dsn` or
+    `thrt`, also while it is proposed (ADR-166).
+  * Every covered item lists the covering type in its `Needs` (`dsn` or `thrt`); otherwise the trace reports unwanted
+    coverage. The chains: requirement, constraint, or ADR <- threat <- decision <- code and tests; requirement,
+    constraint, or ADR <- decision <- code and tests; requirement <- scenario <- acceptance test.
   * Behavior a client sees is always a requirement with scenarios, never only an ADR. Code and test tags
-    (`[impl -> ...]`, `[utest -> ...]`) never point at a `req~`. Threats and constraints reach their ADRs through
-    `Needs: dsn`: the ADR lists them under `Covers`, and the trace fails when one has no ADR.
+    (`[impl -> ...]`, `[utest -> ...]`) never point at a `req~`.
   * Every change keeps the security assessment current (`maintain-security-requirements`).
   * Every general decision gets an ADR in `doc/design/architecture_decisions.md` or a constraint in
     `doc/design/constraints.md`, with a stable ID. It starts `Status: proposed`. The issue that enforces it promotes

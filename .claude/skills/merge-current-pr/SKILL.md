@@ -31,7 +31,9 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
    Sonar's security findings are fixed (`maintain-security-requirements`).
    Check that every general decision the PR made or applied is an ADR or
    constraint with a trace ID and, when implemented, its evidence (ArchUnit
-   test, build check, or tests); a decision that exists only in backlog
+   test, build check, or tests), that every decision and threat it added
+   traces upward to a requirement, constraint, or ADR, and that every covered
+   item lists the covering type in its `Needs` (ADR-166); a decision that exists only in backlog
    text or a skill is a gap (`AGENTS.md`, "Traceable decisions").
    Verify each acceptance criterion with concrete code, test, and trace
    evidence: check every row of the changeset's `## Acceptance Evidence`

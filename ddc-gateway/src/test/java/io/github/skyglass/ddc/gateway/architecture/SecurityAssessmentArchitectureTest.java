@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The security assessment is nine documents of one shape (ADR-163): an answer, the main threats with {@code Needs: dsn}
- * and no {@code Covers}, the required controls, a table of each threat's decisions, and the residual risk and open
+ * and what each endangers, the required controls, a table of each threat's decisions, and the residual risk and open
  * threats; threats are defined nowhere else. The trace checks that a decision covers every threat.
  */
 class SecurityAssessmentArchitectureTest {
@@ -89,7 +89,7 @@ class SecurityAssessmentArchitectureTest {
                 """;
         assertThat(problems("area", document)).containsExactly("area does not start with Yes. or No. and a reason",
                 "area lacks ## Required Controls", "area lacks ## Residual Risk and Open Threats",
-                "area: thrt~a-threat~1 lacks Needs: dsn", "area: thrt~a-threat~1 has Covers",
+                "area: thrt~a-threat~1 lacks Needs: dsn",
                 "area: thrt~a-threat~1 is not in the mitigations table");
     }
 
@@ -114,8 +114,8 @@ class SecurityAssessmentArchitectureTest {
             if (!body.contains("\nNeeds: dsn")) {
                 problems.add(name + ": " + id + " lacks Needs: dsn");
             }
-            if (body.contains("\nCovers:")) {
-                problems.add(name + ": " + id + " has Covers");
+            if (!body.contains("\nCovers:\n- ")) {
+                problems.add(name + ": " + id + " covers nothing");
             }
             if (!mitigations.contains("| `" + id + "` |")) {
                 problems.add(name + ": " + id + " is not in the mitigations table");

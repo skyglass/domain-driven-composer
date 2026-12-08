@@ -11,6 +11,9 @@ A gateway that ended TLS with a certificate of its own would force clients to tu
 
 Status: proposed
 
+Covers:
+- `req~open-sessions-with-the-clients-own-login~1`
+
 Needs: dsn
 
 ## Required Controls

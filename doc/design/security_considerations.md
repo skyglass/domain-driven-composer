@@ -1,7 +1,7 @@
 # Security Considerations
 
 The security assessment of the gateway and the composer (ADR-163): nine documents, each answering whether the product
-touches its area, with its main threats (`thrt~`, `Needs: dsn`, covering nothing), the controls required, a table of
+touches its area, with its main threats (`thrt~`, covering what they endanger, `Needs: dsn`), the controls required, a table of
 the decisions that mitigate each threat, and the residual risk and open threats. A threat without a decision yet is an
 open threat with its backlog slug, not a `thrt~` item. `SecurityAssessmentArchitectureTest` checks the shape, and the
 trace checks that a decision covers every threat. Every change keeps them current (`maintain-security-requirements`).

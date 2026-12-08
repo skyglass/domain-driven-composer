@@ -11,6 +11,9 @@ A gateway that logs in with a role of its own, or switches to a client's role, w
 
 Status: proposed
 
+Covers:
+- `constr~gateway-acts-for-no-one~1`
+
 Needs: dsn
 
 ### A Token Issued for Another Purpose Logs In
@@ -19,6 +22,9 @@ Needs: dsn
 The chosen validator module does not check a token's audience, so a valid token the realm issued to another client could open a database session. Threat model: row T2.
 
 Status: proposed
+
+Covers:
+- `req~log-in-with-an-openid-token~1`
 
 Needs: dsn
 
