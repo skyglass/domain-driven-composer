@@ -35,7 +35,10 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
 * The scenarios of `statement-forwarder` and `client-session-opener` pass with the PostgreSQL JDBC driver and `psql`.
 * `AggregateTransactionIT` passes through the gateway.
 * The JDBC driver and `psql` log in through the gateway with their default `channel_binding` and with
-  `channel_binding=require` (ADR-161).
+  `channel_binding=require` in `database` mode, and with `channel_binding=disable` in `gateway` mode, where a default
+  login is refused with an error code whose mitigation names `channel_binding=disable` and token logins (ADR-161).
+* `FreshDatabaseSetup` applies the user guide's database setup as a role without superuser, and the PostgreSQL
+  plugin's production code issues no `ALTER SYSTEM` (`constr~managed-postgresql-supported~1`).
 * The demo slice works at its test level, and its scenarios are no longer `@pending`.
 
 ## Tasks
@@ -48,7 +51,9 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
       that readiness still answers over HTTP while the session limit is reached; and that a draining instance refuses
       new protocol connections and finishes its open sessions.
 - [ ] Write `GatewayApplicationIT` (smoke set).
-- [ ] Promote ADR-57, ADR-58, and ADR-161 to `draft`.
+- [ ] Write the user guide's settings for managed PostgreSQL (RDS, Cloud SQL, Azure) beside the database setup, and
+      `ManagedPostgresqlArchitectureTest`: no `ALTER SYSTEM` in the plugin's production code.
+- [ ] Promote ADR-57, ADR-58, and ADR-161 to `draft`, and `constr~managed-postgresql-supported~1` with ADR-59's evidence.
 - [ ] Add `DatabaseLoginTimeoutArchitectureTest`: every connection to PostgreSQL is opened by the one class that sets
       its login timeout, so a login never hangs on an unreachable database (maintainer, 2026-12-07).
 - [ ] Run the product discovery review before committing a visible change.

@@ -543,6 +543,7 @@ Status: proposed
 
 Covers:
 - `constr~horizontal-scalability~1`
+- `constr~configuration-database-durable-on-failover~1`
 
 #### ADR-51: Production code keeps no static mutable state; infrastructure is a bean behind a port
 `dsn~no-static-mutable-state~1`
@@ -569,7 +570,9 @@ Covers:
 #### ADR-53: Every reaction to an event is a documented policy with its reaction kind
 `dsn~event-reactions-are-documented-policies~1`
 
-`doc/design/event_api.md` lists every event, its listeners, and their guarantee; each receiver is idempotent (`EventPolicyArchitectureTest`).
+`doc/design/event_api.md` lists every event, its listeners, and their guarantee; each receiver is idempotent (`EventPolicyArchitectureTest`). The listeners of one event run in no fixed order, so no policy depends on another policy of the same event having run;
+when steps need an order, completeness, or compensation, a use case or a process manager orchestrates them (ADR-101)
+(maintainer, 2026-12-08).
 
 Status: proposed
 
@@ -703,6 +706,13 @@ gateway unchanged: a client keeps its driver's defaults, also `channel_binding=r
 certificate names the gateway's host as well as the database's, and both rotate together; the key store and its
 password come from secret references (ADR-137).
 
+`ddc.gateway.protocol.certificate` chooses the mode, shown in health: `database` (the default, for a database whose key
+its operator holds) or `gateway` (the gateway's own certificate, for a managed database such as Amazon RDS, Cloud SQL,
+or Azure Database for PostgreSQL, whose provider never hands out the server's key, `constr~managed-postgresql-supported~1`).
+In `gateway` mode a password login works only with `channel_binding=disable`, and a token login (OAUTHBEARER, which has
+no channel binding) works unchanged; the user guide says so, and a login refused for channel binding answers with an
+error code whose mitigation names both (maintainer, 2026-12-08).
+
 Rationale:
 
 `probe-which-protocol-postgresql-drivers-speak` (`doc/experiments/driver-protocol.md`, DB-1): behind a gateway with its
@@ -714,8 +724,9 @@ Considered alternatives:
 
 1. Plain text from the gateway to PostgreSQL: default logins work without binding, but a client that requires binding
    is refused, and the hop to the database is not encrypted.
-2. The gateway's own certificate and TLS to PostgreSQL: every client must set `channel_binding=disable`, which breaks
-   "unchanged except the host"; this is enough only for logins without binding, such as OAUTHBEARER.
+2. The gateway's own certificate and TLS to PostgreSQL for every database: every client must set
+   `channel_binding=disable`, which breaks "unchanged except the host"; kept only as the `gateway` mode for managed
+   databases, where no other option exists.
 
 Status: proposed
 
@@ -1030,6 +1041,44 @@ Status: proposed
 Covers:
 - `constr~horizontal-scalability~1`
 
+#### ADR-162: Every process step runs at least once and takes effect once
+`dsn~process-steps-run-at-least-once-and-take-effect-once~1`
+
+A process manager (ADR-101) gives the guarantees of a BPMN engine without one: the diagram is the specification checked
+at build time, and the generated code runs it.
+
+* **Where the process is:** each step of the diagram records `StepStarted`, `StepCompleted`, or `StepFailed` with the
+  diagram's step ID in the process's own stream, so its state is a replay of these events.
+* **Nothing lost:** handling an event, recording the step's event, and sending its command are one transaction through
+  the outbox (ADR-78).
+* **At least once:** a step that waits for an answer schedules a deadline (ADR-112); when it fires, the retry policy
+  sends the same command again (ADR-115), and after the last attempt the step is a dead letter that a person or a rule
+  decides (ADR-116).
+* **Once in effect:** a step's command and any outside effect carry an idempotency key derived from the process ID, the
+  step ID, and the loop iteration, never a random one, so a resend after a crash or a timeout returns the first result
+  (ADR-117); a compensation is a step of its own with its own key.
+* **Joins:** a parallel join records the branches completed and fires once; a repeated completion is dropped by its
+  processed mark.
+* **Nothing stuck:** an open step past its deadline is reported by the reconciliation (ADR-118); a replay sends no
+  command again (ADR-102).
+
+`ProcessStepArchitectureTest` (ADR-46) checks that every task of each process diagram has its step handler in the
+generated `<Process>Base` (ADR-82), its completion event, a deadline with a retry policy or an explicit "no wait", and
+its compensation where the diagram has one. Each process has four failure tests: every event delivered twice, a crash
+between the commit and the outbox's send, a timeout retried until it becomes a dead letter, and a replay that sends
+nothing (maintainer, 2026-12-08).
+
+Considered alternatives:
+
+1. A BPMN engine, or an interpreter of BPMN XML: a second runtime with its own state beside the event-sourced one, and
+   processes that are no longer plain, debuggable Java.
+2. Random idempotency keys per send: a resend after a crash would be a new command, and a step could take effect twice.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
 #### ADR-112: Deadlines are events of the aggregate's own stream
 `dsn~durable-deadlines~1`
 
@@ -1093,7 +1142,7 @@ Covers:
 #### ADR-118: Every event of every consumer group is accounted for
 `dsn~every-event-accounted-for~1`
 
-A reconciliation per group (on demand and by a leader-only job) compares the events up to the visibility horizon (ADR-104) with processed marks, recorded skips, and dead letters, and reports unaccounted events as a metric and in health with an error code; lag and dead letters per group and segment are metrics. Standby nodes join the claims (ADR-87) and take over expired ones, so redundancy is one more node, not a configuration.
+A reconciliation per group (on demand and by a leader-only job) compares the events up to the visibility horizon (ADR-104) with processed marks, recorded skips, and dead letters, and reports unaccounted events as a metric and in health with an error code, and likewise every process step whose deadline has passed while it is still open (ADR-162); lag and dead letters per group and segment are metrics. Standby nodes join the claims (ADR-87) and take over expired ones, so redundancy is one more node, not a configuration.
 
 Status: proposed
 
@@ -1180,6 +1229,7 @@ Status: proposed
 
 Covers:
 - `constr~gateway-acts-for-no-one~1`
+- `constr~managed-postgresql-supported~1`
 
 #### ADR-60: Readiness compares the needed grants with the database and never repairs them
 `dsn~readiness-checks-grants~1`

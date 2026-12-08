@@ -49,6 +49,9 @@ Journal every committed transaction of a replicable schema on the reference and 
 - [ ] Write `NativeTransactionLogReader`, its cases in `DatabaseProviderCompatibilityKit` (a redelivery after a restart
       included), and its PostgreSQL implementation by logical decoding.
 - [ ] Write `JournalEntry`, `Subscriber`, the apply job.
+- [ ] Capture without superuser: the capture's role needs only the replication right the provider grants (`REPLICATION`,
+      or RDS's `rds_replication`), and the user guide names each provider's setting for `wal_level=logical`
+      (`constr~managed-postgresql-supported~1`).
 - [ ] Report the replication lag as the freshness of each replicated data product (ADR-127,
       `measure-the-service-levels-of-every-data-product`).
 - [ ] Promote ADR-160, ADR-156 (its proprietary format), ADR-63, and ADR-64 to `draft`.
