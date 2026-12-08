@@ -25,6 +25,7 @@ Deliver each event to the channels its annotation names, in stream order, at lea
 ## Acceptance Criteria
 
 * The scenarios of `channel-event-publisher` pass.
+* A rolled-back save sends nothing to a channel, also after the outbox relay runs (ADR-43, ADR-78).
 * The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks

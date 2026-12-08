@@ -388,7 +388,10 @@ Covers:
 #### ADR-43: A request runs at most one transactional use case, and a use case is at most one transaction
 `dsn~one-transactional-use-case-per-request~1`
 
-One save of an aggregate is one transaction: its events, its state, and its outbox rows.
+One save of an aggregate is one transaction: its events, its state, its outbox rows, and its idempotency key, all or
+nothing, as a transactional producer is in a message broker. A failure injected in the middle of a save leaves nothing
+of it behind, and a retry with the same idempotency key takes effect once (`doc/design/testing_strategy.md`, "A save is
+all or nothing"; maintainer, 2026-12-08).
 
 Status: proposed
 
