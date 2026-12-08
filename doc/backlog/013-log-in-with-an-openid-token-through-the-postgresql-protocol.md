@@ -33,6 +33,10 @@ database and use keycloak as authorization server").
   gateway user is a member of a client role, naming it.
 * **A refused login for an unknown subject** tells the operator, never the client, which subject to map, so the DBA can
   copy it.
+* **No validator, no token login:** on a database without a validator module, which managed services may not allow
+  (`probe-postgresqls-openid-login`, `constr~managed-postgresql-supported~1`), readiness reports token logins as
+  unavailable with an error code whose mitigation names `password-logins=postgresql`, and the user guide says which
+  managed services support them (maintainer, 2026-12-08).
 * `ddc-identity-spi` keeps the provider replaceable (ADR-61); `ddc-identity-keycloak` is the first.
 
 ## Dependencies
@@ -52,6 +56,7 @@ database and use keycloak as authorization server").
   `Slow`): a token login, a token as password, a SCRAM login, a client-secret login, an expired token, a refused subject,
   and a session that ends when its token cannot be renewed.
 * `current_user` of every session is the client's own role, and no gateway user is a member of a client role.
+* Without a validator module, readiness reports token logins as unavailable, with its error code and mitigation.
 * ADR-58 and ADR-61 are `draft`, each with `Needs` and a test traced to it.
 * The demo slice's documents or generated artifacts exist and are traced.
 
