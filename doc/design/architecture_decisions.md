@@ -794,7 +794,29 @@ Covers:
 #### ADR-72: Repositories and DDL are generated at build time from annotations
 `dsn~build-time-repository-generation~1`
 
-The `ddc-composer` annotation processor reads `@Aggregate`, `@AggregateId`, `@Field`, `@CommandHandler`, `@EventSourcingHandler`, `@DomainEvent(version, channels)`, and `@Upcaster` (ADR-81), writes `META-INF/ddc/domain-schema.json`, and generates a `<Aggregate>Repository` and a Flyway migration with the chosen plugin's `SqlDialect`. The application sends that SQL through the gateway, which passes it through, so replication and checksums treat it like any SQL and no client depends on a gateway parser. Gateway-side translation of JSON write documents is a later milestone (OS-3), for clients that do not use Java.
+The `ddc-composer` annotation processor reads `@Aggregate`, `@AggregateId`, `@Field`, `@CommandHandler`, `@EventSourcingHandler`, `@DomainEvent(version, channels)`, and `@Upcaster` (ADR-81), writes `META-INF/ddc/domain-schema.json`, and generates a `<Aggregate>Repository` and a Flyway migration with the chosen plugin's `SqlDialect`. The application sends that SQL through the gateway, which passes it through, so replication and checksums treat it like any SQL and no client depends on a gateway parser. Clients that do not use Java send JSON parameters, which the gateway turns into the same SQL (ADR-172).
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
+
+#### ADR-172: JSON parameters become SQL through one generated statement set, in the client or in the gateway
+`dsn~json-parameters-become-sql-through-one-statement-set~1`
+
+The commands, events, and queries of the Service API and the Event API have JSON parameters generated from the
+annotations (ADR-123). The composer generates, per aggregate, one set of statements in the plugin's dialect (ADR-72)
+that turns those parameters into SQL. A Java client runs it in its generated repository, so the gateway passes plain SQL
+through without parsing it; every other client sends the JSON parameters and the gateway runs the same set
+(`publish-domain-schemas-and-translate-event-sourcing-messages`). Both paths write the same SQL, so replication,
+checksums, and replay never see a difference (maintainer, 2026-12-08: "convertable to sql (either in the client, or in
+the gateway, your decision)").
+
+Considered alternatives:
+
+1. Only in the gateway: every Java save would pay a parse and a translation in the hot path, and the gateway would need
+   a parser for the generated SQL's shape.
+2. Only in the client: Python, Go, and REST clients would have to generate SQL themselves, or get no guarantees.
 
 Status: proposed
 
@@ -1095,6 +1117,24 @@ Status: proposed
 Covers:
 - `constr~event-sourcing-integrity~1`
 
+#### ADR-170: A process manager describes any business process as events
+`dsn~process-managers-describe-any-business-process~1`
+
+A process manager (ADR-101) is how a client describes a business process in event sourcing, more dynamic than a saga's
+fixed sequence: a start event creates its instance, an end event closes it, and between them its diagram (ADR-45,
+ADR-46) has steps, conditional branches (exclusive, inclusive, and parallel gateways), content-based routers that choose
+the next step from the message's fields, and sub-processes, each with its own stream. The composer generates the
+routing from the diagram at build time (ADR-162); a condition is a Java predicate on the message, so the route is
+decided at run time by the content. The instance's state is only its events, so every process can be traveled back in
+time and replayed, and every step runs at least once and takes effect once (ADR-162). The further integration patterns
+(splitter, aggregator, recipient list, filter, resequencer, enricher, wire tap, timer events, compensation) come with
+`apply-integration-patterns-in-process-managers` (maintainer, 2026-12-08).
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
 #### ADR-163: Security requirements and threats are a traced assessment of nine documents
 `dsn~security-assessment-documents~1`
 
@@ -1248,7 +1288,22 @@ Covers:
 #### ADR-115: Consumer groups retry by policy, then route to a dead-letter channel in stream order
 `dsn~retry-policies-and-dead-letter-channels~1`
 
-`ddc.consumer-groups.<group>.retry.max-attempts`, `.retry.backoff` (initial, multiplier, maximum, jitter), `.retry.non-retryable` (error codes or types), and `.dead-letter.channel`, overridable by `@RetryPolicy` on a handler class. After the last attempt the event becomes a `DeadLetter` aggregate (ADR-95) in the group's channel; the later events of the same stream wait behind it for that group (sequencing by stream), other streams go on. The gateway's channel deliveries and its own handlers follow the same policy.
+`ddc.consumer-groups.<group>.retry.max-attempts`, `.retry.backoff` (initial, multiplier, maximum, jitter), `.retry.retryable` (error codes, SQL states, or exception types), and `.dead-letter.channel`, overridable by `@RetryPolicy` on a handler class. Only an error configured as retryable is retried; by default the transient ones are (a serialization failure `40001`, a deadlock `40P01`, a lost connection), and every other error goes to the dead-letter channel at once (maintainer, 2026-12-08: "dead-letter after configured number of retries (only for special configured errors)"). After the last attempt the event becomes a `DeadLetter` aggregate (ADR-95) in the group's channel; the later events of the same stream wait behind it for that group (sequencing by stream), other streams go on. The gateway's channel deliveries and its own handlers follow the same policy.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-171: A handler's effects, its processed mark, and the events it sends commit together
+`dsn~handler-effects-and-sent-events-commit-together~1`
+
+Every event handler runs in one database transaction that holds its database effects, its processed mark (ADR-117), and
+every event it sends through the `EventNotifier` API, written to the outbox (ADR-78); either all of them commit or none
+does, and a failed handler leaves nothing behind and is delivered again (at least once), then retried or dead-lettered
+by its policy (ADR-115). The framework gives every handler this guarantee without configuration; a process manager's
+step is such a handler (ADR-101, ADR-162) (maintainer, 2026-12-08: "all events, which are sent during this transaction,
+using event notifier api, must be transactional (all or nothing)").
 
 Status: proposed
 

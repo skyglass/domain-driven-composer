@@ -10,6 +10,8 @@ Let clients that do not use the generated repositories send event-sourcing messa
 
 * `PublishedDomainSchema` is an event-sourced aggregate of the gateway; publishing checks compatibility as the build does (ADR-73).
 * A message arrives as a JSON statement text through the protocol (a statement that starts with `{` and names `aggregate`) or through `POST /v1/aggregates/{aggregate}/{id}:append`; the gateway runs the dialect's statements of the generated repository in one transaction on the reference (ADR-72).
+* The gateway runs the same generated statement set that a Java client's repository runs, so both paths write the same
+  SQL (ADR-172).
 * Every other statement still passes through unparsed.
 
 ## Dependencies
