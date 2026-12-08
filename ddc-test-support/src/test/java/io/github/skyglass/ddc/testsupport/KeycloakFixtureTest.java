@@ -45,7 +45,7 @@ class KeycloakFixtureTest {
         final var placeholders = PLACEHOLDER.matcher(realm).results().map(match -> match.group(1))
                 .collect(Collectors.toSet());
         assertThat(KeycloakFixture.environment()).containsKeys(placeholders.toArray(String[]::new));
-        assertThat(KeycloakFixture.environment()).containsEntry("KC_HOSTNAME", "http://keycloak:8080");
+        assertThat(KeycloakFixture.environment()).containsEntry("KC_HOSTNAME", "https://keycloak:8443");
         assertThat(KeycloakFixture.environment()).containsEntry("BANK_APP_SECRET", KeycloakFixture.clientSecret("bank-app"))
                 .containsEntry("BEN_PASSWORD", KeycloakFixture.password("ben"))
                 .containsEntry("DDC_GATEWAY_ADMISSION_SECRET", KeycloakFixture.clientSecret("ddc-gateway-admission"));

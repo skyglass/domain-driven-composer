@@ -1,4 +1,4 @@
-# Probe PostgreSQL's OpenID Login
+# GH-17 Probe PostgreSQL's OpenID Login
 
 **Milestone:** OS-1
 
@@ -69,14 +69,26 @@ cannot do it as documented, the work stops and the maintainer decides.
 
 - [x] Create the test CA, make the shared PostgreSQL TLS-only with its certificate, and prove the `verified` mode of
       `DriverProtocolProbeIT` (2026-12-08).
-- [ ] Build the test image with the validator; write the probe tests.
-- [ ] Write the experiment document and the database issues found.
-- [ ] Run the product discovery review before committing a visible change.
-- [ ] Run the probe and the trace; record the acceptance evidence.
+- [x] Build the test image with the validator; write the probe tests.
+- [x] Write the experiment document and the database issues found.
+- [x] Run the product discovery review before committing a visible change.
+- [x] Run the probe and the trace; record the acceptance evidence.
 
 ## Trace Targets
 
 * dsn~pluggable-openid-provider~1
+
+## Acceptance Evidence
+
+| Acceptance criterion | Evidence | Status |
+|---|---|---|
+| The shared PostgreSQL refuses plain text and is verified with `verify-full`, and the `verified` mode of `DriverProtocolProbeIT` passes for every driver, with a wrong CA and host name refused | `SharedTestDatabaseIT` (5 tests) and `DriverProtocolProbeIT` (`verified` mode), run locally on 2026-12-08 after the test CA added the Keycloak host name; `DriverProtocolProbeIT` passed in 157 s | Verified |
+| Each question has its answer backed by a test (`PostgresqlOpenidLoginProbeIT`, `ReverseProxy`, `Slow`) | `PostgresqlOpenidLoginProbeIT.answersWhatATokenLoginRestsOn`, 11 cases, passed locally on 2026-12-08 in 117 s; answers in `doc/experiments/postgresql-openid-login.md` | Verified |
+| Each driver that offers OAUTHBEARER logs in with a real Keycloak token, and its messages are recorded | pgx (token callback, `bank-app`), `psql` 18.7 and psycopg 3.2.6 (device flow of `ddc-console`, approved as ben by `KeycloakFixture.approveDevice`, itself proven by `KeycloakFixtureIT.aPersonApprovesADeviceCodeAndTheConsoleGetsATokenForTheDatabase`); the recordings in `target/postgresql-openid/results.md`, summarized in the experiment | Verified |
+| The validator module and the image are decided with the maintainer, by the criteria of the design | Percona's `pg_oidc_validator` 1.1.0 (commit `ba9c4cb`) in `postgres:18`, confirmed by the maintainer on 2026-12-08; ADR-61 names it, ADR-164 answers its missing audience check | Verified |
+| The experiment answers which managed services allow a validator, and which audience the validator requires | `doc/experiments/postgresql-openid-login.md`, "Managed services" and "Answers" (no audience, DB-3) | Verified |
+| A second run of the probe reuses the validator image instead of building it again | `ddc-test-postgresql-openid:5b9eda9b9cb479b0`, built at 03:25 on 2026-12-08, served the four later runs without a build (`PostgresqlOpenidImage`) | Verified |
+| The demo slice's documents or generated artifacts exist and are traced | case `bank-app`: `bank-app`'s service account logs in with its token as `bank_app`; the experiment informs `dsn~pluggable-openid-provider~1` and `dsn~database-only-scope-for-token-logins~1`, both traced | Verified |
 
 ## Planning Audit
 

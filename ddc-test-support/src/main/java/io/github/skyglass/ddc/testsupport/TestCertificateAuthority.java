@@ -53,9 +53,10 @@ public final class TestCertificateAuthority {
     /** The alias of the key and certificate in {@link #serverKeystore()}. */
     public static final String KEYSTORE_ALIAS = "server";
 
-    /** Every name a test reaches the shared PostgreSQL container or the gateway by. */
+    /** Every name a test reaches the shared PostgreSQL container, the shared Keycloak, or the gateway by. */
     public static final List<String> SERVER_NAMES = List.of("localhost", "host.testcontainers.internal",
-            SharedTestDatabase.NETWORK_ALIAS, "ddc-gateway");
+            SharedTestDatabase.NETWORK_ALIAS, KeycloakFixture.NETWORK_ALIAS, "ddc-gateway");
+    private static final String NAMES_FILE = "server-names";
 
     private static final Duration VALIDITY = Duration.ofDays(730);
     private static final Duration RENEW_BEFORE = Duration.ofDays(30);
@@ -150,6 +151,7 @@ public final class TestCertificateAuthority {
         try {
             return Files.exists(directory.resolve(KEYSTORE_FILE)) && Files.exists(directory.resolve(KEYSTORE_PASSWORD_FILE))
                     && Files.exists(stamp)
+                    && String.join(",", SERVER_NAMES).equals(Files.readString(directory.resolve(NAMES_FILE)).strip())
                     && Instant.parse(Files.readString(stamp).strip()).isAfter(Instant.now().plus(RENEW_BEFORE));
         } catch (final IOException | RuntimeException _) {
             return false;
@@ -178,6 +180,7 @@ public final class TestCertificateAuthority {
             }
             Files.move(written, directory.resolve(KEYSTORE_FILE), StandardCopyOption.ATOMIC_MOVE,
                     StandardCopyOption.REPLACE_EXISTING);
+            write(directory, NAMES_FILE, String.join(",", SERVER_NAMES));
             write(directory, "valid-until", server.getNotAfter().toInstant().toString());
         } catch (final IOException exception) {
             throw new UncheckedIOException(exception);

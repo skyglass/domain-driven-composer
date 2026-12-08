@@ -31,3 +31,48 @@ versions and steps to reproduce (`document-database-issue`). Entries are `DB-<n>
 * **Workaround:** none needed; the gateway must accept a `CancelRequest` that arrives while the client's own
   connection closes.
 * **Depends on it:** `pass-postgresql-statements-through-with-the-clients-own-login` (cancel relay).
+
+### DB-3 Percona's validator does not check the token's audience (LIMITATION)
+
+* **Versions:** PostgreSQL 18.7 (`postgres:18`) with `pg_oidc_validator` 1.1.0 (commit `ba9c4cb`), Keycloak of the
+  shared test environment; 2026-12-08.
+* **What happens:** the validator checks the signature by `kid` from the issuer's JWKS, the issuer, the expiry, and the
+  scope (`scp` or `scope`), but no `aud`. A token signed by the realm for another audience logs in.
+* **Reproduce:** `PostgresqlOpenidLoginProbeIT`, case `other-audience` (`aud` `elsewhere`): `ok bank_app`.
+* **Workaround:** the database-only scope `ddc-database` of the realm `ddc` (ADR-164), which only clients allowed to log
+  in to the database receive; `pg_hba.conf` requires it (`scope="ddc-database"`), and a token without it is refused
+  (`Access token contains no scopes`).
+* **Depends on it:** ADR-164, `log-in-with-an-openid-token-through-the-postgresql-protocol`,
+  `doc/experiments/postgresql-openid-login.md`.
+
+### DB-4 libpq's device flow module ships only for libpq 19 (SURPRISE)
+
+* **Versions:** `postgres:18` (Debian trixie, PGDG), libpq 18.7; package `libpq-oauth` 19.0-2.pgdg13+1; 2026-12-08.
+* **What happens:** libpq 18 offers OAUTHBEARER but loads its device authorization flow from the separate module
+  `libpq-oauth`. PGDG publishes it only for 19, and installing it upgrades `libpq5` to 19 beside `psql` 18. Without it,
+  `psql` and psycopg with `oauth_issuer` and `oauth_client_id` cannot log in.
+* **Reproduce:** `apt-get install libpq-oauth` in `postgres:18`; `apt-cache policy libpq5` before and after.
+* **Workaround:** the test image of `PostgresqlOpenidImage` installs `libpq-oauth` (and thus libpq 19); a client that
+  logs in with its own token callback (pgx, the JDBC driver of the gateway) needs no module.
+* **Depends on it:** `PostgresqlOpenidLoginProbeIT` (cases `psql-device-flow` and `psycopg-device-flow`), `doc/experiments/postgresql-openid-login.md`.
+
+### DB-5 libpq's device flow needs an HTTPS issuer (DOCUMENTED, SURPRISING)
+
+* **Versions:** libpq 19 with `libpq-oauth`; 2026-12-08.
+* **What happens:** libpq refuses an `http://` issuer and discovery URL; only `PGOAUTHDEBUG=UNSAFE` allows them, which
+  also prints secrets. The shared Keycloak of the tests therefore serves HTTPS with the test CA
+  (`https://keycloak:8443/realms/ddc`), and every container that talks to it trusts that CA.
+* **Reproduce:** documented for libpq's `oauth_issuer` (PostgreSQL 18, "OAuth Authorization"); not run, since the
+  probe serves HTTPS.
+* **Workaround:** HTTPS with a trusted CA, as in production; never `PGOAUTHDEBUG=UNSAFE`.
+* **Depends on it:** `KeycloakFixture`, `TestCertificateAuthority`, `PostgresqlOpenidLoginProbeIT`.
+
+### DB-6 pgx sends the operating system's user unless the connection names one (SURPRISE)
+
+* **Versions:** pgx v5.13.0; 2026-12-08.
+* **What happens:** a token login with pgx's `OAuthTokenProvider` and no `user` in the connection string sends the
+  operating system's user (`root` in a container). PostgreSQL then maps the token's subject against that user and
+  refuses: `no match in usermap "ddc"`.
+* **Reproduce:** `probe.go` of `PostgresqlOpenidLoginProbeIT` without `user=bank_app`.
+* **Workaround:** the connection names the role the subject is mapped to (`user=bank_app`).
+* **Depends on it:** `PostgresqlOpenidLoginProbeIT`, the user guide of token logins.

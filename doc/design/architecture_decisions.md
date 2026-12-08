@@ -1372,12 +1372,14 @@ PostgreSQL authorizes; the authorization server issues tokens and admits (mainta
 token is forwarded to PostgreSQL 18 with SASL OAUTHBEARER, where a validator module checks it and `pg_ident.conf` maps
 its subject to the client's role, whose grants decide; a driver without OAUTHBEARER passes the token as its password,
 and the gateway forwards it as OAUTHBEARER. The gateway checks the token's signature, issuer, and expiry as extra proof
-that can only refuse, not its audience, which is PostgreSQL's to check, and learns the client's role from the session
+that can only refuse, not its audience: the validator checks none, so the scope `ddc-database` admits a token to
+the database (ADR-164); it learns the client's role from the session
 (`current_user`). `ddc-identity-spi` keeps the provider replaceable; `ddc-identity-keycloak` is the first. Keycloak
 also serves what PostgreSQL cannot: the gateway's own identity, the administration API's roles (ADR-148), and the
 admission of clients (ADR-145). The REST API runs on Jetty behind Traefik with HTTP/2 (ADR-132, ADR-133) and validates
 the same realm's tokens; a token of the REST API's audience is refused on the protocol. Without an identity plugin, only
-forwarded password logins are accepted. The probe `probe-postgresqls-openid-login` decides the validator module.
+forwarded password logins are accepted. The probe `probe-postgresqls-openid-login` chose Percona's
+`pg_oidc_validator` (Apache-2.0); PostgreSQL checks a token only at login (`doc/experiments/postgresql-openid-login.md`).
 
 Status: proposed
 

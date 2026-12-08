@@ -23,6 +23,7 @@
 * GH-11: Share One PostgreSQL Container Across Test JVMs
 * GH-13: Share a Real Keycloak and Vault in the Test Environment
 * GH-15: Probe Which Protocol PostgreSQL Drivers Speak
+* GH-17: Probe PostgreSQL's OpenID Login
 
 ## Dependency Updates
 

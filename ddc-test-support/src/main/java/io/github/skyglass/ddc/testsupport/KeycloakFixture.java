@@ -56,6 +56,9 @@ public final class KeycloakFixture {
 
     private static final String REALM_FILE = "realm-ddc.json";
     private static final int PORT = 8080;
+    private static final int HTTPS_PORT = 8443;
+    private static final String CERTIFICATE = "/opt/keycloak/conf/server.pem";
+    private static final String CERTIFICATE_KEY = "/opt/keycloak/conf/server.key";
     private static final String CONTENT_TYPE = "Content-Type";
     private static final String JSON = "application/json";
     private static final String ADMIN = "admin";
@@ -75,13 +78,16 @@ public final class KeycloakFixture {
         this.mappedPort = mappedPort;
     }
 
-    /** @return the issuer that the realm's tokens name, as containers on {@link TestNetwork} reach it */
+    /**
+     * @return the issuer that the realm's tokens name, as containers on {@link TestNetwork} reach it: over HTTPS with
+     *         the {@link TestCertificateAuthority}'s certificate, as libpq's OAuth flow requires
+     */
     public static String issuer() {
         return hostname() + "/realms/ddc";
     }
 
     private static String hostname() {
-        return "http://%s:%d".formatted(NETWORK_ALIAS, PORT);
+        return "https://%s:%d".formatted(NETWORK_ALIAS, HTTPS_PORT);
     }
 
     /** @return the shared Keycloak, started or found on first use */
@@ -138,6 +144,113 @@ public final class KeycloakFixture {
     /** @return the public key of the pinned signing key, which signs every token of every container */
     public RSAPublicKey signingKey() {
         return (RSAPublicKey) pinnedKeyPair().getPublic();
+    }
+
+    /**
+     * A token with the claims a test chooses, signed RS256 with the realm's pinned key under its {@code kid}, so that
+     * a validator accepts its signature: an expired, foreign, or unmapped token for a refusal test.
+     *
+     * @param claims the token's claims as a JSON object
+     * @return the compact token
+     */
+    public String signedToken(final String claims) {
+        final String header = "{\"alg\":\"RS256\",\"typ\":\"JWT\",\"kid\":\"" + pinnedKeyId() + "\"}";
+        final Base64.Encoder encoder = Base64.getUrlEncoder().withoutPadding();
+        final String content = encoder.encodeToString(header.getBytes(StandardCharsets.UTF_8)) + "."
+                + encoder.encodeToString(claims.getBytes(StandardCharsets.UTF_8));
+        try {
+            final java.security.Signature signature = java.security.Signature.getInstance("SHA256withRSA");
+            signature.initSign(pinnedKeyPair().getPrivate());
+            signature.update(content.getBytes(StandardCharsets.US_ASCII));
+            return content + "." + encoder.encodeToString(signature.sign());
+        } catch (final GeneralSecurityException exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+
+    /**
+     * Approves a device authorization as a person, the way the person would in a browser: opens the verification page
+     * with the user code, logs in through Keycloak's form, and grants the access if asked. The pages name the issuer's
+     * host, which the test JVM reaches through the mapped port, and Keycloak's cookies are kept by hand, because they
+     * are marked secure while the test JVM talks plain HTTP to the mapped port.
+     *
+     * @param userCode the code a client printed, such as {@code ABCD-EFGH}
+     * @param person   a person of the realm, such as {@code ben}
+     * @return the text of the last page, which names the outcome
+     */
+    public String approveDevice(final String userCode, final String person) {
+        final Map<String, String> cookies = new TreeMap<>();
+        HttpResponse<String> page = browse(realm() + "/device?user_code=" + URLEncoder.encode(userCode,
+                StandardCharsets.UTF_8), null, cookies);
+        for (int step = 0; step < 8; step++) {
+            final Matcher form = Pattern.compile("<form[^>]*action=\"([^\"]+)\"").matcher(page.body());
+            if (!form.find()) {
+                break;
+            }
+            final String action = page.uri().resolve(form.group(1).replace("&amp;", "&")).toString();
+            final Map<String, String> fields = new TreeMap<>();
+            if (page.body().contains("name=\"username\"")) {
+                fields.put("username", person);
+                fields.put("password", password(person));
+                fields.put("credentialId", "");
+            } else if (page.body().contains("name=\"accept\"")) {
+                fields.put("accept", "Yes");
+            } else if (page.body().contains("name=\"device_user_code\"")) {
+                fields.put("device_user_code", userCode);
+            } else {
+                break;
+            }
+            page = browse(action, encode(fields), cookies);
+        }
+        return page.body().replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").strip();
+    }
+
+    private HttpResponse<String> browse(final String url, final String form, final Map<String, String> cookies) {
+        String next = url;
+        String body = form;
+        for (int redirect = 0; redirect < 10; redirect++) {
+            final HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(next.replace(hostname(), server())));
+            if (!cookies.isEmpty()) {
+                request.header("Cookie", cookies.entrySet().stream()
+                        .map(cookie -> cookie.getKey() + "=" + cookie.getValue()).collect(Collectors.joining("; ")));
+            }
+            if (body == null) {
+                request.GET();
+            } else {
+                request.header(CONTENT_TYPE, FORM).POST(HttpRequest.BodyPublishers.ofString(body));
+            }
+            final HttpResponse<String> response = send(request.build());
+            for (final String cookie : response.headers().allValues("Set-Cookie")) {
+                final String pair = cookie.split(";", 2)[0];
+                final int equals = pair.indexOf('=');
+                if (equals > 0) {
+                    cookies.put(pair.substring(0, equals), pair.substring(equals + 1));
+                }
+            }
+            final Optional<String> location = response.headers().firstValue("Location");
+            if (response.statusCode() / 100 != 3 || location.isEmpty()) {
+                return response;
+            }
+            next = URI.create(next.replace(hostname(), server())).resolve(location.get()).toString();
+            body = null;
+        }
+        throw new IllegalStateException("Keycloak redirected too often.");
+    }
+
+    private String pinnedKeyId() {
+        final String modulus = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(stripSign(signingKey().getModulus().toByteArray()));
+        final String keys = send(HttpRequest.newBuilder(URI.create(jwkSetUri())).GET().build()).body();
+        final Matcher key = Pattern.compile("\\{[^{}]*\"kid\":\"([^\"]+)\"[^{}]*\"n\":\"" + Pattern.quote(modulus)
+                + "\"").matcher(keys);
+        if (!key.find()) {
+            throw new IllegalStateException("The realm does not publish its pinned key.");
+        }
+        return key.group(1);
+    }
+
+    private static byte[] stripSign(final byte[] magnitude) {
+        return magnitude[0] == 0 ? Arrays.copyOfRange(magnitude, 1, magnitude.length) : magnitude;
     }
 
     /**
@@ -292,11 +405,29 @@ public final class KeycloakFixture {
         // Tokens name the issuer as containers on the test network see it; the test JVM uses the mapped port.
         environment.put("KC_HOSTNAME", hostname());
         environment.put("KC_HOSTNAME_BACKCHANNEL_DYNAMIC", "true");
+        // HTTPS for the containers, with the test CA's certificate; the test JVM keeps the mapped HTTP port.
+        environment.put("KC_HTTPS_PORT", String.valueOf(HTTPS_PORT));
+        environment.put("KC_HTTPS_CERTIFICATE_FILE", CERTIFICATE);
+        environment.put("KC_HTTPS_CERTIFICATE_KEY_FILE", CERTIFICATE_KEY);
+        environment.put("KC_HTTP_ENABLED", "true");
+        // Not read by Keycloak: a renewed certificate changes the configuration hash, so a stale container is replaced.
+        environment.put("DDC_TEST_CERTIFICATE_SHA256", certificateHash());
         environment.put("DDC_GATEWAY_UI_URL", "http://localhost:4200");
         for (final String name : SECRETS) {
             environment.put(name, secret(name));
         }
         return environment;
+    }
+
+    private static String certificateHash() {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(Files.readAllBytes(TestCertificateAuthority.shared().serverCertificate())));
+        } catch (final IOException exception) {
+            throw new UncheckedIOException(exception);
+        } catch (final GeneralSecurityException exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 
     /**
@@ -374,6 +505,11 @@ public final class KeycloakFixture {
                     .withCommand("start-dev", "--import-realm").withNetwork(TestNetwork.shared())
                     .withCopyFileToContainer(MountableFile.forHostPath(CONFIG.resolve(REALM_FILE)),
                             "/opt/keycloak/data/import/" + REALM_FILE)
+                    // Keycloak runs as its own user, so the test-only key is readable by all, inside the container.
+                    .withCopyFileToContainer(MountableFile.forHostPath(
+                            TestCertificateAuthority.shared().serverCertificate(), 0644), CERTIFICATE)
+                    .withCopyFileToContainer(MountableFile.forHostPath(
+                            TestCertificateAuthority.shared().serverKey(), 0644), CERTIFICATE_KEY)
                     .withEnv(environment).withLabel(CONFIGURATION_LABEL, configuration)
                     .withCreateContainerCmdModifier(command -> command.withName(CONTAINER_NAME))
                     // Keycloak in dev mode imports the realm on start, which can take more than a minute.
