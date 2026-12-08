@@ -87,6 +87,21 @@ wait_until_up() {
     exit 2
 }
 
+# Calls the SonarQube API as <user>[:password]: curl reads the credentials, and any further config lines, from standard
+# input (--config -), so no secret is an argument that other processes could read (AGENTS.md, no secrets on a command line).
+#   sonar_api <user:password> [<config line>...] -- <curl argument>...
+sonar_api() {
+    local credentials="$1" lines=()
+    shift
+    while [[ $# -gt 0 && "$1" != "--" ]]; do
+        lines+=("$1")
+        shift
+    done
+    shift
+    { printf 'user = "%s"\n' "$credentials"; [[ ${#lines[@]} -eq 0 ]] || printf '%s\n' "${lines[@]}"; } \
+        | curl -fsS --config - "$@"
+}
+
 # Prints a valid analysis token, creating admin credentials and a token on first use.
 # Credentials stay outside the repository in $STATE_DIR.
 analysis_token() {
@@ -94,7 +109,7 @@ analysis_token() {
     chmod 700 "$STATE_DIR"
     local token_file="$STATE_DIR/token" password_file="$STATE_DIR/admin-password"
     if [[ -s "$token_file" ]] \
-        && curl -fsS -u "$(cat "$token_file"):" "$SONAR_URL/api/authentication/validate" | jq -e .valid > /dev/null; then
+        && sonar_api "$(cat "$token_file"):" -- "$SONAR_URL/api/authentication/validate" | jq -e .valid > /dev/null; then
         cat "$token_file"
         return
     fi
@@ -104,14 +119,15 @@ analysis_token() {
     else
         # Fresh container: replace the default admin/admin password with a random one.
         password="$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')Aa1!"
-        curl -fsS -u admin:admin -X POST "$SONAR_URL/api/users/change_password" \
-            --data-urlencode login=admin --data-urlencode previousPassword=admin \
-            --data-urlencode "password=$password" > /dev/null
+        # SonarQube's documented default login of a fresh container, replaced at once by the random password.
+        sonar_api "admin:admin" "data-urlencode = \"password=$password\"" -- -X POST \
+            "$SONAR_URL/api/users/change_password" --data-urlencode login=admin \
+            --data-urlencode previousPassword=admin > /dev/null
         (umask 077 && printf '%s' "$password" > "$password_file")
     fi
     local token_name
     token_name="local-analysis-$(date +%s)"
-    curl -fsS -u "admin:$password" -X POST "$SONAR_URL/api/user_tokens/generate" \
+    sonar_api "admin:$password" -- -X POST "$SONAR_URL/api/user_tokens/generate" \
         --data-urlencode "name=$token_name" | jq -r .token > "$token_file"
     chmod 600 "$token_file"
     cat "$token_file"
@@ -120,12 +136,12 @@ analysis_token() {
 # Creates the project on first use and pins its Java quality profile.
 ensure_project() {
     local token="$1"
-    if [[ "$(curl -fsS -u "$token:" -G "$SONAR_URL/api/projects/search" \
+    if [[ "$(sonar_api "$token:" -- -G "$SONAR_URL/api/projects/search" \
         --data-urlencode "projects=$PROJECT_KEY" | jq '.components | length')" -eq 0 ]]; then
-        curl -fsS -u "$token:" -X POST "$SONAR_URL/api/projects/create" \
+        sonar_api "$token:" -- -X POST "$SONAR_URL/api/projects/create" \
             --data-urlencode "project=$PROJECT_KEY" --data-urlencode "name=$PROJECT_NAME" > /dev/null
     fi
-    curl -fsS -u "$token:" -X POST "$SONAR_URL/api/qualityprofiles/add_project" \
+    sonar_api "$token:" -- -X POST "$SONAR_URL/api/qualityprofiles/add_project" \
         --data-urlencode language=java --data-urlencode "qualityProfile=$JAVA_QUALITY_PROFILE" \
         --data-urlencode "project=$PROJECT_KEY" > /dev/null
 }
@@ -166,10 +182,10 @@ run_analysis() {
 
 report_findings() {
     local token="$1" issues hotspots
-    issues="$(curl -fsS -u "$token:" -G "$SONAR_URL/api/issues/search" \
+    issues="$(sonar_api "$token:" -- -G "$SONAR_URL/api/issues/search" \
         --data-urlencode "components=$PROJECT_KEY" --data-urlencode resolved=false \
         --data-urlencode ps=500)"
-    hotspots="$(curl -fsS -u "$token:" -G "$SONAR_URL/api/hotspots/search" \
+    hotspots="$(sonar_api "$token:" -- -G "$SONAR_URL/api/hotspots/search" \
         --data-urlencode "project=$PROJECT_KEY" --data-urlencode status=TO_REVIEW \
         --data-urlencode ps=500)"
     local issue_count hotspot_count
@@ -185,7 +201,7 @@ report_findings() {
 # The maintainability ratchet of ADR-54: the compared measures may not get worse than their committed baseline.
 compare_maintainability() {
     local token="$1"
-    curl -fsS -u "$token:" -G "$SONAR_URL/api/measures/component" --data-urlencode "component=$PROJECT_KEY" \
+    sonar_api "$token:" -- -G "$SONAR_URL/api/measures/component" --data-urlencode "component=$PROJECT_KEY" \
         --data-urlencode "metricKeys=sqale_rating,sqale_debt_ratio,duplicated_lines_density,cognitive_complexity,ncloc" \
         | python3 -I "$PROJECT_ROOT/scripts/quality-ratchet.py" "$PROJECT_ROOT/doc/design/quality/sonar-baseline.json"
 }

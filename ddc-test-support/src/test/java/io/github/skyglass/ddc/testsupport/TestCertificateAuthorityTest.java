@@ -31,7 +31,7 @@ class TestCertificateAuthorityTest {
         assertThat(names).containsAll(TestCertificateAuthority.SERVER_NAMES).contains("127.0.0.1");
         final KeyStore store = KeyStore.getInstance("PKCS12");
         try (InputStream input = Files.newInputStream(authority.serverKeystore())) {
-            store.load(input, TestCertificateAuthority.KEYSTORE_PASSWORD.toCharArray());
+            store.load(input, authority.keystorePassword().toCharArray());
         }
         assertThat(store.getCertificate(TestCertificateAuthority.KEYSTORE_ALIAS)).isEqualTo(server);
         assertThat(Files.readString(authority.serverKey())).startsWith("-----BEGIN PRIVATE KEY-----");

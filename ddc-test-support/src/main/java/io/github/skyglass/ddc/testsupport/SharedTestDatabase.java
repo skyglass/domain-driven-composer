@@ -149,16 +149,16 @@ public final class SharedTestDatabase {
         return names;
     }
 
-    private static byte[] read(final Path file) {
-        try {
-            return Files.readAllBytes(file);
-        } catch (final IOException exception) {
-            throw new UncheckedIOException(exception);
-        }
-    }
-
     private static final class Holder {
         private static final PostgreSQLContainer CONTAINER = start();
+
+        private static byte[] read(final Path file) {
+            try {
+                return Files.readAllBytes(file);
+            } catch (final IOException exception) {
+                throw new UncheckedIOException(exception);
+            }
+        }
 
         /**
          * Starts or reuses the container and never closes it: every test JVM of a build, and the next build, reuses this

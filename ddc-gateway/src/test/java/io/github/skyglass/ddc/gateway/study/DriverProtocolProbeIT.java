@@ -97,7 +97,7 @@ class DriverProtocolProbeIT {
             }
             proxies.put("verified", RecordingPostgresqlProxy.start(postgresql.getHost(),
                     postgresql.getMappedPort(5432), authority.serverKeystore(),
-                    TestCertificateAuthority.KEYSTORE_PASSWORD,
+                    authority.keystorePassword(),
                     new RecordingPostgresqlProxy.Verification(authority.caCertificate(), "localhost")));
             for (final String mode : MODES) {
                 Files.writeString(OUTPUT.resolve("root-" + mode + ".pem"), rootOf(mode, proxies));
@@ -168,7 +168,7 @@ class DriverProtocolProbeIT {
         for (final Map.Entry<String, RecordingPostgresqlProxy.Verification> entry : wrong.entrySet()) {
             try (RecordingPostgresqlProxy proxy = RecordingPostgresqlProxy.start(postgresql.getHost(),
                     postgresql.getMappedPort(5432), authority.serverKeystore(),
-                    TestCertificateAuthority.KEYSTORE_PASSWORD, entry.getValue())) {
+                    authority.keystorePassword(), entry.getValue())) {
                 try (Connection connection = DriverManager.getConnection("jdbc:postgresql://localhost:" + proxy.port()
                         + "/" + postgresql.getDatabaseName() + "?sslmode=require&connectTimeout=10", login)) {
                     remember("refusal/verified", "RESULT " + entry.getKey() + " accepted " + connection.isValid(1));

@@ -79,8 +79,7 @@ class SharedTestDatabaseIT {
     @Test
     void aPlainTextConnectionIsRefused() {
         final PostgreSQLContainer container = SharedTestDatabase.container();
-        assertThatThrownBy(() -> DriverManager.getConnection(container.getJdbcUrl() + "&sslmode=disable",
-                container.getUsername(), container.getPassword()).close())
+        assertThatThrownBy(() -> openAndClose(container, container.getJdbcUrl() + "&sslmode=disable"))
                 .isInstanceOf(SQLException.class).hasMessageContaining("no encryption");
     }
 
@@ -90,8 +89,14 @@ class SharedTestDatabaseIT {
         final PostgreSQLContainer container = SharedTestDatabase.container();
         final String url = SharedTestDatabase.verifiedJdbcUrl().replaceFirst("sslrootcert=.*",
                 "sslrootcert=" + TestCertificateAuthority.untrusted(folder));
-        assertThatThrownBy(() -> DriverManager.getConnection(url, container.getUsername(), container.getPassword())
-                .close()).isInstanceOf(SQLException.class);
+        assertThatThrownBy(() -> openAndClose(container, url)).isInstanceOf(SQLException.class);
+    }
+
+    private static void openAndClose(final PostgreSQLContainer container, final String url) throws SQLException {
+        try (Connection connection = DriverManager.getConnection(url, container.getUsername(),
+                container.getPassword())) {
+            assertThat(connection.isValid(1)).isTrue();
+        }
     }
 
     private static CompletableFuture<Void> grantAndRevoke(final PostgreSQLContainer container, final String role) {
