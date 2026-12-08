@@ -1145,10 +1145,50 @@ routing from the diagram at build time (ADR-162); a condition is a Java predicat
 decided at run time by the content, once: the chosen branch or route is recorded as an event (`BranchChosen`,
 `RouteChosen`) with its reason, and a replay reads that event and never evaluates the condition again, so a changed
 predicate, changed data, or the clock cannot send a replay down another path. `ProcessStarted` records the version of
-the process's definition, and an instance in flight finishes on its own version. The instance's state is only its events, so every process can be traveled back in
+the process's definition, and a newer non-breaking version upgrades a running instance by replay (ADR-174). The instance's state is only its events, so every process can be traveled back in
 time and replayed, and every step runs at least once and takes effect once (ADR-162). The further integration patterns
 (splitter, aggregator, recipient list, filter, resequencer, enricher, wire tap, timer events, compensation) come with
 `apply-integration-patterns-in-process-managers` (maintainer, 2026-12-08).
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-174: Process definitions evolve only by non-breaking versions, and running instances are upgraded by replay
+`dsn~process-definitions-evolve-by-replayed-upgrades~1`
+
+A process definition (ADR-170) changes only by versions that are non-breaking against every history in the store, and
+every running instance is upgraded to the new version by replay, so no long-running instance holds a release back
+(maintainer, 2026-12-08: "I would prefer to replay all current orders in the new version of business process").
+
+* **Non-breaking** means four things, checked by the composer at build time against the previous definition and proven
+  by a replay over recorded or generated histories: every recorded step ID and event type is still applied; recorded
+  decisions stand (`BranchChosen`, `RouteChosen` are read, never evaluated again); every position an instance can wait
+  in exists in the new version or has a declared successor; and no completed step runs again, unless the new version
+  declares it as a catch-up step with its own idempotency key. A change that is not non-breaking fails the build with an
+  error that names the step and the choices.
+* **A breaking change is split in two:** an expanding version adds the new element beside the old one (a step, a path,
+  a second association key, a new command type), and a contracting version retires the old one after no instance is
+  positioned at it. A retired step is never deleted: it keeps the applier that replays its events, and nothing can enter
+  it again.
+* **Releases:** a release ships the version inactive; `DefinitionActivated` makes it the version of new instances once
+  every node runs the release; a background job then upgrades each running instance by replay, without side effects,
+  and records `ProcessUpgraded`. An instance whose replay fails stays on its version and is reported. A release whose
+  definition needs instances that are not yet upgraded to the version before it is refused at startup with an error code
+  and a mitigation, so two changes that are safe only one after the other are never deployed together.
+* **During an upgrade:** the instance's own stream says which version handles an event; one instance handles one event
+  or command at a time (ADR-111), and a write based on an older stream version is refused and retried. A node that does
+  not know an instance's version yet does not acknowledge its event, which is retried until a node that knows it takes it.
+* **An instance that cannot wait** at an element being retired is moved explicitly: `ProcessMigrated`, with the target
+  step, whether the step counts as already done or runs, the reason, and who decided, recorded as an event and audited.
+  A change of decisions already made is a correction, not a version.
+
+Considered alternatives:
+
+1. Draining each old version until no instance runs it: one long-running order would hold every later change back.
+2. Migrating every running instance by mapping: each release would need a mapping for every position, and its mistakes
+   would change effects silently.
 
 Status: proposed
 
