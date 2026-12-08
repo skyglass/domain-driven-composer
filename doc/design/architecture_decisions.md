@@ -1145,7 +1145,7 @@ routing from the diagram at build time (ADR-162); a condition is a Java predicat
 decided at run time by the content, once: the chosen branch or route is recorded as an event (`BranchChosen`,
 `RouteChosen`) with its reason, and a replay reads that event and never evaluates the condition again, so a changed
 predicate, changed data, or the clock cannot send a replay down another path. `ProcessStarted` records the version of
-the process's definition, and a newer non-breaking version upgrades a running instance by replay (ADR-174). The instance's state is only its events, so every process can be traveled back in
+the process's definition, and a new version upgrades or re-runs a running instance by rewind and replay (ADR-174). The instance's state is only its events, so every process can be traveled back in
 time and replayed, and every step runs at least once and takes effect once (ADR-162). The further integration patterns
 (splitter, aggregator, recipient list, filter, resequencer, enricher, wire tap, timer events, compensation) come with
 `apply-integration-patterns-in-process-managers` (maintainer, 2026-12-08).
@@ -1155,40 +1155,43 @@ Status: proposed
 Covers:
 - `constr~event-sourcing-integrity~1`
 
-#### ADR-174: Process definitions evolve only by non-breaking versions, and running instances are upgraded by replay
+#### ADR-174: A new process version re-runs running instances by rewind and replay, with reverters and compensations
 `dsn~process-definitions-evolve-by-replayed-upgrades~1`
 
-A process definition (ADR-170) changes only by versions that are non-breaking against every history in the store, and
-every running instance is upgraded to the new version by replay, so no long-running instance holds a release back
-(maintainer, 2026-12-08: "I would prefer to replay all current orders in the new version of business process").
+When a process definition (ADR-170) changes, every running instance is brought to the new version the event-sourcing
+way, so no long-running instance holds a release back and no breaking change has to be split (maintainer, 2026-12-08:
+"revert all the steps ... replay all steps in the new process definition ... we must have compensating transactions"
+for what cannot be reverted).
 
-* **Non-breaking** means four things, checked by the composer at build time against the previous definition and proven
-  by a replay over recorded or generated histories: every recorded step ID and event type is still applied; recorded
-  decisions stand (`BranchChosen`, `RouteChosen` are read, never evaluated again); every position an instance can wait
-  in exists in the new version or has a declared successor; and no completed step runs again, unless the new version
-  declares it as a catch-up step with its own idempotency key. A change that is not non-breaking fails the build with an
-  error that names the step and the choices.
-* **A breaking change is split in two:** an expanding version adds the new element beside the old one (a step, a path,
-  a second association key, a new command type), and a contracting version retires the old one after no instance is
-  positioned at it. A retired step is never deleted: it keeps the applier that replays its events, and nothing can enter
-  it again.
-* **Releases:** a release ships the version inactive; `DefinitionActivated` makes it the version of new instances once
-  every node runs the release; a background job then upgrades each running instance by replay, without side effects,
-  and records `ProcessUpgraded`. An instance whose replay fails stays on its version and is reported. A release whose
-  definition needs instances that are not yet upgraded to the version before it is refused at startup with an error code
-  and a mitigation, so two changes that are safe only one after the other are never deployed together.
-* **During an upgrade:** the instance's own stream says which version handles an event; one instance handles one event
-  or command at a time (ADR-111), and a write based on an older stream version is refused and retried. A node that does
-  not know an instance's version yet does not acknowledge its event, which is retried until a node that knows it takes it.
-* **An instance that cannot wait** at an element being retired is moved explicitly: `ProcessMigrated`, with the target
-  step, whether the step counts as already done or runs, the reason, and who decided, recorded as an event and audited.
-  A change of decisions already made is a correction, not a version.
+* **Two modes, chosen by the build:** the composer compares the definition with the previous one. A change that cannot
+  alter any effect (a fixed step, a longer deadline, a step after every position an instance can wait in) is a **plain
+  upgrade**: each instance is replayed and records `ProcessUpgraded`. Every other change is a **re-run**.
+* **A re-run** rewinds the instance to before its first step, keeps its input events (they are facts), replays them in
+  the new definition, evaluating its conditions again, and compares the new steps with the old ones: a step with the
+  same command and payload is kept, since its idempotency key (instance, step, input) matches, and is neither reverted
+  nor sent again; a step only the old version did is reverted; a step only the new version does runs; a changed step is
+  reverted and runs anew. The old decisions stay in the history, superseded.
+* **Reverters:** a step without effect outside the process needs none; a command to an aggregate of the same system is
+  reverted out of the box by its declared inverse command or a generated reversing event of that aggregate; a step
+  whose revert needs judgement has a custom reverter; an outside effect has a declared compensating transaction, or is
+  marked irreversible and kept. A revert is a new event, never a deletion, and the target aggregate's rules decide it;
+  a refused revert goes to the step's compensation, or becomes a dead letter for a person.
+* **Guarantees:** every revert, compensation, and new step is a step of ADR-162 and ADR-171, at least once and once in
+  effect, with keys derived from the re-run and the step; one instance handles one thing at a time (ADR-111), and an
+  event that arrives during its re-run waits in its mailbox.
+* **Release:** the version ships inactive; a preview computes, for every running instance, what is kept, reverted,
+  compensated, and newly run, and which instance meets an irreversible step or a refused revert; `DefinitionActivated`
+  then starts the upgrades and re-runs, each audited. The instance's own stream says which version handles an event, and
+  a node that does not know an instance's version yet does not acknowledge its event.
+* **Corrections:** changing a decision already made is a re-run of the selected instances, completed ones included,
+  under the same mechanism (`correct-the-decisions-of-running-business-processes`).
 
 Considered alternatives:
 
 1. Draining each old version until no instance runs it: one long-running order would hold every later change back.
-2. Migrating every running instance by mapping: each release would need a mapping for every position, and its mistakes
-   would change effects silently.
+2. Only non-breaking versions, with every breaking change split into an expanding and a contracting version: safe, but
+   every change pays two releases and a wait; the split stays possible when reverts are unwanted.
+3. Reverting every step and running everything again: needless effects and resends where the new version does the same.
 
 Status: proposed
 
