@@ -13,8 +13,7 @@
   snapshots, and partition maintenance; forgetting personal data in every copy (maintainer, 2026-12-08: no
   OS-1 issue needs it); views in asynchronous writes, the catalog of database connections, and the further integration
   patterns of process managers.
-* **OS-3.** Extension syntax in the gateway (`AS OF TIMESTAMP`, `FROM STREAM`); time-series and audit-ledger schemas, and
-  comparing the functions replicated writes call on every database.
+* **OS-3.** Extension syntax in the gateway (`AS OF TIMESTAMP`, `FROM STREAM`); audit-ledger schemas, and comparing the functions replicated writes call on every database.
 
 ## How the work is driven
 
@@ -50,4 +49,4 @@ proxy that ends TLS; the gateway presents the reference database's own certifica
 and psycopg with Keycloak tokens, maps their subject to a role whose grants decide, and checks no audience, so the realm
 gives the database its own scope, ADR-164).
 
-Planned, in order: [`doc/backlog/`](doc/backlog/) `001` to `025` with their dotted issues for OS-1, then `026` to `030`; `031` to `037` later.
+Planned, in order: [`doc/backlog/`](doc/backlog/) `001` to `025` with their dotted issues for OS-1, then `026` to `030`; `031` to `037` later (`018.5`, time-series schemas, is OS-1).
