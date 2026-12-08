@@ -791,6 +791,22 @@ Status: proposed
 Covers:
 - `constr~event-sourcing-integrity~1`
 
+#### ADR-173: Schemas are declared only with SQL through the gateway
+`dsn~schemas-declared-only-with-sql~1`
+
+How the gateway treats a schema is declared only with SQL statements of the gateway, sent through it like any statement
+(ADR-66): `CREATE GATEWAY SCHEMA` (pass-through on a named reference database), `CREATE BUFFERED SCHEMA`, `CREATE
+REPLICABLE SCHEMA`, and `CREATE EXCLUSIVE REPLICABLE VIRTUAL SCHEMA`, with their `ALTER` and `DROP`. No file or
+property of the release declares a schema; an undeclared schema passes through to the default reference. Only the
+schema's owner or the DBA may declare it, as PostgreSQL's grants decide for the session's own role; each declaration is
+an event of the gateway's schema-declaration aggregate (ADR-77), and tests and Rewind Bank declare their schemas in their
+fixtures (maintainer, 2026-12-08, confirming the review of the reference setup).
+
+Status: proposed
+
+Covers:
+- `constr~predictable-public-api~1`
+
 #### ADR-72: Repositories and DDL are generated at build time from annotations
 `dsn~build-time-repository-generation~1`
 
@@ -1126,7 +1142,10 @@ fixed sequence: a start event creates its instance, an end event closes it, and 
 ADR-46) has steps, conditional branches (exclusive, inclusive, and parallel gateways), content-based routers that choose
 the next step from the message's fields, and sub-processes, each with its own stream. The composer generates the
 routing from the diagram at build time (ADR-162); a condition is a Java predicate on the message, so the route is
-decided at run time by the content. The instance's state is only its events, so every process can be traveled back in
+decided at run time by the content, once: the chosen branch or route is recorded as an event (`BranchChosen`,
+`RouteChosen`) with its reason, and a replay reads that event and never evaluates the condition again, so a changed
+predicate, changed data, or the clock cannot send a replay down another path. `ProcessStarted` records the version of
+the process's definition, and an instance in flight finishes on its own version. The instance's state is only its events, so every process can be traveled back in
 time and replayed, and every step runs at least once and takes effect once (ADR-162). The further integration patterns
 (splitter, aggregator, recipient list, filter, resequencer, enricher, wire tap, timer events, compensation) come with
 `apply-integration-patterns-in-process-managers` (maintainer, 2026-12-08).
