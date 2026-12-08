@@ -38,6 +38,10 @@ doc/design/domain/<context>/requirements/<requirement>/requirement.md
                                                    req~<requirement>~N, covers feat~<context>~1
 doc/design/domain/<context>/requirements/<requirement>/<use-case>/scenarios.feature
                                                    scn~<context>.<use-case>-<behavior>~N
+doc/design/domain/requirements/global/<requirement>/requirement.md
+                                                   req~<requirement>~N, product-wide, covers feat~domain-driven-composer~1
+doc/design/domain/requirements/security/<requirement>/requirement.md
+                                                   req~<requirement>~N, a security requirement no context owns
 ```
 
 Gherkin scenarios are OpenFastTrace `scn` items (ADR-8). Items with `Status: proposed` are specified but not yet
@@ -57,7 +61,7 @@ same way.
 
 Status: proposed
 
-Needs: feat
+Needs: feat, req
 
 ## Requirements
 
@@ -65,6 +69,7 @@ Needs: feat
 
 | Feature | Requirement | Use cases |
 |---------|-------------|-----------|
+| [`feat~domain-driven-composer~1`](#domain-driven-composer) | [`req~answer-errors-with-codes-and-mitigations~1`](design/domain/requirements/global/answer-errors-with-codes-and-mitigations/requirement.md) Answer Errors with Codes and Mitigations | `error-answerer` |
 | [`feat~composition~1`](design/domain/composition/feature.md) | [`req~describe-aggregates-with-annotations~1`](design/domain/composition/requirements/describe-aggregates-with-annotations/requirement.md) Describe Aggregates with Annotations | `domain-schema-compiler` |
 |  | [`req~generate-the-aggregate-model-from-the-specification~1`](design/domain/composition/requirements/generate-the-aggregate-model-from-the-specification/requirement.md) Generate the Aggregate Model from the Specification | `aggregate-model-generator` |
 |  | [`req~generate-the-tables-of-an-aggregate~1`](design/domain/composition/requirements/generate-the-tables-of-an-aggregate/requirement.md) Generate the Tables of an Aggregate | `aggregate-table-generator` |
@@ -108,7 +113,7 @@ Needs: feat
 |  | [`req~keep-the-gateways-own-state-as-events~1`](design/domain/operations/requirements/keep-the-gateways-own-state-as-events/requirement.md) Keep the Gateway's Own State as Events | `configuration-event-recorder` |
 |  | [`req~audit-administrator-actions~1`](design/domain/operations/requirements/audit-administrator-actions/requirement.md) Audit Administrator Actions | `administrator-action-recorder` |
 |  | [`req~report-health-and-readiness~1`](design/domain/operations/requirements/report-health-and-readiness/requirement.md) Report Health and Readiness | `health-reporter` |
-|  | [`req~answer-errors-with-codes-and-mitigations~1`](design/domain/operations/requirements/answer-errors-with-codes-and-mitigations/requirement.md) Answer Errors with Codes and Mitigations | `error-answerer` |
+
 | [`feat~replication~1`](design/domain/replication/feature.md) | [`req~replicate-replicable-schemas-to-subscribers~1`](design/domain/replication/requirements/replicate-replicable-schemas-to-subscribers/requirement.md) Replicate Replicable Schemas to Subscribers | `subscriber-applier` |
 |  | [`req~verify-every-replicated-transaction-by-its-checksum~1`](design/domain/replication/requirements/verify-every-replicated-transaction-by-its-checksum/requirement.md) Verify Every Replicated Transaction by Its Checksum | `transaction-checksum-verifier` |
 |  | [`req~promote-a-subscriber-when-the-reference-is-down~1`](design/domain/replication/requirements/promote-a-subscriber-when-the-reference-is-down/requirement.md) Promote a Subscriber When the Reference Is Down | `subscriber-promoter` |

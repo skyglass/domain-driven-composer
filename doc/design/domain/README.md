@@ -6,7 +6,9 @@ holds the following files:
 * `feature.md`: the feature item and the index of the context's requirements;
 * `model.md`: the building blocks and the Code Mapping table (ADR-18);
 * `glossary.md`, `entity_model_relationship.md`, and `use_cases.md` (ADR-10);
-* `requirements/<requirement>/requirement.md` and `<use-case>/scenarios.feature`;
+* `requirements/<requirement>/requirement.md` and `<use-case>/scenarios.feature`; a product-wide requirement in
+  `doc/design/domain/requirements/global/<requirement>/`, and a security requirement that no context owns in
+  `doc/design/domain/requirements/security/<requirement>/`, each with its use cases' scenarios beside it;
 * `domain/<class>.md` and `<class>.feature` for domain classes with business rules (ADR-41), added by the issue that
   implements them;
 * `processes/`: the domain processes (ADR-33).
