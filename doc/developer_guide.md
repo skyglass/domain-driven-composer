@@ -123,17 +123,10 @@ trace with fewer needs:
 
 * New items use `Status: proposed`. A proposed `dsn` declares only `Covers`, no `Needs`.
 * A proposed scenario declares `# Covers:` but no `# Needs:`, and its feature file is tagged `@pending`.
-* Requirements declare `Needs: scn` from the start, plus `dsn` and/or `thrt` when a decision or threat covers them.
-  A constraint is a root item: it covers nothing and needs `dsn` (plus `thrt` when a threat covers it). A threat
-  (`thrt~`, in the security assessment, ADR-163) covers what it endangers (a security requirement, a constraint, or the
-  ADR whose protection it attacks) and needs `dsn`. A decision covers at least one requirement, constraint, threat, or
-  broader ADR, never nothing, and needs `dsn` or `thrt` too when one covers it. Every covered item lists the covering
-  type in its `Needs`, and chains of ADRs never form a cycle. An ADR has its `Covers` from the start, even while
-  proposed; promoted to `draft`, it needs at least one of `utest` or `itest`, and `impl` only where production code
-  carries the decision, never as a placeholder, and `dsn` or
-  `thrt` as soon as a narrower decision or a threat covers it (ADR-166). Behavior a client sees is always a requirement with
-  scenarios, never only an ADR, and code and test tags never point at a `req~` (`AGENTS.md`, "Requirements, threats,
-  and decisions").
+* Requirements declare `Needs: scn` from the start. Every trace item traces upward and carries its evidence by
+  ADR-166 (requirements, constraints, threats, decisions, covered needs, evidence types, no cycles, no tags at a
+  `req~`), each rule checked by `TraceRulesArchitectureTest`; the requirement folders follow ADR-9 and the security
+  assessment ADR-163 (`AGENTS.md`, "Requirements, threats, and decisions").
 
 The changeset that implements an item does the following in the same pull request:
 

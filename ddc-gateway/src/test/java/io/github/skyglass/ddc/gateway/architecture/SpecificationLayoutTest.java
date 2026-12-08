@@ -85,6 +85,29 @@ class SpecificationLayoutTest {
         assertThat(errors).isEmpty();
     }
 
+    // [utest -> dsn~specifications-filed-by-feature-requirement-use-case~1]
+    @Test
+    void productWideAndSecurityRequirementsSitInTheirGroups() throws IOException {
+        final String index = Files.readString(RepositoryFiles.resolve("doc/system_requirements.md"));
+        final int security = index.indexOf("## Security Requirements");
+        final String securityList = security < 0 ? "" : index.substring(security);
+        final List<String> errors = new ArrayList<>();
+        for (final Path requirement : files("doc/design/domain/requirements", "requirement.md")) {
+            final String text = Files.readString(requirement);
+            final Matcher id = Pattern.compile("(?m)^`(req~[a-z0-9.-]+~\\d+)`$").matcher(text);
+            final String name = id.find() ? id.group(1) : relative(requirement);
+            final String group = requirement.getParent().getParent().getFileName().toString();
+            if ("global".equals(group) && !text.contains("- `feat~domain-driven-composer~1`")) {
+                errors.add(name + ": a product-wide requirement covers feat~domain-driven-composer~1");
+            } else if ("security".equals(group) && !securityList.contains("`" + name + "`")) {
+                errors.add(name + ": a security requirement is listed under Security Requirements");
+            } else if (!List.of("global", "security").contains(group)) {
+                errors.add(relative(requirement) + ": only the groups global and security sit outside a context");
+            }
+        }
+        assertThat(errors).isEmpty();
+    }
+
     /** Domain contexts file scenarios by requirement and use case; the demo by requirement only. */
     private static Path owningRequirementFolder(final Path feature) {
         final Path folder = feature.getParent();

@@ -9,7 +9,7 @@ The security assessment is nine traced documents (ADR-163, `dsn~security-assessm
 `doc/design/security_considerations.md`. Every change keeps them current (`constr~every-change-is-security-assessed~1`);
 `write-the-threat-model` completes them with STRIDE per trust boundary.
 
-## The trace rules (`AGENTS.md`)
+## The trace rules (ADR-166, `AGENTS.md`)
 
 | Item | Lives in | Covers | Needs |
 |---|---|---|---|
@@ -18,7 +18,7 @@ The security assessment is nine traced documents (ADR-163, `dsn~security-assessm
 | security requirement | its context, or `doc/design/domain/requirements/security/<req>/` when no context owns it; listed under "Security Requirements" in `doc/system_requirements.md` | its feature | `scn` (+ `dsn`, `thrt`) |
 | constraint `constr~` | `doc/design/constraints.md` | nothing: a root item, never an ADR | `dsn`, plus `thrt` when a threat covers it |
 | threat `thrt~` | one of the nine documents in `doc/design/security/` | at least one item it endangers: a security requirement, a constraint, or the ADR whose protection it attacks | `dsn` |
-| decision `dsn~` (ADR) | `doc/design/architecture_decisions.md` | at least one `req`, `constr`, `thrt`, or a broader `dsn` it refines or carries out; never nothing | `impl`, `utest`, `itest` as enforced, plus `dsn` and/or `thrt` when one covers it |
+| decision `dsn~` (ADR) | `doc/design/architecture_decisions.md` | at least one `req`, `constr`, `thrt`, or a broader `dsn` it refines or carries out, even while proposed; never nothing | draft or approved: `utest` or `itest`, and `impl` only where production code carries it, never as a placeholder; proposed: no evidence; plus `dsn` and/or `thrt` when one covers it |
 
 No decision and no threat is created out of nowhere; an ADR has its `Covers` from the start, even while proposed, and
 needs, once promoted to `draft`, `utest` or `itest`, and `impl` only where production code carries it, never as a

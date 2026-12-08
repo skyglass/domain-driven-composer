@@ -116,12 +116,8 @@ your suggestions" means apply directly.
   to the open pull request (or follow the user's instruction when none is
   open), and check its CI and warnings.
 
-> **Requirements, threats, and decisions (`AGENTS.md`):** no decision and no threat is created out of nowhere. A
-> requirement (`req~`) lives in its bounded context, a product-wide one in `doc/design/domain/requirements/global/`, a
-> security one that no context owns in `doc/design/domain/requirements/security/`; it covers its feature and needs
-> `scn`, plus `dsn` and/or `thrt` when one covers it. A constraint (`constr~`) is a root item that covers nothing and
-> needs `dsn`. A threat (`thrt~`, in the security assessment, ADR-163) covers what it endangers (a security
-> requirement, a constraint, or an ADR) and needs `dsn`. A decision (`dsn~`, an ADR) covers at least one requirement,
-> constraint, threat, or broader ADR, from the start, even while proposed; promoted to `draft`, it needs `utest` or
-> `itest`, and `impl` only where production code carries it, never as a placeholder. Every covered item lists the covering type in its `Needs`, also a proposed ADR;
-> ADR chains have no cycle (ADR-166). Behavior a client sees is always a requirement with scenarios; code and test tags never point at a `req~`.
+> **Requirements, threats, and decisions (`AGENTS.md`):** every trace item traces upward and carries its evidence
+> (ADR-166, `TraceRulesArchitectureTest`): a decision covers what it serves, a threat what it endangers (ADR-163), a
+> constraint nothing; a covered item lists the covering type in its `Needs`; a draft ADR needs `utest` or `itest`, and
+> `impl` only where production code carries it. Requirements file by ADR-9; behavior a client sees is a requirement
+> with scenarios, and code and test tags never point at a `req~`.

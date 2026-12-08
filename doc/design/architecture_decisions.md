@@ -1130,28 +1130,37 @@ Covers:
 
 The pre-commit hook scans the staged changes with gitleaks, and `scripts/local-ci.sh` scans the branch's own commits
 before a merge; a finding stops the commit or the merge. A false positive is recorded in `.gitleaksignore` only with
-the maintainer's confirmation and its reason (maintainer, 2026-12-08).
+the maintainer's confirmation and its reason (maintainer, 2026-12-08). `SecretScanArchitectureTest` checks that the
+hook and the pre-merge step run the scan, and that every ignored finding has its reason.
 
-Status: proposed
+Status: draft
+
+Needs: utest
 
 Covers:
 - `thrt~a-secret-is-committed-to-the-repository~1`
 - `constr~no-secrets-in-the-repository~1`
 
-#### ADR-166: Every decision and threat traces upward, and every decision is a record with evidence
+#### ADR-166: Every trace item traces upward and carries its evidence
 `dsn~every-decision-and-threat-traces-upward~1`
 
-No decision and no threat is created out of nowhere (maintainer, 2026-12-08). A decision covers at least one
-requirement, constraint, threat, or broader ADR it refines or carries out; a threat covers at least one item it
-endangers: a security requirement, a constraint, or the ADR whose protection it attacks. A constraint is a root item
-and covers nothing. Every covered item lists the covering type in its `Needs` (`dsn` or `thrt`), and chains of ADRs
-covering ADRs form no cycle. Every ADR and constraint has a stable ID and a status, and a `draft` one names its
-evidence. An ADR has its `Covers` from the start, even while proposed. A `draft` or `approved` ADR needs at least one
-of `utest` or `itest`, the test that fails when the decision breaks, and `impl` only where production code carries
-the decision, never as a placeholder (a rule ArchUnit enforces across all code has no such method); a proposed ADR has
-no evidence needs yet; as soon as a narrower decision or a threat covers it, it needs `dsn` or `thrt`,
-also while proposed. `DesignRecordsArchitectureTest` checks the records, that every decision and threat covers
-something, that a covered ADR lists the covering type, and that a draft or approved ADR needs a test type; the trace checks the needs, unwanted coverage, and cycles.
+No decision and no threat is created out of nowhere (maintainer, 2026-12-08). The rules, each with its own test
+method in `TraceRulesArchitectureTest` unless named otherwise:
+
+| Rule | Enforced by |
+|---|---|
+| Every decision covers at least one requirement, constraint, threat, or broader ADR it serves, from the start, even while proposed | `everyDecisionCoversWhatItServes` |
+| Every threat covers the security requirement, constraint, or ADR it endangers, and needs a decision (`Needs: dsn`) | `everyThreatCoversWhatItEndangersAndNeedsADecision`, with ADR-163 |
+| A constraint is a root item: it covers nothing and needs a decision | `everyConstraintIsARootThatNeedsADecision` |
+| A covered item lists the covering type (`dsn`, `thrt`) in its `Needs`, also a proposed ADR | `everyCoveredItemListsTheCoveringType`, and the trace's unwanted-coverage check |
+| A draft or approved ADR needs at least one of `utest` or `itest`; a proposed ADR has no evidence needs | `aDraftOrApprovedDecisionNeedsATestTypeAndAProposedOneNoEvidence` |
+| `impl` only where production code carries the decision, next to the narrowest method that does, never as a placeholder; a rule ArchUnit enforces across all code needs only `utest` | the trace fails on an `impl` need without its tag; no test can tell a real carrier from a placeholder, so placing the tag is the review "Evidence of an ADR" in `enforce-architecture-rules` |
+| No chain of ADRs covering ADRs forms a cycle; the broad ADRs at the top cover a requirement or a constraint | `noChainOfDecisionsFormsACycle`, and the trace |
+| A requirement is proven by its scenarios; code and test tags never point at a `req~` | `noCodeOrTestTagPointsAtARequirement` |
+| Every ADR and constraint has a stable ID and a status, and a draft one names its evidence | `DesignRecordsArchitectureTest` |
+
+The requirement folders are ADR-9's, the security assessment ADR-163's, and the secret scan ADR-165's, each with its
+own test. `AGENTS.md`, the developer guide, and the skills refer to these ADRs instead of restating the rules.
 
 Status: draft
 
@@ -1757,7 +1766,7 @@ Covers:
 #### ADR-9: Requirements and scenarios are filed by feature, requirement, and use case
 `dsn~specifications-filed-by-feature-requirement-use-case~1`
 
-`doc/design/domain/<context>/requirements/<requirement>/<use-case>/scenarios.feature`, indexed by `doc/system_requirements.md` and each `feature.md`; `SpecificationLayoutTest` keeps index and folders the same.
+`doc/design/domain/<context>/requirements/<requirement>/<use-case>/scenarios.feature`, indexed by `doc/system_requirements.md` and each `feature.md`; `SpecificationLayoutTest` keeps index and folders the same. A product-wide requirement lives in `doc/design/domain/requirements/global/<requirement>/` and covers `feat~domain-driven-composer~1`; a security requirement that no context owns lives in `doc/design/domain/requirements/security/<requirement>/` and is listed under "Security Requirements" in `doc/system_requirements.md` (maintainer, 2026-12-08); `SpecificationLayoutTest` checks both groups.
 
 Status: draft
 
