@@ -12,6 +12,11 @@
     <artifactId>ddc-composer</artifactId>
     <name>Domain composer</name>
     <description>Annotation processor: turns annotated aggregates, events, and channels into a JSON domain schema, a generated domain repository per aggregate that writes plain SQL, and the DDL of its tables, in the dialect of the chosen database plugin (ADR-72)</description>
+    <properties>
+        <!-- One fork: a second fork discovers the Cucumber suite's ../doc directory from another working directory and
+             warns that it is missing; the module's one integration test needs no second fork. -->
+        <integration-test.fork-count>1</integration-test.fork-count>
+    </properties>
     <dependencies>
         <dependency>
             <groupId>io.github.skyglass.ddc</groupId>

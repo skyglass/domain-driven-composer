@@ -150,3 +150,40 @@
 * Updated `io.github.skyglass.ddc:ddc-client:0.1.0` to `0.1.1`
 * Updated `io.github.skyglass.ddc:ddc-composer:0.1.0` to `0.1.1`
 * Added `io.github.skyglass.ddc:ddc-model:0.1.1`
+
+### Coverage report
+
+#### Compile Dependency Updates
+
+* Added `io.github.skyglass.ddc:ddc-client:0.1.1`
+* Added `io.github.skyglass.ddc:ddc-composer:0.1.1`
+* Added `io.github.skyglass.ddc:ddc-database-postgresql:0.1.1`
+* Added `io.github.skyglass.ddc:ddc-database-spi:0.1.1`
+* Added `io.github.skyglass.ddc:ddc-demo:0.1.1`
+* Added `io.github.skyglass.ddc:ddc-errors:0.1.1`
+* Added `io.github.skyglass.ddc:ddc-gateway:0.1.1`
+* Added `io.github.skyglass.ddc:ddc-identity-keycloak:0.1.1`
+* Added `io.github.skyglass.ddc:ddc-identity-spi:0.1.1`
+* Added `io.github.skyglass.ddc:ddc-jdbc:0.1.1`
+* Added `io.github.skyglass.ddc:ddc-model:0.1.1`
+
+#### Plugin Dependency Updates
+
+* Added `org.antlr:antlr4-maven-plugin:4.13.2`
+* Added `org.apache.maven.plugins:maven-clean-plugin:3.5.0`
+* Added `org.apache.maven.plugins:maven-compiler-plugin:3.14.1`
+* Added `org.apache.maven.plugins:maven-dependency-plugin:3.11.0`
+* Added `org.apache.maven.plugins:maven-deploy-plugin:3.1.4`
+* Added `org.apache.maven.plugins:maven-enforcer-plugin:3.6.2`
+* Added `org.apache.maven.plugins:maven-failsafe-plugin:3.6.1`
+* Added `org.apache.maven.plugins:maven-install-plugin:3.1.4`
+* Added `org.apache.maven.plugins:maven-jar-plugin:3.4.2`
+* Added `org.apache.maven.plugins:maven-pmd-plugin:3.28.0`
+* Added `org.apache.maven.plugins:maven-resources-plugin:3.3.1`
+* Added `org.apache.maven.plugins:maven-site-plugin:3.21.0`
+* Added `org.apache.maven.plugins:maven-surefire-plugin:3.6.1`
+* Added `org.apache.maven.plugins:maven-toolchains-plugin:3.2.0`
+* Added `org.codehaus.mojo:flatten-maven-plugin:1.7.3`
+* Added `org.itsallcode:openfasttrace-maven-plugin:3.1.0`
+* Added `org.jacoco:jacoco-maven-plugin:0.8.15`
+* Added `org.springframework.boot:spring-boot-maven-plugin:4.1.2`

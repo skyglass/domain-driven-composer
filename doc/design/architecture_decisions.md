@@ -9,7 +9,7 @@ Each decision is an OpenFastTrace `dsn` item that covers the [constraint](constr
 #### ADR-1: A multi-module Maven build with one gateway deployable and plugin modules
 `dsn~multi-module-maven-build~1`
 
-One root aggregator and `parent/pom.xml` build the modules `ddc-errors`, `ddc-database-spi`, `ddc-database-postgresql`, `ddc-identity-spi`, `ddc-identity-keycloak`, `ddc-model`, `ddc-composer`, `ddc-client`, `ddc-test-support`, `ddc-gateway` (the one Spring Boot deployable), and `ddc-demo`. A database or identity provider is added as a new plugin module, never inside the gateway.
+One root aggregator and `parent/pom.xml` build the modules `ddc-errors`, `ddc-database-spi`, `ddc-database-postgresql`, `ddc-identity-spi`, `ddc-identity-keycloak`, `ddc-model`, `ddc-composer`, `ddc-client`, `ddc-test-support`, `ddc-gateway` (the one Spring Boot deployable), `ddc-demo`, and `ddc-coverage` (the combined coverage reports, never shipped). A database or identity provider is added as a new plugin module, never inside the gateway.
 
 Status: proposed
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Reports unit test and integration test coverage separately, from the JaCoCo reports that
-# `./mvnw verify` writes in ddc-gateway (all modules, without the excluded classes listed
-# there). Coverage is computed like Sonar's: covered lines and branches over all lines and branches.
+# `./mvnw verify` writes in ddc-coverage (every product module, without ddc-test-support).
+# Coverage is computed like Sonar's: covered lines and branches over all lines and branches.
 # Prints the coverage and every class below the minimum. Unit test coverage is a gate; integration
 # test coverage is only reported, unless MIN_IT_COVERAGE is set (integration tests are chosen by
 # risk, not to reach a number, see doc/developer_guide.md "Test coverage").
@@ -15,8 +15,8 @@ set -euo pipefail
 
 readonly MIN_UNIT_COVERAGE="${MIN_UNIT_COVERAGE:-90}"
 readonly MIN_IT_COVERAGE="${MIN_IT_COVERAGE:-0}"
-readonly UNIT_REPORT="ddc-gateway/target/site/jacoco-unit-tests/jacoco.xml"
-readonly IT_REPORT="ddc-gateway/target/site/jacoco-integration-tests/jacoco.xml"
+readonly UNIT_REPORT="ddc-coverage/target/site/jacoco-unit-tests/jacoco.xml"
+readonly IT_REPORT="ddc-coverage/target/site/jacoco-integration-tests/jacoco.xml"
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly PROJECT_ROOT
 

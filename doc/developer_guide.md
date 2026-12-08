@@ -112,6 +112,8 @@ A backlog issue that is not yet started carries `Overall: PENDING`; the issue's 
 * `ddc-gateway/`: the Spring Boot gateway. Its Spring Modulith modules are `intake`, `access`, `operations`, and
   `replication` (ADR-4), and its own aggregates are event-sourced with the composer (ADR-77).
 * `ddc-demo/`: Rewind Bank, the demo (accounts, transfers, interest, corrections), run with a reference and a subscriber database.
+* `ddc-coverage/`: the combined unit and integration test coverage reports of every product module, read by
+  `scripts/check-coverage.sh` and Sonar; built, never shipped.
 * `doc/design/domain/`: the domain model of each bounded context, with its requirements and executable scenarios
   (`<context>/requirements/<requirement>/<use-case>/scenarios.feature`, ADR-9).
 * `doc/`: the requirements, the arc42 design, the backlog, the changesets, and the released changes.

@@ -49,7 +49,7 @@ Hand-annotated `Account` compiles into the domain schema of Rewind Bank.
 - [x] Write the composer's Cucumber suite (`ComposerCucumberIT`) and include the context `composition` in
       `CucumberSuitesArchitectureTest` (ADR-7; maintainer, 2026-12-08).
 - [x] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [x] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 
 ## Trace Targets
 
@@ -61,7 +61,7 @@ Hand-annotated `Account` compiles into the domain schema of Rewind Bank.
 
 | Acceptance criterion | Evidence | Status |
 |---|---|---|
-| The scenarios of `domain-schema-compiler` pass | `ComposerCucumberIT`, 3 scenarios with `[at]` tags on `DomainSchemaCompilerUseCaseAcceptanceTest`, and the domain rules of `dom~domain-type~1` and `dom~aggregate-descriptor~1` in `ComposerDomainClassCucumberTest`, 20 scenarios, passed locally on 2026-12-08; unit coverage of `ddc-composer` 99.6% | Verified |
+| The scenarios of `domain-schema-compiler` pass | `ComposerCucumberIT`, 3 scenarios with `[at]` tags on `DomainSchemaCompilerUseCaseAcceptanceTest`, and the domain rules of `dom~domain-type~1` and `dom~aggregate-descriptor~1` in `ComposerDomainClassCucumberTest`, 20 scenarios, passed locally on 2026-12-08; unit coverage of `ddc-composer` 99.6%; `scripts/local-ci.sh --affected --sonar` passed every step, with 96.8% unit coverage of the 23 changed classes in the combined report of the new module `ddc-coverage` (maintainer, 2026-12-08), Sonar without issues or hotspots and its quality gate passed, and Grype clean | Verified |
 | The demo slice's documents or generated artifacts exist and are traced | Rewind Bank's hand-annotated `Account`, `AccountOpened`, and `MoneyDeposited` (`ddc-demo`) compile into `META-INF/ddc/domain-schema.json`; `RewindBankDomainSchemaIT` (`[itest -> dsn~build-time-repository-generation~1]`, ADR-72 now `draft`) passed locally on 2026-12-08 | Verified |
 
 ## Planning Audit
