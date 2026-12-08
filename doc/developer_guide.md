@@ -181,9 +181,11 @@ A developer never edits generated code; to change it, change the annotations or 
   `config/keycloak/realm-ddc.json` and the image `config/keycloak/compose.yml` pins (`KeycloakImage`). Every test JVM
   finds it by its name `ddc-test-keycloak` and a label with the hash of its configuration; a changed realm file,
   image, or environment replaces it. It is on `ddc_test_network` as `keycloak`, its tokens name the issuer
-  `http://keycloak:8080/realms/ddc`, and every container signs with the same pinned key. A test that needs a subject or
-  failed logins of its own creates an account (`newAccount`) and deletes it afterwards. Tests that use it are tagged
-  `Keycloak`.
+  `https://keycloak:8443/realms/ddc` (HTTPS with the test CA's certificate, as libpq's device flow requires; a container
+  that talks to it trusts the CA with `update-ca-certificates`), and every container signs with the same pinned key. A
+  container it finds whose port no longer answers is replaced. A test that needs a subject or failed logins of its own
+  creates an account (`newAccount`) and deletes it afterwards; `approveDevice` approves a device code as a person of
+  the realm. Tests that use it are tagged `Keycloak`.
 * `VaultFixture.start(...)` starts a Vault of the test's own on the same network, under an alias of its own
   (`networkUri()`); tests that start it are tagged `ReverseProxy`.
 * A test isolates by unique names (roles, schemas, aggregates), removes only what it created, and never touches the
