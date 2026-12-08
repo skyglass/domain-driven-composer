@@ -13,3 +13,4 @@ What each compromise or mistake can reach, one row per threat of the security as
 | T6 | A host answers at the database's address | Clients' logins and statements forwarded to it | `thrt~the-gateway-trusts-an-unknown-database~1` |
 | T7 | A transaction log or a subscriber's copy is changed | Altered data applied as if it were the original | `thrt~a-replicated-transaction-is-altered~1` |
 | T8 | A client sends more than the database applies | The threads, connections, and memory every client shares | `thrt~a-client-exhausts-the-gateways-resources~1` |
+| T9 | A client's token expires or Keycloak disables it during a session | The session's role keeps its rights until the session ends | `thrt~a-token-session-outlives-its-token~1` |

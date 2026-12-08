@@ -1202,6 +1202,19 @@ Status: proposed
 Covers:
 - `dsn~security-assessment-documents~1`
 
+#### ADR-169: The gateway ends a token session when its token can no longer be renewed
+`dsn~gateway-ends-token-sessions~1`
+
+PostgreSQL checks a token only at login (`probe-postgresqls-openid-login`), so the gateway ends a token session itself
+when its token expires without renewal, and when the admission check refuses the client or the person; the client sees
+an error code whose mitigation says to log in again (maintainer, 2026-12-08). It is decided in
+`log-in-with-an-openid-token-through-the-postgresql-protocol`.
+
+Status: proposed
+
+Covers:
+- `thrt~a-token-session-outlives-its-token~1`
+
 #### ADR-112: Deadlines are events of the aggregate's own stream
 `dsn~durable-deadlines~1`
 
