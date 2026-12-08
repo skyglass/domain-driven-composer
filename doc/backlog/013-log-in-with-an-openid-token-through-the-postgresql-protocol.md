@@ -23,16 +23,22 @@ database and use keycloak as authorization server").
   Keycloak's and can only refuse (`authorize-clients-with-keycloak-roles-and-postgresql-grants`); grants are
   PostgreSQL's alone, and Keycloak's roles never grant a right on data.
 * **The token as it is:** the gateway checks a forwarded token's signature, issuer, and expiry as extra proof that can
-  only refuse, never its audience, which is PostgreSQL's validator to check; no token exchange unless the probe shows
-  PostgreSQL refuses the audience.
+  only refuse. The validator checks no audience (DB-3), so `pg_hba.conf` requires the database-only scope
+  `ddc-database` (ADR-164); no token exchange.
+* **libpq's two connections (`probe-postgresqls-openid-login`):** `psql` and psycopg first connect without a token to
+  learn the issuer and scope, which PostgreSQL ends with `28000`, then connect again with the token; the gateway relays
+  both, and counts the first as part of the login, not as a refused login.
 * **The client's role from PostgreSQL:** the gateway learns it from the session (`current_user`), never from a map of
   its own; PostgreSQL's audit names the real role.
-* **A long session and its token:** if the probe shows PostgreSQL checks a token only at login, the gateway ends a
-  token session itself when the token cannot be renewed, and at the admission check.
+* **A long session and its token:** PostgreSQL checks a token only at login (`probe-postgresqls-openid-login`), so the
+  gateway ends a token session itself when the token cannot be renewed, and at the admission check.
 * **No delegation:** the gateway holds no role that can act as a client (`SET ROLE`); readiness stays down while a
   gateway user is a member of a client role, naming it.
 * **A refused login for an unknown subject** tells the operator, never the client, which subject to map, so the DBA can
   copy it.
+* **A refused token login teaches:** PostgreSQL tells the client only `OAuth bearer authentication failed`; the gateway
+  answers with an error code whose mitigation names what to check (the scope `ddc-database`, the token's expiry, the
+  mapping of its subject) without revealing which one failed (`answer-errors-with-codes-and-mitigations`).
 * **No validator, no token login:** on a database without a validator module, which managed services may not allow
   (`probe-postgresqls-openid-login`, `constr~managed-postgresql-supported~1`), readiness reports token logins as
   unavailable with an error code whose mitigation names `password-logins=postgresql`, and the user guide says which

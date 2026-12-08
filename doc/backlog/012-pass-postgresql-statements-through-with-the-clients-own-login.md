@@ -29,12 +29,12 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
 
 ## Demo Slice (Rewind Bank)
 
-`@component`: `bank-app` saves through the gateway with its own login.
+None of its own: `bank-app` saving through the gateway with its own login is the demo slice of
+`save-and-load-an-aggregate-with-a-generated-repository`, which has the generated repository (maintainer, 2026-12-08).
 
 ## Acceptance Criteria
 
 * The scenarios of `statement-forwarder` and `client-session-opener` pass with the PostgreSQL JDBC driver and `psql`.
-* `AggregateTransactionIT` passes through the gateway.
 * `StatementRoundTripIT` runs the JDBC driver, psycopg, pgx, and `psql` through the gateway with `verify-full` on both
   sides, on the first Testcontainers and Compose setups: simple and prepared statements, batches and pipelines, `COPY`,
   a cancel, and an error each return what a direct connection returns (maintainer, 2026-12-08).
@@ -46,7 +46,7 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
   login is refused with an error code whose mitigation names `channel_binding=disable` and token logins (ADR-161).
 * `FreshDatabaseSetup` applies the user guide's database setup as a role without superuser, and the PostgreSQL
   plugin's production code issues no `ALTER SYSTEM` (`constr~managed-postgresql-supported~1`).
-* The demo slice works at its test level, and its scenarios are no longer `@pending`.
+* The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks
 
@@ -88,9 +88,9 @@ Sources read: `AGENTS.md`, `PLAN.md`, this changeset, `doc/changesets/0.1.1/015-
 
 | Gate | Kind | Status | Why | Fix target |
 |---|---|---|---|---|
-| acceptance-criteria-traced | REQUIRED | FAIL | `AggregateTransactionIT` and the demo slice ("`bank-app` saves through the gateway") need the generated repository of `save-and-load-an-aggregate-with-a-generated-repository` (007), which the delivery order of `PLAN.md` puts after this issue | maintainer: move the criterion and the demo slice to 007, or let this issue's demo slice be `bank-app`'s plain JDBC statements |
+| acceptance-criteria-traced | REQUIRED | PASS | `AggregateTransactionIT` and the demo slice moved to 007, which has the generated repository (maintainer, 2026-12-08) | |
 | trace-targets-exist | REQUIRED | PASS | all six exist | |
-| dependencies-done | REQUIRED | FAIL | `declare-each-schemas-configuration-and-route-statements-by-it` (011.1) is still in the backlog | maintainer: implement 011.1 first, or drop the dependency and relay to one configured reference database until 011.1 |
+| dependencies-done | REQUIRED | FAIL | `declare-each-schemas-configuration-and-route-statements-by-it` (011.1) is still in the backlog; it comes first (maintainer, 2026-12-08) | passes once 011.1 is completed |
 | open-questions-resolved | REQUIRED | PASS | none open in `doc/design/open_issues.md` | |
 | scope-stays-in-bounds | FLAG | FLAG | `GatewayApplicationIT` exists already; the task means adding a protocol session to it | this changeset's task wording |
 | failure-paths-tested | FLAG | PASS | wrong CA or host name, a default login in `gateway` mode, a cancel, an error | |

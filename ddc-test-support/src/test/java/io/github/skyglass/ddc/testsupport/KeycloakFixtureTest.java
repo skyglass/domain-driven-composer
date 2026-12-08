@@ -66,4 +66,14 @@ class KeycloakFixtureTest {
         assertThatThrownBy(() -> KeycloakImage.name(folder.resolve("missing.yml")))
                 .isInstanceOf(java.io.UncheckedIOException.class);
     }
+
+    // [utest -> dsn~shared-test-database-container~1]
+    @Test
+    void aContainerWhosePortDoesNotAnswerIsNotReused() throws IOException {
+        final int closed;
+        try (java.net.ServerSocket socket = new java.net.ServerSocket(0)) {
+            closed = socket.getLocalPort();
+        }
+        assertThat(new KeycloakFixture("localhost", closed).answers()).isFalse();
+    }
 }

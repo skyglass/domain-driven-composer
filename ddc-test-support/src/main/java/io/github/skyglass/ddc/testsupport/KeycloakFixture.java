@@ -63,6 +63,7 @@ public final class KeycloakFixture {
     private static final String JSON = "application/json";
     private static final String ADMIN = "admin";
     private static final Duration STARTUP_TIMEOUT = Duration.ofMinutes(3);
+    private static final Duration ANSWER_TIMEOUT = Duration.ofSeconds(5);
     private static final String PINNED_KEY = "test-pinned-rsa";
     private static final String FORM = "application/x-www-form-urlencoded";
     /** The form field of a person's password, and the grant type that sends one. */
@@ -76,7 +77,7 @@ public final class KeycloakFixture {
     private final String mappedHost;
     private final int mappedPort;
 
-    private KeycloakFixture(final String mappedHost, final int mappedPort) {
+    KeycloakFixture(final String mappedHost, final int mappedPort) {
         this.mappedHost = mappedHost;
         this.mappedPort = mappedPort;
     }
@@ -474,6 +475,25 @@ public final class KeycloakFixture {
         }
     }
 
+    /**
+     * A container can run while its mapped port no longer answers, as when the container runtime lost its port
+     * forwarding; such a container is replaced instead of failing every test that needs Keycloak.
+     *
+     * @return whether the realm answers on the mapped port
+     */
+    boolean answers() {
+        try {
+            return HttpClient.newBuilder().connectTimeout(ANSWER_TIMEOUT).build().send(HttpRequest
+                    .newBuilder(URI.create(realm())).timeout(ANSWER_TIMEOUT).GET().build(),
+                    HttpResponse.BodyHandlers.discarding()).statusCode() == 200;
+        } catch (final IOException exception) {
+            return false;
+        } catch (final InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
     private static final class Holder {
         private static final KeycloakFixture KEYCLOAK = startOrFind();
 
@@ -488,8 +508,11 @@ public final class KeycloakFixture {
                         final Optional<Container> named = named();
                         if (named.isPresent() && "running".equals(named.get().getState())
                                 && configuration.equals(named.get().getLabels().get(CONFIGURATION_LABEL))) {
-                            return new KeycloakFixture(DockerClientFactory.instance().dockerHostIpAddress(),
-                                    mappedPort(named.get()));
+                            final KeycloakFixture found = new KeycloakFixture(
+                                    DockerClientFactory.instance().dockerHostIpAddress(), mappedPort(named.get()));
+                            if (found.answers()) {
+                                return found;
+                            }
                         }
                         named.ifPresent(stale -> DockerClientFactory.instance().client()
                                 .removeContainerCmd(stale.getId()).withForce(true).exec());
