@@ -35,6 +35,9 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
 
 * The scenarios of `statement-forwarder` and `client-session-opener` pass with the PostgreSQL JDBC driver and `psql`.
 * `AggregateTransactionIT` passes through the gateway.
+* `StatementRoundTripIT` runs the JDBC driver, psycopg, pgx, and `psql` through the gateway with `verify-full` on both
+  sides, on the first Testcontainers and Compose setups: simple and prepared statements, batches and pipelines, `COPY`,
+  a cancel, and an error each return what a direct connection returns (maintainer, 2026-12-08).
 * The gateway refuses a database whose certificate does not match its CA or host name, with an error code and a
   mitigation, and readiness names it; a key store rotated in Vault is used by the next session without a restart
   (ADR-161).

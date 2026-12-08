@@ -1822,6 +1822,12 @@ Vault, or another container of their own. `ddc-test-support` provides the framew
 The container is started before any `exposeHostPorts`, because port forwarding changes the reuse hash. Tests isolate
 by unique names of their own users, roles, and schemas.
 
+The shared container accepts TLS only (`hostssl` in its `pg_hba.conf`, plain text rejected), with a certificate of
+`TestCertificateAuthority`, a CA created once per machine under a lock and renewed before it expires; its certificate
+names every host a test reaches PostgreSQL or the gateway by, so drivers and the gateway verify it with `verify-full`
+as in production (ADR-161, maintainer, 2026-12-08). The shared fixtures pass the CA and the key as `file:` secret
+references; a test of its own reads them from Vault.
+
 Status: draft
 
 Needs: impl, utest, itest

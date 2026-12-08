@@ -1,10 +1,13 @@
 package io.github.skyglass.ddc.testsupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +15,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
@@ -56,6 +60,38 @@ class SharedTestDatabaseIT {
                 assertThat(rows.getInt(1)).isZero();
             }
         }
+    }
+
+    // [itest -> dsn~shared-test-database-container~1]
+    @Test
+    void aClientVerifiesTheContainerWithVerifyFull() throws SQLException {
+        final PostgreSQLContainer container = SharedTestDatabase.container();
+        try (Connection connection = DriverManager.getConnection(SharedTestDatabase.verifiedJdbcUrl(),
+                container.getUsername(), container.getPassword());
+                Statement statement = connection.createStatement();
+                ResultSet rows = statement.executeQuery("SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()")) {
+            rows.next();
+            assertThat(rows.getBoolean(1)).isTrue();
+        }
+    }
+
+    // [itest -> dsn~shared-test-database-container~1]
+    @Test
+    void aPlainTextConnectionIsRefused() {
+        final PostgreSQLContainer container = SharedTestDatabase.container();
+        assertThatThrownBy(() -> DriverManager.getConnection(container.getJdbcUrl() + "&sslmode=disable",
+                container.getUsername(), container.getPassword()).close())
+                .isInstanceOf(SQLException.class).hasMessageContaining("no encryption");
+    }
+
+    // [itest -> dsn~shared-test-database-container~1]
+    @Test
+    void aCertificateOfAnotherAuthorityIsRefused(@TempDir final Path folder) {
+        final PostgreSQLContainer container = SharedTestDatabase.container();
+        final String url = SharedTestDatabase.verifiedJdbcUrl().replaceFirst("sslrootcert=.*",
+                "sslrootcert=" + TestCertificateAuthority.untrusted(folder));
+        assertThatThrownBy(() -> DriverManager.getConnection(url, container.getUsername(), container.getPassword())
+                .close()).isInstanceOf(SQLException.class);
     }
 
     private static CompletableFuture<Void> grantAndRevoke(final PostgreSQLContainer container, final String role) {

@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import org.testcontainers.Testcontainers;
+import org.testcontainers.images.builder.Transferable;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
@@ -23,6 +24,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * (ADR-35). It is started on first use under a lock of the machine, on {@link TestNetwork}, and reused between runs
  * when Testcontainers reuse is enabled ({@code scripts/testcontainers-env.sh}); its database is purged once per module
  * build ({@link OncePerBuildPurge}). Tests isolate by unique names of their own roles and schemas.
+ *
+ * <p>It accepts TLS only ({@code hostssl} in its {@code pg_hba.conf}), with a certificate of
+ * {@link TestCertificateAuthority}, so no test can fall back to plain text, and a client can verify it with
+ * {@code verify-full} ({@link #verifiedJdbcUrl()}, ADR-161).
  */
 public final class SharedTestDatabase {
 
@@ -34,6 +39,17 @@ public final class SharedTestDatabase {
 
     private static final Path BUILD = Path.of("target").toAbsolutePath();
 
+    /** TLS only: plain-text connections over the network are refused; the image's own scripts use the socket. */
+    static final String PG_HBA = """
+            local all all trust
+            hostssl all all all scram-sha-256
+            hostnossl all all all reject
+            """;
+
+    /** Copies the key to a file of the user {@code postgres}, which PostgreSQL requires, then starts as the image does. */
+    private static final String ENTRYPOINT = "install -o postgres -g postgres -m 0600 /certs/server.key "
+            + "/var/lib/postgresql/server.key && exec docker-entrypoint.sh \"$0\" \"$@\"";
+
     private SharedTestDatabase() {
     }
 
@@ -44,6 +60,19 @@ public final class SharedTestDatabase {
      */
     public static PostgreSQLContainer container() {
         return Holder.CONTAINER;
+    }
+
+    /**
+     * A JDBC URL that verifies the shared container's certificate and host name against the test authority, as the
+     * gateway does towards PostgreSQL (ADR-161).
+     *
+     * @return the URL
+     */
+    public static String verifiedJdbcUrl() {
+        final PostgreSQLContainer container = container();
+        return "jdbc:postgresql://localhost:" + container.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT) + "/"
+                + container.getDatabaseName() + "?sslmode=verify-full&sslrootcert="
+                + TestCertificateAuthority.shared().caCertificate();
     }
 
     /**
@@ -120,6 +149,14 @@ public final class SharedTestDatabase {
         return names;
     }
 
+    private static byte[] read(final Path file) {
+        try {
+            return Files.readAllBytes(file);
+        } catch (final IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+
     private static final class Holder {
         private static final PostgreSQLContainer CONTAINER = start();
 
@@ -132,8 +169,16 @@ public final class SharedTestDatabase {
          */
         @SuppressWarnings("java:S2095")
         private static PostgreSQLContainer start() {
+            final TestCertificateAuthority authority = TestCertificateAuthority.shared();
             final PostgreSQLContainer container = new PostgreSQLContainer(IMAGE)
                     .withDatabaseName("ddc")
+                    .withCopyToContainer(Transferable.of(read(authority.serverCertificate()), 0644), "/certs/server.pem")
+                    .withCopyToContainer(Transferable.of(read(authority.serverKey()), 0600), "/certs/server.key")
+                    .withCopyToContainer(Transferable.of(PG_HBA, 0644), "/certs/pg_hba.conf")
+                    .withCreateContainerCmdModifier(command -> command.withEntrypoint("sh", "-c", ENTRYPOINT))
+                    .withCommand("postgres", "-c", "fsync=off", "-c", "ssl=on", "-c",
+                            "ssl_cert_file=/certs/server.pem", "-c", "ssl_key_file=/var/lib/postgresql/server.key",
+                            "-c", "hba_file=/certs/pg_hba.conf")
                     .withLabel("io.github.skyglass.ddc.shared-test-database", "true")
                     .withNetwork(TestNetwork.shared())
                     .withNetworkAliases(NETWORK_ALIAS)
