@@ -1146,10 +1146,12 @@ requirement, constraint, threat, or broader ADR it refines or carries out; a thr
 endangers: a security requirement, a constraint, or the ADR whose protection it attacks. A constraint is a root item
 and covers nothing. Every covered item lists the covering type in its `Needs` (`dsn` or `thrt`), and chains of ADRs
 covering ADRs form no cycle. Every ADR and constraint has a stable ID and a status, and a `draft` one names its
-evidence. An ADR has its `Covers` from the start, even while proposed; promoted to `draft`, it needs its evidence
-(`impl` and `utest` and/or `itest`); as soon as a narrower decision or a threat covers it, it needs `dsn` or `thrt`,
+evidence. An ADR has its `Covers` from the start, even while proposed. A `draft` or `approved` ADR needs at least one
+of `utest` or `itest`, the test that fails when the decision breaks, and `impl` only where production code carries
+the decision, never as a placeholder (a rule ArchUnit enforces across all code has no such method); a proposed ADR has
+no evidence needs yet; as soon as a narrower decision or a threat covers it, it needs `dsn` or `thrt`,
 also while proposed. `DesignRecordsArchitectureTest` checks the records, that every decision and threat covers
-something, and that a covered ADR lists the covering type; the trace checks the needs, unwanted coverage, and cycles.
+something, that a covered ADR lists the covering type, and that a draft or approved ADR needs a test type; the trace checks the needs, unwanted coverage, and cycles.
 
 Status: draft
 
@@ -1737,7 +1739,7 @@ runner and its trace before the first use case's scenario.
 
 Status: draft
 
-Needs: impl, scn
+Needs: scn, utest
 
 Covers:
 - `constr~cucumber-executable-specifications~1`

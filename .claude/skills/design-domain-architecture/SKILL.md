@@ -578,8 +578,8 @@ from context through evidence to decision, while leaving room to challenge it.
 For an ADR or constraint that changes structure, add it to the C4 evidence
 map. Give the decision an OpenFastTrace ID, `Covers:` its constraint,
 requirement, threat, or the broader ADR it refines (the covered item adds
-`dsn` to its `Needs`, ADR-166), and—once implemented—`Needs: utest` (and `impl` if a production
-method carries an implementation tag). Put `[utest -> dsn~...~N]` beside the
+`dsn` to its `Needs`, ADR-166), and—once implemented—`Needs: utest` (and `impl` only if a production
+method carries the decision, never as a placeholder). Put `[utest -> dsn~...~N]` beside the
 narrowest test that proves a code-checkable rule.
 
 Use ArchUnit or Spring Modulith only for a fact that can be decided from

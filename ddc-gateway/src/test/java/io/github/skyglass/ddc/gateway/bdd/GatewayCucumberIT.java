@@ -18,7 +18,6 @@ import org.junit.platform.suite.api.Suite;
  * {@code DomainClassCucumberTest} runs; one tagged {@code @domain @integration} runs in both. Scenarios tagged
  * {@code @pending} are left out by {@code test.excludeTags}, so they are not even reported as skipped.
  */
-// [impl -> dsn~cucumber-acceptance-tests~1]
 @Suite
 @IncludeEngines("cucumber")
 @SelectDirectories({ "../doc/design/domain/access", "../doc/design/domain/operations", "../doc/design/domain/replication",

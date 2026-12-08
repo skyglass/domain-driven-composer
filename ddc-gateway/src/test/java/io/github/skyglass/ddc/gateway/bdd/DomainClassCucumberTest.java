@@ -22,7 +22,6 @@ import org.junit.platform.suite.api.Suite;
  * {@code failIfNoTests = false} only until the gateway's first domain class with a business rule
  * ({@code keep-the-gateways-configuration-as-events-in-a-configuration-database}), which removes it.
  */
-// [impl -> dsn~cucumber-acceptance-tests~1]
 @Suite(failIfNoTests = false)
 @IncludeEngines("cucumber")
 @SelectDirectories({ "../doc/design/domain/access", "../doc/design/domain/operations", "../doc/design/domain/replication",

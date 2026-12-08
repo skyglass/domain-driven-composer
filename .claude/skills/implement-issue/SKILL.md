@@ -56,8 +56,9 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
    before fixing; after the fix, audit again and report only what changed.
    Start step 3 only at `Overall: PASS`; `Overall` must agree with the rows.
 3. Promote the trace items the changeset names from `proposed` to `draft`
-   and add their evidence needs (`Needs: impl, utest|itest` on `dsn`
-   items, which keep their `Covers` and any `dsn` or `thrt` need of what covers them (ADR-166); `# Needs: at` on scenarios; remove `@pending` from features).
+   and add their evidence needs on `dsn` items (`Needs: utest` and/or
+   `itest`, plus `impl` only where production code carries the decision,
+   never as a placeholder), which keep their `Covers` and any `dsn` or `thrt` need of what covers them (ADR-166); `# Needs: at` on scenarios; remove `@pending` from features).
    Choose the test kinds as in "Choosing unit or integration tests" below.
    Before changing a named trace target, apply
    `.agents/skills/reconcile-oft-trace-items/SKILL.md`: a missing explicit ID
@@ -439,6 +440,6 @@ rather than removing the tag.
 > `scn`, plus `dsn` and/or `thrt` when one covers it. A constraint (`constr~`) is a root item that covers nothing and
 > needs `dsn`. A threat (`thrt~`, in the security assessment, ADR-163) covers what it endangers (a security
 > requirement, a constraint, or an ADR) and needs `dsn`. A decision (`dsn~`, an ADR) covers at least one requirement,
-> constraint, threat, or broader ADR, from the start, even while proposed; promoted to `draft`, it needs its evidence
-> (`impl` and `utest` and/or `itest`). Every covered item lists the covering type in its `Needs`, also a proposed ADR;
+> constraint, threat, or broader ADR, from the start, even while proposed; promoted to `draft`, it needs `utest` or
+> `itest`, and `impl` only where production code carries it, never as a placeholder. Every covered item lists the covering type in its `Needs`, also a proposed ADR;
 > ADR chains have no cycle (ADR-166). Behavior a client sees is always a requirement with scenarios; code and test tags never point at a `req~`.

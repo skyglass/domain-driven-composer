@@ -189,7 +189,9 @@ requirement, a constraint, or the ADR whose protection it attacks), a decision c
 or broader ADR, a constraint is the root and covers nothing, and every covered item lists the covering type in its
 `Needs` (ADR-166). An ADR has its `Covers` from the start and gains its evidence needs when promoted to `draft`. The six
 threats now cover two security requirements and three constraints; `constr~architecture-decision-evidence~1` needs only
-its decisions, and its tests trace to ADR-166. Applied in this pull request instead of a backlog issue (maintainer).
+its decisions, and its tests trace to ADR-166. Applied in this pull request instead of a backlog issue (maintainer). A draft or approved ADR needs at least one of `utest` or `itest`, and `impl` only where production code carries the
+decision, never as a placeholder: ADR-7 now needs `scn, utest`, proven by `CucumberSuitesArchitectureTest`, and its
+`impl` tags left the test runners.
 
 ## Decided: requirements, threats, and decisions as trace rules (2026-12-08)
 

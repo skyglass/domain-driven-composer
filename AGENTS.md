@@ -90,8 +90,9 @@ Domain-Driven Composer turns an annotated Java domain model into event-sourced p
     `itest` as enforced, plus `dsn` and/or `thrt` when a decision or threat covers it. Chains of ADRs covering ADRs
     never form a cycle; the broad ADRs at the top cover a requirement or a constraint.
   * An ADR traces upward from the start: even a proposed ADR has its `Covers`. Downward it needs, once the issue that
-    enforces it promotes it to `draft`, its evidence (`impl` and `utest` and/or `itest`, tagged next to the narrowest
-    method or test; a proposed ADR has none yet), and, as soon as a narrower decision or a threat covers it, `dsn` or
+    enforces it promotes it to `draft`, its evidence: at least one of `utest` or `itest`, and `impl` only where
+    production code carries the decision, never as a placeholder (a rule ArchUnit enforces across all code has no such
+    method), each tagged next to the narrowest method or test; a proposed ADR has none yet; and, as soon as a narrower decision or a threat covers it, `dsn` or
     `thrt`, also while it is proposed (ADR-166).
   * Every covered item lists the covering type in its `Needs` (`dsn` or `thrt`); otherwise the trace reports unwanted
     coverage. The chains: requirement, constraint, or ADR <- threat <- decision <- code and tests; requirement,

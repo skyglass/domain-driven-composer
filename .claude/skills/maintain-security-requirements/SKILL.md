@@ -21,7 +21,8 @@ The security assessment is nine traced documents (ADR-163, `dsn~security-assessm
 | decision `dsn~` (ADR) | `doc/design/architecture_decisions.md` | at least one `req`, `constr`, `thrt`, or a broader `dsn` it refines or carries out; never nothing | `impl`, `utest`, `itest` as enforced, plus `dsn` and/or `thrt` when one covers it |
 
 No decision and no threat is created out of nowhere; an ADR has its `Covers` from the start, even while proposed, and
-gains its evidence needs (`impl` and `utest` and/or `itest`) when promoted to `draft` (ADR-166). Every covered item lists the covering type in its `Needs`, or the
+needs, once promoted to `draft`, `utest` or `itest`, and `impl` only where production code carries it, never as a
+placeholder (ADR-166). Every covered item lists the covering type in its `Needs`, or the
 trace reports unwanted coverage; chains of ADRs covering ADRs never form a cycle. A threat that attacks an ADR's
 protection covers that ADR (which adds `thrt` to its `Needs`) and still needs its own mitigating decision. Behavior a
 client sees is always a requirement with scenarios, never only an ADR. Code and test tags never point at a `req~`.

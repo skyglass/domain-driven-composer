@@ -43,8 +43,9 @@ fixture can match it.
 
 1. **Record the rule in the ADR** (`doc/design/architecture_decisions.md`):
    state it precisely, and add `Needs: utest` to the decision's `dsn`
-   item (plus `impl` when production code carries its own tags; with
-   `Status: draft` once implemented). The decision covers what it serves (a
+   item (plus `impl` only when production code carries the decision with
+   its own tags, never as a placeholder: a rule ArchUnit enforces across all
+   code has no such method; with `Status: draft` once implemented). The decision covers what it serves (a
    requirement, a constraint, a threat, or a broader ADR it refines), and the
    covered item lists `dsn` in its `Needs` (ADR-166). An ADR that a narrower
    decision or a threat covers lists `dsn` or `thrt` in its `Needs`, also

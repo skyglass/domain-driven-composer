@@ -24,6 +24,7 @@ class DesignRecordsArchitectureTest {
     private static final Pattern ID = Pattern.compile("\\A\\s*`(dsn|constr)~[a-z0-9-]+~\\d+`");
     private static final Pattern STATUS = Pattern.compile("(?m)^Status: (proposed|draft|approved|superseded by .+)$");
     private static final Pattern NEEDS = Pattern.compile("(?m)^Needs: \\S");
+    private static final Pattern TEST_NEEDS = Pattern.compile("(?m)^Needs: .*\\b(utest|itest)\\b");
 
     // [utest -> dsn~every-decision-and-threat-traces-upward~1]
     @Test
@@ -56,9 +57,17 @@ class DesignRecordsArchitectureTest {
                 Status: draft
 
                 Needs: utest
+
+                #### ADR-5: A draft without a test type
+                `dsn~draft-without-test~1`
+
+                Status: draft
+
+                Needs: impl
                 """;
         assertThat(problems(records, "#### ADR-")).containsExactly("ADR-1: Without an ID has no stable ID",
-                "ADR-2: Without a status has no status", "ADR-3: A draft without needs is draft without Needs");
+                "ADR-2: Without a status has no status", "ADR-3: A draft without needs is draft without Needs",
+                "ADR-5: A draft without a test type is draft without utest or itest");
     }
 
     // [utest -> dsn~every-decision-and-threat-traces-upward~1]
@@ -213,6 +222,9 @@ class DesignRecordsArchitectureTest {
                 problems.add(name + " has no status");
             } else if ("draft".equals(status.group(1)) && !NEEDS.matcher(body).find()) {
                 problems.add(name + " is draft without Needs");
+            } else if (prefix.startsWith("#### ADR-") && ("draft".equals(status.group(1))
+                    || "approved".equals(status.group(1))) && !TEST_NEEDS.matcher(body).find()) {
+                problems.add(name + " is " + status.group(1) + " without utest or itest");
             }
         }
         return problems;
