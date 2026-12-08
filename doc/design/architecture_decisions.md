@@ -804,8 +804,9 @@ Covers:
 #### ADR-172: JSON parameters become SQL through one generated statement set, in the client or in the gateway
 `dsn~json-parameters-become-sql-through-one-statement-set~1`
 
-The commands, events, and queries of the Service API and the Event API have JSON parameters generated from the
-annotations (ADR-123). The composer generates, per aggregate, one set of statements in the plugin's dialect (ADR-72)
+The Service API of a context is its use cases, generated as application services with parameters that are also JSON
+documents (`generate-the-service-api-of-each-context-as-application-services`); HTTP, the gateway's protocol, and
+messaging are adapters behind their primary ports (ADR-20). The Event API's messages have JSON payloads too (ADR-123). The composer generates, per aggregate, one set of statements in the plugin's dialect (ADR-72)
 that turns those parameters into SQL. A Java client runs it in its generated repository, so the gateway passes plain SQL
 through without parsing it; every other client sends the JSON parameters and the gateway runs the same set
 (`publish-domain-schemas-and-translate-event-sourcing-messages`). Both paths write the same SQL, so replication,
