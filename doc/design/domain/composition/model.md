@@ -2,7 +2,7 @@
 
 Module: ddc-composer. Composition turns the annotated domain model of an application into persistence: at build time, the composer reads the aggregates, their identity, fields and types, commands, events, and the channels of each event, writes the JSON domain schema, generates a domain repository per aggregate that saves and loads it as events and state with plain SQL, and generates the DDL of its tables, all in the dialect of the chosen database plugin. The developer writes no SQL; every client can still read everything with SQL.
 
-Status: specified, not implemented. The building blocks follow ADR-20 (hexagonal layers) and ADR-42 (jMolecules); use cases coordinate and the rules live in the domain model (ADR-19).
+Status: the domain schema compiler is implemented (`describe-aggregates-with-annotations-and-compile-a-domain-schema`); everything else is specified, not implemented. The building blocks follow ADR-20 (hexagonal layers) and ADR-42 (jMolecules); use cases coordinate and the rules live in the domain model (ADR-19).
 
 ## Building Blocks
 
@@ -14,9 +14,12 @@ See the [glossary](glossary.md) for every term and the [entity model](entity_mod
 
 | Model element | Java type | Status | Attributes outside the type |
 |---------------|-----------|--------|-----------------------------|
-| DomainSchema | `io.github.skyglass.ddc.composer.domain.DomainSchema` | PLANNED | aggregates, events, channels, upcasts, version |
-| AggregateDescriptor | `io.github.skyglass.ddc.composer.domain.AggregateDescriptor` | PLANNED | name, identity, fields |
-| EventDescriptor | `io.github.skyglass.ddc.composer.domain.EventDescriptor` | PLANNED | name, version, fields, channels |
+| DomainSchema | `io.github.skyglass.ddc.composer.domain.DomainSchema` | IMPLEMENTED | upcasts, version |
+| AggregateDescriptor | `io.github.skyglass.ddc.composer.domain.AggregateDescriptor` | IMPLEMENTED | - |
+| EventDescriptor | `io.github.skyglass.ddc.composer.domain.EventDescriptor` | IMPLEMENTED | - |
+| FieldDescriptor | `io.github.skyglass.ddc.composer.domain.FieldDescriptor` | IMPLEMENTED | - |
+| DomainType | `io.github.skyglass.ddc.composer.domain.DomainType` | IMPLEMENTED | - |
+| DomainSchemaCompiler | `io.github.skyglass.ddc.composer.application.service.DomainSchemaCompilerUseCase` | IMPLEMENTED | - |
 | EventEnvelope | `io.github.skyglass.ddc.composer.domain.EventEnvelope` | PLANNED | stream, version, type, payload, metadata, recordedAt |
 | SchemaCompatibility | `io.github.skyglass.ddc.composer.domain.SchemaCompatibility` | PLANNED | previous schema, next schema, findings |
 | StateReplay | `io.github.skyglass.ddc.composer.domain.StateReplay` | PLANNED | stream, up to position or time, rebuilt state |

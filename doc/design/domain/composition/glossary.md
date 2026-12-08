@@ -7,6 +7,9 @@ The ubiquitous language of the composition bounded context (naming: ADR-23). Act
 | Aggregate | A cluster of domain objects saved and loaded as one unit, through its root, in one transaction; marked `@Aggregate`. |
 | Aggregate identity | The field that names one aggregate instance; marked `@AggregateId`. |
 | Domain field | A field of an aggregate or an event with its domain type (`@Field`), which becomes a typed column of the state table. |
+| Domain type | The SQL-neutral type of a domain field: `TEXT`, `INTEGER`, `DECIMAL(p,s)`, `BOOLEAN`, `TIMESTAMP`, `UUID`, or `JSON`; declared as text (`@Field(type = "DECIMAL(12,2)")`) or inferred from the Java type, and refused when it is unknown or does not fit (`dom~domain-type~1`). |
+| Aggregate descriptor | The domain schema's description of one aggregate: its name, its one identity, and its domain fields (`dom~aggregate-descriptor~1`). |
+| Event descriptor | The domain schema's description of one domain event: its name, version, the aggregate that records it, its fields, and its channels. |
 | Domain event | An immutable fact that an aggregate records, with a name and a version (`@DomainEvent`). |
 | Channel | A named destination of events (`@DomainEvent(channels = ...)`), from which channel consumers receive them in order. |
 | Domain schema | The JSON description of every aggregate, field, event, version, channel, and upcast of an application, written by the composer, versioned, and compared with the previous one. |

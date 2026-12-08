@@ -812,7 +812,12 @@ Covers:
 
 The `ddc-composer` annotation processor reads `@Aggregate`, `@AggregateId`, `@Field`, `@CommandHandler`, `@EventSourcingHandler`, `@DomainEvent(version, channels)`, and `@Upcaster` (ADR-81), writes `META-INF/ddc/domain-schema.json`, and generates a `<Aggregate>Repository` and a Flyway migration with the chosen plugin's `SqlDialect`. The application sends that SQL through the gateway, which passes it through, so replication and checksums treat it like any SQL and no client depends on a gateway parser. Clients that do not use Java send JSON parameters, which the gateway turns into the same SQL (ADR-172).
 
-Status: proposed
+The domain schema is written since `describe-aggregates-with-annotations-and-compile-a-domain-schema`; the
+repositories and the DDL come with their issues.
+
+Status: draft
+
+Needs: impl, itest
 
 Covers:
 - `constr~database-neutral-core~1`

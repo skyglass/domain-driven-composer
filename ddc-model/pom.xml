@@ -14,6 +14,15 @@
     <description>The domain annotations (aggregate, identity, field and type, command, event, channel, upcast), the JSON domain schema and event envelope, and the REST API model (ADR-22, ADR-72)</description>
     <dependencies>
         <dependency>
+            <!-- The jMolecules terms that @Aggregate, @AggregateId, and @DomainEvent are meta-annotated with (ADR-42). -->
+            <groupId>org.jmolecules</groupId>
+            <artifactId>jmolecules-ddd</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.jmolecules</groupId>
+            <artifactId>jmolecules-events</artifactId>
+        </dependency>
+        <dependency>
             <groupId>tools.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
         </dependency>

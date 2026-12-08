@@ -17,7 +17,7 @@ error-tags:
     highest-index: 0
   COMP:
     packages: [io.github.skyglass.ddc.composer]
-    highest-index: 0
+    highest-index: 6
   CLI:
     packages: [io.github.skyglass.ddc.client]
     highest-index: 0

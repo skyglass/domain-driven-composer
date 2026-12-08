@@ -9,6 +9,8 @@
   scheduler stopped, and old module event records are purged after a retention of 7 days.
 * Every message has a stable code and a mitigation; the gateway reads its configuration database's password through a
   secret reference, from Vault or a mounted file, for every new connection, so a rotated password needs no restart.
+* Developers annotate their aggregates and events, and every build writes the domain schema into their jar, refusing a
+  field it cannot store with an error code that names the field.
 
 ## Documentation
 
@@ -17,6 +19,7 @@
 * GH-4: Adopt the Spring Platform and the General Architecture Tests
 * GH-6: Register Background Jobs and Purge Old Records
 * GH-8: Read Every Secret Through Secret References from Vault
+* GH-19: Describe Aggregates with Annotations and Compile a Domain Schema
 
 ## Refactorings
 
@@ -51,16 +54,31 @@
 
 * Updated `io.github.skyglass.ddc:ddc-identity-spi:0.1.0` to `0.1.1`
 
+### API model
+
+#### Compile Dependency Updates
+
+* Added `org.jmolecules:jmolecules-ddd:2.0.1`
+* Added `org.jmolecules:jmolecules-events:2.0.1`
+
 ### Domain composer
 
 #### Compile Dependency Updates
 
 * Updated `io.github.skyglass.ddc:ddc-database-spi:0.1.0` to `0.1.1`
+* Added `io.github.skyglass.ddc:ddc-errors:0.1.1`
 * Updated `io.github.skyglass.ddc:ddc-model:0.1.0` to `0.1.1`
+* Added `org.jmolecules:jmolecules-ddd:2.0.1`
+* Added `org.jmolecules:jmolecules-hexagonal-architecture:2.0.1`
+* Added `tools.jackson.core:jackson-databind:3.1.7`
 
 #### Test Dependency Updates
 
+* Added `io.cucumber:cucumber-java:8.0.4`
+* Added `io.cucumber:cucumber-junit-platform-engine:8.0.4`
 * Updated `io.github.skyglass.ddc:ddc-database-postgresql:0.1.0` to `0.1.1`
+* Added `org.junit.platform:junit-platform-suite-api:6.0.3`
+* Added `org.junit.platform:junit-platform-suite:6.0.3`
 
 ### Java client
 
@@ -79,9 +97,9 @@
 #### Compile Dependency Updates
 
 * Added `com.github.docker-java:docker-java-api:3.7.1`
+* Added `org.assertj:assertj-core:3.27.7`
 * Added `org.bouncycastle:bcpkix-jdk18on:1.85`
 * Added `org.bouncycastle:bcprov-jdk18on:1.85`
-* Added `org.assertj:assertj-core:3.27.7`
 * Added `org.springframework.vault:spring-vault-core:4.1.2`
 * Added `org.testcontainers:testcontainers-vault:2.0.5`
 
@@ -131,3 +149,4 @@
 
 * Updated `io.github.skyglass.ddc:ddc-client:0.1.0` to `0.1.1`
 * Updated `io.github.skyglass.ddc:ddc-composer:0.1.0` to `0.1.1`
+* Added `io.github.skyglass.ddc:ddc-model:0.1.1`
