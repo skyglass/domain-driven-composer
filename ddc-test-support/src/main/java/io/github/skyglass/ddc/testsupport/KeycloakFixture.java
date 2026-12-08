@@ -486,9 +486,9 @@ public final class KeycloakFixture {
             return HttpClient.newBuilder().connectTimeout(ANSWER_TIMEOUT).build().send(HttpRequest
                     .newBuilder(URI.create(realm())).timeout(ANSWER_TIMEOUT).GET().build(),
                     HttpResponse.BodyHandlers.discarding()).statusCode() == 200;
-        } catch (final IOException exception) {
+        } catch (final IOException _) {
             return false;
-        } catch (final InterruptedException exception) {
+        } catch (final InterruptedException _) {
             Thread.currentThread().interrupt();
             return false;
         }
