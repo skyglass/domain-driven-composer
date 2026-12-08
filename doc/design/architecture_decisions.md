@@ -694,6 +694,34 @@ Status: proposed
 Covers:
 - `constr~database-neutral-core~1`
 
+#### ADR-161: The gateway presents the reference database's own certificate to protocol clients
+`dsn~database-certificate-at-the-gateway~1`
+
+The protocol connector answers `SSLRequest` and direct TLS with the reference database's own certificate and key, and
+talks TLS to the database, so a password login's SCRAM channel binding (`tls-server-end-point`) passes through the
+gateway unchanged: a client keeps its driver's defaults, also `channel_binding=require`, and changes only the host. The
+certificate names the gateway's host as well as the database's, and both rotate together; the key store and its
+password come from secret references (ADR-137).
+
+Rationale:
+
+`probe-which-protocol-postgresql-drivers-speak` (`doc/experiments/driver-protocol.md`, DB-1): behind a gateway with its
+own certificate, every driver's default login fails with `SCRAM channel binding check failed`, and the gateway cannot
+repair it in the protocol; with the database's certificate, the JDBC driver, psycopg, pgx, and `psql` all log in, also
+with `channel_binding=require` (maintainer, 2026-12-08).
+
+Considered alternatives:
+
+1. Plain text from the gateway to PostgreSQL: default logins work without binding, but a client that requires binding
+   is refused, and the hop to the database is not encrypted.
+2. The gateway's own certificate and TLS to PostgreSQL: every client must set `channel_binding=disable`, which breaks
+   "unchanged except the host"; this is enough only for logins without binding, such as OAUTHBEARER.
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
+
 #### ADR-79: The PostgreSQL plugin targets PostgreSQL 18 and is pinned by study tests
 `dsn~postgresql-18-target~1`
 
