@@ -18,13 +18,10 @@ Generate a domain repository per aggregate that saves new events, the state, and
 ## Dependencies
 
 * `generate-the-event-state-and-outbox-tables-in-the-dialect-of-a-plugin`
-* `pass-postgresql-statements-through-with-the-clients-own-login`
 
 ## Demo Slice (Rewind Bank)
 
-`@integration`: `save-every-change-as-events` and `manage-accounts` pass on PostgreSQL. `@component`: `bank-app` saves
-through the gateway with its own login (moved from `pass-postgresql-statements-through-with-the-clients-own-login`,
-maintainer, 2026-12-08).
+`@integration`: `save-every-change-as-events` and `manage-accounts` pass on PostgreSQL.
 
 ## Acceptance Criteria
 
@@ -33,7 +30,8 @@ maintainer, 2026-12-08).
   fails on the fee's insert and leaves no event, no change of state or version, no outbox row, and no idempotency key,
   and its retry with the same key takes effect once; a transfer between two of Anna's accounts that fails on the credit
   leaves the debited account unchanged (ADR-105).
-* `AggregateTransactionIT` passes directly against PostgreSQL and through the gateway.
+* `AggregateTransactionIT` passes directly against PostgreSQL; through the gateway it is proven by
+  `pass-postgresql-statements-through-with-the-clients-own-login`.
 * The demo slice works at its test level, and its scenarios are no longer `@pending`.
 
 ## Tasks

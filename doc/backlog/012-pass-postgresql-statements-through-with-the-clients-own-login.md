@@ -24,17 +24,19 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
 ## Dependencies
 
 * `declare-each-schemas-configuration-and-route-statements-by-it`
+* `save-and-load-an-aggregate-with-a-generated-repository`
 * `probe-which-protocol-postgresql-drivers-speak`
 * `read-every-secret-through-secret-references-from-vault`
 
 ## Demo Slice (Rewind Bank)
 
-None of its own: `bank-app` saving through the gateway with its own login is the demo slice of
-`save-and-load-an-aggregate-with-a-generated-repository`, which has the generated repository (maintainer, 2026-12-08).
+`@component`: `bank-app` saves through the gateway with its own login, with the generated repository of
+`save-and-load-an-aggregate-with-a-generated-repository`, which now comes first (maintainer, 2026-12-08).
 
 ## Acceptance Criteria
 
 * The scenarios of `statement-forwarder` and `client-session-opener` pass with the PostgreSQL JDBC driver and `psql`.
+* `AggregateTransactionIT` passes through the gateway.
 * `StatementRoundTripIT` runs the JDBC driver, psycopg, pgx, and `psql` through the gateway with `verify-full` on both
   sides, on the first Testcontainers and Compose setups: simple and prepared statements, batches and pipelines, `COPY`,
   a cancel, and an error each return what a direct connection returns (maintainer, 2026-12-08).
@@ -46,7 +48,7 @@ None of its own: `bank-app` saving through the gateway with its own login is the
   login is refused with an error code whose mitigation names `channel_binding=disable` and token logins (ADR-161).
 * `FreshDatabaseSetup` applies the user guide's database setup as a role without superuser, and the PostgreSQL
   plugin's production code issues no `ALTER SYSTEM` (`constr~managed-postgresql-supported~1`).
-* The demo slice's documents or generated artifacts exist and are traced.
+* The demo slice works at its test level, and its scenarios are no longer `@pending`.
 
 ## Tasks
 
@@ -88,7 +90,7 @@ Sources read: `AGENTS.md`, `PLAN.md`, this changeset, `doc/changesets/0.1.1/015-
 
 | Gate | Kind | Status | Why | Fix target |
 |---|---|---|---|---|
-| acceptance-criteria-traced | REQUIRED | PASS | `AggregateTransactionIT` and the demo slice moved to 007, which has the generated repository (maintainer, 2026-12-08) | |
+| acceptance-criteria-traced | REQUIRED | PASS | `AggregateTransactionIT` through the gateway and the demo slice stay here: 007, with the generated repository, now comes first (maintainer, 2026-12-08) | |
 | trace-targets-exist | REQUIRED | PASS | all six exist | |
 | dependencies-done | REQUIRED | FAIL | `declare-each-schemas-configuration-and-route-statements-by-it` (011.1) is still in the backlog; it comes first (maintainer, 2026-12-08) | passes once 011.1 is completed |
 | open-questions-resolved | REQUIRED | PASS | none open in `doc/design/open_issues.md` | |
