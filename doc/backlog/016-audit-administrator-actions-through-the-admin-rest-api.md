@@ -11,6 +11,8 @@ Let an administrator change settings through the admin REST API and list every c
 * `/v1/settings` (list, get, `PATCH` with an update mask, ADR-25) and `/v1/administrator-actions` (list), designed with `design-rest-endpoint`; the administrator's name comes from the token.
 * One `ApiExceptionHandler` answers problem details with error codes and mitigations (ADR-16).
 * Each controller delegates to one use case (ADR-21).
+* **Open threats of the OWASP review (maintainer, 2026-12-08):** A09; each becomes a threat with its decision in
+  its assessment area, and its row in `doc/design/security_considerations.md` names the threat (ADR-167).
 
 ## Dependencies
 

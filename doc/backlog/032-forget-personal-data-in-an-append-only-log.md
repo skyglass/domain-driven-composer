@@ -11,6 +11,8 @@ Let a person be forgotten although events are append-only and replicated: person
 * `@PersonalData` fields are encrypted with a key per data subject, kept in a key store behind a port (ADR-131); the event payload never changes.
 * Forgetting deletes the key; events, state, published views, replicas, and replays read the fields as forgotten, and every other field replays as before.
 * Published views mask personal fields unless the reader's role is granted them; the data product description lists the classification (ADR-127).
+* **Open threats of the OWASP review (maintainer, 2026-12-08):** A02; each becomes a threat with its decision in
+  its assessment area, and its row in `doc/design/security_considerations.md` names the threat (ADR-167).
 
 ## Dependencies
 

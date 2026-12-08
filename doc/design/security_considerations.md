@@ -24,7 +24,8 @@ The assessment is checked against the OWASP Top 10 (2021) and the OWASP API Secu
 of the product: its APIs and protocols, logins, stored data, background jobs, configuration, secret store, and build
 and release (ADR-167). Each category names the area that answers it, its threats (whose decisions are in their areas'
 mitigations tables), and its open threats with the backlog issue that owns them, or why it does not apply.
-`OwaspMappingArchitectureTest` checks the table. The review runs again in every merge review that touches an exposed
+`OwaspMappingArchitectureTest` checks the table. The owners of the open threats were confirmed by the maintainer on
+2026-12-08, and each owning backlog issue lists the categories it answers. The review runs again in every merge review that touches an exposed
 interface (`maintain-security-requirements`).
 
 | Category | Area | Threats | Open threats or reason |

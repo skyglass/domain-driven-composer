@@ -31,6 +31,8 @@ Hand-annotated `Account` compiles into the domain schema of Rewind Bank.
 - [ ] Write the annotations and the domain types.
 - [ ] Write the processor and `DomainSchema`.
 - [ ] Write the acceptance tests and remove `@pending`.
+- [ ] Write the composer's Cucumber suite (`ComposerCucumberIT`) and include the context `composition` in
+      `CucumberSuitesArchitectureTest` (ADR-7; maintainer, 2026-12-08).
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 
@@ -54,7 +56,7 @@ ADR-81, ADR-119), `error_code_config.yml`, `CucumberSuitesArchitectureTest`, `do
 | trace-targets-exist | REQUIRED | PASS | all three exist | |
 | dependencies-done | REQUIRED | PASS | GH-8 `read-every-secret-through-secret-references-from-vault` is completed | |
 | open-questions-resolved | REQUIRED | PASS | none open in `doc/design/open_issues.md` | |
-| scope-stays-in-bounds | FLAG | FLAG | `ComposerCucumberIT` does not exist, and `CucumberSuitesArchitectureTest` (ADR-7) leaves the context `composition` out | a task: write the composer's Cucumber suite and include `composition` in ADR-7's test |
+| scope-stays-in-bounds | FLAG | PASS | the composer's Cucumber suite and its place in ADR-7's test are a task (maintainer, 2026-12-08) | |
 | failure-paths-tested | FLAG | PASS | an aggregate without identity and an unsupported field type are refused with error codes (`COMP`) | |
 | scales-without-architecture-change | FLAG | PASS | build time only | |
 | events-stay-the-source-of-truth | FLAG | PASS | events with versions are part of the schema | |

@@ -76,11 +76,24 @@ ensure_container_running() {
     fi
 }
 
+# A container can run while its port no longer answers, as when the container runtime lost its port forwarding: after a
+# minute without any answer (a starting SonarQube answers STARTING), the container is restarted once.
 wait_until_up() {
-    local status=""
+    local status="" silent=0 restarted=false
     for _ in $(seq 1 120); do
         status="$(curl -fsS "$SONAR_URL/api/system/status" 2> /dev/null | jq -r .status || true)"
         [[ "$status" == UP ]] && return 0
+        if [[ -z "$status" ]]; then
+            silent=$((silent + 1))
+        else
+            silent=0
+        fi
+        if [[ "$silent" -ge 20 && "$restarted" == false ]]; then
+            echo "SonarQube's container runs, but $SONAR_URL does not answer; restarting the container..."
+            "$RUNTIME" restart "$CONTAINER_NAME" > /dev/null 2>&1 || "$RUNTIME" start "$CONTAINER_NAME" > /dev/null
+            restarted=true
+            silent=0
+        fi
         sleep 3
     done
     echo "SonarQube at $SONAR_URL did not become UP (last status: ${status:-unreachable})" >&2

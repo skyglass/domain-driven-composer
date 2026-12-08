@@ -10,7 +10,7 @@ Each context owns its schema, publishes its slice of the Event API, and reaches 
 application services (`constr~contexts-work-as-microservices~1`, ADR-126). See the [context map](context_map.md).
 Each context offers its data as a data product with declared ports (ADR-127), listed in the catalog `ddc_catalog`
 (ADR-129). Analysts read the `<context>_published` views (ADR-128), never the internal tables. `Account.owner` is
-personal data (`@PersonalData`, ADR-131), and `MoneyDeposited` carries its business time (`@EventTime`, ADR-130).
+personal data (`@PersonalData`, ADR-131, forgotten in OS-2 by `forget-personal-data-in-an-append-only-log`), and `MoneyDeposited` carries its business time (`@EventTime`, ADR-130).
 
 | Context | Aggregates, processes, processors | Schema | Publishes | Reacts to |
 |---|---|---|---|---|

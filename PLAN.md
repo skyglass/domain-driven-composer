@@ -10,7 +10,8 @@
   * evolution without breaking changes, and corrections by rewind and replay;
   * Rewind Bank end to end.
 * **OS-2, survive an outage of the reference database.** Several instances, the promotion of a subscriber,
-  snapshots, and partition maintenance.
+  snapshots, and partition maintenance; forgetting personal data in the append-only log (maintainer, 2026-12-08: no
+  OS-1 issue needs it).
 * **OS-3.** Extension syntax in the gateway (`AS OF TIMESTAMP`, `FROM STREAM`).
 
 ## How the work is driven
