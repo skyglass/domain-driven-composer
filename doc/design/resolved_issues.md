@@ -182,6 +182,15 @@ reference setup finished, and the plan follows its finished path for PostgreSQL 
 * Not pursued: separate brokers and enterprise backbones, document, key-value, and graph databases, and broker
   retention.
 
+## Decided: OWASP review, and security findings become threats (2026-12-08)
+
+The maintainer asked for an OWASP check that adds every missing security concern. The OWASP Top 10 (2021) and API
+Security Top 10 (2023) are mapped to the assessment areas (ADR-167, `OwaspMappingArchitectureTest`), with two new
+threats covered by existing decisions (an altered replicated transaction, ADR-80; a client exhausting the gateway's
+resources, ADR-86 and ADR-143) and open threats owned by existing backlog issues. A finding of a security check that
+is not a confirmed false positive becomes a threat with its decision (ADR-168, kept by the merge review). The trace
+rules are ADRs with their own tests (ADR-166, `TraceRulesArchitectureTest`; ADR-9; ADR-165, `SecretScanArchitectureTest`).
+
 ## Decided: every decision and threat traces upward (2026-12-08)
 
 The maintainer replaced the interim rule that threats are root items: a threat covers what it endangers (a security

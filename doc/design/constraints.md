@@ -78,7 +78,7 @@ One instance must not be a single point of failure, and load must spread over in
 
 Status: proposed
 
-Needs: dsn
+Needs: dsn, thrt
 
 ### Contexts Work as Microservices
 `constr~contexts-work-as-microservices~1`

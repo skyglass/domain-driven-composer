@@ -63,6 +63,31 @@ Each has this shape, checked by `SecurityAssessmentArchitectureTest`:
    `[itest -> dsn~...]`). Run `SecurityAssessmentArchitectureTest` and the trace, which lists each uncovered `thrt` as
    `(-dsn)`.
 
+## Findings of the security checks (ADR-168)
+
+* A finding of gitleaks, Grype, SonarQube (an issue or a hotspot), zizmor, or a ZAP scan that the maintainer does not
+  confirm as a false positive is a security concern, not only a fix.
+* Record it as a threat (`thrt~`) named after what goes wrong, in its assessment area; the decision that fixes or
+  mitigates it, in that area's mitigations table; and a security requirement with scenarios when a client can observe
+  it.
+* A fix that comes later makes it an open threat naming the backlog issue that will fix it. An accepted risk is
+  recorded only with the maintainer's confirmation.
+* The commit that fixes a finding names its threat.
+* False positives go to `.gitleaksignore` or `.grype.yaml` only with the maintainer's confirmation of that exact
+  finding; a Sonar finding is never suppressed without the maintainer.
+
+## OWASP review (ADR-167)
+
+* The assessment is checked against the OWASP Top 10 (2021, A01 to A10) and the OWASP API Security Top 10 (2023, API1
+  to API10), over every surface of the product: its APIs and protocols, logins, stored data, background jobs,
+  configuration, secret store, and build and release.
+* Each category is a row of the "OWASP Review" table in `doc/design/security_considerations.md`: the area that answers
+  it, its threats (with their decisions in the area's mitigations table), its open threats with the backlog issue that
+  owns them, or why it does not apply. `OwaspMappingArchitectureTest` checks the table.
+* A missing concern becomes a threat with its decision, or an open threat with the backlog issue that owns it,
+  confirmed by the maintainer; a client-observable one also gets a security requirement with scenarios.
+* Every merge review that touches an exposed interface runs the review again for the categories that interface meets.
+
 ## The checks that support it
 
 * The pre-commit hook scans the staged changes for secrets (gitleaks), and `scripts/local-ci.sh` scans the branch's

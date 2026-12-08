@@ -4,7 +4,17 @@ Yes. The configuration database, the transaction logs in object storage, and the
 
 ## Main Threats
 
-None recorded yet; see the open threats below.
+### A Replicated Transaction Is Altered
+`thrt~a-replicated-transaction-is-altered~1`
+
+A transaction changed in the transaction log, in object storage, or on its way to a subscriber would be applied as if it were the original. Threat model: row T7.
+
+Status: proposed
+
+Covers:
+- `req~verify-every-replicated-transaction-by-its-checksum~1`
+
+Needs: dsn
 
 ## Required Controls
 
@@ -13,7 +23,9 @@ None recorded yet; see the open threats below.
 
 ## Mitigations
 
-No threat recorded yet.
+| Threat | Decisions |
+|---|---|
+| `thrt~a-replicated-transaction-is-altered~1` | ADR-80 `dsn~chained-transaction-checksum~1` |
 
 ## Residual Risk and Open Threats
 

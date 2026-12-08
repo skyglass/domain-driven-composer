@@ -28,7 +28,9 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
    not a project warning.
 2. **Security audit:** the security assessment answers the PR's change, every threat it touches is a `thrt~` item that a
    decision covers, every mitigating decision it implemented is `draft` with its tests, the branch has no secret (gitleaks), and Grype and
-   Sonar's security findings are fixed (`maintain-security-requirements`).
+   Sonar's security findings are fixed, each fixed or open finding recorded as a threat with its decision (ADR-168),
+   and, when the PR touches an exposed interface, the OWASP review is run again for its categories (ADR-167,
+   `maintain-security-requirements`).
    Check that every general decision the PR made or applied is an ADR or
    constraint with a trace ID and, when implemented, its evidence (ArchUnit
    test, build check, or tests), that every decision and threat it added

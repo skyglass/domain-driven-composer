@@ -11,3 +11,5 @@ What each compromise or mistake can reach, one row per threat of the security as
 | T4 | The repository is read | Every secret ever committed, in its history | `thrt~a-secret-is-committed-to-the-repository~1` |
 | T5 | A man in the middle between client and gateway | Password logins relayed when channel binding is off | `thrt~channel-binding-is-downgraded~1` |
 | T6 | A host answers at the database's address | Clients' logins and statements forwarded to it | `thrt~the-gateway-trusts-an-unknown-database~1` |
+| T7 | A transaction log or a subscriber's copy is changed | Altered data applied as if it were the original | `thrt~a-replicated-transaction-is-altered~1` |
+| T8 | A client sends more than the database applies | The threads, connections, and memory every client shares | `thrt~a-client-exhausts-the-gateways-resources~1` |

@@ -515,6 +515,7 @@ Status: proposed
 
 Covers:
 - `constr~database-neutral-core~1`
+- `thrt~a-client-exhausts-the-gateways-resources~1`
 
 #### ADR-144: Long reads run asynchronously, with results kept for the client's role
 `dsn~asynchronous-queries-with-expiring-results~1`
@@ -1108,7 +1109,7 @@ threats are defined nowhere else; the trace checks that every threat is covered 
 
 Status: draft
 
-Needs: utest
+Needs: utest, dsn
 
 Covers:
 - `constr~every-change-is-security-assessed~1`
@@ -1168,6 +1169,38 @@ Needs: utest
 
 Covers:
 - `constr~architecture-decision-evidence~1`
+
+#### ADR-167: Every OWASP category is mapped to its assessment area
+`dsn~owasp-categories-mapped-to-the-assessment~1`
+
+Every category of the OWASP Top 10 (2021) and of the OWASP API Security Top 10 (2023) is a row of the OWASP review in
+`doc/design/security_considerations.md`: the assessment area that answers it, its threats, and its open threats with
+the backlog issue that owns them, or the reason it does not apply (maintainer, 2026-12-08). It refines the security
+assessment. `OwaspMappingArchitectureTest` checks that every category has its row, that its area exists, that every
+threat it names is defined in an assessment document, and that every open threat names an existing backlog issue.
+
+Status: draft
+
+Needs: utest
+
+Covers:
+- `dsn~security-assessment-documents~1`
+
+#### ADR-168: A security finding becomes a threat with its decision
+`dsn~security-findings-become-threats~1`
+
+A finding of gitleaks, Grype, SonarQube (an issue or a hotspot), zizmor, or a ZAP scan that the maintainer does not
+confirm as a false positive is a security concern, not only a fix (maintainer, 2026-12-08). It becomes a threat named
+after what goes wrong, in its assessment area, with the decision that fixes or mitigates it in that area's mitigations
+table, and a security requirement with scenarios when a client can observe it. A fix that comes later makes it an open
+threat naming the backlog issue; an accepted risk needs the maintainer's confirmation; the commit that fixes a finding
+names its threat. No test sees a finding, so the rule is kept by the security audit of `merge-current-pr` (step 2),
+and the ADR stays proposed.
+
+Status: proposed
+
+Covers:
+- `dsn~security-assessment-documents~1`
 
 #### ADR-112: Deadlines are events of the aggregate's own stream
 `dsn~durable-deadlines~1`
@@ -1461,6 +1494,7 @@ Status: proposed
 
 Covers:
 - `constr~horizontal-scalability~1`
+- `thrt~a-client-exhausts-the-gateways-resources~1`
 
 #### ADR-107: The JDBC driver delegates to the plugin's driver
 `dsn~jdbc-driver-delegates-to-plugin~1`
@@ -1655,6 +1689,7 @@ Status: proposed
 
 Covers:
 - `constr~event-sourcing-integrity~1`
+- `thrt~a-replicated-transaction-is-altered~1`
 
 #### ADR-121: The gateway's lifecycles are actors, each owned by one instance
 `dsn~gateway-lifecycles-as-actors~1`
