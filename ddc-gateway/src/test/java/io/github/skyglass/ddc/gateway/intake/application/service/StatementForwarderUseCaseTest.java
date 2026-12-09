@@ -3,9 +3,7 @@ package io.github.skyglass.ddc.gateway.intake.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -13,30 +11,15 @@ import org.junit.jupiter.api.Test;
 import io.github.skyglass.ddc.database.spi.RelationName;
 import io.github.skyglass.ddc.database.spi.StatementAnalysis;
 import io.github.skyglass.ddc.database.spi.StatementKind;
-import io.github.skyglass.ddc.gateway.intake.application.port.SchemaConfigurations;
 import io.github.skyglass.ddc.gateway.intake.domain.ClientSession;
 import io.github.skyglass.ddc.gateway.intake.domain.SchemaConfiguration;
 import io.github.skyglass.ddc.gateway.intake.domain.SchemaMode;
 
 class StatementForwarderUseCaseTest {
-    private final Map<String, SchemaConfiguration> stored = new HashMap<>(Map.of(
-            "accounts", new SchemaConfiguration("accounts", SchemaMode.PASS_THROUGH, "rewind-bank"),
-            "transfers", new SchemaConfiguration("transfers", SchemaMode.BUFFERED, "rewind-bank")));
+    private final InMemorySchemaConfigurations configurations = new InMemorySchemaConfigurations(
+            new SchemaConfiguration("accounts", SchemaMode.PASS_THROUGH, "rewind-bank"),
+            new SchemaConfiguration("transfers", SchemaMode.BUFFERED, "rewind-bank"));
     private final List<String> counted = new ArrayList<>();
-
-    private final SchemaConfigurations configurations = new SchemaConfigurations() {
-        @Override
-        public Map<String, SchemaConfiguration> find(final Set<String> schemas) {
-            final Map<String, SchemaConfiguration> found = new HashMap<>(StatementForwarderUseCaseTest.this.stored);
-            found.keySet().retainAll(schemas);
-            return found;
-        }
-
-        @Override
-        public void save(final SchemaConfiguration configuration, final String changedBy) {
-            StatementForwarderUseCaseTest.this.stored.put(configuration.schema(), configuration);
-        }
-    };
 
     private StatementForwarderUseCase forwarder(final String schema) {
         return new StatementForwarderUseCase(

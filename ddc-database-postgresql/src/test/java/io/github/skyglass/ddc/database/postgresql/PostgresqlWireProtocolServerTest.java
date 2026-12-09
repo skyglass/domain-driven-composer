@@ -27,6 +27,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import io.github.skyglass.ddc.database.spi.ClientSessionAccess;
+import io.github.skyglass.ddc.database.spi.ClientSessionFacts;
+import io.github.skyglass.ddc.database.spi.GatewayAnswer;
 import io.github.skyglass.ddc.database.spi.ProtocolSession;
 import io.github.skyglass.ddc.database.spi.ReferenceEndpoint;
 
@@ -35,11 +38,13 @@ import io.github.skyglass.ddc.database.spi.ReferenceEndpoint;
  * forwarded login, the session's schema, and the gateway's refusals in their place among the database's answers.
  */
 class PostgresqlWireProtocolServerTest {
+    private static final String MIXED = "E 0A000 E-PG-7: A gateway statement and a database statement";
     private final List<String> routed = new CopyOnWriteArrayList<>();
     private FakeReferenceDatabase database;
     private ServerSocket gateway;
     private String referenceHost = "localhost";
     private boolean routingFails;
+    private final GatewayStatements gatewayStatements = new GatewayStatements();
 
     @BeforeEach
     void start() throws IOException {
@@ -249,6 +254,169 @@ class PostgresqlWireProtocolServerTest {
         return this.gateway.getLocalPort();
     }
 
+    // [utest -> dsn~antlr-grammar-for-extension-statements~1]
+    @Test
+    void answersAGatewayStatementOfASimpleQueryWithoutTheDatabase() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            assertThat(client.query("SHOW GATEWAY SCHEMAS")).containsExactly("T", "D accounts", "C", "Z");
+            assertThat(client.query("SELECT 1")).containsExactly("C", "Z");
+        }
+        assertThat(this.database.received()).noneMatch(message -> message.contains("GATEWAY")).contains("S ");
+    }
+
+    // [utest -> dsn~schemas-declared-only-with-sql~1]
+    @Test
+    void asksTheClientsOwnSessionWhoAdministersTheSchema() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            assertThat(client.query("CREATE GATEWAY SCHEMA accounts")).containsExactly("C", "Z");
+            assertThat(client.query("CREATE GATEWAY SCHEMA ledger")).containsExactly("E 42501 not yours", "Z");
+        }
+        assertThat(this.database.received()).anyMatch(message -> message.startsWith("Q SELECT current_user, ")
+                && message.contains("E'accounts'"));
+    }
+
+    // [utest -> dsn~schemas-declared-only-with-sql~1]
+    @Test
+    void createsAMissingSchemaInTheClientsOwnSessionAndPassesItsRefusalOn() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            assertThat(client.query("CREATE GATEWAY SCHEMA reporting")).containsExactly("C", "Z");
+            assertThat(client.query("CREATE GATEWAY SCHEMA forbidden")).containsExactly(
+                    "E 42501 permission denied for database real_bank", "Z");
+        }
+        assertThat(this.database.received()).contains("Q CREATE SCHEMA \"reporting\"");
+    }
+
+    // [utest -> dsn~schemas-declared-only-with-sql~1]
+    @Test
+    void answersInsideATransactionWithTheSessionsOwnStatus() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            assertThat(client.query("BEGIN")).containsExactly("C", "Z T");
+            assertThat(client.query("CREATE GATEWAY SCHEMA accounts")).containsExactly("E 25001 in a transaction",
+                    "Z T");
+            assertThat(client.query("COMMIT")).containsExactly("C", "Z");
+        }
+        assertThat(this.database.received()).noneMatch(message -> message.startsWith("Q SELECT current_user"));
+    }
+
+    // [utest -> dsn~antlr-grammar-for-extension-statements~1]
+    @Test
+    void answersAGatewayStatementOfTheExtendedProtocolMessageByMessage() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            client.send('P', text("", "SHOW GATEWAY SCHEMAS"), new byte[] { 0, 0 });
+            client.send('B', new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+            client.send('D', text("P"), new byte[] { 0 });
+            client.send('E', new byte[] { 0, 0, 0, 0, 0 });
+            client.send('H');
+            client.send('S');
+            assertThat(client.answersUntilReady()).containsExactly("1", "2", "T", "D accounts", "C", "Z");
+        }
+        assertThat(this.database.received()).noneMatch(message -> message.contains("GATEWAY"));
+    }
+
+    // [utest -> dsn~antlr-grammar-for-extension-statements~1]
+    @Test
+    void answersANamedGatewayStatementPreparedBeforeItsExecution() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            client.send('P', text("s1", "CREATE GATEWAY SCHEMA accounts"), new byte[] { 0, 0 });
+            client.send('D', text("Ss1"));
+            client.send('S');
+            assertThat(client.answersUntilReady()).containsExactly("1", "t", "n", "Z");
+            client.send('B', text("", "s1"), new byte[] { 0, 0, 0, 0, 0, 0 });
+            client.send('E', new byte[] { 0, 0, 0, 0, 0 });
+            client.send('C', text("Ss1"));
+            client.send('S');
+            assertThat(client.answersUntilReady()).containsExactly("2", "C", "3", "Z");
+            client.send('B', text("", "s1"), new byte[] { 0, 0, 0, 0, 0, 0 });
+            client.send('S');
+            assertThat(client.answersUntilReady()).containsExactly("2", "Z");
+        }
+    }
+
+    // [utest -> dsn~antlr-grammar-for-extension-statements~1]
+    @Test
+    void skipsTheRestOfAnExtendedGatewayStatementAfterItsRefusal() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            client.send('P', text("", "CREATE GATEWAY SCHEMA ledger"), new byte[] { 0, 0 });
+            client.send('B', new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+            client.send('E', new byte[] { 0, 0, 0, 0, 0 });
+            client.send('C', text("S"));
+            client.send('S');
+            assertThat(client.answersUntilReady()).containsExactly("1", "2", "E 42501 not yours", "Z");
+        }
+    }
+
+    // [utest -> dsn~antlr-grammar-for-extension-statements~1]
+    @Test
+    void refusesAGatewayStatementBetweenTheSameSyncsAsADatabaseStatement() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            client.send('P', text("", "SELECT 1"), new byte[] { 0, 0 });
+            client.send('P', text("g", "SHOW GATEWAY SCHEMAS"), new byte[] { 0, 0 });
+            client.send('S');
+            assertThat(client.answersUntilReady()).satisfiesExactly(first -> assertThat(first).isEqualTo("1"),
+                    error -> assertThat(error).startsWith(MIXED), ready -> assertThat(ready).isEqualTo("Z"));
+            client.send('P', text("g", "SHOW GATEWAY SCHEMAS"), new byte[] { 0, 0 });
+            client.send('P', text("", "SELECT 1"), new byte[] { 0, 0 });
+            client.send('S');
+            assertThat(client.answersUntilReady()).satisfiesExactly(error -> assertThat(error).startsWith(MIXED),
+                    ready -> assertThat(ready).isEqualTo("Z"));
+        }
+    }
+
+    // [utest -> dsn~antlr-grammar-for-extension-statements~1]
+    @Test
+    void answersAFailingGatewayWithItsOwnErrorAndKeepsTheSession() throws IOException {
+        this.gatewayStatements.fails = true;
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            final List<String> answers = client.query("SHOW GATEWAY SCHEMAS");
+            assertThat(answers).hasSize(2).last().isEqualTo("Z");
+            assertThat(answers.getFirst()).startsWith("E 58000 E-PG-6: The gateway cannot answer its statement: "
+                    + "'the configuration database is down'.");
+            assertThat(client.query("SELECT 1")).containsExactly("C", "Z");
+        }
+    }
+
+    /** The gateway's own statements in the tests: one declared schema, and the rules that ask the session. */
+    private static final class GatewayStatements {
+        private volatile boolean fails;
+
+        Optional<List<String>> describe(final String statement) {
+            if (statement.startsWith("SHOW GATEWAY")) {
+                return Optional.of(List.of("schema"));
+            }
+            return statement.startsWith("CREATE GATEWAY SCHEMA ") ? Optional.of(List.of()) : Optional.empty();
+        }
+
+        Optional<GatewayAnswer> answer(final String statement, final ClientSessionAccess access) {
+            if (this.fails) {
+                throw new IllegalStateException("the configuration database is down");
+            }
+            if (statement.startsWith("SHOW GATEWAY")) {
+                return Optional.of(new GatewayAnswer.Rows(List.of("schema"), List.of(List.of("accounts")), "SHOW"));
+            }
+            final String schema = statement.substring("CREATE GATEWAY SCHEMA ".length());
+            final ClientSessionFacts facts = access.facts(schema);
+            if (facts.inTransaction()) {
+                return Optional.of(new GatewayAnswer.Refused("25001", "in a transaction"));
+            }
+            if (facts.administers().isEmpty()) {
+                return Optional.of(access.createSchema(schema).<GatewayAnswer>map(refused -> refused)
+                        .orElse(new GatewayAnswer.Completed("CREATE GATEWAY SCHEMA")));
+            }
+            return Optional.of(facts.administers().get() && "teller".equals(facts.role())
+                    ? new GatewayAnswer.Completed("CREATE GATEWAY SCHEMA")
+                    : new GatewayAnswer.Refused("42501", "not yours"));
+        }
+    }
+
     private static byte[] text(final String... values) {
         final ByteArrayOutputStream body = new ByteArrayOutputStream();
         for (final String value : values) {
@@ -296,6 +464,17 @@ class PostgresqlWireProtocolServerTest {
             }
             PostgresqlWireProtocolServerTest.this.routed.add(statement + " @ " + sessionSchema + " on " + reference);
             return statement.startsWith("INSERT INTO transfers") ? Optional.of("E-GW-20: no") : Optional.empty();
+        }
+
+        @Override
+        public Optional<List<String>> describeGatewayStatement(final String statement) {
+            return PostgresqlWireProtocolServerTest.this.gatewayStatements.describe(statement);
+        }
+
+        @Override
+        public Optional<GatewayAnswer> gatewayStatement(final String statement, final String sessionSchema,
+                final String reference, final ClientSessionAccess access) {
+            return PostgresqlWireProtocolServerTest.this.gatewayStatements.answer(statement, access);
         }
     }
 
@@ -390,6 +569,12 @@ class PostgresqlWireProtocolServerTest {
         }
 
         private static String describe(final PostgresqlMessage message) {
+            if (message.type() == 'Z' && message.transactionStatus() != 'I') {
+                return "Z " + message.transactionStatus();
+            }
+            if (message.type() == 'D') {
+                return "D " + String.join(",", message.values().stream().map(String::valueOf).toList());
+            }
             if (message.type() != 'E') {
                 return String.valueOf(message.type());
             }

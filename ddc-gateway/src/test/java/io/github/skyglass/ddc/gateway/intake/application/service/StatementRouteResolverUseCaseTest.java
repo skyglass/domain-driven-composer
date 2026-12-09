@@ -3,9 +3,7 @@ package io.github.skyglass.ddc.gateway.intake.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -13,31 +11,14 @@ import org.junit.jupiter.api.Test;
 import io.github.skyglass.ddc.database.spi.RelationName;
 import io.github.skyglass.ddc.database.spi.StatementAnalysis;
 import io.github.skyglass.ddc.database.spi.StatementKind;
-import io.github.skyglass.ddc.gateway.intake.application.port.SchemaConfigurations;
 import io.github.skyglass.ddc.gateway.intake.domain.Route;
 import io.github.skyglass.ddc.gateway.intake.domain.RouteDecision;
 import io.github.skyglass.ddc.gateway.intake.domain.SchemaConfiguration;
 import io.github.skyglass.ddc.gateway.intake.domain.SchemaMode;
 
 class StatementRouteResolverUseCaseTest {
-    private final Map<String, SchemaConfiguration> stored = new HashMap<>();
-    private final List<Set<String>> lookedUp = new ArrayList<>();
+    private final InMemorySchemaConfigurations configurations = new InMemorySchemaConfigurations();
     private final List<String> counted = new ArrayList<>();
-
-    private final SchemaConfigurations configurations = new SchemaConfigurations() {
-        @Override
-        public Map<String, SchemaConfiguration> find(final Set<String> schemas) {
-            StatementRouteResolverUseCaseTest.this.lookedUp.add(schemas);
-            final Map<String, SchemaConfiguration> found = new HashMap<>(StatementRouteResolverUseCaseTest.this.stored);
-            found.keySet().retainAll(schemas);
-            return found;
-        }
-
-        @Override
-        public void save(final SchemaConfiguration configuration, final String changedBy) {
-            StatementRouteResolverUseCaseTest.this.stored.put(configuration.schema(), configuration);
-        }
-    };
 
     private final StatementRouteResolverUseCase resolver = new StatementRouteResolverUseCase(
             sql -> new StatementAnalysis(StatementKind.WRITE, Set.of(RelationName.of("accounts", "account"),
@@ -54,7 +35,7 @@ class StatementRouteResolverUseCaseTest {
 
         assertThat(decision.route()).isEqualTo(Route.PASS_THROUGH);
         assertThat(decision.reference()).contains("bank");
-        assertThat(this.lookedUp).containsExactly(Set.of("accounts", "public"));
+        assertThat(this.configurations.lookedUp).containsExactly(Set.of("accounts", "public"));
         assertThat(this.counted).containsExactly("PASS_THROUGH accounts", "PASS_THROUGH public");
     }
 

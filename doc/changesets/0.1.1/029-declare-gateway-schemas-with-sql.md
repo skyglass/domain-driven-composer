@@ -1,4 +1,4 @@
-# Declare Gateway Schemas with SQL
+# GH-29 Declare Gateway Schemas with SQL
 
 **Milestone:** OS-1
 
@@ -67,21 +67,22 @@ The demo's fixtures declare `accounts`, `transfers`, and `reporting` with `CREAT
   `SHOW GATEWAY SCHEMAS` lists the declarations with their columns.
 * `psql`, psycopg, and pgx declare, list, and drop a schema through the gateway (`StatementRoundTripIT`).
 * Tests and Rewind Bank declare their pass-through schemas only with SQL; the `BUFFERED` and `REPLICABLE` declarations
-  stay fixture rows until their issues (G8).
+  stay fixture rows until their issues (G8), and so does the Background of `statement-route-resolver`, which tests
+  routing by configuration rows on references no session names (maintainer, 2026-12-09).
 * The demo slice works at its test level.
 
 ## Tasks
 
 - [x] Specify the requirement, its two use cases, and their scenarios (`@pending` first).
-- [ ] Write the gateway's grammar of its statements; promote ADR-66 to `draft`.
-- [ ] Add `ProtocolSession.gatewayStatement` with its database-neutral answer, and the plugin's answers in the simple
+- [x] Write the gateway's grammar of its statements; promote ADR-66 to `draft`.
+- [x] Add `ProtocolSession.gatewayStatement` with its database-neutral answer, and the plugin's answers in the simple
   and the extended protocol.
-- [ ] Write the use cases `schema-declarer` and `schema-lister`, the plugin's port for the session's role and its
+- [x] Write the use cases `schema-declarer` and `schema-lister`, the plugin's port for the session's role and its
   ownership, and migration `V4`; promote ADR-173 to `draft`.
-- [ ] Declare the pass-through schemas of the tests and Rewind Bank with SQL; extend `StatementRoundTripIT`.
-- [ ] Document the statements in the user guide.
-- [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [x] Declare the pass-through schemas of the tests and Rewind Bank with SQL; extend `StatementRoundTripIT`.
+- [x] Document the statements in the user guide.
+- [x] Run the product discovery review before committing a visible change.
+- [x] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 
 ## Trace Targets
 
@@ -112,3 +113,16 @@ replicable schemas with SQL and its schema declarer use case. Gap review G1 to G
 | scales-without-architecture-change | FLAG | PASS | declarations in the configuration database, read on every transaction by every instance (ADR-52) | |
 | events-stay-the-source-of-truth | FLAG | PASS | phase 1: a plain table with its audit, until phase 3 moves it onto the schema-declaration aggregate (ADR-77) | |
 | built-as-the-gateways-own-client | FLAG | PASS | phase 1 of the build order: no aggregate yet, by the maintainer's build order of 2026-12-09 | |
+
+## Acceptance Evidence
+
+| Acceptance criterion | Evidence | Status |
+|---|---|---|
+| The scenarios of `req~declare-each-schemas-configuration~1` pass with the JDBC driver: routing on every instance, `42501`, the created schema, `25001`, `E-GW-28`, `42710`, the fallback with its audit row, and `SHOW GATEWAY SCHEMAS` | `GatewayCucumberIT`, 32 scenarios with the 8 of `schema-declarer` and the 1 of `schema-lister`, through the protocol connector with the JDBC driver; `dom~schema-declaration-domain-service~1`, 11 scenarios (`SchemaDeclarationDomainServiceDomainAcceptanceTest`); `SchemaDeclarerUseCaseTest` (the race decided again, `E-GW-31` and `E-GW-32`); `PostgresqlWireProtocolServerTest`, 25 relay tests (simple and extended protocol, the barrier `Sync`, `E-PG-7`); passed on 2026-12-09 | Verified |
+| `psql`, psycopg, and pgx declare, list, and drop a schema through the gateway | `StatementRoundTripIT` (`Slow`), 4 tests: the feature `gateway-schema` of each client answers `CREATE GATEWAY SCHEMA`, lists the row with `PASS_THROUGH`, and answers `DROP GATEWAY SCHEMA`; passed on 2026-12-09 in 51 s | Verified |
+| Tests and Rewind Bank declare their pass-through schemas only with SQL; `BUFFERED`, `REPLICABLE`, and the route resolver's Background stay fixture rows | the Background of `statement-forwarder` declares with `CREATE GATEWAY SCHEMA` through the gateway; the Rewind Bank scenario of `statement-route-resolver` declares `accounts`, `transfers`, and `reporting` with SQL; `StatementRoundTripIT` declares with SQL; the exceptions are named in the criterion (maintainer, 2026-12-09) | Verified |
+| The demo slice works at its test level | the Rewind Bank scenario of `statement-route-resolver`: the DBA's three `CREATE GATEWAY SCHEMA` statements, then a statement routed to `rewind-bank` with its counter; passed on 2026-12-09 | Verified |
+
+Checks: `scripts/local-ci.sh --affected --sonar` (5 min 17 s; every step but Sonar green), then the recheck: 198
+gateway unit tests and the other modules' green, `GatewayApplicationIT` 5, `GatewayCucumberIT` 32, coverage 92.0% of
+22 changed classes, Grype no vulnerability, Sonar 0 issues and 0 hotspots, the trace with 0 defects.

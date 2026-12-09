@@ -2,8 +2,11 @@ package io.github.skyglass.ddc.gateway.bdd.statementintake;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.UUID;
 
@@ -43,6 +46,42 @@ public final class TellerDatabase {
                 "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA accounts, transfers TO " + ROLE);
     }
 
+    /** Creates the schema {@code accounts}, owned by the teller, without tables. */
+    public void createOwnedSchema() {
+        asDba("CREATE SCHEMA accounts AUTHORIZATION " + ROLE);
+    }
+
+    /**
+     * Creates a role that may use the teller's schema {@code accounts}, but neither owns nor administers it.
+     *
+     * @param role the role's name
+     */
+    public void createUser(final String role) {
+        asDba("DROP ROLE IF EXISTS " + role, "CREATE ROLE " + role + " LOGIN PASSWORD '" + this.password + "'",
+                "GRANT USAGE ON SCHEMA accounts TO " + role);
+    }
+
+    /** Lets the teller create schemas in the shared container's database. */
+    public void grantCreate() {
+        asDba("GRANT CREATE ON DATABASE " + SharedTestDatabase.container().getDatabaseName() + " TO " + ROLE);
+    }
+
+    /**
+     * @param schema a schema
+     * @return the schema's owner, or empty when it does not exist
+     */
+    public Optional<String> owner(final String schema) {
+        try (Connection connection = asDbaConnection(); PreparedStatement query = connection.prepareStatement(
+                "SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname = ?")) {
+            query.setString(1, schema);
+            try (ResultSet rows = query.executeQuery()) {
+                return rows.next() ? Optional.of(rows.getString(1)) : Optional.empty();
+            }
+        } catch (final SQLException exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+
     /**
      * @param table a table of the teller's schemas
      * @param rows  how many rows it holds afterwards, numbered from 1
@@ -58,7 +97,37 @@ public final class TellerDatabase {
      * @throws SQLException if the gateway or the database refuses the login
      */
     public Connection throughTheGateway(final String database, final String options) throws SQLException {
-        return DriverManager.getConnection(TestProtocolConnector.jdbcUrl(database, options), login(this.password));
+        return throughTheGateway(ROLE, database, options);
+    }
+
+    /**
+     * @param role     the role that logs in, with the scenario's password
+     * @param database the database the login names, a reference's name
+     * @param options  further URL options
+     * @return the role's connection through the gateway
+     * @throws SQLException if the gateway or the database refuses the login
+     */
+    public Connection throughTheGateway(final String role, final String database, final String options)
+            throws SQLException {
+        return DriverManager.getConnection(TestProtocolConnector.jdbcUrl(database, options), login(role,
+                this.password));
+    }
+
+    /**
+     * Runs a statement through the gateway as the DBA, the shared container's superuser, such as a gateway statement
+     * that declares a schema the DBA owns.
+     *
+     * @param database the database the login names, a reference's name
+     * @param sql      the statement
+     */
+    public void throughTheGatewayAsDba(final String database, final String sql) {
+        final PostgreSQLContainer container = SharedTestDatabase.container();
+        try (Connection connection = DriverManager.getConnection(TestProtocolConnector.jdbcUrl(database, ""),
+                container.getUsername(), container.getPassword()); Statement statement = connection.createStatement()) {
+            statement.execute(sql);
+        } catch (final SQLException exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 
     /**
@@ -66,32 +135,36 @@ public final class TellerDatabase {
      * @throws SQLException if the database refuses the login
      */
     public Connection directly() throws SQLException {
-        return DriverManager.getConnection(SharedTestDatabase.verifiedJdbcUrl(), login(this.password));
+        return DriverManager.getConnection(SharedTestDatabase.verifiedJdbcUrl(), login(ROLE, this.password));
     }
 
     /** Drops the teller's schemas and role. */
     public void dropAll() {
-        asDba("DROP SCHEMA IF EXISTS accounts, transfers CASCADE",
+        asDba("DROP SCHEMA IF EXISTS accounts, transfers, reporting CASCADE", "DROP ROLE IF EXISTS auditor",
                 "DO $$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE rolname = '" + ROLE + "') THEN "
                         + "DROP OWNED BY " + ROLE + "; DROP ROLE " + ROLE + "; END IF; END $$");
     }
 
-    private static Properties login(final String password) {
+    private static Properties login(final String role, final String password) {
         final Properties login = new Properties();
-        login.setProperty("user", ROLE);
+        login.setProperty("user", role);
         login.setProperty("password", password);
         return login;
     }
 
     private static void asDba(final String... statements) {
-        final PostgreSQLContainer container = SharedTestDatabase.container();
-        try (Connection connection = DriverManager.getConnection(SharedTestDatabase.verifiedJdbcUrl(),
-                container.getUsername(), container.getPassword()); Statement statement = connection.createStatement()) {
+        try (Connection connection = asDbaConnection(); Statement statement = connection.createStatement()) {
             for (final String sql : statements) {
                 statement.execute(sql);
             }
         } catch (final SQLException exception) {
             throw new IllegalStateException(exception);
         }
+    }
+
+    private static Connection asDbaConnection() throws SQLException {
+        final PostgreSQLContainer container = SharedTestDatabase.container();
+        return DriverManager.getConnection(SharedTestDatabase.verifiedJdbcUrl(), container.getUsername(),
+                container.getPassword());
     }
 }

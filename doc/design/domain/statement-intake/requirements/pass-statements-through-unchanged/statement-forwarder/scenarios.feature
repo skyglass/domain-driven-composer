@@ -3,7 +3,7 @@ Feature: statement-forwarder
 
   Background:
     Given the DBA created role "teller" with a password and its grants on schemas "accounts" and "transfers"
-    And schema "accounts" is configured as "PASS_THROUGH" on reference "rewind-bank"
+    And the DBA declared schema "accounts" with "CREATE GATEWAY SCHEMA accounts" through the gateway
     And schema "transfers" is configured as "BUFFERED" on reference "rewind-bank"
     And table "accounts.account" holds 3 rows
 

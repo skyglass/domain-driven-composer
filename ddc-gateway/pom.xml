@@ -38,6 +38,11 @@
             <scope>runtime</scope>
         </dependency>
         <dependency>
+            <!-- The grammar of the gateway's own statements (ADR-66). -->
+            <groupId>org.antlr</groupId>
+            <artifactId>antlr4-runtime</artifactId>
+        </dependency>
+        <dependency>
             <groupId>io.github.skyglass.ddc</groupId>
             <artifactId>ddc-identity-spi</artifactId>
         </dependency>
@@ -270,6 +275,18 @@
     </dependencies>
     <build>
         <plugins>
+            <plugin>
+                <!-- The grammar of the gateway's own statements, outside any database plugin (ADR-66). -->
+                <groupId>org.antlr</groupId>
+                <artifactId>antlr4-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>antlr4</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <!-- Keeps the Javadoc of the controllers and their models for the OpenAPI document (ADR-157). -->
                 <groupId>org.apache.maven.plugins</groupId>

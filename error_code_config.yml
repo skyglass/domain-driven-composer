@@ -8,7 +8,7 @@ error-tags:
     highest-index: 0
   PG:
     packages: [io.github.skyglass.ddc.database.postgresql]
-    highest-index: 5
+    highest-index: 7
   IDP:
     packages: [io.github.skyglass.ddc.identity]
     highest-index: 0
@@ -26,7 +26,7 @@ error-tags:
     highest-index: 0
   GW:
     packages: [io.github.skyglass.ddc.gateway]
-    highest-index: 28
+    highest-index: 33
   DEMO:
     packages: [io.github.skyglass.ddc.demo]
     highest-index: 0

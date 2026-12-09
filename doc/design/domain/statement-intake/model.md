@@ -29,6 +29,14 @@ See the [glossary](glossary.md) for every term and the [entity model](entity_mod
 | PublishedDomainSchema | `io.github.skyglass.ddc.gateway.intake.domain.PublishedDomainSchema` | PLANNED | schema, version (an event-sourced aggregate) |
 | StatementRouterDomainService | `io.github.skyglass.ddc.gateway.intake.domain.StatementRouterDomainService` | IMPLEMENTED | route |
 | SchemaConfiguration | `io.github.skyglass.ddc.gateway.intake.domain.SchemaConfiguration` | IMPLEMENTED | schema, mode, reference |
+| SchemaDeclaration | `io.github.skyglass.ddc.gateway.intake.domain.SchemaDeclaration` | IMPLEMENTED | configuration, declared by, declared at |
+| GatewayStatement | `io.github.skyglass.ddc.gateway.intake.domain.GatewayStatement` | IMPLEMENTED | create, drop, show |
+| SessionFacts | `io.github.skyglass.ddc.gateway.intake.domain.SessionFacts` | IMPLEMENTED | role, in transaction, administers |
+| SchemaDeclarationDomainService | `io.github.skyglass.ddc.gateway.intake.domain.SchemaDeclarationDomainService` | IMPLEMENTED | decide |
+| SchemaDeclarer | `io.github.skyglass.ddc.gateway.intake.application.service.SchemaDeclarerUseCase` | IMPLEMENTED | declare, end |
+| SchemaLister | `io.github.skyglass.ddc.gateway.intake.application.service.SchemaListerUseCase` | IMPLEMENTED | list |
+| GatewayAnswer | `io.github.skyglass.ddc.database.spi.GatewayAnswer` | IMPLEMENTED | completed, rows, refused |
+| ClientSessionAccess | `io.github.skyglass.ddc.database.spi.ClientSessionAccess` | IMPLEMENTED | facts, create schema |
 | SchemaMode | `io.github.skyglass.ddc.gateway.intake.domain.SchemaMode` | IMPLEMENTED | PASS_THROUGH, BUFFERED, REPLICABLE |
 | Route | `io.github.skyglass.ddc.gateway.intake.domain.Route` | IMPLEMENTED | PASS_THROUGH, BUFFER, REPLICATE, REFUSE |
 | RouteDecision | `io.github.skyglass.ddc.gateway.intake.domain.RouteDecision` | IMPLEMENTED | route, reference, refusal |

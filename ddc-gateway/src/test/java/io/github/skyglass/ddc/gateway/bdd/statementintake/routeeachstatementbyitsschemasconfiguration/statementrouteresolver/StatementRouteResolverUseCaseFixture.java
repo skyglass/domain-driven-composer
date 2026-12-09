@@ -1,5 +1,7 @@
 package io.github.skyglass.ddc.gateway.bdd.statementintake.routeeachstatementbyitsschemasconfiguration.statementrouteresolver;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -8,6 +10,7 @@ import java.util.Set;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 
+import io.github.skyglass.ddc.gateway.bdd.statementintake.TellerDatabase;
 import io.github.skyglass.ddc.gateway.intake.application.port.SchemaConfigurations;
 import io.github.skyglass.ddc.gateway.intake.application.service.StatementRouteResolverUseCase;
 import io.github.skyglass.ddc.gateway.intake.domain.RouteDecision;
@@ -28,6 +31,8 @@ final class StatementRouteResolverUseCaseFixture {
     private final MeterRegistry registry;
     private final JdbcClient jdbc;
     private final Set<String> configured = new HashSet<>();
+    private final TellerDatabase teller = new TellerDatabase();
+    private boolean declaredWithSql;
     private Map<List<String>, Double> countsBefore = Map.of();
 
     StatementRouteResolverUseCaseFixture(final StatementRouteResolverUseCase resolver,
@@ -41,6 +46,22 @@ final class StatementRouteResolverUseCaseFixture {
     void configure(final String schema, final String mode, final String reference) {
         this.configured.add(schema);
         this.configurations.save(new SchemaConfiguration(schema, SchemaMode.valueOf(mode), reference), "dba");
+    }
+
+    /**
+     * Declares a schema as the DBA does, with SQL through the gateway, instead of the Background's configuration row of
+     * the same schema: the declaration takes the login's reference.
+     *
+     * @param reference the reference the DBA's login names
+     * @param schema    the schema the statement declares
+     * @param sql       the {@code CREATE GATEWAY SCHEMA} statement
+     */
+    void declare(final String reference, final String schema, final String sql) {
+        assertThat(sql).contains("GATEWAY SCHEMA " + schema);
+        this.jdbc.sql("DELETE FROM ddc.ddc_gateway_schema WHERE schema_name = :schema").param("schema", schema).update();
+        this.configured.add(schema);
+        this.declaredWithSql = true;
+        this.teller.throughTheGatewayAsDba(reference, sql);
     }
 
     RouteDecision route(final String sql, final String sessionSchema) {
@@ -66,6 +87,10 @@ final class StatementRouteResolverUseCaseFixture {
             this.jdbc.sql("DELETE FROM ddc.ddc_gateway_schema_audit WHERE schema_name IN (:schemas)")
                     .param("schemas", this.configured).update();
             this.configured.clear();
+        }
+        if (this.declaredWithSql) {
+            this.teller.dropAll();
+            this.declaredWithSql = false;
         }
     }
 

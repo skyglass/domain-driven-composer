@@ -23,6 +23,25 @@ erDiagram
         string mode
         string reference
     }
+    SCHEMADECLARATION {
+        string schema
+        string mode
+        string reference
+        string declaredBy
+        timestamp declaredAt
+    }
+    GATEWAYSTATEMENT {
+        string kind
+        string schema
+    }
+    SESSIONFACTS {
+        string role
+        boolean inTransaction
+        boolean administers
+    }
+    SCHEMADECLARATIONDOMAINSERVICE {
+        string name
+    }
     STATEMENTANALYSIS {
         string kind
         string relations
@@ -43,4 +62,8 @@ erDiagram
     STATEMENTANALYSIS ||--|| ROUTEDECISION : "is routed by"
     SCHEMACONFIGURATION }o--o{ ROUTEDECISION : "decides the mode of"
     SCHEMACONFIGURATION }o--|| REFERENCEDATABASE : "names"
+    CLIENTSESSION ||--o{ GATEWAYSTATEMENT : "sends"
+    CLIENTSESSION ||--|| SESSIONFACTS : "tells"
+    SCHEMADECLARATIONDOMAINSERVICE ||--o{ SCHEMADECLARATION : "decides, from a gateway statement and session facts"
+    SCHEMADECLARATION ||--|| SCHEMACONFIGURATION : "holds"
 ```

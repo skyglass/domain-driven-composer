@@ -837,7 +837,9 @@ a row of `ddc_gateway_schema` with its audit row until phase 3 moves it onto the
 tests and Rewind Bank declare their schemas in their fixtures (maintainer, 2026-12-08, confirming the review of the
 reference setup; 2026-12-09, phase 1 of the build order).
 
-Status: proposed
+Status: draft
+
+Needs: impl, utest
 
 Covers:
 - `constr~predictable-public-api~1`
@@ -1739,9 +1741,14 @@ declarations of ADR-173 (`CREATE GATEWAY SCHEMA`, `DROP GATEWAY SCHEMA`, `SHOW G
 event-sourcing syntax (for example `SELECT ... AS OF TIMESTAMP`), which it rewrites through the dialect; any other text
 is passed through unparsed. The plugin hands each statement of its protocol to the gateway (`ProtocolSession`) and
 writes the gateway's database-neutral answer in the database's own format, so a gateway statement never reaches the
-database (maintainer, 2026-12-09, gap review of `declare-gateway-schemas-with-sql`).
+database (maintainer, 2026-12-09, gap review of `declare-gateway-schemas-with-sql`). In a protocol with pipelined
+messages, the gateway answers its statement after every earlier answer, with the session's own transaction status, and
+a gateway statement does not share one round of messages with a database statement (in PostgreSQL's extended protocol,
+the messages between two `Sync`s): such a round is refused as a whole (`E-PG-7`).
 
-Status: proposed
+Status: draft
+
+Needs: impl, utest
 
 Covers:
 - `constr~database-neutral-core~1`

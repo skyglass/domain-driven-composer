@@ -13,6 +13,9 @@
   field it cannot store with an error code that names the field.
 * Every build also generates each aggregate's event, stream, state, idempotency, and outbox tables as a migration in
   the dialect of the chosen database plugin, PostgreSQL first, so developers write no DDL.
+* A DBA or a schema's owner declares, lists, and ends a schema's configuration with plain SQL through the gateway
+  (`CREATE GATEWAY SCHEMA`, `SHOW GATEWAY SCHEMAS`, `DROP GATEWAY SCHEMA`) from any PostgreSQL client, and each
+  refusal says why and what to do next.
 
 ## Documentation
 
@@ -25,6 +28,7 @@
 * GH-21: Generate the Event, State, and Outbox Tables in the Dialect of a Plugin
 * GH-25: Declare Each Schema's Configuration and Route Statements by It
 * GH-27: Pass PostgreSQL Statements Through with the Client's Own Login
+* GH-29: Declare Gateway Schemas with SQL
 
 ## Refactorings
 
@@ -137,6 +141,7 @@
 * Added `io.micrometer:micrometer-core:1.17.2`
 * Added `io.swagger.core.v3:swagger-core-jakarta:2.2.55`
 * Added `io.swagger.core.v3:swagger-models-jakarta:2.2.55`
+* Added `org.antlr:antlr4-runtime:4.13.2`
 * Added `org.springdoc:springdoc-openapi-starter-common:3.1.1`
 * Added `org.springframework.vault:spring-vault-core:4.1.2`
 

@@ -67,7 +67,8 @@ class StatementRoundTripIT {
     @BeforeAll
     static void createTheClientsRole() throws SQLException {
         asDba("DROP OWNED BY " + ROLE, "DROP ROLE " + ROLE);
-        asDba("CREATE ROLE " + ROLE + " LOGIN PASSWORD '" + PASSWORD + "'", "GRANT CREATE ON SCHEMA public TO " + ROLE);
+        asDba("CREATE ROLE " + ROLE + " LOGIN PASSWORD '" + PASSWORD + "'", "GRANT CREATE ON SCHEMA public TO " + ROLE,
+                "GRANT CREATE ON DATABASE " + SharedTestDatabase.container().getDatabaseName() + " TO " + ROLE);
     }
 
     @AfterAll
@@ -135,8 +136,10 @@ class StatementRoundTripIT {
     private static void assertTheSameAnswersAndWorkingFeatures(final Map<String, List<String>> output) {
         assertThat(output.get("gateway")).as("the corpus through the gateway").filteredOn(line -> line.startsWith("LINE"))
                 .isNotEmpty().isEqualTo(output.get("direct").stream().filter(line -> line.startsWith("LINE")).toList());
-        assertThat(output.get("gateway")).filteredOn(line -> line.startsWith("FEATURE")).hasSize(4)
+        assertThat(output.get("gateway")).filteredOn(line -> line.startsWith("FEATURE")).hasSize(5)
                 .allMatch(line -> line.split(" ")[2].equals("ok"), "every feature works");
+        assertThat(output.get("gateway")).filteredOn(line -> line.startsWith("FEATURE gateway-schema ok"))
+                .singleElement().asString().contains("CREATE GATEWAY SCHEMA", "PASS_THROUGH", "DROP GATEWAY SCHEMA");
         assertThat(output.get("gateway")).contains("DONE");
     }
 
