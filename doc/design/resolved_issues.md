@@ -221,3 +221,15 @@ ADR-58, ADR-145, ADR-136, and the new ADR-164 and ADR-165), and the skill is `ma
   `thrt~` items that mitigations cover, kept current by `maintain-security-requirements` and completed by 001.3.
 * gitleaks scans staged changes in the pre-commit hook and the branch's commits before a merge
   (`constr~no-secrets-in-the-repository~1`); an OWASP ZAP baseline scan of the REST API goes to 001.5.
+
+## Decided: the pass-through slice of issue 012 (2026-12-09)
+
+The gap review of `pass-postgresql-statements-through-with-the-clients-own-login`, confirmed by the maintainer (G1 to
+G8): its demo slice is plain SQL through the gateway, and `AggregateTransactionIT` through the gateway moves to 007;
+references are settings (`ddc.gateway.references.<name>.url`) chosen by the startup `database` parameter; the session's
+schema is asked from the database after the login and after every change of the search path; a refused route answers
+with SQLSTATE `0A000`, `E-GW-20` or `E-GW-21`, and discards until `Sync`; Traefik, the session limit and drain, key
+store rotation, and the `gateway` channel-binding mode move to the new 012.5
+`serve-the-postgresql-protocol-through-traefik-and-drain-it`, after 013; `FreshDatabaseSetup` and the managed-PostgreSQL
+settings move to 013.4; a canary test keeps secrets in statements out of every output, and one conformance corpus runs
+directly and through the gateway, with the user guide's page "Works exactly as with PostgreSQL".
