@@ -701,12 +701,33 @@ Needs: impl, utest, itest
 #### ADR-57: The gateway serves the reference database's wire protocol through its plugin
 `dsn~wire-protocol-through-plugin~1`
 
-For PostgreSQL, the plugin serves protocol v3: startup, SSL negotiation, authentication relay, simple and extended query, COPY, cancel; the gateway relays messages without rewriting them.
+For PostgreSQL, the plugin serves protocol v3: startup, SSL negotiation, authentication relay, simple and extended
+query, COPY, cancel; the gateway relays messages without rewriting them. The protocol has its own port, served by a
+connector of the instance's Jetty server, beside the HTTP connector of ADR-75, as the reference project serves its
+database's protocol: one server, one lifecycle, one graceful shutdown. The plugin reads what a connection's first bytes
+ask for (`WireProtocolServer.open`): the connector answers an `SSLRequest` and starts TLS, or starts TLS at once for
+direct TLS, with ALPN `postgresql`, or hands the unencrypted connection, such as a `CancelRequest`, to the plugin. The
+plugin then serves the session over blocking streams on a virtual thread of the connector's own pool, apart from
+Jetty's request limit, with a `ProtocolSession` for the gateway's decisions: the TLS towards the reference, the
+reference a login's `database` names, and the route of each statement (ADR-177). The plugin relays message by message;
+a refused statement is replaced by a `Sync`, and the gateway's `ErrorResponse` goes out just before the
+`ReadyForQuery` it returns, so a pipeline's answers keep their order; after a statement that can change the search
+path, the plugin asks the database for `current_schema()` before it passes the statement's `ReadyForQuery` on
+(maintainer, 2026-12-09). A session idle for `ddc.gateway.protocol.idle-timeout` (1 h) is closed, as the reference
+project does.
 
-Status: proposed
+Considered alternatives:
+
+1. A plain `ServerSocket` beside Jetty, with blocking sockets on virtual threads: simpler to write, but a second
+   network stack with its own lifecycle and shutdown, outside the Traefik, HTTP/2, and Jetty deployment that the
+   reference project measured (maintainer, 2026-12-09).
+
+Status: draft
 
 Covers:
 - `constr~database-neutral-core~1`
+
+Needs: impl, utest, itest
 
 #### ADR-161: The gateway presents the reference database's own certificate to protocol clients
 `dsn~database-certificate-at-the-gateway~1`
@@ -748,12 +769,14 @@ Considered alternatives:
    `channel_binding=disable`, which breaks "unchanged except the host"; kept only as the `gateway` mode for managed
    databases, where no other option exists.
 
-Status: proposed
+Status: draft
 
 Covers:
 - `constr~database-neutral-core~1`
 - `thrt~channel-binding-is-downgraded~1`
 - `thrt~the-gateway-trusts-an-unknown-database~1`
+
+Needs: impl, utest, itest
 
 #### ADR-79: The PostgreSQL plugin targets PostgreSQL 18 and is pinned by study tests
 `dsn~postgresql-18-target~1`
@@ -1584,11 +1607,13 @@ logs into PostgreSQL with. The secret arrives only inside the client's TLS sessi
 protocol connector (ADR-133); the gateway holds it only in memory to renew the token, never stores or logs it
 (ADR-136). A failed login answers as a wrong password does.
 
-Status: proposed
+Status: draft
 
 Covers:
 - `constr~gateway-acts-for-no-one~1`
 - `thrt~gateway-acts-with-rights-of-its-own~1`
+
+Needs: impl, utest, itest
 
 #### ADR-59: The DBA provides every database identity
 `dsn~dba-provides-identities~1`

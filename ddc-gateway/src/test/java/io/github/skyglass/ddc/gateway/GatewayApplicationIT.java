@@ -6,6 +6,10 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.Statement;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,9 +21,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+import io.github.skyglass.ddc.testsupport.SharedTestDatabase;
+
 /**
- * The smoke test: the gateway starts against the shared PostgreSQL container, migrates its configuration schema, and
- * reports that it accepts traffic.
+ * The smoke test: the gateway starts against the shared PostgreSQL container, migrates its configuration schema,
+ * reports that it accepts traffic, and passes a protocol session through to the container.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class GatewayApplicationIT {
@@ -36,6 +42,20 @@ class GatewayApplicationIT {
     @DynamicPropertySource
     static void configurationDatabase(final DynamicPropertyRegistry registry) {
         TestConfigurationDatabase.register(registry);
+        TestProtocolConnector.register(registry);
+    }
+
+    // [itest -> dsn~wire-protocol-through-plugin~1]
+    @Test
+    void passesAProtocolSessionThroughToTheReferenceWithTheClientsOwnLogin() throws Exception {
+        final var database = SharedTestDatabase.container();
+        try (Connection connection = DriverManager.getConnection(TestProtocolConnector.jdbcUrl("rewind-bank", ""),
+                database.getUsername(), database.getPassword()); Statement statement = connection.createStatement();
+                ResultSet session = statement.executeQuery("SELECT current_user, current_database()")) {
+            assertThat(session.next()).isTrue();
+            assertThat(session.getString(1)).isEqualTo(database.getUsername());
+            assertThat(session.getString(2)).isEqualTo(database.getDatabaseName());
+        }
     }
 
     @Test

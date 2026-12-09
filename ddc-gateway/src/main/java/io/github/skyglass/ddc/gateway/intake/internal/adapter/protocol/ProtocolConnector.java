@@ -1,0 +1,191 @@
+package io.github.skyglass.ddc.gateway.intake.internal.adapter.protocol;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import java.util.ServiceLoader;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicReference;
+
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLEngine;
+
+import org.eclipse.jetty.server.Server;
+import org.eclipse.jetty.server.ServerConnector;
+import org.eclipse.jetty.server.SslConnectionFactory;
+import org.eclipse.jetty.util.ssl.SslContextFactory;
+import org.eclipse.jetty.util.thread.VirtualThreadPool;
+import org.jmolecules.architecture.hexagonal.PrimaryAdapter;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.jetty.JettyServerCustomizer;
+import org.springframework.stereotype.Component;
+
+import io.github.skyglass.ddc.database.spi.ProtocolSession;
+import io.github.skyglass.ddc.database.spi.ReferenceEndpoint;
+import io.github.skyglass.ddc.database.spi.WireProtocolServer;
+import io.github.skyglass.ddc.errors.ErrorMessage;
+import io.github.skyglass.ddc.gateway.SecretReference;
+import io.github.skyglass.ddc.gateway.SecretStore;
+import io.github.skyglass.ddc.gateway.intake.application.service.ClientSessionOpenerUseCase;
+import io.github.skyglass.ddc.gateway.intake.application.service.StatementForwarderUseCase;
+import io.github.skyglass.ddc.gateway.intake.domain.ClientSession;
+import io.github.skyglass.ddc.gateway.intake.domain.ReferenceDatabase;
+
+/**
+ * The database's wire protocol on its own port ({@code ddc.gateway.protocol.port}, 5432 by default), as a connector
+ * of the instance's Jetty server, beside its HTTP connector (ADR-57, ADR-75): the database's plugin reads each
+ * connection's opening, the connector ends the client's TLS with the reference database's own certificate (ADR-161),
+ * and the plugin serves the session with the gateway's decisions as its {@link ProtocolSession}. The sessions run on
+ * the connector's own virtual threads, apart from Jetty's request limit. The connector exists when a key store is
+ * configured; without one the instance serves only its HTTP API.
+ */
+@PrimaryAdapter
+@Component
+@ConditionalOnProperty("ddc.gateway.protocol.keystore")
+class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
+    static final String CONNECTOR = "ddc-protocol";
+    /** Two threads per session, one per direction, for up to 10,000 sessions, and the connector's own. */
+    static final int MAX_THREADS = 2 * 10_000 + 64;
+
+    private final WireProtocolServer protocol;
+    private final ClientSessionOpenerUseCase opener;
+    private final StatementForwarderUseCase forwarder;
+    private final SSLContext clientTls;
+    private final SSLContext referenceTls;
+    private final int configuredPort;
+    private final Duration loginTimeout;
+    private final Duration idleTimeout;
+    private final VirtualThreadPool threads = new VirtualThreadPool(MAX_THREADS);
+    private final AtomicReference<ServerConnector> serverConnector = new AtomicReference<>();
+
+    @Autowired
+    @SuppressWarnings("java:S107") // one setting each, as Spring injects them
+    ProtocolConnector(final ClientSessionOpenerUseCase opener, final StatementForwarderUseCase forwarder,
+            final SecretStore secrets, @Value("${ddc.gateway.database}") final String database,
+            @Value("${ddc.gateway.protocol.port:5432}") final int port,
+            @Value("${ddc.gateway.protocol.keystore}") final String keystore,
+            @Value("${ddc.gateway.protocol.keystore-password}") final String keystorePassword,
+            @Value("${ddc.gateway.protocol.upstream-trust}") final String upstreamTrust,
+            @Value("${ddc.gateway.protocol.login-timeout:10s}") final Duration loginTimeout,
+            @Value("${ddc.gateway.protocol.idle-timeout:1h}") final Duration idleTimeout) {
+        this(opener, forwarder, plugin(database, ServiceLoader.load(WireProtocolServer.class)),
+                ProtocolTls.server(secrets.read(SecretReference.parse(keystore)),
+                        secrets.read(SecretReference.parse(keystorePassword))),
+                ProtocolTls.trusting(secrets.read(SecretReference.parse(upstreamTrust))), port,
+                new Timeouts(loginTimeout, idleTimeout));
+    }
+
+    @SuppressWarnings("java:S107")
+    ProtocolConnector(final ClientSessionOpenerUseCase opener, final StatementForwarderUseCase forwarder,
+            final WireProtocolServer protocol, final SSLContext clientTls, final SSLContext referenceTls,
+            final int port, final Timeouts timeouts) {
+        this.opener = opener;
+        this.forwarder = forwarder;
+        this.protocol = protocol;
+        this.clientTls = clientTls;
+        this.referenceTls = referenceTls;
+        this.configuredPort = port;
+        this.loginTimeout = timeouts.login();
+        this.idleTimeout = timeouts.idle();
+        this.threads.setName("ddc-protocol-");
+    }
+
+    /**
+     * @param login how long connecting to the reference database and its login may take
+     * @param idle  how long a session may stay idle before the connector closes it
+     */
+    record Timeouts(Duration login, Duration idle) {
+    }
+
+    static WireProtocolServer plugin(final String database, final Iterable<WireProtocolServer> plugins) {
+        for (final WireProtocolServer plugin : plugins) {
+            if (plugin.name().equals(database)) {
+                return plugin;
+            }
+        }
+        throw new IllegalStateException(ErrorMessage.error("E-GW-27")
+                .message("No database plugin serves the wire protocol of {{database}}.", database)
+                .mitigation("Put the plugin of {{database}} on the class path, or set ddc.gateway.database to the "
+                        + "name of a plugin that is there.", database)
+                .toString());
+    }
+
+    /** Adds the protocol's connector to the instance's Jetty server, which starts and stops it with HTTP. */
+    @Override
+    // [impl -> dsn~wire-protocol-through-plugin~1]
+    public void customize(final Server server) {
+        final ProtocolSessionConnection.Factory sessions = new ProtocolSessionConnection.Factory(this.protocol, this);
+        final SslConnectionFactory tls = new SslConnectionFactory(
+                new ApplicationProtocolTls(this.clientTls, this.protocol.applicationProtocols()),
+                ProtocolSessionConnection.PROTOCOL);
+        final ServerConnector added = new ServerConnector(server, this.threads, null, null, -1, -1,
+                new ProtocolOpeningConnection.Factory(this.protocol, tls, sessions), tls, sessions);
+        added.setName(CONNECTOR);
+        added.setPort(this.configuredPort);
+        added.setIdleTimeout(this.idleTimeout.toMillis());
+        server.addConnector(added);
+        this.serverConnector.set(added);
+    }
+
+    /** @return the port the connector listens on, also when it was configured as 0 */
+    int port() {
+        return this.serverConnector.get().getLocalPort();
+    }
+
+    @Override
+    public SSLContext referenceTls() {
+        return this.referenceTls;
+    }
+
+    @Override
+    public Executor threads() {
+        return this.threads;
+    }
+
+    @Override
+    public Duration loginTimeout() {
+        return this.loginTimeout;
+    }
+
+    @Override
+    public ReferenceEndpoint open(final String database) {
+        return endpoint(this.opener.open(database));
+    }
+
+    @Override
+    public List<ReferenceEndpoint> references() {
+        return this.opener.references().stream().map(ProtocolConnector::endpoint).toList();
+    }
+
+    @Override
+    public Optional<String> refusal(final String statement, final String sessionSchema, final String reference) {
+        return this.forwarder.admit(statement, new ClientSession(reference, sessionSchema));
+    }
+
+    private static ReferenceEndpoint endpoint(final ReferenceDatabase reference) {
+        return new ReferenceEndpoint(reference.name(), reference.host(), reference.port(), reference.database());
+    }
+
+    /**
+     * The client's TLS with the reference database's certificate, which agrees on the protocol's application protocol
+     * (ALPN) when the client offers it, as direct TLS requires.
+     */
+    static final class ApplicationProtocolTls extends SslContextFactory.Server {
+        private final List<String> applicationProtocols;
+
+        ApplicationProtocolTls(final SSLContext context, final List<String> applicationProtocols) {
+            setSslContext(context);
+            this.applicationProtocols = List.copyOf(applicationProtocols);
+        }
+
+        @Override
+        // [impl -> dsn~database-certificate-at-the-gateway~1]
+        public void customize(final SSLEngine engine) {
+            super.customize(engine);
+            engine.setHandshakeApplicationProtocolSelector((handshake, offered) -> offered.stream()
+                    .filter(this.applicationProtocols::contains).findFirst().orElse(null));
+        }
+    }
+}

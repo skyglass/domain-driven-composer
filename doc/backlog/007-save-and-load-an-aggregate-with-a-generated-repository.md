@@ -19,13 +19,15 @@ Generate a domain repository per aggregate that saves new events, the state, and
 
 ## Dependencies
 
+* `pass-postgresql-statements-through-with-the-clients-own-login`
 * `generate-the-event-state-and-outbox-tables-in-the-dialect-of-a-plugin`
 
 ## Demo Slice (Rewind Bank)
 
 `@integration`: `save-every-change-as-events` and `manage-accounts` pass directly on PostgreSQL, in `ddc-demo` standing
-in for `bank-app` (`run-the-first-orientation-scenario-with-rewind-bank`); the same saves through the gateway are
-proven by `pass-postgresql-statements-through-with-the-clients-own-login` (planning audit, maintainer, 2026-12-09).
+in for `bank-app` (`run-the-first-orientation-scenario-with-rewind-bank`), and the same saves through the gateway with
+the bank's own login (moved here from `pass-postgresql-statements-through-with-the-clients-own-login`, G1, maintainer,
+2026-12-09).
 
 ## Acceptance Criteria
 
@@ -34,8 +36,7 @@ proven by `pass-postgresql-statements-through-with-the-clients-own-login` (plann
   on the fee's insert and leaves no event, no change of state or version, no outbox row, and no idempotency key, and
   its retry with the same key takes effect once (G4; a failed transfer between two accounts moves to
   `coordinate-aggregates-with-process-managers-that-are-safe-to-replay`).
-* `AggregateTransactionIT` passes directly against PostgreSQL; through the gateway it is proven by
-  `pass-postgresql-statements-through-with-the-clients-own-login`.
+* `AggregateTransactionIT` passes directly against PostgreSQL and through the gateway (G1, maintainer, 2026-12-09).
 * The demo slice works at its test level, and its scenarios are no longer `@pending`.
 
 ## Tasks

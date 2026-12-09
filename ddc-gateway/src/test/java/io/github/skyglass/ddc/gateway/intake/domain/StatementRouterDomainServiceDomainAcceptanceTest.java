@@ -56,6 +56,24 @@ public class StatementRouterDomainServiceDomainAcceptanceTest {
         route(new StatementAnalysis(StatementKind.valueOf(kind), Set.of()), sessionSchema);
     }
 
+    // [at -> scn~domain-statement-router-domain-service_gives-an-unconfigured-schema-the-sessions-reference~1]
+    // [at -> scn~domain-statement-router-domain-service_refuses-a-statement-on-another-reference-than-the-sessions~1]
+    @When("a(n) {string} naming {string} is routed in a session on reference {string} and schema {string}")
+    public void aSessionsStatementIsRouted(final String kind, final String relations, final String reference,
+            final String sessionSchema) {
+        this.decision = new StatementRouterDomainService(this.defaultReference).route(
+                new StatementAnalysis(StatementKind.valueOf(kind), relations(relations)),
+                new ClientSession(reference, sessionSchema), this.configurations);
+    }
+
+    @Then("it is refused with error code {string} naming reference {string} and the session's reference {string}")
+    public void itIsRefusedNamingTheSessionsReference(final String code, final String reference,
+            final String sessionReference) {
+        assertThat(this.decision.route()).isEqualTo(Route.REFUSE);
+        assertThat(this.decision.refusal()).hasValueSatisfying(refusal -> assertThat(refusal).startsWith(code + ":")
+                .contains("'" + reference + "'").contains("connected to '" + sessionReference + "'"));
+    }
+
     @Then("it passes through to reference {string}")
     public void itPassesThroughTo(final String reference) {
         assertThat(this.decision.isRefused()).as("refused: %s", this.decision.refusal()).isFalse();

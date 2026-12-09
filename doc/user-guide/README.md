@@ -103,6 +103,38 @@ A build without a database plugin, or with one that is not on the annotation pro
 E-COMP-7: No database plugin of the name '' is on the annotation processor path; available: postgresql. Add a database plugin, such as ddc-database-postgresql, to the annotation processor path and choose it with -Addc.database=<name>.
 ```
 
+## Connecting through the gateway
+
+A client connects to the gateway exactly as to its PostgreSQL database and changes only the host and port: the same
+driver, the same login, and its driver's default TLS settings, `channel_binding=require` included. The gateway presents
+the database's own certificate, so `sslmode=verify-full` and SCRAM's channel binding pass through it, and it forwards
+the client's own login to the database, which authenticates it; the gateway has no login of its own for a client's
+session. What works, statement by statement and driver by driver, is on the page
+[Works exactly as with PostgreSQL](works-exactly-as-with-postgresql.md).
+
+```shell
+psql "host=gateway.bank.example port=5432 dbname=rewind-bank user=teller sslmode=verify-full sslrootcert=bank-ca.pem"
+```
+
+```text
+jdbc:postgresql://gateway.bank.example:5432/rewind-bank?sslmode=verify-full&sslrootcert=bank-ca.pem
+```
+
+The login's database names the reference database: `rewind-bank` reaches the reference of that name, and a database
+that names no reference goes to the default reference under its own name. The gateway accepts encrypted connections
+only (`E-PG-4` otherwise), and refuses a reference whose certificate is not signed by the configured CA or does not
+name its host (`E-PG-2`), or that it cannot reach (`E-PG-3`).
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `ddc.gateway.protocol.port` | `5432` | the port of the protocol connector, a second connector of the gateway's Jetty server |
+| `ddc.gateway.protocol.keystore` | none | a secret reference to the reference database's own PKCS12 key store, base64-encoded; the connector starts only when it is set |
+| `ddc.gateway.protocol.keystore-password` | none | a secret reference to the key store's password |
+| `ddc.gateway.protocol.upstream-trust` | none | a secret reference to the PEM certificates of the CA that signed the reference databases' certificates |
+| `ddc.gateway.protocol.login-timeout` | `10s` | how long connecting to a reference database and its login may take |
+| `ddc.gateway.protocol.idle-timeout` | `1h` | how long a session may stay idle before the gateway closes it; keep a connection pool's maximum lifetime below it |
+| `ddc.gateway.references.<name>.url` | none | where reference `<name>` is: `postgresql://<host>:<port>/<database>` |
+
 ## Schema configurations and routes
 
 The gateway routes every statement by the schemas it names. A schema the DBA has not configured passes through
@@ -133,6 +165,10 @@ gateway reads a statement:
   schema: it passes through on a `PASS_THROUGH` schema and is refused on the others.
 * A statement that names schemas on two reference databases is refused with `E-GW-21`; send one statement per
   database.
+* Through a client's session, a schema without a configuration belongs to the session's own reference, and a statement
+  on another reference than the session's is refused with `E-GW-28`: connect to that reference's database instead.
+* A refused statement reaches the client as a database error with SQLSTATE `0A000` and the gateway's message, and
+  the session goes on; after `SET search_path`, the next statement is routed by the new schema.
 
 A refusal names the route and the issue that brings it:
 

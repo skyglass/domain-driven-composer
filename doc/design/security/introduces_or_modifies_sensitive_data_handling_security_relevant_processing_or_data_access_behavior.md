@@ -7,7 +7,7 @@ Yes. The gateway relays client statements and their rows, logins, and tokens, an
 ### Secrets or Personal Data Reach a Log
 `thrt~secrets-or-personal-data-reach-a-log~1`
 
-A credential, a token, a row value, or personal data written to a log, an exception message, or a metric would leave the database's protection. Threat model: row T3.
+A credential, a token, a row value, or personal data written to a log, an exception message, or a metric would leave the database's protection; this includes a password inside a statement the gateway relays, such as `ALTER ROLE ... PASSWORD`, which the protocol relay never logs (`statement-forwarder`'s canary scenario). Threat model: row T3.
 
 Status: proposed
 

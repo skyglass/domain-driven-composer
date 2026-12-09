@@ -70,7 +70,8 @@ database and use keycloak as authorization server").
 
 - [ ] Specify the requirement and its scenarios (`@pending` first).
 - [ ] Write the OAUTHBEARER forwarding, the password-logins setting, and the client-secret exchange.
-- [ ] Extend `ProtocolThroughTraefikIT` with the real Keycloak: each login kind through Traefik.
+- [ ] Prove each login kind through the gateway on the real Keycloak; through Traefik in
+      `serve-the-postgresql-protocol-through-traefik-and-drain-it` (G5, maintainer, 2026-12-09).
 - [ ] Write the DBA's guide page: `pg_hba.conf`, the validator, `pg_ident.conf`, and each client's role.
 - [ ] Promote ADR-58 and ADR-61 to `draft`.
 - [ ] Run the product discovery review before committing a visible change.

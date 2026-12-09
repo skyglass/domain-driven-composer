@@ -1,0 +1,108 @@
+package io.github.skyglass.ddc.gateway;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.UnknownHostException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Base64;
+
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import io.github.skyglass.ddc.testsupport.SharedTestDatabase;
+import io.github.skyglass.ddc.testsupport.TestCertificateAuthority;
+
+/**
+ * Starts the gateway's protocol connector in a test on a free port, with the shared PostgreSQL container's own key and
+ * certificate (ADR-161) as a base64 key store behind a file reference (ADR-137), and three references to that
+ * container: {@code rewind-bank} to its database, {@code reference} to the database {@code postgres}, and
+ * {@code unverified} to an address of this machine that its certificate does not name.
+ */
+public final class TestProtocolConnector {
+    /** The database of the default reference {@code reference}. */
+    public static final String DEFAULT_REFERENCE_DATABASE = "postgres";
+
+    private static final Path BUILD = Path.of("target").toAbsolutePath();
+    private static final int PORT = freePort();
+
+    /** An address of this machine that reaches the container but that its certificate does not name. */
+    public static final String UNVERIFIED_HOST = unverifiedHost();
+
+    private TestProtocolConnector() {
+    }
+
+    /** @return the connector's port */
+    public static int port() {
+        return PORT;
+    }
+
+    /**
+     * @param database the database a client's login names
+     * @param options  further URL options, such as {@code &channelBinding=require}
+     * @return a JDBC URL through the gateway that verifies its certificate and host name
+     */
+    public static String jdbcUrl(final String database, final String options) {
+        return "jdbc:postgresql://localhost:" + PORT + "/" + database + "?sslmode=verify-full&sslrootcert="
+                + TestCertificateAuthority.shared().caCertificate() + options;
+    }
+
+    /** @param registry the test's dynamic properties */
+    public static void register(final DynamicPropertyRegistry registry) {
+        final PostgreSQLContainer database = SharedTestDatabase.container();
+        final TestCertificateAuthority authority = TestCertificateAuthority.shared();
+        final int mapped = database.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT);
+        registry.add("ddc.gateway.protocol.port", () -> PORT);
+        registry.add("ddc.gateway.protocol.keystore", () -> "file:" + ownerOnly("protocol-keystore.base64",
+                base64(authority.serverKeystore())));
+        registry.add("ddc.gateway.protocol.keystore-password", () -> "file:" + ownerOnly("protocol-keystore.password",
+                authority.keystorePassword()));
+        registry.add("ddc.gateway.protocol.upstream-trust", () -> "file:" + authority.caCertificate());
+        registry.add("ddc.gateway.references.rewind-bank.url",
+                () -> "postgresql://localhost:" + mapped + "/" + database.getDatabaseName());
+        registry.add("ddc.gateway.references.reference.url",
+                () -> "postgresql://localhost:" + mapped + "/" + DEFAULT_REFERENCE_DATABASE);
+        registry.add("ddc.gateway.references.unverified.url",
+                () -> "postgresql://" + UNVERIFIED_HOST + ":" + mapped + "/" + database.getDatabaseName());
+    }
+
+    private static String base64(final Path file) {
+        try {
+            return Base64.getEncoder().encodeToString(Files.readAllBytes(file));
+        } catch (final IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+
+    private static Path ownerOnly(final String name, final String content) {
+        try {
+            final Path file = Files.createTempFile(BUILD, name, ".tmp");
+            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+            Files.writeString(file, content);
+            file.toFile().deleteOnExit();
+            return file;
+        } catch (final IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+
+    private static String unverifiedHost() {
+        try {
+            final String address = InetAddress.getLocalHost().getHostAddress();
+            return "127.0.0.1".equals(address) ? "127.0.0.2" : address;
+        } catch (final UnknownHostException _) {
+            return "127.0.0.2";
+        }
+    }
+
+    private static int freePort() {
+        try (ServerSocket socket = new ServerSocket(0)) {
+            return socket.getLocalPort();
+        } catch (final IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+}

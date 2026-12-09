@@ -88,7 +88,7 @@ Overall: PASS
 
 Sources read: `AGENTS.md` (build order), `PLAN.md`, this changeset and its gap review (G1 to G4, maintainer,
 2026-12-09), `doc/design/architecture_decisions.md` (ADR-52, ADR-66, ADR-77, ADR-173, ADR-177),
-`doc/backlog/012-pass-postgresql-statements-through-with-the-clients-own-login.md`,
+`doc/changesets/0.1.1/027-pass-postgresql-statements-through-with-the-clients-own-login.md`,
 `doc/backlog/012.1-declare-gateway-schemas-with-sql.md`, `doc/backlog/014.7-buffer-asynchronous-writes-of-a-schema-in-the-gateway.md`,
 `doc/backlog/041-move-the-gateways-configuration-onto-composer-aggregates.md`, and the reference project's issue that
 settled its routing over a schema configuration, with its acceptance evidence (`follow-the-reference-project`).

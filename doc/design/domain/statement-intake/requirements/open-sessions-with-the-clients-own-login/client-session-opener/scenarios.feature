@@ -1,18 +1,35 @@
-@pending
 Feature: client-session-opener
   The gateway must open each session with the login the client gives, forwarded to the reference database, and must hold no database credentials of its own for client sessions; a login the database refuses must be refused to the client the same way.
+
+  Background:
+    Given the DBA created role "teller" with a password
 
   @id:scn~statement-intake.client-session-opener-forwards-a-password-login~1
   # Covers: req~open-sessions-with-the-clients-own-login~1
   # Covers: uc~statement-intake.client-session-opener~1
-  Scenario: Forward a password login
-    Given the DBA created role "bank_app" with a password
-    When the client logs in through the gateway as "bank_app" with that password
-    Then the session runs as "bank_app" on the reference database
+  # Needs: at
+  Scenario Outline: Forward a password login, with channel binding as the client asks
+    When the teller logs in through the gateway with that password and channel binding "<channel_binding>"
+    Then the session runs as "teller" on the reference database
+
+    Examples:
+      | channel_binding |
+      | prefer          |
+      | require         |
 
   @id:scn~statement-intake.client-session-opener-refuses-a-wrong-password-as-the-database-does~1
   # Covers: req~open-sessions-with-the-clients-own-login~1
   # Covers: uc~statement-intake.client-session-opener~1
+  # Needs: at
   Scenario: Refuse a wrong password as the database does
-    When the client logs in through the gateway as "bank_app" with a wrong password
-    Then the login is refused with the database's answer to a wrong password
+    When the teller logs in through the gateway with a wrong password
+    Then the login is refused with the database's answer to a wrong password, SQLSTATE "28P01"
+
+  @id:scn~statement-intake.client-session-opener-refuses-a-reference-whose-certificate-cannot-be-verified~1
+  # Covers: req~open-sessions-with-the-clients-own-login~1
+  # Covers: uc~statement-intake.client-session-opener~1
+  # Needs: at
+  Scenario: Refuse a session when the reference database's certificate cannot be verified
+    Given reference "unverified" names a host that the database's certificate does not name
+    When the teller logs in through the gateway to database "unverified"
+    Then the login is refused with an error code naming reference "unverified" and the mitigation to check its certificate
