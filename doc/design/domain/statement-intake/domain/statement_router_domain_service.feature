@@ -81,3 +81,17 @@ Feature: Statement Router Domain Service
   Scenario: A Statement Naming Schemas on Two References Is Refused
     When a "READ" naming "accounts.account, archive.account" is routed on session schema "public"
     Then it is refused with error code "E-GW-21" naming the references "bank, warehouse"
+
+  @id:scn~domain-statement-router-domain-service_gives-an-unconfigured-schema-the-sessions-reference~1
+  # Covers: dom~statement-router-domain-service~1
+  # Needs: at
+  Scenario: A Client Session's Schema Without a Configuration Belongs to the Session's Reference
+    When a "WRITE" naming "reporting.daily_balance" is routed in a session on reference "warehouse" and schema "public"
+    Then it passes through to reference "warehouse"
+
+  @id:scn~domain-statement-router-domain-service_refuses-a-statement-on-another-reference-than-the-sessions~1
+  # Covers: dom~statement-router-domain-service~1
+  # Needs: at
+  Scenario: A Client Session's Statement on Another Reference Is Refused
+    When a "READ" naming "archive.account" is routed in a session on reference "bank" and schema "public"
+    Then it is refused with error code "E-GW-28" naming reference "warehouse" and the session's reference "bank"

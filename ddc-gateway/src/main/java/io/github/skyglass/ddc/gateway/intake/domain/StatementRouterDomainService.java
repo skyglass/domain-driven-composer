@@ -71,9 +71,38 @@ public final class StatementRouterDomainService {
     // [impl -> dsn~one-statement-router-decides-every-route~1]
     public RouteDecision route(final StatementAnalysis analysis, final String sessionSchema,
             final Map<String, SchemaConfiguration> configurations) {
+        return decide(analysis, sessionSchema, configurations, this.defaultReference);
+    }
+
+    /**
+     * Decides the route of a client session's statement: a schema without a configuration belongs to the session's
+     * reference, and a statement on another reference than the session's is refused, since the session reaches only
+     * its own.
+     *
+     * @param analysis       the statement's analysis
+     * @param session        the session that sends it
+     * @param configurations the configurations of the schemas it names
+     * @return the route, or the refusal with its reason
+     */
+    // [impl -> dsn~one-statement-router-decides-every-route~1]
+    public RouteDecision route(final StatementAnalysis analysis, final ClientSession session,
+            final Map<String, SchemaConfiguration> configurations) {
+        final RouteDecision decision = decide(analysis, session.schema(), configurations, session.reference());
+        return decision.reference().filter(reference -> !reference.equals(session.reference()))
+                .map(reference -> RouteDecision.refused(Route.REFUSE, Optional.of(reference),
+                        ErrorMessage.error("E-GW-28")
+                                .message("The statement names schemas on the reference database {{reference}}, but "
+                                        + "the session is connected to {{session}}.", reference, session.reference())
+                                .mitigation("Connect to the database {{reference}} for these schemas.", reference)
+                                .toString()))
+                .orElse(decision);
+    }
+
+    private RouteDecision decide(final StatementAnalysis analysis, final String sessionSchema,
+            final Map<String, SchemaConfiguration> configurations, final String fallbackReference) {
         final List<SchemaConfiguration> named = schemasNamed(analysis, sessionSchema).stream()
                 .map(schema -> configurations.getOrDefault(schema,
-                        new SchemaConfiguration(schema, SchemaMode.PASS_THROUGH, this.defaultReference)))
+                        new SchemaConfiguration(schema, SchemaMode.PASS_THROUGH, fallbackReference)))
                 .toList();
         final SortedSet<String> references = named.stream().map(SchemaConfiguration::reference)
                 .collect(Collectors.toCollection(TreeSet::new));

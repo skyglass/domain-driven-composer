@@ -2,13 +2,20 @@
 
 ```mermaid
 erDiagram
+    REFERENCEDATABASE {
+        string name
+        string host
+        int port
+        string database
+    }
     CLIENTSESSION {
+        string reference
+        string schema
+    }
+    WIREPROTOCOLSERVER {
         string name
     }
     STATEMENTFORWARDER {
-        string name
-    }
-    WIREPROTOCOLSERVER {
         string name
     }
     SCHEMACONFIGURATION {
@@ -28,11 +35,12 @@ erDiagram
         string reference
         string refusal
     }
+    WIREPROTOCOLSERVER ||--o{ CLIENTSESSION : "serves, with the client's own login"
+    REFERENCEDATABASE ||--o{ CLIENTSESSION : "is the database of"
     CLIENTSESSION ||--o{ STATEMENTANALYSIS : "sends statements analyzed as"
+    STATEMENTFORWARDER ||--o{ ROUTEDECISION : "admits a statement by"
     STATEMENTROUTERDOMAINSERVICE ||--o{ ROUTEDECISION : "decides"
     STATEMENTANALYSIS ||--|| ROUTEDECISION : "is routed by"
     SCHEMACONFIGURATION }o--o{ ROUTEDECISION : "decides the mode of"
+    SCHEMACONFIGURATION }o--|| REFERENCEDATABASE : "names"
 ```
-
-The session, forwarder, and protocol server are drawn with their relationships by
-`pass-postgresql-statements-through-with-the-clients-own-login` (`reconcile-diagrams`).

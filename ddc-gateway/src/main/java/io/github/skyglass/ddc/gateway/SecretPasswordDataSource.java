@@ -9,11 +9,14 @@ import java.util.Properties;
 import org.springframework.jdbc.datasource.AbstractDataSource;
 
 /**
- * Opens every physical connection with the password its secret reference names at that moment (ADR-137), so a rotated
+ * Opens every physical connection, with a login timeout, with the password its secret reference names at that moment (ADR-137), so a rotated
  * password takes effect at the next connection without a restart. A pool draws its new connections from it; the JDBC
  * URL chooses the driver, so it knows no database.
  */
 public final class SecretPasswordDataSource extends AbstractDataSource {
+    /** How long, in seconds, connecting and logging in may take, so a login never hangs on an unreachable database. */
+    static final int LOGIN_TIMEOUT_SECONDS = 10;
+
     private final String jdbcUrl;
     private final String username;
     private final SecretReference password;
@@ -38,6 +41,8 @@ public final class SecretPasswordDataSource extends AbstractDataSource {
     public Connection getConnection() throws SQLException {
         final Properties login = new Properties();
         login.setProperty("user", this.username);
+        login.setProperty("loginTimeout", String.valueOf(LOGIN_TIMEOUT_SECONDS));
+        login.setProperty("connectTimeout", String.valueOf(LOGIN_TIMEOUT_SECONDS));
         this.secrets.read(this.password).use(characters -> login.put("password", new String(characters)));
         return DriverManager.getConnection(this.jdbcUrl, login);
     }

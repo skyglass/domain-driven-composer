@@ -48,6 +48,8 @@ class SecretPasswordDataSourceTest {
         source.getConnection().close();
         assertThat(logins).extracting(login -> login.getProperty("password")).containsExactly("first", "rotated");
         assertThat(logins).extracting(login -> login.getProperty("user")).containsOnly("ddc");
+        assertThat(logins).extracting(login -> login.getProperty("loginTimeout")).containsOnly("10");
+        assertThat(logins).extracting(login -> login.getProperty("connectTimeout")).containsOnly("10");
         assertThatThrownBy(() -> source.getConnection("other", "password")).isInstanceOf(SQLException.class);
     }
 

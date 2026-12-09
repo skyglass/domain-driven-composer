@@ -82,16 +82,39 @@ in `save-and-load-an-aggregate-with-a-generated-repository`.
 
 ## Tasks
 
-- [ ] Write the SPI ports and the PostgreSQL relay, with the session's schema and the refusal over the wire.
-- [ ] Write the protocol connector on Jetty with the reference's certificate, and the references' settings.
-- [ ] Write `StatementRoundTripIT` with `conformance-corpus.sql`, and the canary test.
-- [ ] Write the user guide's page "Works exactly as with PostgreSQL" and the references' settings.
-- [ ] Add a protocol session to `GatewayApplicationIT` (smoke set).
-- [ ] Promote ADR-57, ADR-58, and ADR-161 to `draft`.
-- [ ] Add `DatabaseLoginTimeoutArchitectureTest`: every connection to PostgreSQL is opened by the one class that sets
+- [x] Write the SPI ports and the PostgreSQL relay, with the session's schema and the refusal over the wire.
+- [x] Write the protocol connector on Jetty with the reference's certificate, and the references' settings.
+- [x] Write `StatementRoundTripIT` with `conformance-corpus.sql`, and the canary test.
+- [x] Write the user guide's page "Works exactly as with PostgreSQL" and the references' settings.
+- [x] Add a protocol session to `GatewayApplicationIT` (smoke set).
+- [x] Promote ADR-57, ADR-58, and ADR-161 to `draft`.
+- [x] Add `DatabaseLoginTimeoutArchitectureTest`: every connection to PostgreSQL is opened by the one class that sets
       its login timeout, so a login never hangs on an unreachable database (maintainer, 2026-12-07).
 - [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [x] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+
+## Acceptance Evidence
+
+| Acceptance criterion | Evidence | Status |
+|---|---|---|
+| The scenarios of `statement-forwarder` and `client-session-opener` pass with the JDBC driver and `psql` | `GatewayCucumberIT`, 23 scenarios with the 8 of `statement-forwarder` and the 3 of `client-session-opener`, through the protocol connector on the instance's Jetty server, with the JDBC driver; `psql` runs the same paths in `StatementRoundTripIT` (decision 3 of 2026-12-09); `[at]` tags on `StatementForwarderUseCaseAcceptanceTest` and `ClientSessionOpenerUseCaseAcceptanceTest`; passed on 2026-12-09 | Verified |
+| `StatementRoundTripIT` runs the four clients with `verify-full` on both sides: prepared statements, batches and pipelines, `COPY`, a cancel, and an error | `StatementRoundTripIT` (`Slow`, `ReverseProxy`), 4 tests: the JDBC driver in the JVM, psycopg 3.3.9, pgx 5.13.0, and `psql` 18 in containers, each with `sslmode=verify-full` towards the gateway and the gateway with `verify-full` towards PostgreSQL; every feature `ok` through the gateway; passed on 2026-12-09 in 38 s | Verified |
+| Exactly as with PostgreSQL: one corpus directly and through the gateway, no difference | `conformance-corpus.sql` (types, `NULL`, `1/0`, a syntax error, a missing table, `SET` and `SHOW`, `search_path`, DDL, writes, `current_user`, `CREATE ROLE` refused by the client's grants with `42501`); each client's answers through the gateway equal its direct answers line by line; the user guide's page `works-exactly-as-with-postgresql.md`; passed on 2026-12-09 | Verified |
+| After `SET search_path` the next statement is routed by the new schema; a write to a `BUFFERED` schema is refused with `0A000` and `E-GW-20`, and the session goes on | the scenarios of `statement-forwarder`; `PostgresqlWireProtocolServerTest`, 16 relay tests (a refusal just before its `ReadyForQuery`, an extended query dropped until its `Sync`, the search path set in the simple and the extended protocol); `dom~statement-router-domain-service~1`, 13 scenarios with the session's reference (`E-GW-28`); passed on 2026-12-09 | Verified |
+| A session reaches the reference its `database` names, otherwise the default reference | the scenarios of `client-session-opener`; `ClientSessionOpenerUseCaseTest`, `SettingsReferenceDatabasesTest` (`E-GW-23`, `E-GW-24`); passed on 2026-12-09 | Verified |
+| No secret in any output | the scenario of `statement-forwarder` with a canary as the password of `CREATE ROLE` and `ALTER ROLE` and as a selected value, absent from the console, the log, and the metrics; `SensitiveDataArchitectureTest`; passed on 2026-12-09 | Verified |
+| A database whose certificate does not match its CA or host name is refused with an error code and a mitigation | the scenario of `client-session-opener` with the reference `unverified`, refused with `E-PG-2`; `PostgresqlWireProtocolServerTest.refusesAReferenceWhoseCertificateDoesNotNameItsHost`; passed on 2026-12-09 | Verified |
+| The JDBC driver and `psql` log in with their default `channel_binding` and with `channel_binding=require` | the scenario outline of `client-session-opener` (`prefer`, `require`) and `StatementRoundTripIT` (`channelBinding=require` for the JDBC features; `psql`'s corpus with its default, its features with `channel_binding=require`); `ProtocolConnectorTest` (TLS after `SSLRequest` and direct TLS with ALPN `postgresql`, the database's certificate); passed on 2026-12-09 | Verified |
+| The demo slice works at its test level, its scenarios no longer `@pending` | the scenario "Run Rewind Bank's teller's work in one transaction through the gateway" in `GatewayCucumberIT`; no `@pending` left in the two groups; passed on 2026-12-09 | Verified |
+
+Checks: `scripts/local-ci.sh --affected --sonar` on 2026-12-09 (project files, workflow lint, secrets, JDK 27, the
+scoped tests, architecture and catalog tests, coverage, Grype), then its recheck after Sonar's findings: a clean build
+with the scoped unit tests and `GatewayApplicationIT`, 95.5% unit coverage of the 24 changed classes, Grype without
+findings, Sonar without issues or hotspots, the trace clean. The modularity baseline rose with the maintainer's
+agreement (2026-12-09): `intake` reads the protocol's key store through the shared `SecretStore` (ADR-137), so its
+efferent coupling went from 0 to 1 and the whole's normalized cumulative component dependency from 0.545 to 0.636. The
+protocol connector moved from a plain `ServerSocket` to a connector of the instance's Jetty server (maintainer,
+2026-12-09, ADR-57).
 
 ## Trace Targets
 

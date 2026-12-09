@@ -1,0 +1,413 @@
+package io.github.skyglass.ddc.database.postgresql;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSocket;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import io.github.skyglass.ddc.database.spi.ProtocolSession;
+import io.github.skyglass.ddc.database.spi.ReferenceEndpoint;
+
+/**
+ * The PostgreSQL relay between a raw protocol client and a scripted reference database: TLS on both sides, the
+ * forwarded login, the session's schema, and the gateway's refusals in their place among the database's answers.
+ */
+class PostgresqlWireProtocolServerTest {
+    private final List<String> routed = new CopyOnWriteArrayList<>();
+    private FakeReferenceDatabase database;
+    private ServerSocket gateway;
+    private String referenceHost = "localhost";
+    private boolean routingFails;
+
+    @BeforeEach
+    void start() throws IOException {
+        this.database = new FakeReferenceDatabase();
+        this.gateway = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
+        final PostgresqlWireProtocolServer server = new PostgresqlWireProtocolServer();
+        assertThat(server.name()).isEqualTo("postgresql");
+        assertThat(server.applicationProtocols()).containsExactly("postgresql");
+        Thread.ofVirtual().start(() -> {
+            while (!this.gateway.isClosed()) {
+                try {
+                    final Socket client = this.gateway.accept();
+                    Thread.ofVirtual().start(() -> {
+                        try (client) {
+                            SocketConnector.serve(server, client, TestTls.server(), new Session());
+                        } catch (final IOException _) {
+                            // the test's client closed
+                        }
+                    });
+                } catch (final IOException _) {
+                    return;
+                }
+            }
+        });
+    }
+
+    @AfterEach
+    void stop() throws IOException {
+        this.gateway.close();
+        this.database.close();
+    }
+
+    // [utest -> dsn~wire-protocol-through-plugin~1]
+    // [utest -> dsn~forwarded-client-login~1]
+    // [utest -> dsn~database-certificate-at-the-gateway~1]
+    @Test
+    void forwardsTheLoginAndPassesAQueryThroughUnchanged() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            assertThat(client.login()).containsSubsequence("R", "R", "R", "R", "S", "K", "Z");
+            assertThat(client.query("SELECT 42")).containsExactly("C", "Z");
+        }
+        assertThat(this.database.database()).isEqualTo("real_bank");
+        assertThat(this.database.received()).containsSubsequence("p first", "p final",
+                "Q " + PostgresqlSessionRelay.CURRENT_SCHEMA, "Q SELECT 42");
+        assertThat(this.routed).contains("SELECT 42 @ public on bank");
+    }
+
+    // [utest -> dsn~wire-protocol-through-plugin~1]
+    @Test
+    void answersARefusedQueryWithItsErrorJustBeforeTheReadyForQuery() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            assertThat(client.query("INSERT INTO transfers.transfer VALUES (1)")).containsExactly("E 0A000 E-GW-20: no",
+                    "Z");
+            assertThat(client.query("SELECT 1")).containsExactly("C", "Z");
+        }
+        assertThat(this.database.received()).noneMatch(message -> message.contains("INSERT"))
+                .contains("S ");
+    }
+
+    // [utest -> dsn~wire-protocol-through-plugin~1]
+    @Test
+    void routesTheNextStatementByTheSearchPathTheClientSet() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            assertThat(client.query("SET search_path TO transfers")).containsExactly("C", "Z");
+            assertThat(client.query("SELECT 1")).containsExactly("C", "Z");
+        }
+        assertThat(this.routed).contains("SELECT 1 @ transfers on bank");
+    }
+
+    // [utest -> dsn~wire-protocol-through-plugin~1]
+    @Test
+    void dropsTheRestOfARefusedExtendedQueryUntilItsSync() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            client.send('P', text("", "INSERT INTO transfers.transfer VALUES (1)"), new byte[] { 0, 0 });
+            client.send('B', new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+            client.send('E', new byte[] { 0, 0, 0, 0, 0 });
+            client.send('S');
+            assertThat(client.answersUntilReady()).containsExactly("E 0A000 E-GW-20: no", "Z");
+            client.send('P', text("", "SELECT 1"), new byte[] { 0, 0 });
+            client.send('S');
+            assertThat(client.answersUntilReady()).containsExactly("1", "Z");
+        }
+        assertThat(this.database.received()).noneMatch(message -> message.contains("INSERT"));
+    }
+
+    // [utest -> dsn~wire-protocol-through-plugin~1]
+    @Test
+    void routesTheNextStatementByASearchPathSetInTheExtendedProtocol() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            client.send('P', text("", "SET search_path TO transfers"), new byte[] { 0, 0 });
+            client.send('S');
+            assertThat(client.answersUntilReady()).containsExactly("1", "Z");
+            assertThat(client.query("SELECT 1")).containsExactly("C", "Z");
+        }
+        assertThat(this.routed).contains("SELECT 1 @ transfers on bank");
+    }
+
+    @Test
+    void passesTheDatabasesErrorsAndFunctionCallsOn() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            assertThat(client.query(FakeReferenceDatabase.FAILING_QUERY)).containsExactly("E 22012 division by zero",
+                    "Z");
+            client.send('F', new byte[] { 0, 0, 0, 1, 0, 0, 0, 0, 0, 0 });
+            assertThat(client.answersUntilReady()).containsExactly("V", "Z");
+        }
+    }
+
+    @Test
+    void endsTheSessionWhenTheClientTerminates() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            client.send('X');
+            assertThat(client.input.read()).isEqualTo(-1);
+        }
+        assertThat(this.database.received()).anyMatch(message -> message.startsWith("X"));
+    }
+
+    // [utest -> dsn~forwarded-client-login~1]
+    @Test
+    void passesTheDatabasesAnswerToAWrongPasswordOn() throws IOException {
+        try (Client client = Client.connect(port(), "bank", FakeReferenceDatabase.WRONG_PASSWORD)) {
+            assertThat(client.login()).contains("E 28P01 password authentication failed for user \"teller\"");
+        }
+    }
+
+    // [utest -> dsn~database-certificate-at-the-gateway~1]
+    @Test
+    void refusesAReferenceWhoseCertificateDoesNotNameItsHost() throws IOException {
+        this.referenceHost = "127.0.0.2";
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            assertThat(client.startupAnswer()).startsWith("E 08006 E-PG-2: The certificate of reference 'bank'");
+        }
+    }
+
+    @Test
+    void refusesADatabaseThatNoReferenceServes() throws IOException {
+        try (Client client = Client.connect(port(), "unknown", "secret")) {
+            assertThat(client.startupAnswer()).isEqualTo("E 08006 E-GW-23: no reference");
+        }
+    }
+
+    @Test
+    void refusesAReferenceThatCannotBeReached() throws IOException {
+        this.database.close();
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            assertThat(client.startupAnswer()).startsWith("E 08006 E-PG-3: The reference 'bank' cannot be reached");
+        }
+    }
+
+    @Test
+    void refusesAStatementWhoseRouteCannotBeDecided() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            this.routingFails = true;
+            assertThat(client.query("SELECT 1")).hasSize(2).first().asString()
+                    .startsWith("E 0A000 E-PG-5: The gateway cannot decide the route of the statement");
+        }
+    }
+
+    @Test
+    void refusesAnUnencryptedLogin() throws IOException {
+        try (Socket socket = new Socket(InetAddress.getLoopbackAddress(), port())) {
+            socket.getOutputStream().write(ByteBuffer.allocate(8).putInt(8).putInt(PostgresqlWireProtocolServer.PROTOCOL_3)
+                    .array());
+            final PostgresqlMessage answer = PostgresqlMessage.read(new DataInputStream(socket.getInputStream()));
+            assertThat(new String(answer.body(), StandardCharsets.UTF_8)).contains("E-PG-4");
+        }
+    }
+
+    @Test
+    void sendsAnUnencryptedCancelRequestToEveryReference() throws IOException {
+        try (Socket socket = new Socket(InetAddress.getLoopbackAddress(), port())) {
+            socket.getOutputStream().write(ByteBuffer.allocate(16).putInt(16)
+                    .putInt(PostgresqlWireProtocolServer.CANCEL_REQUEST).putInt(42).putInt(7).array());
+            assertThat(socket.getInputStream().read()).isEqualTo(-1);
+        }
+        assertThat(this.database.received()).contains("CANCEL");
+    }
+
+    @Test
+    void refusesGssEncryptionAndAcceptsTlsAfterwards() throws IOException {
+        try (Socket socket = new Socket(InetAddress.getLoopbackAddress(), port())) {
+            socket.getOutputStream().write(ByteBuffer.allocate(8).putInt(8)
+                    .putInt(PostgresqlWireProtocolServer.GSSENC_REQUEST).array());
+            assertThat(socket.getInputStream().read()).isEqualTo('N');
+            try (Client client = Client.overTls(socket, true, "bank", "secret")) {
+                assertThat(client.login()).contains("Z");
+            }
+        }
+    }
+
+    @Test
+    void acceptsDirectTlsWithTheApplicationProtocolPostgresql() throws IOException {
+        try (Client client = Client.overTls(new Socket(InetAddress.getLoopbackAddress(), port()), false, "bank",
+                "secret")) {
+            assertThat(client.login()).contains("Z");
+            assertThat(client.query("SELECT 1")).containsExactly("C", "Z");
+        }
+    }
+
+    private int port() {
+        return this.gateway.getLocalPort();
+    }
+
+    private static byte[] text(final String... values) {
+        final ByteArrayOutputStream body = new ByteArrayOutputStream();
+        for (final String value : values) {
+            body.writeBytes(value.getBytes(StandardCharsets.UTF_8));
+            body.write(0);
+        }
+        return body.toByteArray();
+    }
+
+    /** The gateway's decisions in the tests: the reference {@code bank}, and refusals of writes to {@code transfers}. */
+    private final class Session implements ProtocolSession {
+        @Override
+        public SSLContext referenceTls() {
+            return TestTls.trusting();
+        }
+
+        @Override
+        public Executor threads() {
+            return Executors.newVirtualThreadPerTaskExecutor();
+        }
+
+        @Override
+        public Duration loginTimeout() {
+            return Duration.ofSeconds(5);
+        }
+
+        @Override
+        public ReferenceEndpoint open(final String name) {
+            if (!"bank".equals(name)) {
+                throw new IllegalArgumentException("E-GW-23: no reference");
+            }
+            return new ReferenceEndpoint(name, PostgresqlWireProtocolServerTest.this.referenceHost,
+                    PostgresqlWireProtocolServerTest.this.database.port(), "real_" + name);
+        }
+
+        @Override
+        public List<ReferenceEndpoint> references() {
+            return List.of(open("bank"));
+        }
+
+        @Override
+        public Optional<String> refusal(final String statement, final String sessionSchema, final String reference) {
+            if (PostgresqlWireProtocolServerTest.this.routingFails) {
+                throw new IllegalStateException("the configuration database is down");
+            }
+            PostgresqlWireProtocolServerTest.this.routed.add(statement + " @ " + sessionSchema + " on " + reference);
+            return statement.startsWith("INSERT INTO transfers") ? Optional.of("E-GW-20: no") : Optional.empty();
+        }
+    }
+
+    /** A raw protocol v3 client that logs in with a SCRAM-shaped exchange and reports each answer by its type. */
+    private static final class Client implements AutoCloseable {
+        private final SSLSocket socket;
+        private final DataInputStream input;
+        private final OutputStream output;
+        private final String database;
+        private final String password;
+
+        private Client(final SSLSocket socket, final String database, final String password) throws IOException {
+            this.socket = socket;
+            this.input = new DataInputStream(socket.getInputStream());
+            this.output = socket.getOutputStream();
+            this.database = database;
+            this.password = password;
+        }
+
+        static Client connect(final int port, final String database, final String password) throws IOException {
+            return overTls(new Socket(InetAddress.getLoopbackAddress(), port), true, database, password);
+        }
+
+        static Client overTls(final Socket plain, final boolean sslRequest, final String database,
+                final String password) throws IOException {
+            if (sslRequest) {
+                plain.getOutputStream().write(ByteBuffer.allocate(8).putInt(8).putInt(ReferenceConnector.SSL_REQUEST)
+                        .array());
+                assertThat(plain.getInputStream().read()).isEqualTo('S');
+            }
+            final SSLSocket tls = (SSLSocket) TestTls.trusting().getSocketFactory().createSocket(plain, "localhost",
+                    plain.getPort(), true);
+            final SSLParameters parameters = tls.getSSLParameters();
+            parameters.setEndpointIdentificationAlgorithm("HTTPS");
+            parameters.setApplicationProtocols(new String[] { "postgresql" });
+            tls.setSSLParameters(parameters);
+            tls.startHandshake();
+            final Client client = new Client(tls, database, password);
+            client.startup();
+            return client;
+        }
+
+        private void startup() throws IOException {
+            final byte[] body = text("user", "teller", "database", this.database, "");
+            this.output.write(ByteBuffer.allocate(8 + body.length).putInt(8 + body.length)
+                    .putInt(PostgresqlWireProtocolServer.PROTOCOL_3).put(body).array());
+            this.output.flush();
+        }
+
+        String startupAnswer() throws IOException {
+            return describe(PostgresqlMessage.read(this.input));
+        }
+
+        List<String> login() throws IOException {
+            final List<String> answers = new ArrayList<>();
+            while (true) {
+                final PostgresqlMessage message = PostgresqlMessage.read(this.input);
+                answers.add(describe(message));
+                if (message.type() == 'R') {
+                    final int kind = ByteBuffer.wrap(message.body()).getInt();
+                    if (kind == 10 || kind == 11) {
+                        send('p', text(kind == 10 ? this.password : "proof"));
+                    }
+                } else if (message.type() == 'Z' || message.type() == 'E') {
+                    return answers;
+                }
+            }
+        }
+
+        List<String> query(final String sql) throws IOException {
+            send('Q', text(sql));
+            return answersUntilReady();
+        }
+
+        List<String> answersUntilReady() throws IOException {
+            final List<String> answers = new ArrayList<>();
+            while (true) {
+                final PostgresqlMessage message = PostgresqlMessage.read(this.input);
+                answers.add(describe(message));
+                if (message.type() == 'Z') {
+                    return answers;
+                }
+            }
+        }
+
+        void send(final char type, final byte[]... parts) throws IOException {
+            final ByteArrayOutputStream body = new ByteArrayOutputStream();
+            for (final byte[] part : parts) {
+                body.writeBytes(part);
+            }
+            new PostgresqlMessage(type, body.toByteArray()).write(this.output);
+        }
+
+        private static String describe(final PostgresqlMessage message) {
+            if (message.type() != 'E') {
+                return String.valueOf(message.type());
+            }
+            String sqlState = "";
+            String text = "";
+            for (final String field : new String(message.body(), StandardCharsets.UTF_8).split("\0")) {
+                if (field.startsWith("C")) {
+                    sqlState = field.substring(1);
+                } else if (field.startsWith("M")) {
+                    text = field.substring(1);
+                }
+            }
+            return "E " + sqlState + " " + text;
+        }
+
+        @Override
+        public void close() throws IOException {
+            this.socket.close();
+        }
+    }
+}

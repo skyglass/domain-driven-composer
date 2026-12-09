@@ -2,7 +2,7 @@
 
 Module: ddc-gateway (`intake`). Statement Intake serves the wire protocol of the reference database (the PostgreSQL protocol v3 for now, through the database plugin), opens each session with the client's own login, passes every SQL statement through unchanged, so that clients use their usual drivers and tools and change only the host, and translates event-sourcing messages into the same SQL the generated repositories run.
 
-Status: specified; the routing by schema configuration is implemented. The building blocks follow ADR-20 (hexagonal layers) and ADR-42 (jMolecules); use cases coordinate and the rules live in the domain model (ADR-19).
+Status: specified; the routing by schema configuration and the PostgreSQL pass-through with the client's own login are implemented. The building blocks follow ADR-20 (hexagonal layers) and ADR-42 (jMolecules); use cases coordinate and the rules live in the domain model (ADR-19).
 
 ## Building Blocks
 
@@ -14,9 +14,15 @@ See the [glossary](glossary.md) for every term and the [entity model](entity_mod
 
 | Model element | Java type | Status | Attributes outside the type |
 |---------------|-----------|--------|-----------------------------|
-| ClientSession | `io.github.skyglass.ddc.gateway.intake.domain.ClientSession` | PLANNED | client login, reference connection, state |
-| StatementForwarder | `io.github.skyglass.ddc.gateway.intake.application.service.StatementForwarderUseCase` | PLANNED | forward |
-| WireProtocolServer | `io.github.skyglass.ddc.database.spi.WireProtocolServer` | PLANNED | accept, authenticate, relay |
+| ClientSession | `io.github.skyglass.ddc.gateway.intake.domain.ClientSession` | IMPLEMENTED | client login and connection, held by the plugin's relay |
+| ReferenceDatabase | `io.github.skyglass.ddc.gateway.intake.domain.ReferenceDatabase` | IMPLEMENTED | certificate |
+| ClientSessionOpener | `io.github.skyglass.ddc.gateway.intake.application.service.ClientSessionOpenerUseCase` | IMPLEMENTED | open, references |
+| StatementForwarder | `io.github.skyglass.ddc.gateway.intake.application.service.StatementForwarderUseCase` | IMPLEMENTED | admit |
+| WireProtocolServer | `io.github.skyglass.ddc.database.spi.WireProtocolServer` | IMPLEMENTED | name, application protocols, open, serve |
+| ConnectionOpening | `io.github.skyglass.ddc.database.spi.ConnectionOpening` | IMPLEMENTED | step, consumed, answer |
+| ProtocolSession | `io.github.skyglass.ddc.database.spi.ProtocolSession` | IMPLEMENTED | reference TLS, threads, login timeout, open, references, refusal |
+| LoginForwarder | `io.github.skyglass.ddc.database.spi.LoginForwarder` | IMPLEMENTED | forward |
+| ReferenceEndpoint | `io.github.skyglass.ddc.database.spi.ReferenceEndpoint` | IMPLEMENTED | name, host, port, database |
 | MessageTranslator | `io.github.skyglass.ddc.gateway.intake.application.service.MessageTranslatorUseCase` | PLANNED | translate, store |
 | ConnectionPool | `io.github.skyglass.ddc.gateway.intake.domain.ConnectionPool` | PLANNED | login identity, bound, idle connections |
 | StatementRoute | `io.github.skyglass.ddc.gateway.intake.domain.StatementRoute` | PLANNED | statement class, session's last write position, target database |
