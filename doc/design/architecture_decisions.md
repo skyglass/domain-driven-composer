@@ -1203,6 +1203,44 @@ Status: proposed
 Covers:
 - `constr~event-sourcing-integrity~1`
 
+#### ADR-175: A business process handles failures by cancellation with compensations, in its own event-sourced terms
+`dsn~process-failures-cancel-with-compensations~1`
+
+A business process (ADR-170) declares how it fails, and its failure handling is part of its event-sourced history, in
+the terms of our business process domain instead of a saga's (maintainer, 2026-12-09: "cancel the order and revert all
+compensatable steps of the order, using a reverter").
+
+* **Step kinds**, declared per step in the process definition: a **compensatable step** has a **compensation**, a step of
+  its own that undoes its effect (an inverse command such as `ReleaseStock`, a reversing event such as a credit note, or
+  a compensating transaction with an outside system such as voiding a payment authorization); the **pivot step** is the
+  point of no return, after which the process only goes forward; a **retryable step** after the pivot is retried until
+  it succeeds or becomes a dead letter.
+* **Errors:** a **cancelling error** is a business failure the definition names (a declined payment, a rejected fraud
+  check, missing stock); a technical error is retried by the step's retry policy (ADR-115) and never cancels by itself;
+  a customer's or operator's cancel command before the pivot acts like a cancelling error.
+* **Cancellation:** a cancelling error before the pivot records `ProcessCancelling(reason)`, then runs the compensation
+  of every completed compensatable step once, in reverse order, each recorded (`StepCompensated`), and ends with
+  `ProcessCancelled`; the process's aggregate records its own cancellation (`OrderCancelled`). After the pivot, a failure
+  is recovered forward or becomes a dead letter for a person (ADR-116).
+* **Guarantees:** every compensation is a step of ADR-162 and ADR-171, at least once and once in effect, with a key
+  derived from the process, the step, and the cancellation; a failed compensation is retried by its policy and then
+  becomes a dead letter, with the process visible in `cancelling`; a replay sends no compensation again (ADR-102), and a
+  travel back in time shows the process before, during, and after its cancellation (ADR-95).
+* The composer checks the definition at build time: every compensatable step names its compensation, a process has at
+  most one pivot, and no compensatable step follows it.
+
+Considered alternatives:
+
+1. Compensation only where a diagram draws one (`coordinate-aggregates-with-process-managers-that-are-safe-to-replay`):
+   enough for one undo, but no rule for the order of undoing, the point of no return, or which error cancels.
+2. A saga library with its own vocabulary and storage: its state would not be events of the process, and its terms
+   would differ from the domain model's.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
 #### ADR-163: Security requirements and threats are a traced assessment of nine documents
 `dsn~security-assessment-documents~1`
 

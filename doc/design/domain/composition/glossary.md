@@ -28,6 +28,12 @@ The ubiquitous language of the composition bounded context (naming: ADR-23). Act
 | Point-in-time table | A derived, rebuildable table with the state of every aggregate of a type at each declared point in time. |
 | Raw and derived | Events are the raw layer, never changed; state, links' current view, point-in-time tables, and projections are derived and rebuildable from them. |
 | Process manager | A class that coordinates several aggregates by reacting to their events and sending commands; each instance is event-sourced and found by its association property. |
+| Compensatable step | A process step whose effect a compensation can undo while the process has not passed its pivot step (ADR-175). |
+| Compensation | The step that undoes a compensatable step's effect: an inverse command, a reversing event, or a compensating transaction with an outside system; it runs once, in reverse order of the completed steps. |
+| Pivot step | The point of no return of a business process; after it, the process only goes forward, and a failure is recovered forward or becomes a dead letter. |
+| Retryable step | A step after the pivot that is retried by its retry policy until it succeeds or becomes a dead letter. |
+| Cancelling error | A business failure a process definition names, such as a declined payment; before the pivot it starts the process's cancellation. |
+| Process cancellation | The recorded way back of a business process: `ProcessCancelling`, the compensations of its completed compensatable steps in reverse order, and `ProcessCancelled`. |
 | Association property | The event field whose value selects the process-manager instance that handles the event. |
 | Replay-safe | A handler whose effect stays in derived data and can be repeated; a handler with an outside effect is marked to skip on replay. |
 | Consumer group | A named set of event handlers that receives every event once, split into segments that the application's nodes claim. |
