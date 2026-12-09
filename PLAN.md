@@ -62,6 +62,9 @@ composer's annotations and its annotation processor write the domain schema of R
 with domain types inferred or declared, and refusals with error codes, ADR-72). GH-21
 `generate-the-event-state-and-outbox-tables-in-the-dialect-of-a-plugin` (the database SPI's `SqlDialect` and the
 PostgreSQL plugin generate one migration per aggregate, `V1_<n>__ddc_<aggregate>.sql`, with the time-partitioned event
-table, the stream, state, idempotency, and outbox tables; Rewind Bank's `account` and `transfer`, ADR-56, ADR-70).
+table, the stream, state, idempotency, and outbox tables; Rewind Bank's `account` and `transfer`, ADR-56, ADR-70). GH-25
+`declare-each-schemas-configuration-and-route-statements-by-it` (one statement router decides every route from the
+schemas' configurations in `ddc_gateway_schema`, read on every transaction; the PostgreSQL plugin's own ANTLR grammar
+analyzes statements behind `StatementAnalyzer`; a route without its path is refused with `E-GW-20`, ADR-177, ADR-178).
 
 Planned, in order: [`doc/backlog/`](doc/backlog/) `001` to `025` with their dotted issues for OS-1, then `026` to `030`; `031` to `037` later (`018.5`, time-series schemas, is OS-1).
