@@ -28,6 +28,7 @@ Journal every committed transaction of a replicable schema on the reference and 
 
 ## Dependencies
 
+* `declare-gateway-schemas-with-sql`
 * `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`
 * `check-the-provided-grants-at-readiness-and-report-health`
 

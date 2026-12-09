@@ -807,8 +807,9 @@ How the gateway treats a schema is declared only with SQL statements of the gate
 REPLICABLE SCHEMA`, and `CREATE EXCLUSIVE REPLICABLE VIRTUAL SCHEMA`, with their `ALTER` and `DROP`. No file or
 property of the release declares a schema; an undeclared schema passes through to the default reference. Only the
 schema's owner or the DBA may declare it, as PostgreSQL's grants decide for the session's own role; each declaration is
-an event of the gateway's schema-declaration aggregate (ADR-77), and tests and Rewind Bank declare their schemas in their
-fixtures (maintainer, 2026-12-08, confirming the review of the reference setup).
+a row of `ddc_gateway_schema` with its audit row until phase 3 moves it onto the schema-declaration aggregate (ADR-77), and
+tests and Rewind Bank declare their schemas in their fixtures (maintainer, 2026-12-08, confirming the review of the
+reference setup; 2026-12-09, phase 1 of the build order).
 
 Status: proposed
 
@@ -1269,6 +1270,24 @@ Status: proposed
 
 Covers:
 - `dsn~build-time-repository-generation~1`
+
+#### ADR-177: One statement router decides every route
+`dsn~one-statement-router-decides-every-route~1`
+
+One domain service, `StatementRouter`, decides the route of every statement (`PASS_THROUGH`, `BUFFER`, `REPLICATE`, or
+`REFUSE`) from the modes of the schemas it names and the transaction's write mode (`/* ddc: async */`). Every later path
+adds its route to this rule instead of deciding on its own, and a route whose path does not exist yet is refused with an
+error code that names the issue adding it (maintainer, 2026-12-09, after the reference project).
+
+Considered alternatives:
+
+1. Each path decides for itself whether a statement is its own: simpler at first, but two paths can both claim a
+   statement, or neither, and every new path changes the others.
+
+Status: proposed
+
+Covers:
+- `constr~predictable-public-api~1`
 
 #### ADR-163: Security requirements and threats are a traced assessment of nine documents
 `dsn~security-assessment-documents~1`
