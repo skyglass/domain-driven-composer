@@ -611,7 +611,7 @@ Covers:
 #### ADR-149: A buffered schema answers asynchronous writes after a durable append
 `dsn~buffered-asynchronous-writes~1`
 
-On a schema whose write mode is `buffered`, an asynchronous transaction is appended as an event of the gateway's `BufferedTransaction` aggregate before the client's answer, then applied to the reference in batches in partition order as the client's own role; a failed apply becomes a dead letter, and a read after an asynchronous commit waits for its apply (`buffer-asynchronous-writes-of-a-schema-in-the-gateway`).
+On a schema whose write mode is `buffered`, a synchronous transaction is answered by group commit (ADR-180), and an asynchronous transaction is appended as an event of the gateway's `BufferedTransaction` aggregate before the client's answer, then applied to the reference in batches in partition order as the client's own role; a failed apply becomes a dead letter, and a read after an asynchronous commit waits for its apply (`buffer-asynchronous-writes-of-a-schema-in-the-gateway`).
 
 Status: proposed
 
@@ -1411,6 +1411,32 @@ Status: proposed
 
 Covers:
 - `constr~event-sourcing-integrity~1`
+
+#### ADR-180: Synchronous writes of a buffered schema are answered by group commit
+`dsn~group-commit-of-synchronous-writes~1`
+
+On a buffered schema (ADR-149), a synchronous transaction is the default and takes the same buffered, batched path as an
+asynchronous one, but its client waits: the gateway gathers the transactions of a partition that arrive within
+`ddc.gateway.buffer.group-commit-delay` (default 5 ms) or up to `ddc.gateway.buffer.group-commit-size` (default 500),
+applies them in one database transaction, each in its own savepoint as the client's own role, and answers every client
+with its own outcome (its row counts, or PostgreSQL's own error) once the batch committed. One refused transaction rolls
+back only its savepoint. A synchronous transaction the buffer cannot take (a read, a statement outside the buffered
+forms) runs directly in the client's session with the database's own answer, as before. `/* ddc: async */` stays the
+opt-in for clients that want the answer right after the durable append (maintainer, 2026-12-09: "confirm all").
+
+The same pattern as PostgreSQL's `commit_delay` and Kafka's `linger.ms`: clients see ordinary synchronous commits, and the
+database sees few, large transactions.
+
+Considered and rejected:
+
+1. Synchronous writes only by passing through, one database transaction per client transaction: simple, but the write
+   rate is bounded by the database's commits.
+2. Asynchronous answers as the default: fast, but every client must handle late failures and read its own writes.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
 
 #### ADR-163: Security requirements and threats are a traced assessment of nine documents
 `dsn~security-assessment-documents~1`

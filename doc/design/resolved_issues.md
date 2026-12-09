@@ -284,5 +284,11 @@ documentation and system-architecture article. Not read, because their hosts ref
   history than PostgreSQL keeps, so `keep-each-aggregates-event-history-in-s3-compatible-object-storage` and
   `keep-the-transaction-log-in-iceberg-format` move to OS-2, the Iceberg probe moves into the latter, and OS-1 keeps the
   whole history in PostgreSQL's time-partitioned, append-only, bitemporal event tables.
+* **Synchronous by default with group commit (maintainer, 2026-12-09, "confirm all"):** Iceberg does not make inserts
+  fast (each commit writes metadata and swaps one pointer per table), so batching stays; what changes is the client's
+  answer: on a buffered schema a synchronous write is the default, answered with its own outcome once its batch
+  committed (ADR-180); `/* ddc: async */` stays the opt-in. Owned by
+  `buffer-asynchronous-writes-of-a-schema-in-the-gateway`, with `order-buffered-writes-with-producer-sessions-and-deadlines`
+  and `write-synchronously-and-asynchronously-with-three-clients` following.
 * Not pursued: persisting within seconds as small files (the hot window keeps running processes on PostgreSQL), and
   deduplicating at query time (the unique key on stream and version refuses duplicates when they are written).
