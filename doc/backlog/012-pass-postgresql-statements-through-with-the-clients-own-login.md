@@ -20,11 +20,11 @@ Serve the PostgreSQL wire protocol v3 through the plugin, open each session with
 * The protocol connector has its own virtual-thread pool and at most `ddc.gateway.protocol.max-sessions` (10,000)
   sessions per instance, apart from Jetty's request limit, so idle JDBC pool connections never block readiness. During
   the readiness drain it stops accepting new connections, so Traefik's TCP probe fails, while open sessions finish.
+* **Phase 1 of the build order** (maintainer, 2026-12-09): no dependency on `save-and-load-an-aggregate-with-a-generated-repository`, which come with event sourcing in phase 3; it reads the schema declarations from their plain SQL tables.
 
 ## Dependencies
 
 * `declare-each-schemas-configuration-and-route-statements-by-it`
-* `save-and-load-an-aggregate-with-a-generated-repository`
 * `probe-which-protocol-postgresql-drivers-speak`
 * `read-every-secret-through-secret-references-from-vault`
 

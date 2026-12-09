@@ -655,6 +655,10 @@ Covers:
 
 Configuration settings, subscribers, the replication lease, durable operations, and administrator actions are annotated aggregates of the gateway, persisted by generated repositories in the configuration database; the administrator audit is their event history.
 
+In phases 1 and 2 of the build order the gateway keeps its configuration in plain SQL tables; the issue
+`move-the-gateways-configuration-onto-composer-aggregates` (phase 3, OS-1) moves it onto aggregates (maintainer,
+2026-12-09: "first we must lay the foundation, and then build on top of it").
+
 Status: proposed
 
 Covers:
