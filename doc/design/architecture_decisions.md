@@ -850,7 +850,9 @@ Covers:
 The `ddc-composer` annotation processor reads `@Aggregate`, `@AggregateId`, `@Field`, `@CommandHandler`, `@EventSourcingHandler`, `@DomainEvent(version, channels)`, and `@Upcaster` (ADR-81), writes `META-INF/ddc/domain-schema.json`, and generates a `<Aggregate>Repository` and a Flyway migration with the chosen plugin's `SqlDialect`. The application sends that SQL through the gateway, which passes it through, so replication and checksums treat it like any SQL and no client depends on a gateway parser. Clients that do not use Java send JSON parameters, which the gateway turns into the same SQL (ADR-172).
 
 The domain schema is written since `describe-aggregates-with-annotations-and-compile-a-domain-schema`; the
-repositories and the DDL come with their issues.
+repositories and the DDL come with their issues. The generated DDL also creates the PostgreSQL part of ADR-179: the time-partitioned
+event table for the hot partitions, the catalog of the Parquet files, the checkpoints, and the bitemporal state
+history.
 
 Status: draft
 
@@ -905,7 +907,7 @@ Covers:
 #### ADR-76: The database itself keeps the event table append-only
 `dsn~append-only-event-table-enforced-by-database~1`
 
-The generated DDL adds a trigger that refuses `UPDATE`, `DELETE`, and `TRUNCATE` on event tables, and the DBA grants clients only `INSERT` and `SELECT` on them.
+The generated DDL adds a trigger that refuses `UPDATE`, `DELETE`, and `TRUNCATE` on event tables, and the DBA grants clients only `INSERT` and `SELECT` on them. Since ADR-179 the event table holds the hot partitions of a two-tier history: a day partition older than the hot window is persisted as an immutable Parquet file in object storage, written by a conditional create with credentials that cannot delete, and only then is the partition detached and dropped by the persisting job; no row is ever updated or deleted.
 
 Status: proposed
 
@@ -1197,41 +1199,59 @@ Status: proposed
 Covers:
 - `constr~event-sourcing-integrity~1`
 
-#### ADR-174: A new process version drains running instances and replays them, without undoing what they did
+#### ADR-174: A new process version moves running instances back to their nearest checkpoint and replays them
 `dsn~process-definitions-evolve-by-replayed-upgrades~1`
 
 When a process definition (ADR-170) changes, every running instance is brought to the new version the event-sourcing
-way, in one release, so no long-running instance holds a release back and no change has to be split (maintainer,
-2026-12-08 and 2026-12-09: drain every instance out of the old version and replay it in the new one; skip compensating
-steps for simplicity).
+way, in one release, so no long-running instance holds a release back and no change has to be split: each instance moves
+back in time to its nearest checkpoint and is replayed from there in the new version, so its current history is the one
+the new version would have written. Nothing is removed or rewritten: the append-only log (ADR-76, ADR-179) keeps every
+event of both versions, and the rewind is itself an appended event, as a correction is (ADR-74) (maintainer, 2026-12-08
+and 2026-12-09).
 
-* **Replay without compensation:** the instance's input events (they are facts) are replayed in the new definition.
-  What it already did stays done: a step the new version has under the same step ID is marked done from its record and
-  never sent again (an unchanged e-mail confirmation is not sent twice); a step only the old version had stays done and
-  is recorded as superseded; a step the new version adds before the instance's position is recorded as skipped, not run
-  late; decisions already recorded stand. From its position on, the instance runs the new version's steps. Nothing is
-  reverted or compensated; that is `compensate-the-effects-of-a-process-update` (OS-3).
-* **One release, drained and replayed:** the new version ships inactive beside the old one; a preview computes, for
-  every running instance, which steps are kept, superseded, skipped, and still to run. Once every node runs the release,
-  `DefinitionActivated` drains every running instance out of the old version and replays it in the new one, each
-  audited (`ProcessUpgraded`). An operator view counts the instances still in the old version; when it reaches zero, the
-  old definition starts no instance, and its appliers stay, so its history still replays and travels back in time. A
-  process change needs no expanding and contracting releases; expand and contract stays for the contracts between
-  separately deployed parts: commands another context must accept first, events and fields other clients read (ADR-73),
-  and outside systems.
-* **Guarantees:** every step the new version runs is a step of ADR-162 and ADR-171, at least once and once in effect;
-  one instance handles one thing at a time (ADR-111), and an event that arrives during its replay waits in its mailbox.
-  The instance's own stream says which version handles an event, and a node that does not know an instance's version yet
-  does not acknowledge its event.
+* **Only an internal history is rewound:** this applies to a process whose steps are all events of the application's
+  own aggregates. A step whose effect leaves the database (a payment, an e-mail, a carrier's booking) cannot be
+  rewound; its undoing is a compensation (ADR-175), and a version change of such a process is
+  `compensate-the-effects-of-a-process-update` (OS-3).
+* **The rewind is a bitemporal correction:** `ProcessRewound(toPosition, checkpoint, toVersion)` is appended to the
+  instance's stream, with the transaction time of the activation. It names the position of the nearest state
+  checkpoint (ADR-110) before the old version's first step. From that transaction time on, the old version's events
+  after that position are no longer current, exactly as a corrected event is not (ADR-74): the derived history tables
+  close their system-time period at the rewind's transaction time, as SQL:2011 system-versioned tables do, and the
+  generated fold skips them for every query as of a later transaction time. The events stay in the log, unchanged.
+* **The replay is appended too:** after the rewind event, the input events after the checkpoint (they are facts) are
+  appended again in their original order, with their original valid time and their source pointing at the original
+  event, and the new version's steps run on them and append their events, each a step of ADR-162 with an idempotency
+  key of instance, rewind, and step; `ProcessReplayed` closes the replay. The current history then reads as if the new
+  version had always run: no superseded or skipped step.
+* **The two axes answer the two questions:** as of a valid time, under the current transaction time (`replay(id,
+  upTo)`, SQL `FOR BUSINESS_TIME AS OF`), "what is the instance's history under the new version"; as of a transaction
+  time (`replay(id, asRecordedAt)`, SQL `FOR SYSTEM_TIME AS OF`), "what did the system show at 10:05, before the
+  upgrade". A checkpoint holds the state as of its position and the transaction time it was written; one before the
+  rewind's position serves both.
+* **One release, rewound and replayed:** the new version ships inactive beside the old one; a preview shows, for every
+  running instance, its history, the checkpoint it moves back to, and the steps the new version replays. Once every
+  node runs the release, `DefinitionActivated` rewinds and replays every running instance, each audited. An operator
+  view counts the instances still in the old version; when it reaches zero, the old definition starts no instance, and
+  its appliers stay, so its history still replays as of any transaction time. Expand and contract stays for the contracts between separately
+  deployed parts: commands another context must accept first, events and fields other clients read (ADR-73), and
+  outside systems.
+* **Guarantees:** one instance handles one thing at a time (ADR-111), and an event that arrives during its replay waits
+  in its mailbox. The fold of the whole stream as of now equals a fold of the current events alone from the rewind's checkpoint,
+  and both equal a run of the new version on the same inputs (ADR-95, ADR-110).
 
 Considered alternatives:
 
 1. Draining each old version until no instance runs it: one long-running order would hold every later change back.
 2. Only non-breaking versions, with every breaking change split into an expanding and a contracting version: safe, but
-   every change pays two releases and a wait, which draining and replaying every instance makes unnecessary.
-3. Reverting and compensating what the old version did before replaying: correct effects, but an unchanged step would
-   be compensated and run again, and every step needs a reverter; it comes later, as
-   `compensate-the-effects-of-a-process-update` (OS-3).
+   every change pays two releases and a wait, which rewinding and replaying every instance makes unnecessary.
+3. Replaying in the new version without rewinding, keeping what the old version did and marking its steps superseded or
+   skipped: no step is redone, but every instance keeps a mixed history of two versions, which no replay of the new
+   version alone reproduces (the plan until 2026-12-09).
+5. Removing or rewriting the old version's events: a clean log, but it breaks the append-only log (ADR-76), the audit,
+   and every travel back to before the upgrade.
+4. Rewinding to the first event instead of the nearest checkpoint: the same result, but a replay of every event of a
+   long history; checkpoints make it a replay of the events after the checkpoint only.
 
 Status: proposed
 
@@ -1340,6 +1360,54 @@ Covers:
 - `constr~database-neutral-core~1`
 
 Needs: impl, utest
+
+
+#### ADR-179: Event history in two tiers, as time-series databases keep it: a hot tail in PostgreSQL, Apache Iceberg in object storage
+`dsn~event-history-in-object-storage~1`
+
+Every composer aggregate, the application's and the gateway's own, keeps one append-only event history in the layout
+established by time-series databases (for example InfluxDB 3: a write buffer for the leading edge, day partitions
+persisted as sorted, compressed Apache Parquet files in object storage, a catalog in a PostgreSQL-compatible database,
+and a compactor), each part where it is fastest (maintainer, 2026-12-09: "event history should be in S3-compatible
+storage and checkpoints + current state in postgresql"; "it must be generic ... production feature"; "use the most
+efficient combination of S3 and postgresql storage to make the process as fast as possible"; "use the established
+patterns of the time-series database, dont reinvent the wheel"):
+
+| Part | Where | Why |
+|---|---|---|
+| Appending a save's events, the leading edge | PostgreSQL, the time-partitioned event table (ADR-76's partitioning) | a commit takes about a millisecond; one SQL transaction with the state keeps `constr~event-sourcing-integrity~1`; the unique key on stream and version is the optimistic concurrency check |
+| Current state, bitemporal history, checkpoints (ADR-110) | PostgreSQL | read on every load and query; small and indexed; a load is the latest checkpoint plus the events after it |
+| Day partitions older than the hot window | an Apache Iceberg table per aggregate in object storage (ADR-155: SeaweedFS locally and in tests, S3 on AWS), partitioned by day and by a bucket of the stream key, its data files Parquet sorted by stream and position | one Iceberg commit per day partition instead of one request per save; cheap to keep forever; readable by Flink, Trino, Spark, DuckDB, and every Iceberg reader (ADR-154) |
+| Which file holds which events | Iceberg's JDBC catalog in PostgreSQL and Iceberg's manifests with their column statistics | a scan prunes by partition and by each file's minimum and maximum values without listing the bucket |
+| Deep travels back in time, rebuilds, analytics | the nearest checkpoint, then an Iceberg scan filtered by stream and position, then the hot partitions | only the cold part reads object storage, in large sequential reads |
+
+* **Persisting moves, never rewrites:** a leader-only job (`run-scheduled-jobs-on-the-leader-only`) persists a day
+  partition once it is older than the hot window: first a checkpoint for every stream whose latest checkpoint is older
+  than the partition, so no load ever reads object storage; then one Iceberg append of the partition's events, its
+  checksum chained to the previous append's (ADR-80) in the snapshot's summary; only then is the PostgreSQL partition
+  detached and dropped. No row is updated or deleted (ADR-76); a crash between the steps is finished by the next run.
+* **Iceberg maintains the cold tier:** its built-in actions rewrite small data files, expire old snapshots, and remove
+  orphan files after a grace period, so a replay reading an older snapshot finishes; nothing of this is our own code.
+* **One history:** the hot partitions and the files are one log: positions and checksums continue across them, and a
+  reader of a range merges both. Every event is bitemporal: its valid time (business time) and its transaction time
+  (recorded time); corrections (ADR-74) and process upgrades (ADR-174) are appended facts with a later transaction time.
+* **PostgreSQL can be rebuilt** from the files and the hot partitions; the hot window is a setting (default 7 days) so
+  that running processes, their rewinds, and their replays stay on the hot partitions.
+
+Considered alternatives:
+
+1. Everything in PostgreSQL (the plan until 2026-12-09): fastest writes, but the whole history grows in the most
+   expensive storage and competes with the state for the database.
+2. Every save as an object in object storage: one request of tens of milliseconds, and one billed request, per save;
+   writes become the slowest part of the product.
+3. A format, catalog, and compactor of our own: no analytics engine reads it, and it reinvents what Iceberg provides.
+4. DuckLake (Parquet with a SQL catalog): simpler, but Java reaches it only through the embedded DuckDB engine, and
+   fewer engines read it.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
 
 #### ADR-163: Security requirements and threats are a traced assessment of nine documents
 `dsn~security-assessment-documents~1`
@@ -1906,10 +1974,14 @@ gateway's `replication` module, on the storage port of ADR-155 (maintainer, 2026
   (`If-None-Match: *`) at the key of its first position, so two writers can never both claim a position; the object holds
   the entries, their position range, and their chained checksums. Order and leadership stay with the partitions and their
   owners (ADR-138).
-* **Iceberg-compatible format:** the entries are rows of an append-only Iceberg table in object storage, readable by any
-  Iceberg reader. Its catalog is the gateway's own: each table's pointer to its current metadata file is an event-sourced
-  aggregate of the configuration database (ADR-77), and a commit writes the files first, then swaps the pointer, checked
-  against the snapshot it expected, in one transaction of the configuration database.
+* **Apache Iceberg, the cold tier of every log (maintainer, 2026-12-09: "include Iceberg as S3-compatible storage, with
+  seaweedfs locally"):** the entries are rows of an append-only Iceberg table in object storage (SeaweedFS locally and in
+  tests, S3 on AWS), readable by any Iceberg reader. Its catalog is Iceberg's own JDBC catalog in the gateway's
+  configuration database, plain SQL tables until phase 3 moves them onto aggregates (ADR-77); a commit is Iceberg's
+  optimistic commit against the snapshot it expected. The proprietary format holds the recent batches; once every
+  database applied a batch and it is in the Iceberg table, it is removed. Iceberg's built-in maintenance (rewriting
+  small data files, expiring snapshots, removing orphan files) keeps the logs small, run by a leader-only job; no
+  maintenance of our own.
 * **PostgreSQL adapters of both formats** read the entries and apply them to a PostgreSQL database, each with its
   processed position in the same transaction (ADR-118) and the checksum verified (ADR-80). They form the module
   `ddc-database-postgresql-transaction-logs`, part of the PostgreSQL provider's distribution and kept as a separate Maven module for now.

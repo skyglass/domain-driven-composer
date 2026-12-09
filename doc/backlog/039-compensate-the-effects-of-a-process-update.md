@@ -11,7 +11,8 @@ compensated and sent again (maintainer, 2026-12-09: kept out of OS-1 "for simpli
 
 ## Design (proposed, to be confirmed with the maintainer)
 
-* A re-run mode beside the replay without compensation of ADR-174, chosen per release: the replay compares the new
+* A re-run mode for processes with steps that leave the database, beside the rewind and replay of ADR-174 for internal
+  histories, chosen per release: the replay compares the new
   steps with the old ones by step ID and idempotency key; an unchanged step (the e-mail confirmation) is kept and never
   compensated or resent; a step only the old version did is reverted; a changed step is reverted and runs anew; a step
   the new version adds before the instance's position runs late, with its own key.

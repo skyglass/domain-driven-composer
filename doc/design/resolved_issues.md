@@ -253,3 +253,31 @@ project's implementation where it had one:
   issues, as the reference project did.
 * G9: `SHOW GATEWAY SCHEMAS` answers `schema`, `mode`, `reference`, `declared_by`, and `declared_at`; the requirement
   `req~declare-each-schemas-configuration~1` has the use cases `schema-declarer` and `schema-lister`.
+
+## Reviewed: time-series database patterns (2026-12-09)
+
+The maintainer asked to use the established patterns of time-series databases. Read: the InfluxDB 3 storage-engine
+documentation and system-architecture article. Not read, because their hosts refused automated downloads: Snodgrass,
+*Developing Time-Oriented Database Applications in SQL*, and Dunning and Friedman, *Time Series Databases*.
+
+* Two tiers, day partitions as Parquet files in object storage, a PostgreSQL catalog, a compactor: ADR-179,
+  `keep-each-aggregates-event-history-in-s3-compatible-object-storage`.
+* Rewinds and corrections as bitemporal facts (valid and transaction time): ADR-74, ADR-174,
+  `evolve-business-processes-without-breaking-running-instances`.
+* GC1, soft delete and removal after a delay; GC2, catalog statistics that prune cold reads:
+  `keep-each-aggregates-event-history-in-s3-compatible-object-storage`.
+* GC3, retention through a soft delete: Iceberg's snapshot expiry with a grace period.
+* **Iceberg as the S3-compatible storage (maintainer, 2026-12-09: "include Iceberg as S3-compatible storage, with
+  seaweedfs locally"; "remove unnecessary ones, which iceberg solves out of the box"):** Apache Iceberg with its JDBC
+  catalog on PostgreSQL is the cold tier of the event history and of every transaction log (ADR-156, ADR-179); its
+  built-in maintenance replaces our own catalog, compactor, soft delete, and pruning statistics. Removed:
+  `033.5-maintain-the-transaction-logs`, whose compaction, retention, and orphan removal are Iceberg's actions, now run
+  by the maintenance job of `keep-the-transaction-log-in-iceberg-format`. Kept, because Iceberg does not solve them:
+  `maintain-the-time-partitions-of-event-tables` (the hot PostgreSQL partitions), `query-state-as-of-a-time-with-extension-syntax`
+  (state in PostgreSQL), `snapshot-long-streams` (checkpoints), `forget-personal-data-in-an-append-only-log` (keys per
+  person; Iceberg's data files are covered by deleting the key). Considered: DuckLake (Java only through the embedded
+  DuckDB engine), PostgreSQL extensions such as pg_lake (not database-neutral), Apache Paimon (merges for upserts the
+  history does not need), KurrentDB archiving (a license key, a separate server), Kafka, Redpanda, or Pulsar tiered
+  storage and InfluxDB 3 (separate clusters without a transaction with the state).
+* Not pursued: persisting within seconds as small files (the hot window keeps running processes on PostgreSQL), and
+  deduplicating at query time (the unique key on stream and version refuses duplicates when they are written).
