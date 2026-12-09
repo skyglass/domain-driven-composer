@@ -15,19 +15,16 @@ import org.junit.platform.suite.api.Suite;
  * Runs the scenarios of every domain class of the gateway's bounded contexts
  * ({@code doc/design/domain/<context>/domain/<domain_class>.feature}, tagged {@code @domain}) with Cucumber on domain
  * objects, in the unit-test phase and without Spring (ADR-7, ADR-41). Its glue, {@code <DomainClass>DomainAcceptanceTest},
- * lives in the test package of its domain class; scenarios tagged {@code @pending} are left out by
+ * lives in the test package of its domain class, whose package the glue lists as each context gains its first domain
+ * class, without the Spring glue of {@code bdd}; scenarios tagged {@code @pending} are left out by
  * {@code test.excludeTags}.
- *
- * <p>
- * {@code failIfNoTests = false} only until the gateway's first domain class with a business rule
- * ({@code keep-the-gateways-configuration-as-events-in-a-configuration-database}), which removes it.
  */
-@Suite(failIfNoTests = false)
+@Suite
 @IncludeEngines("cucumber")
 @SelectDirectories({ "../doc/design/domain/access", "../doc/design/domain/operations", "../doc/design/domain/replication",
         "../doc/design/domain/statement-intake" })
 @IncludeTags("domain")
-@ConfigurationParameter(key = GLUE_PROPERTY_NAME, value = "io.github.skyglass.ddc.gateway")
+@ConfigurationParameter(key = GLUE_PROPERTY_NAME, value = "io.github.skyglass.ddc.gateway.intake.domain")
 @ConfigurationParameter(key = OBJECT_FACTORY_PROPERTY_NAME, value = "io.cucumber.core.backend.DefaultObjectFactory")
 @ConfigurationParameter(key = PLUGIN_PROPERTY_NAME, value = "pretty")
 @ConfigurationParameter(key = PLUGIN_PUBLISH_QUIET_PROPERTY_NAME, value = "true")

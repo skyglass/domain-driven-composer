@@ -1274,7 +1274,7 @@ Covers:
 #### ADR-177: One statement router decides every route
 `dsn~one-statement-router-decides-every-route~1`
 
-One domain service, `StatementRouter`, decides the route of every statement (`PASS_THROUGH`, `BUFFER`, `REPLICATE`, or
+One domain service, `StatementRouterDomainService`, decides the route of every statement (`PASS_THROUGH`, `BUFFER`, `REPLICATE`, or
 `REFUSE`) from the modes of the schemas it names and the transaction's write mode (`/* ddc: async */`). Every later path
 adds its route to this rule instead of deciding on its own, and a route whose path does not exist yet is refused with an
 error code that names the issue adding it (maintainer, 2026-12-09, after the reference project).
@@ -1284,10 +1284,12 @@ Considered alternatives:
 1. Each path decides for itself whether a statement is its own: simpler at first, but two paths can both claim a
    statement, or neither, and every new path changes the others.
 
-Status: proposed
+Status: draft
 
 Covers:
 - `constr~predictable-public-api~1`
+
+Needs: impl, utest
 
 #### ADR-178: The PostgreSQL plugin's own ANTLR grammar analyzes statements behind a database-neutral port
 `dsn~postgresql-grammar-behind-a-statement-analyzer~1`
@@ -1304,10 +1306,12 @@ Considered alternatives:
 2. A library parser or PostgreSQL's own parser in C: less work or exact syntax, but no extension statements in the same
    grammar, or a native library per platform.
 
-Status: proposed
+Status: draft
 
 Covers:
 - `constr~database-neutral-core~1`
+
+Needs: impl, utest
 
 #### ADR-163: Security requirements and threats are a traced assessment of nine documents
 `dsn~security-assessment-documents~1`

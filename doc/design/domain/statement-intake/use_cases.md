@@ -10,6 +10,7 @@ The use cases of the statement intake bounded context ([model](model.md)), with 
 | [Statement Intake](model.md) (`intake`) | `intake` | `jdbc-driver` | Client application, Analyst |
 | [Statement Intake](model.md) (`intake`) | `intake` | `connection-pooler` | Client application, Service instance |
 | [Statement Intake](model.md) (`intake`) | `intake` | `statement-router` | Client application, Analyst |
+| [Statement Intake](model.md) (`intake`) | `intake` | `statement-route-resolver` | Client application, Analyst |
 | [Statement Intake](model.md) (`intake`) | `intake` | `client-session-opener` | Client application |
 
 ## Use Case Items
@@ -102,5 +103,18 @@ Status: proposed
 Covers:
 - `bp~build-and-run-an-event-sourced-application~1`
 - `act~client-application~1`
+
+Needs: scn
+
+### statement-route-resolver
+
+`uc~statement-intake.statement-route-resolver~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~client-application~1`
+- `act~analyst~1`
 
 Needs: scn

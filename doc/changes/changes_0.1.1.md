@@ -44,6 +44,14 @@
 #### Compile Dependency Updates
 
 * Updated `io.github.skyglass.ddc:ddc-database-spi:0.1.0` to `0.1.1`
+* Added `io.github.skyglass.ddc:ddc-errors:0.1.1`
+* Added `org.antlr:antlr4-runtime:4.13.2`
+
+#### Test Dependency Updates
+
+* Added `ch.qos.logback:logback-classic:1.5.38`
+* Added `io.github.skyglass.ddc:ddc-test-support:0.1.1`
+* Added `org.testcontainers:testcontainers-postgresql:2.0.5`
 
 ### Identity SPI
 
