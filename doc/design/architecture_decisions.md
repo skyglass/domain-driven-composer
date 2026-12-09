@@ -123,7 +123,9 @@ This is the one agreed exception to ADR-77 and ADR-95 (maintainer, 2026-12-07): 
 and the processed marks its idempotency table, not state an aggregate holds. When
 `generate-the-event-state-and-outbox-tables-in-the-dialect-of-a-plugin` generates outboxes, the registry and the
 processed marks move onto the gateway's generated outbox and idempotency table, failed publications become
-`DeadLetter` aggregates (ADR-115), and this decision is superseded.
+`DeadLetter` aggregates (ADR-115), and this decision is superseded, all in
+`retry-failed-events-and-route-them-to-dead-letter-channels`, which has the repositories and the dead-letter channels the
+move needs (maintainer, 2026-12-09).
 
 Status: draft
 
@@ -690,7 +692,7 @@ Status: draft
 Covers:
 - `constr~database-neutral-core~1`
 
-Needs: utest
+Needs: impl, utest, itest
 
 #### ADR-57: The gateway serves the reference database's wire protocol through its plugin
 `dsn~wire-protocol-through-plugin~1`
@@ -774,12 +776,14 @@ Covers:
 #### ADR-70: One event table per aggregate type, partitioned by recording time
 `dsn~event-table-layout~1`
 
-`<aggregate>_event(stream_id, version, event_type, event_version, payload json, metadata json, transaction_id, recorded_at, global_position)`, primary key `(stream_id, version)`, natively range-partitioned by `recorded_at`, which makes it the time series. A separate idempotency table keys saves by client key.
+`<aggregate>_event(stream_id, version, event_type, event_version, payload jsonb, metadata jsonb, transaction_id, recorded_at, global_position)`, natively range-partitioned by `recorded_at`, which makes it the time series; its primary key is `(stream_id, version, recorded_at)`, because PostgreSQL requires the partition key in every unique constraint of a partitioned table (DB-7). One version per stream is kept by the unpartitioned `<aggregate>_stream(stream_id, version)`: a save updates its stream's row from the expected version in the events' transaction, or inserts it for a new stream, so two saves of the same version never both commit. A separate idempotency table keys saves by client key. Until partition maintenance exists (`maintain-the-time-partitions-of-event-tables`), the migration creates the partitions of the next 12 months and a default partition (maintainer, 2026-12-09).
 
-Status: proposed
+Status: draft
 
 Covers:
 - `constr~event-sourcing-integrity~1`
+
+Needs: impl, utest, itest
 
 #### ADR-71: The state is written in the events' transaction
 `dsn~state-in-the-events-transaction~1`
@@ -1160,43 +1164,79 @@ Status: proposed
 Covers:
 - `constr~event-sourcing-integrity~1`
 
-#### ADR-174: A new process version re-runs running instances by rewind and replay, with reverters and compensations
+#### ADR-174: A new process version drains running instances and replays them, without undoing what they did
 `dsn~process-definitions-evolve-by-replayed-upgrades~1`
 
 When a process definition (ADR-170) changes, every running instance is brought to the new version the event-sourcing
-way, so no long-running instance holds a release back and no breaking change has to be split (maintainer, 2026-12-08:
-"revert all the steps ... replay all steps in the new process definition ... we must have compensating transactions"
-for what cannot be reverted).
+way, in one release, so no long-running instance holds a release back and no change has to be split (maintainer,
+2026-12-08 and 2026-12-09: drain every instance out of the old version and replay it in the new one; skip compensating
+steps for simplicity).
 
-* **Two modes, chosen by the build:** the composer compares the definition with the previous one. A change that cannot
-  alter any effect (a fixed step, a longer deadline, a step after every position an instance can wait in) is a **plain
-  upgrade**: each instance is replayed and records `ProcessUpgraded`. Every other change is a **re-run**.
-* **A re-run** rewinds the instance to before its first step, keeps its input events (they are facts), replays them in
-  the new definition, evaluating its conditions again, and compares the new steps with the old ones: a step with the
-  same command and payload is kept, since its idempotency key (instance, step, input) matches, and is neither reverted
-  nor sent again; a step only the old version did is reverted; a step only the new version does runs; a changed step is
-  reverted and runs anew. The old decisions stay in the history, superseded.
-* **Reverters:** a step without effect outside the process needs none; a command to an aggregate of the same system is
-  reverted out of the box by its declared inverse command or a generated reversing event of that aggregate; a step
-  whose revert needs judgement has a custom reverter; an outside effect has a declared compensating transaction, or is
-  marked irreversible and kept. A revert is a new event, never a deletion, and the target aggregate's rules decide it;
-  a refused revert goes to the step's compensation, or becomes a dead letter for a person.
-* **Guarantees:** every revert, compensation, and new step is a step of ADR-162 and ADR-171, at least once and once in
-  effect, with keys derived from the re-run and the step; one instance handles one thing at a time (ADR-111), and an
-  event that arrives during its re-run waits in its mailbox.
-* **Release:** the version ships inactive; a preview computes, for every running instance, what is kept, reverted,
-  compensated, and newly run, and which instance meets an irreversible step or a refused revert; `DefinitionActivated`
-  then starts the upgrades and re-runs, each audited. The instance's own stream says which version handles an event, and
-  a node that does not know an instance's version yet does not acknowledge its event.
-* **Corrections:** changing a decision already made is a re-run of the selected instances, completed ones included,
-  under the same mechanism (`correct-the-decisions-of-running-business-processes`).
+* **Replay without compensation:** the instance's input events (they are facts) are replayed in the new definition.
+  What it already did stays done: a step the new version has under the same step ID is marked done from its record and
+  never sent again (an unchanged e-mail confirmation is not sent twice); a step only the old version had stays done and
+  is recorded as superseded; a step the new version adds before the instance's position is recorded as skipped, not run
+  late; decisions already recorded stand. From its position on, the instance runs the new version's steps. Nothing is
+  reverted or compensated; that is `compensate-the-effects-of-a-process-update` (OS-3).
+* **One release, drained and replayed:** the new version ships inactive beside the old one; a preview computes, for
+  every running instance, which steps are kept, superseded, skipped, and still to run. Once every node runs the release,
+  `DefinitionActivated` drains every running instance out of the old version and replays it in the new one, each
+  audited (`ProcessUpgraded`). An operator view counts the instances still in the old version; when it reaches zero, the
+  old definition starts no instance, and its appliers stay, so its history still replays and travels back in time. A
+  process change needs no expanding and contracting releases; expand and contract stays for the contracts between
+  separately deployed parts: commands another context must accept first, events and fields other clients read (ADR-73),
+  and outside systems.
+* **Guarantees:** every step the new version runs is a step of ADR-162 and ADR-171, at least once and once in effect;
+  one instance handles one thing at a time (ADR-111), and an event that arrives during its replay waits in its mailbox.
+  The instance's own stream says which version handles an event, and a node that does not know an instance's version yet
+  does not acknowledge its event.
 
 Considered alternatives:
 
 1. Draining each old version until no instance runs it: one long-running order would hold every later change back.
 2. Only non-breaking versions, with every breaking change split into an expanding and a contracting version: safe, but
-   every change pays two releases and a wait; the split stays possible when reverts are unwanted.
-3. Reverting every step and running everything again: needless effects and resends where the new version does the same.
+   every change pays two releases and a wait, which draining and replaying every instance makes unnecessary.
+3. Reverting and compensating what the old version did before replaying: correct effects, but an unchanged step would
+   be compensated and run again, and every step needs a reverter; it comes later, as
+   `compensate-the-effects-of-a-process-update` (OS-3).
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-175: A business process handles failures by cancellation with compensations, in its own event-sourced terms
+`dsn~process-failures-cancel-with-compensations~1`
+
+A business process (ADR-170) declares how it fails, and its failure handling is part of its event-sourced history, in
+the terms of our business process domain instead of a saga's (maintainer, 2026-12-09: "cancel the order and revert all
+compensatable steps of the order, using a reverter").
+
+* **Step kinds**, declared per step in the process definition: a **compensatable step** has a **compensation**, a step of
+  its own that undoes its effect (an inverse command such as `ReleaseStock`, a reversing event such as a credit note, or
+  a compensating transaction with an outside system such as voiding a payment authorization); the **pivot step** is the
+  point of no return, after which the process only goes forward; a **retryable step** after the pivot is retried until
+  it succeeds or becomes a dead letter.
+* **Errors:** a **cancelling error** is a business failure the definition names (a declined payment, a rejected fraud
+  check, missing stock); a technical error is retried by the step's retry policy (ADR-115) and never cancels by itself;
+  a customer's or operator's cancel command before the pivot acts like a cancelling error.
+* **Cancellation:** a cancelling error before the pivot records `ProcessCancelling(reason)`, then runs the compensation
+  of every completed compensatable step once, in reverse order, each recorded (`StepCompensated`), and ends with
+  `ProcessCancelled`; the process's aggregate records its own cancellation (`OrderCancelled`). After the pivot, a failure
+  is recovered forward or becomes a dead letter for a person (ADR-116).
+* **Guarantees:** every compensation is a step of ADR-162 and ADR-171, at least once and once in effect, with a key
+  derived from the process, the step, and the cancellation; a failed compensation is retried by its policy and then
+  becomes a dead letter, with the process visible in `cancelling`; a replay sends no compensation again (ADR-102), and a
+  travel back in time shows the process before, during, and after its cancellation (ADR-95).
+* The composer checks the definition at build time: every compensatable step names its compensation, a process has at
+  most one pivot, and no compensatable step follows it.
+
+Considered alternatives:
+
+1. Compensation only where a diagram draws one (`coordinate-aggregates-with-process-managers-that-are-safe-to-replay`):
+   enough for one undo, but no rule for the order of undoing, the point of no return, or which error cancels.
+2. A saga library with its own vocabulary and storage: its state would not be events of the process, and its terms
+   would differ from the domain model's.
 
 Status: proposed
 

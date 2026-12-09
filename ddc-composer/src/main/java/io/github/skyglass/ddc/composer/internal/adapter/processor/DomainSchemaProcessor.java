@@ -10,6 +10,7 @@ import java.util.Set;
 import javax.annotation.processing.AbstractProcessor;
 import javax.annotation.processing.RoundEnvironment;
 import javax.annotation.processing.SupportedAnnotationTypes;
+import javax.annotation.processing.SupportedOptions;
 import javax.lang.model.SourceVersion;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
@@ -23,10 +24,12 @@ import javax.tools.Diagnostic;
 import org.jmolecules.architecture.hexagonal.PrimaryAdapter;
 
 import io.github.skyglass.ddc.composer.application.service.AggregateDeclaration;
+import io.github.skyglass.ddc.composer.application.service.AggregateTableGeneratorUseCase;
 import io.github.skyglass.ddc.composer.application.service.DomainSchemaCompilerUseCase;
 import io.github.skyglass.ddc.composer.application.service.EventDeclaration;
 import io.github.skyglass.ddc.composer.application.service.FieldDeclaration;
 import io.github.skyglass.ddc.composer.domain.DomainRuleViolation;
+import io.github.skyglass.ddc.database.spi.SqlDialect;
 import io.github.skyglass.ddc.model.Aggregate;
 import io.github.skyglass.ddc.model.AggregateId;
 import io.github.skyglass.ddc.model.DomainEvent;
@@ -35,11 +38,13 @@ import io.github.skyglass.ddc.model.Field;
 /**
  * The composer's annotation processor: reads the classes marked {@link Aggregate} and the records marked
  * {@link DomainEvent}, and once every round is over, compiles them into {@code META-INF/ddc/domain-schema.json}
- * (ADR-72). A refusal is a compiler error on the class or member it names, so the build fails and the IDE shows it in
+ * (ADR-72) and generates the migration of every aggregate's tables in the dialect of the database plugin chosen with
+ * {@code -Addc.database} (ADR-56). A refusal is a compiler error on the class or member it names, so the build fails and the IDE shows it in
  * place.
  */
 @PrimaryAdapter
 @SupportedAnnotationTypes({ "io.github.skyglass.ddc.model.Aggregate", "io.github.skyglass.ddc.model.DomainEvent" })
+@SupportedOptions(DatabasePlugins.OPTION)
 public final class DomainSchemaProcessor extends AbstractProcessor {
     private final List<AggregateDeclaration> aggregates = new ArrayList<>();
     private final List<EventDeclaration> events = new ArrayList<>();
@@ -66,8 +71,21 @@ public final class DomainSchemaProcessor extends AbstractProcessor {
 
     // [impl -> dsn~build-time-repository-generation~1]
     private void compile() {
-        final DomainSchemaCompilerUseCase compiler = new DomainSchemaCompilerUseCase(
-                new FilerDomainSchemaWriter(this.processingEnv.getFiler()));
+        final SqlDialect dialect;
+        try {
+            dialect = DatabasePlugins.on(DomainSchemaProcessor.class.getClassLoader())
+                    .chosen(this.processingEnv.getOptions().get(DatabasePlugins.OPTION));
+        } catch (final DomainRuleViolation refusal) {
+            this.processingEnv.getMessager().printMessage(Diagnostic.Kind.ERROR, refusal.getMessage());
+            return;
+        }
+        final FilerDomainSchemaWriter schemaWriter = new FilerDomainSchemaWriter(this.processingEnv.getFiler());
+        final AggregateTableGeneratorUseCase tableGenerator = new AggregateTableGeneratorUseCase(dialect,
+                new FilerMigrationWriter(this.processingEnv.getFiler()));
+        final DomainSchemaCompilerUseCase compiler = new DomainSchemaCompilerUseCase(schema -> {
+            schemaWriter.write(schema);
+            tableGenerator.generate(schema);
+        });
         for (final DomainRuleViolation refusal : compiler.compile(this.aggregates, this.events)) {
             this.processingEnv.getMessager().printMessage(Diagnostic.Kind.ERROR, refusal.getMessage(),
                     this.places.get(refusal.location()));

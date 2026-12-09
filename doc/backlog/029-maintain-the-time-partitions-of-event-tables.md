@@ -20,7 +20,8 @@ Keep the time partitions of every event table ahead of time and report their siz
 
 ## Tasks
 
-- [ ] Write the job and its tests.
+- [ ] Write the job and its tests: it keeps the partitions of the next 12 months, which the generated migration creates
+      until then (ADR-70), and moves rows of the default partition into their monthly partitions.
 - [ ] Drop the data of a time-series schema older than its declared retention (`collect-time-series-in-a-time-series-schema`, maintainer, 2026-12-08).
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.

@@ -57,15 +57,33 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <configuration>
-                    <!-- The composer compiles the annotated domain model into META-INF/ddc/domain-schema.json (ADR-72). -->
+                    <!-- The composer compiles the annotated domain model into META-INF/ddc/domain-schema.json and
+                         generates the tables' migrations in db/migration/ddc/ with the PostgreSQL plugin (ADR-72, ADR-56). -->
                     <annotationProcessorPaths>
                         <path>
                             <groupId>io.github.skyglass.ddc</groupId>
                             <artifactId>ddc-composer</artifactId>
                             <version>${revision}</version>
                         </path>
+                        <path>
+                            <groupId>io.github.skyglass.ddc</groupId>
+                            <artifactId>ddc-database-postgresql</artifactId>
+                            <version>${revision}</version>
+                        </path>
                     </annotationProcessorPaths>
                 </configuration>
+                <executions>
+                    <execution>
+                        <!-- Only the main sources hold annotated aggregates; the test compile runs no processor that
+                             reads the option. -->
+                        <id>default-compile</id>
+                        <configuration>
+                            <compilerArgs>
+                                <arg>-Addc.database=postgresql</arg>
+                            </compilerArgs>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

@@ -18,8 +18,22 @@
             <artifactId>ddc-database-spi</artifactId>
         </dependency>
         <dependency>
+            <groupId>io.github.skyglass.ddc</groupId>
+            <artifactId>ddc-errors</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.skyglass.ddc</groupId>
+            <artifactId>ddc-test-support</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>

@@ -17,6 +17,11 @@ The ubiquitous language of the composition bounded context (naming: ADR-23). Act
 | Stream | The ordered events of one aggregate instance. |
 | Expected version | The version of the stream a save is based on; a save whose expected version is not the stream's current version is refused (optimistic concurrency). |
 | Idempotency key | A key of the client that makes a repeated save store nothing new and give the same answer. |
+| Event table | The append-only, time-series table of an aggregate's events (`<aggregate>_event`), the only source of truth, partitioned by the time each event is recorded (ADR-70). |
+| Stream table | The table with one row per stream and its current version (`<aggregate>_stream`), which keeps two saves of the same version from both committing (ADR-70). |
+| Idempotency table | The table of the idempotency keys of saves already made (`<aggregate>_idempotency`). |
+| Database plugin | The module that implements the database SPI for one database, such as `ddc-database-postgresql`, found by its name (`-Addc.database`) on the annotation processor path (ADR-56). |
+| Generated migration | The migration the composer writes per aggregate into `db/migration/ddc/` (`V1_<n>__ddc_<aggregate>.sql`), creating its tables in the dialect of the database plugin. |
 | State table | The table of an aggregate's current state, one typed column per domain field, written in the same transaction as its events, with the validity period of every state for queries as of a time. |
 | Outbox | The table of events waiting for their channels, written in the same transaction as the events. |
 | Upcast | A declared transformation of an older event or command version into the current one, so older clients keep working. |
@@ -28,6 +33,12 @@ The ubiquitous language of the composition bounded context (naming: ADR-23). Act
 | Point-in-time table | A derived, rebuildable table with the state of every aggregate of a type at each declared point in time. |
 | Raw and derived | Events are the raw layer, never changed; state, links' current view, point-in-time tables, and projections are derived and rebuildable from them. |
 | Process manager | A class that coordinates several aggregates by reacting to their events and sending commands; each instance is event-sourced and found by its association property. |
+| Compensatable step | A process step whose effect a compensation can undo while the process has not passed its pivot step (ADR-175). |
+| Compensation | The step that undoes a compensatable step's effect: an inverse command, a reversing event, or a compensating transaction with an outside system; it runs once, in reverse order of the completed steps. |
+| Pivot step | The point of no return of a business process; after it, the process only goes forward, and a failure is recovered forward or becomes a dead letter. |
+| Retryable step | A step after the pivot that is retried by its retry policy until it succeeds or becomes a dead letter. |
+| Cancelling error | A business failure a process definition names, such as a declined payment; before the pivot it starts the process's cancellation. |
+| Process cancellation | The recorded way back of a business process: `ProcessCancelling`, the compensations of its completed compensatable steps in reverse order, and `ProcessCancelled`. |
 | Association property | The event field whose value selects the process-manager instance that handles the event. |
 | Replay-safe | A handler whose effect stays in derived data and can be repeated; a handler with an outside effect is marked to skip on replay. |
 | Consumer group | A named set of event handlers that receives every event once, split into segments that the application's nodes claim. |
