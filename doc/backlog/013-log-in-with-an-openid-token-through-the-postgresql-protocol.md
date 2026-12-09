@@ -30,8 +30,13 @@ database and use keycloak as authorization server").
   both, and counts the first as part of the login, not as a refused login.
 * **The client's role from PostgreSQL:** the gateway learns it from the session (`current_user`), never from a map of
   its own; PostgreSQL's audit names the real role.
-* **A long session and its token:** PostgreSQL checks a token only at login (`probe-postgresqls-openid-login`), so the
-  gateway ends a token session itself when the token cannot be renewed, and at the admission check.
+* **A long session and its token (G1, maintainer, 2026-12-10, after the reference project):** PostgreSQL checks a token
+  only at login (`probe-postgresqls-openid-login`), and the protocol cannot authenticate again inside a session, so:
+  a session that logged in with a forwarded access token ends when that token expires, with an error code whose
+  mitigation tells a pool to keep its connections' lifetime below the token's (HikariCP `maxLifetime`, psycopg's and
+  pgx's pool settings, in the user guide); a client-secret session's token is renewed by the gateway itself before it
+  expires, and the session goes on. Ending sessions of clients Keycloak no longer admits is
+  `authorize-clients-with-keycloak-roles-and-postgresql-grants` (G2).
 * **No delegation:** the gateway holds no role that can act as a client (`SET ROLE`); readiness stays down while a
   gateway user is a member of a client role, naming it.
 * **A refused login for an unknown subject** tells the operator, never the client, which subject to map, so the DBA can
@@ -60,7 +65,8 @@ database and use keycloak as authorization server").
 
 * The scenarios of `req~log-in-with-an-openid-token~1` pass against the real Keycloak and PostgreSQL (`Keycloak`,
   `Slow`): a token login, a token as password, a SCRAM login, a client-secret login, an expired token, a refused subject,
-  and a session that ends when its token cannot be renewed.
+  a forwarded-token session that ends when its token expires, and a client-secret session that outlives its first token
+  because the gateway renewed it.
 * `current_user` of every session is the client's own role, and no gateway user is a member of a client role.
 * Without a validator module, readiness reports token logins as unavailable, with its error code and mitigation.
 * ADR-58 and ADR-61 are `draft`, each with `Needs` and a test traced to it.
@@ -85,18 +91,25 @@ database and use keycloak as authorization server").
 
 ## Planning Audit
 
-Overall: PENDING
+Overall: PASS
 
-Sources read: none yet; the first workflow step of this issue completes the audit.
+Sources read: `AGENTS.md`, `PLAN.md`, this issue, `doc/changesets/0.1.1/027-pass-postgresql-statements-through-with-the-clients-own-login.md`,
+`doc/changesets/0.1.1/013-share-a-real-keycloak-and-vault-in-the-test-environment.md`,
+`doc/changesets/0.1.1/017-probe-postgresqls-openid-login.md`, `doc/backlog/013.2-authorize-clients-with-keycloak-roles-and-postgresql-grants.md`,
+`doc/design/database_issues.md` (DB-3), `doc/design/architecture_decisions.md` (ADR-58, ADR-61, ADR-164), the scenarios of the
+requirement it traces, and the reference project's decision on protocol logins with tokens.
 
 | Gate | Kind | Status | Why | Fix target |
 |---|---|---|---|---|
-| acceptance-criteria-traced | REQUIRED | PENDING | | |
-| trace-targets-exist | REQUIRED | PENDING | | |
-| dependencies-done | REQUIRED | PENDING | | |
-| open-questions-resolved | REQUIRED | PENDING | | |
-| scope-stays-in-bounds | FLAG | PENDING | | |
-| failure-paths-tested | FLAG | PENDING | | |
-| scales-without-architecture-change | FLAG | PENDING | | |
-| events-stay-the-source-of-truth | FLAG | PENDING | | |
-| built-as-the-gateways-own-client | FLAG | PENDING | | |
+| acceptance-criteria-traced | REQUIRED | PASS | every criterion names its requirement, decisions, or check | |
+| trace-targets-exist | REQUIRED | PASS | the requirement and both decisions under Trace Targets exist | |
+| dependencies-done | REQUIRED | PASS | GH-27, GH-13, and GH-17 are completed changesets | |
+| open-questions-resolved | REQUIRED | PASS | G1 (a token session's lifetime) and G2 (admission belongs to 013.2) confirmed on 2026-12-10 | |
+| scope-stays-in-bounds | FLAG | PASS | the admission check moved to its owner, 013.2 | |
+| failure-paths-tested | FLAG | PASS | expired token, refused subject, missing validator, token expiry in a session | |
+| scales-without-architecture-change | FLAG | PASS | no state in an instance: the role comes from PostgreSQL, the token from the client | |
+| events-stay-the-source-of-truth | FLAG | PASS | phase 1 of the build order: no aggregate state | |
+| built-as-the-gateways-own-client | FLAG | PASS | phase 1 of the build order; configuration in plain SQL until phase 3 | |
+
+Product review: PASS - `bank-app` logs in with its own Keycloak token and works as `bank_app`; signal: `current_user`
+and PostgreSQL's audit naming the real role.
