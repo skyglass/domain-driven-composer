@@ -608,10 +608,18 @@ Status: proposed
 Covers:
 - `constr~horizontal-scalability~1`
 
-#### ADR-149: A buffered schema answers asynchronous writes after a durable append
+#### ADR-149: A buffered schema answers asynchronous writes once their batch is durable in object storage
 `dsn~buffered-asynchronous-writes~1`
 
-On a schema whose write mode is `buffered`, a synchronous transaction is answered by group commit (ADR-180), and an asynchronous transaction is appended as an event of the gateway's `BufferedTransaction` aggregate before the client's answer, then applied to the reference in batches in partition order as the client's own role; a failed apply becomes a dead letter, and a read after an asynchronous commit waits for its apply (`buffer-asynchronous-writes-of-a-schema-in-the-gateway`).
+On a schema whose write mode is `buffered`, asynchronous transactions are gathered for at most
+`ddc.gateway.buffer.flush-interval` and written as one immutable chunk of the schema's write log in S3-compatible
+object storage (ADR-155, ADR-156's proprietary format: a conditional create at the chunk's first position, the client's
+idempotency keys, a chained checksum); each client is answered once its chunk is written. Intake opens no connection to
+the reference or the configuration database, so PostgreSQL never carries a commit per client transaction. A leader-only
+applier reads the chunks in order and applies many transactions in one database transaction as the clients' own roles,
+on the apply sessions of ADR-180, recording the applied position in the same transaction; a failed apply is kept with
+its error, and a read after an asynchronous commit waits for its apply (`buffer-asynchronous-writes-of-a-schema-in-the-gateway`)
+(maintainer, 2026-12-09: "confirm all", after the reference project).
 
 Status: proposed
 
@@ -1412,26 +1420,25 @@ Status: proposed
 Covers:
 - `constr~event-sourcing-integrity~1`
 
-#### ADR-180: Synchronous writes of a buffered schema are answered by group commit
-`dsn~group-commit-of-synchronous-writes~1`
+#### ADR-180: A synchronous transaction is never combined with another; only asynchronous transactions are grouped
+`dsn~synchronous-transaction-applied-alone~1`
 
-On a buffered schema (ADR-149), a synchronous transaction is the default and takes the same buffered, batched path as an
-asynchronous one, but its client waits: the gateway gathers the transactions of a partition that arrive within
-`ddc.gateway.buffer.group-commit-delay` (default 5 ms) or up to `ddc.gateway.buffer.group-commit-size` (default 500),
-applies them in one database transaction, each in its own savepoint as the client's own role, and answers every client
-with its own outcome (its row counts, or PostgreSQL's own error) once the batch committed. One refused transaction rolls
-back only its savepoint. A synchronous transaction the buffer cannot take (a read, a statement outside the buffered
-forms) runs directly in the client's session with the database's own answer, as before. `/* ddc: async */` stays the
-opt-in for clients that want the answer right after the durable append (maintainer, 2026-12-09: "confirm all").
+A synchronous transaction commits in a database transaction of its own, in the client's own session with the database's
+own answer, never together with another synchronous or an asynchronous transaction; only asynchronous transactions of a
+buffered schema are grouped, many in one database transaction (ADR-149). Order holds within a session: a synchronous
+statement after asynchronous ones of the same session waits for their apply first (maintainer, 2026-12-09: "confirm all", after the reference project).
 
-The same pattern as PostgreSQL's `commit_delay` and Kafka's `linger.ms`: clients see ordinary synchronous commits, and the
-database sees few, large transactions.
+Not combined does not mean wasteful: no thread or connection is held while a client waits for an apply (virtual
+threads); the applies of asynchronous batches run on a small pool of apply sessions per reference database, separate
+from the clients' own sessions and from the configuration database's pool; a bounded wait for a session turns overload
+into a retryable refusal, never an unbounded queue; the pool sizes follow measurements.
 
-Considered and rejected:
+Rationale: a synchronous client expects PostgreSQL's behavior: its commit is one commit, answered with PostgreSQL's own
+error for exactly its transaction. In a shared commit one failing statement would roll back the others, and the latency
+would depend on a batching period and on other clients' work.
 
-1. Synchronous writes only by passing through, one database transaction per client transaction: simple, but the write
-   rate is bounded by the database's commits.
-2. Asynchronous answers as the default: fast, but every client must handle late failures and read its own writes.
+Considered and rejected: group commit of synchronous transactions with a savepoint each (the previous draft of this
+decision): it combines transactions the maintainer wants kept apart and makes one client's latency depend on others.
 
 Status: proposed
 
@@ -2016,9 +2023,14 @@ gateway's `replication` module, on the storage port of ADR-155 (maintainer, 2026
   processed position in the same transaction (ADR-118) and the checksum verified (ADR-80). They form the module
   `ddc-database-postgresql-transaction-logs`, part of the PostgreSQL provider's distribution and kept as a separate Maven module for now.
 
+The write log of a buffered schema (ADR-149) uses the same proprietary format and writer.
+
 Considered and rejected: the journal in the configuration database (ADR-62), which every instance and replica would
-depend on; the customer's Iceberg catalog as the log's catalog, which would tie the log to the installation it started
-from.
+depend on and which costs PostgreSQL a commit per client transaction; the customer's Iceberg catalog as the log's
+catalog, which would tie the log to the installation it started from; SlateDB, an embedded key-value store on object
+storage (pre-1.0, a native Rust binding, key-value rather than a log, and no faster than one object write per batch);
+AutoMQ and Kafka with diskless topics (KIP-1150, Inkless), Kafka on object storage, and Apache Fluss, streaming storage
+tiered into Iceberg: each a separate cluster to run, with the same object-write latency on the answer path.
 
 Status: proposed
 
