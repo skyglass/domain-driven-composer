@@ -23,7 +23,9 @@ Generate a domain repository per aggregate that saves new events, the state, and
 
 ## Demo Slice (Rewind Bank)
 
-`@integration`: `save-every-change-as-events` and `manage-accounts` pass on PostgreSQL.
+`@integration`: `save-every-change-as-events` and `manage-accounts` pass directly on PostgreSQL, in `ddc-demo` standing
+in for `bank-app` (`run-the-first-orientation-scenario-with-rewind-bank`); the same saves through the gateway are
+proven by `pass-postgresql-statements-through-with-the-clients-own-login` (planning audit, maintainer, 2026-12-09).
 
 ## Acceptance Criteria
 
@@ -55,20 +57,25 @@ Generate a domain repository per aggregate that saves new events, the state, and
 * dsn~state-in-the-events-transaction~1
 * dsn~generated-repositories-extend-a-runtime-repository~1
 
+
 ## Planning Audit
 
-Overall: PENDING
+Overall: PASS
 
-Sources read: none yet; the first workflow step of this issue completes the audit.
+Sources read: `AGENTS.md`, `PLAN.md`, this changeset, `doc/design/domain/composition/requirements/save-an-aggregate-with-a-generated-repository/`
+and `load-an-aggregate-from-its-events/` (requirements and scenarios), `doc/design/domain/composition/model.md`,
+`doc/design/architecture_decisions.md` (ADR-2, ADR-43, ADR-69, ADR-70, ADR-71, ADR-72, ADR-81, ADR-176),
+`doc/design/database_issues.md` (DB-7), `doc/demo/rewind-bank/model.md` and its scenarios `save-every-change-as-events`
+and `manage-accounts`, the GH-21 changeset, and the composer and dialect code.
 
 | Gate | Kind | Status | Why | Fix target |
 |---|---|---|---|---|
-| acceptance-criteria-traced | REQUIRED | PENDING | | |
-| trace-targets-exist | REQUIRED | PENDING | | |
-| dependencies-done | REQUIRED | PENDING | | |
-| open-questions-resolved | REQUIRED | PENDING | | |
-| scope-stays-in-bounds | FLAG | PENDING | | |
-| failure-paths-tested | FLAG | PENDING | | |
-| scales-without-architecture-change | FLAG | PENDING | | |
-| events-stay-the-source-of-truth | FLAG | PENDING | | |
-| built-as-the-gateways-own-client | FLAG | PENDING | | |
+| acceptance-criteria-traced | REQUIRED | PASS | `aggregate-saver`'s four scenarios, the all-or-nothing save included, cover the save; `aggregate-loader`'s two the load; `AggregateTransactionIT` and the demo slice the rest | |
+| trace-targets-exist | REQUIRED | PASS | `req~save-an-aggregate-with-a-generated-repository~1`, `req~load-an-aggregate-from-its-events~1`, ADR-69, ADR-71, ADR-176 exist | |
+| dependencies-done | REQUIRED | PASS | GH-21 merged | |
+| open-questions-resolved | REQUIRED | PASS | `open_issues.md` is empty; G1 to G5 confirmed | |
+| scope-stays-in-bounds | FLAG | PASS | the demo slice runs directly on PostgreSQL in `ddc-demo`; the gateway path stays with its own issue | |
+| failure-paths-tested | FLAG | PASS | conflict, repeated key, absent aggregate, and the failed save that leaves nothing behind | |
+| scales-without-architecture-change | FLAG | PASS | the stream row locks one stream only; saves of different aggregates never wait for each other | |
+| events-stay-the-source-of-truth | FLAG | PASS | the state is written in the events' transaction and a load replays the events | |
+| built-as-the-gateways-own-client | FLAG | PASS | the repository is what the gateway's own aggregates will use (ADR-77) | |
