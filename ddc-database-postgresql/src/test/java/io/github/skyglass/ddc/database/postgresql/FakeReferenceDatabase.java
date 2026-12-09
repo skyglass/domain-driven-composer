@@ -10,6 +10,8 @@ import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import javax.net.ssl.SSLSocket;
@@ -27,6 +29,9 @@ final class FakeReferenceDatabase implements AutoCloseable {
     private final List<String> received = new CopyOnWriteArrayList<>();
     private volatile String database = "";
     private volatile String schema = "public";
+    private volatile byte status = 'I';
+    /** The schemas, and whether the session's role {@code teller} administers each. */
+    private final Map<String, String> administered = new ConcurrentHashMap<>(Map.of("accounts", "t", "ledger", "f"));
 
     FakeReferenceDatabase() throws IOException {
         this.server = new ServerSocket(0, 50, InetAddress.getByName("0.0.0.0"));
@@ -110,7 +115,7 @@ final class FakeReferenceDatabase implements AutoCloseable {
                 }
                 case 'B' -> send(output, '2', new byte[0]);
                 case 'E' -> send(output, 'C', text("INSERT 0 1"));
-                case 'S' -> send(output, 'Z', new byte[] { 'I' });
+                case 'S' -> send(output, 'Z', new byte[] { this.status });
                 case 'X' -> {
                     return;
                 }
@@ -140,19 +145,38 @@ final class FakeReferenceDatabase implements AutoCloseable {
 
     private void query(final OutputStream output, final String sql) throws IOException {
         if (sql.equals(PostgresqlSessionRelay.CURRENT_SCHEMA)) {
-            send(output, 'T', new byte[] { 0, 1 });
-            final byte[] value = this.schema.getBytes(StandardCharsets.UTF_8);
-            send(output, 'D', ByteBuffer.allocate(6 + value.length).putShort((short) 1).putInt(value.length).put(value)
-                    .array());
-            send(output, 'C', text("SELECT 1"));
+            row(output, this.schema);
+        } else if (sql.startsWith("SELECT current_user, ")) {
+            final String asked = sql.substring(sql.indexOf("E'") + 2, sql.lastIndexOf('\''));
+            row(output, "teller", this.administered.get(asked));
+        } else if (sql.startsWith("CREATE SCHEMA ")) {
+            final String created = sql.substring("CREATE SCHEMA \"".length(), sql.length() - 1);
+            if ("forbidden".equals(created)) {
+                PostgresqlMessage.error("ERROR", "42501", "permission denied for database real_bank").write(output);
+            } else {
+                this.administered.put(created, "t");
+                send(output, 'C', text("CREATE SCHEMA"));
+            }
         } else if (setSearchPath(sql)) {
             send(output, 'C', text("SET"));
         } else if (sql.equals(FAILING_QUERY)) {
             PostgresqlMessage.error("ERROR", "22012", "division by zero").write(output);
+        } else if ("BEGIN".equals(sql)) {
+            this.status = 'T';
+            send(output, 'C', text("BEGIN"));
+        } else if ("COMMIT".equals(sql)) {
+            this.status = 'I';
+            send(output, 'C', text("COMMIT"));
         } else {
             send(output, 'C', text("SELECT 1"));
         }
-        send(output, 'Z', new byte[] { 'I' });
+        send(output, 'Z', new byte[] { this.status });
+    }
+
+    private static void row(final OutputStream output, final String... values) throws IOException {
+        send(output, 'T', new byte[] { 0, 1 });
+        send(output, 'D', PostgresqlMessage.dataRow(java.util.Arrays.asList(values)).body());
+        send(output, 'C', text("SELECT 1"));
     }
 
     private boolean setSearchPath(final String sql) {

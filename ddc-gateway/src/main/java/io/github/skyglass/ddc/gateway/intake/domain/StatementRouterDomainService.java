@@ -90,12 +90,20 @@ public final class StatementRouterDomainService {
         final RouteDecision decision = decide(analysis, session.schema(), configurations, session.reference());
         return decision.reference().filter(reference -> !reference.equals(session.reference()))
                 .map(reference -> RouteDecision.refused(Route.REFUSE, Optional.of(reference),
-                        ErrorMessage.error("E-GW-28")
-                                .message("The statement names schemas on the reference database {{reference}}, but "
-                                        + "the session is connected to {{session}}.", reference, session.reference())
-                                .mitigation("Connect to the database {{reference}} for these schemas.", reference)
-                                .toString()))
+                        otherReference(reference, session.reference())))
                 .orElse(decision);
+    }
+
+    /**
+     * @param reference        the reference a statement names
+     * @param sessionReference the reference the session is connected to
+     * @return why a session may not reach another reference than its own, with its error code and mitigation
+     */
+    static String otherReference(final String reference, final String sessionReference) {
+        return ErrorMessage.error("E-GW-28")
+                .message("The statement names schemas on the reference database {{reference}}, but the session is "
+                        + "connected to {{session}}.", reference, sessionReference)
+                .mitigation("Connect to the database {{reference}} for these schemas.", reference).toString();
     }
 
     private RouteDecision decide(final StatementAnalysis analysis, final String sessionSchema,

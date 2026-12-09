@@ -23,3 +23,6 @@ The ubiquitous language of the statement intake bounded context (naming: ADR-23)
 | Client session | One client connection through the gateway, logged in with the client's own login on its reference database; the gateway keeps nothing of it beyond the connection. |
 | Protocol connector | The gateway's port for the database's wire protocol (`ddc.gateway.protocol.port`), a connector of the instance's Jetty server whose sessions the database's plugin serves (ADR-57). |
 | Connection opening | What a connection's first bytes on the protocol connector ask for, as the database's plugin reads them: an answer, the start of TLS, or the session itself (ADR-57). |
+| Gateway statement | A statement of the gateway's own, recognized by its grammar and answered by the gateway in the database's protocol, never sent to the database: `CREATE GATEWAY SCHEMA`, `DROP GATEWAY SCHEMA`, `SHOW GATEWAY SCHEMAS` (ADR-66). |
+| Schema declaration | How the gateway treats one schema, declared with a gateway statement by the schema's owner or the DBA, with who declared it and when; a row of `ddc_gateway_schema` until phase 3 (ADR-173). |
+| Session facts | What the client's own session tells the gateway before a schema declaration: its role, whether it is inside a transaction, and whether the role administers the schema, which may not exist yet. |

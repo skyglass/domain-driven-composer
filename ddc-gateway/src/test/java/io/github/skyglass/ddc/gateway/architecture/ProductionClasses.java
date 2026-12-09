@@ -16,11 +16,11 @@ final class ProductionClasses {
     static final ImportOption NO_TEST_SUPPORT = location -> !location.contains("/io/github/skyglass/ddc/testsupport/");
 
     /**
-     * Leaves out the code ANTLR generates from a database plugin's grammar (ADR-178): its names and static fields are
-     * ANTLR's, not ours; the hand-written analyzer around it is checked like all other code (maintainer, 2026-12-09).
+     * Leaves out the code ANTLR generates from a grammar, a database plugin's (ADR-178) or the gateway's own (ADR-66),
+     * which lives alone in a {@code grammar} package: its names and static fields are ANTLR's, not ours; the
+     * hand-written code around it is checked like all other code (maintainer, 2026-12-09).
      */
-    static final ImportOption NO_GENERATED_GRAMMAR = location -> !location.contains("/io/github/skyglass/ddc/database/")
-            || !location.contains("/grammar/");
+    static final ImportOption NO_GENERATED_GRAMMAR = location -> !location.contains("/grammar/");
 
     /** Every production class of the product on the gateway's class path. */
     static final JavaClasses ALL = new ClassFileImporter()

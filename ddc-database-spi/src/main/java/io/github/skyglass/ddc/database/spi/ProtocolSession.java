@@ -37,4 +37,23 @@ public interface ProtocolSession {
      * @return why the statement is refused, with its error code and mitigation; empty when it passes through
      */
     Optional<String> refusal(String statement, String sessionSchema, String reference);
+
+    /**
+     * @param statement a statement as the client sent it
+     * @return for one of the gateway's own statements, which never reaches the database (ADR-66), the columns of the
+     *         rows it answers, none for a command; empty for any other statement
+     */
+    Optional<List<String>> describeGatewayStatement(String statement);
+
+    /**
+     * Answers one of the gateway's own statements (ADR-66, ADR-173).
+     *
+     * @param statement     the statement as the client sent it
+     * @param sessionSchema the session's current schema
+     * @param reference     the reference the session is connected to
+     * @param session       the client's own session, for its facts and for work its grants decide
+     * @return the answer, or empty when the statement is not the gateway's
+     */
+    Optional<GatewayAnswer> gatewayStatement(String statement, String sessionSchema, String reference,
+            ClientSessionAccess session);
 }

@@ -233,3 +233,64 @@ store rotation, and the `gateway` channel-binding mode move to the new 012.5
 `serve-the-postgresql-protocol-through-traefik-and-drain-it`, after 013; `FreshDatabaseSetup` and the managed-PostgreSQL
 settings move to 013.4; a canary test keeps secrets in statements out of every output, and one conformance corpus runs
 directly and through the gateway, with the user guide's page "Works exactly as with PostgreSQL".
+
+## Decided: the gap review of `declare-gateway-schemas-with-sql` (2026-12-09)
+
+The maintainer confirmed all nine findings of the gap review of issue 012.1 (GH-29), answered from the reference
+project's implementation where it had one:
+
+* G1: the gateway's own ANTLR grammar recognizes its statements (ADR-66, promoted by this issue); the plugin hands each
+  simple query and `Parse` to `ProtocolSession.gatewayStatement` and answers in PostgreSQL's format, in the simple and
+  the extended protocol.
+* G2: the owner or the DBA, decided in the client's own session with `pg_has_role(current_user, nspowner, 'MEMBER')`;
+  a refusal answers `42501`.
+* G3: a schema that does not exist yet is created in the client's own session.
+* G4: a gateway statement inside a transaction is refused with `25001`.
+* G5: `AT` names the session's own reference, or is left out.
+* G6: migration `V4` makes the audit's `mode_after` and `reference_after` nullable, so a drop is audited.
+* G7: a second declaration is refused with `42710`, a drop of an undeclared schema with `3F000`.
+* G8: only pass-through declarations become SQL; `BUFFERED` and `REPLICABLE` declarations stay fixture rows until their
+  issues, as the reference project did.
+* G9: `SHOW GATEWAY SCHEMAS` answers `schema`, `mode`, `reference`, `declared_by`, and `declared_at`; the requirement
+  `req~declare-each-schemas-configuration~1` has the use cases `schema-declarer` and `schema-lister`.
+
+## Reviewed: time-series database patterns (2026-12-09)
+
+The maintainer asked to use the established patterns of time-series databases. Read: the InfluxDB 3 storage-engine
+documentation and system-architecture article. Not read, because their hosts refused automated downloads: Snodgrass,
+*Developing Time-Oriented Database Applications in SQL*, and Dunning and Friedman, *Time Series Databases*.
+
+* Two tiers, day partitions as Parquet files in object storage, a PostgreSQL catalog, a compactor: ADR-179,
+  `keep-each-aggregates-event-history-in-s3-compatible-object-storage`.
+* Rewinds and corrections as bitemporal facts (valid and transaction time): ADR-74, ADR-174,
+  `evolve-business-processes-without-breaking-running-instances`.
+* GC1, soft delete and removal after a delay; GC2, catalog statistics that prune cold reads:
+  `keep-each-aggregates-event-history-in-s3-compatible-object-storage`.
+* GC3, retention through a soft delete: Iceberg's snapshot expiry with a grace period.
+* **Iceberg as the S3-compatible storage (maintainer, 2026-12-09: "include Iceberg as S3-compatible storage, with
+  seaweedfs locally"; "remove unnecessary ones, which iceberg solves out of the box"):** Apache Iceberg with its JDBC
+  catalog on PostgreSQL is the cold tier of the event history and of every transaction log (ADR-156, ADR-179); its
+  built-in maintenance replaces our own catalog, compactor, soft delete, and pruning statistics. Removed:
+  `033.5-maintain-the-transaction-logs`, whose compaction, retention, and orphan removal are Iceberg's actions, now run
+  by the maintenance job of `keep-the-transaction-log-in-iceberg-format`. Kept, because Iceberg does not solve them:
+  `maintain-the-time-partitions-of-event-tables` (the hot PostgreSQL partitions), `query-state-as-of-a-time-with-extension-syntax`
+  (state in PostgreSQL), `snapshot-long-streams` (checkpoints), `forget-personal-data-in-an-append-only-log` (keys per
+  person; Iceberg's data files are covered by deleting the key). Considered: DuckLake (Java only through the embedded
+  DuckDB engine), PostgreSQL extensions such as pg_lake (not database-neutral), Apache Paimon (merges for upserts the
+  history does not need), KurrentDB archiving (a license key, a separate server), Kafka, Redpanda, or Pulsar tiered
+  storage and InfluxDB 3 (separate clusters without a transaction with the state).
+* **Iceberg after OS-1 (maintainer, 2026-12-09, option B):** Iceberg serves the long-term history and its readers
+  (cheap storage, analytics engines, time travel, maintenance), not the write path; the demos of OS-1 need no more
+  history than PostgreSQL keeps, so `keep-each-aggregates-event-history-in-s3-compatible-object-storage` and
+  `keep-the-transaction-log-in-iceberg-format` move to OS-2, the Iceberg probe moves into the latter, and OS-1 keeps the
+  whole history in PostgreSQL's time-partitioned, append-only, bitemporal event tables.
+* **The hot write leaves PostgreSQL; synchronous transactions are never combined (maintainer, 2026-12-09, "confirm
+  all", after the reference project):** a durable append of every asynchronous transaction to the configuration
+  database cost PostgreSQL a commit per client transaction, the load buffering exists to remove; asynchronous
+  transactions are now answered once their batch is a chunk of the schema's write log in object storage (ADR-149,
+  ADR-156), and PostgreSQL sees only apply batches. The group commit of synchronous transactions (an earlier draft of
+  ADR-180) is withdrawn: a synchronous transaction commits alone, with efficient connections instead (ADR-180).
+  `keep-objects-in-s3-compatible-storage-behind-one-port` moves before `buffer-asynchronous-writes-of-a-schema-in-the-gateway`.
+  Considered and rejected for the write log: SlateDB, AutoMQ, Kafka with diskless topics, Apache Fluss (ADR-156).
+* Not pursued: persisting within seconds as small files (the hot window keeps running processes on PostgreSQL), and
+  deduplicating at query time (the unique key on stream and version refuses duplicates when they are written).

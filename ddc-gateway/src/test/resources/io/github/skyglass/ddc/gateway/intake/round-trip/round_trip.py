@@ -47,6 +47,14 @@ with psycopg.connect(conninfo, autocommit=True) as connection:
 
     report("FEATURE", "copy", copy)
 
+    def gateway_schema():
+        created = connection.execute("CREATE GATEWAY SCHEMA rt_py").statusmessage
+        listed = [row for row in connection.execute("SHOW GATEWAY SCHEMAS").fetchall() if row[0] == "rt_py"]
+        dropped = connection.execute("DROP GATEWAY SCHEMA rt_py").statusmessage
+        return f"{created} {listed} {dropped}"
+
+    report("FEATURE", "gateway-schema", gateway_schema)
+
     def cancel():
         threading.Timer(0.5, connection.cancel_safe).start()
         try:

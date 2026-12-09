@@ -22,13 +22,18 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.jetty.JettyServerCustomizer;
 import org.springframework.stereotype.Component;
 
+import io.github.skyglass.ddc.database.spi.ClientSessionAccess;
+import io.github.skyglass.ddc.database.spi.GatewayAnswer;
 import io.github.skyglass.ddc.database.spi.ProtocolSession;
 import io.github.skyglass.ddc.database.spi.ReferenceEndpoint;
 import io.github.skyglass.ddc.database.spi.WireProtocolServer;
 import io.github.skyglass.ddc.errors.ErrorMessage;
 import io.github.skyglass.ddc.gateway.SecretReference;
 import io.github.skyglass.ddc.gateway.SecretStore;
+import io.github.skyglass.ddc.gateway.intake.application.port.GatewayStatementParser;
 import io.github.skyglass.ddc.gateway.intake.application.service.ClientSessionOpenerUseCase;
+import io.github.skyglass.ddc.gateway.intake.application.service.SchemaDeclarerUseCase;
+import io.github.skyglass.ddc.gateway.intake.application.service.SchemaListerUseCase;
 import io.github.skyglass.ddc.gateway.intake.application.service.StatementForwarderUseCase;
 import io.github.skyglass.ddc.gateway.intake.domain.ClientSession;
 import io.github.skyglass.ddc.gateway.intake.domain.ReferenceDatabase;
@@ -52,6 +57,7 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
     private final WireProtocolServer protocol;
     private final ClientSessionOpenerUseCase opener;
     private final StatementForwarderUseCase forwarder;
+    private final ProtocolGatewayStatements gatewayStatements;
     private final SSLContext clientTls;
     private final SSLContext referenceTls;
     private final int configuredPort;
@@ -63,14 +69,15 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
     @Autowired
     @SuppressWarnings("java:S107") // one setting each, as Spring injects them
     ProtocolConnector(final ClientSessionOpenerUseCase opener, final StatementForwarderUseCase forwarder,
-            final SecretStore secrets, @Value("${ddc.gateway.database}") final String database,
+            final GatewayStatementParser parser, final SchemaDeclarerUseCase declarer,
+            final SchemaListerUseCase lister, final SecretStore secrets, @Value("${ddc.gateway.database}") final String database,
             @Value("${ddc.gateway.protocol.port:5432}") final int port,
             @Value("${ddc.gateway.protocol.keystore}") final String keystore,
             @Value("${ddc.gateway.protocol.keystore-password}") final String keystorePassword,
             @Value("${ddc.gateway.protocol.upstream-trust}") final String upstreamTrust,
             @Value("${ddc.gateway.protocol.login-timeout:10s}") final Duration loginTimeout,
             @Value("${ddc.gateway.protocol.idle-timeout:1h}") final Duration idleTimeout) {
-        this(opener, forwarder, plugin(database, ServiceLoader.load(WireProtocolServer.class)),
+        this(opener, forwarder, new ProtocolGatewayStatements(parser, declarer, lister), plugin(database, ServiceLoader.load(WireProtocolServer.class)),
                 ProtocolTls.server(secrets.read(SecretReference.parse(keystore)),
                         secrets.read(SecretReference.parse(keystorePassword))),
                 ProtocolTls.trusting(secrets.read(SecretReference.parse(upstreamTrust))), port,
@@ -79,10 +86,11 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
 
     @SuppressWarnings("java:S107")
     ProtocolConnector(final ClientSessionOpenerUseCase opener, final StatementForwarderUseCase forwarder,
-            final WireProtocolServer protocol, final SSLContext clientTls, final SSLContext referenceTls,
+            final ProtocolGatewayStatements gatewayStatements, final WireProtocolServer protocol, final SSLContext clientTls, final SSLContext referenceTls,
             final int port, final Timeouts timeouts) {
         this.opener = opener;
         this.forwarder = forwarder;
+        this.gatewayStatements = gatewayStatements;
         this.protocol = protocol;
         this.clientTls = clientTls;
         this.referenceTls = referenceTls;
@@ -162,6 +170,17 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
     @Override
     public Optional<String> refusal(final String statement, final String sessionSchema, final String reference) {
         return this.forwarder.admit(statement, new ClientSession(reference, sessionSchema));
+    }
+
+    @Override
+    public Optional<List<String>> describeGatewayStatement(final String statement) {
+        return this.gatewayStatements.describe(statement);
+    }
+
+    @Override
+    public Optional<GatewayAnswer> gatewayStatement(final String statement, final String sessionSchema,
+            final String reference, final ClientSessionAccess session) {
+        return this.gatewayStatements.answer(statement, new ClientSession(reference, sessionSchema), session);
     }
 
     private static ReferenceEndpoint endpoint(final ReferenceDatabase reference) {

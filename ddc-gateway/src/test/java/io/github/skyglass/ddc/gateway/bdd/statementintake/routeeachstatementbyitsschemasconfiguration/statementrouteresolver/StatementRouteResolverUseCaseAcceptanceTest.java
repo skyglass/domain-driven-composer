@@ -38,9 +38,9 @@ public class StatementRouteResolverUseCaseAcceptanceTest {
         this.fixture.configure(schema, mode, reference);
     }
 
-    @Given("Rewind Bank's DBA configures its schemas:")
-    public void rewindBanksDbaConfiguresItsSchemas(final DataTable schemas) {
-        schemas.asMaps().forEach(row -> this.fixture.configure(row.get("schema"), row.get("mode"), row.get("reference")));
+    @Given("Rewind Bank's DBA declares its schemas with SQL through the gateway on reference {string}, instead of the configurations above:")
+    public void rewindBanksDbaDeclaresItsSchemas(final String reference, final DataTable schemas) {
+        schemas.asMaps().forEach(row -> this.fixture.declare(reference, row.get("schema"), row.get("statement")));
     }
 
     @Given("a session on schema {string} routed {string} through to reference {string}")

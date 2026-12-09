@@ -31,15 +31,20 @@ import org.junit.jupiter.api.Test;
 
 import io.github.skyglass.ddc.database.spi.ConnectionOpening;
 import io.github.skyglass.ddc.database.spi.ConnectionOpening.Step;
+import io.github.skyglass.ddc.database.spi.GatewayAnswer;
 import io.github.skyglass.ddc.database.spi.ProtocolSession;
 import io.github.skyglass.ddc.database.spi.ProtocolStreams;
 import io.github.skyglass.ddc.database.spi.ReferenceEndpoint;
 import io.github.skyglass.ddc.database.spi.WireProtocolServer;
 import io.github.skyglass.ddc.gateway.Secret;
 import io.github.skyglass.ddc.gateway.SecretStore;
+import io.github.skyglass.ddc.gateway.intake.application.port.GatewayStatementParser;
 import io.github.skyglass.ddc.gateway.intake.application.service.ClientSessionOpenerUseCase;
+import io.github.skyglass.ddc.gateway.intake.application.service.SchemaDeclarerUseCase;
+import io.github.skyglass.ddc.gateway.intake.application.service.SchemaListerUseCase;
 import io.github.skyglass.ddc.gateway.intake.application.service.StatementForwarderUseCase;
 import io.github.skyglass.ddc.gateway.intake.domain.ClientSession;
+import io.github.skyglass.ddc.gateway.intake.domain.GatewayStatement;
 import io.github.skyglass.ddc.gateway.intake.domain.ReferenceDatabase;
 import io.github.skyglass.ddc.testsupport.TestCertificateAuthority;
 
@@ -53,6 +58,9 @@ class ProtocolConnectorTest {
 
     private final ClientSessionOpenerUseCase opener = mock(ClientSessionOpenerUseCase.class);
     private final StatementForwarderUseCase forwarder = mock(StatementForwarderUseCase.class);
+    private final GatewayStatementParser parser = mock(GatewayStatementParser.class);
+    private final SchemaDeclarerUseCase declarer = mock(SchemaDeclarerUseCase.class);
+    private final SchemaListerUseCase lister = mock(SchemaListerUseCase.class);
     private Server server;
     private ProtocolConnector connector;
 
@@ -107,7 +115,8 @@ class ProtocolConnectorTest {
     void start() throws Exception {
         final SSLContext tls = ProtocolTls.server(Secret.of(Base64.getMimeEncoder().encodeToString(
                 Files.readAllBytes(AUTHORITY.serverKeystore()))), Secret.of(AUTHORITY.keystorePassword()));
-        this.connector = new ProtocolConnector(this.opener, this.forwarder, new TwoByteProtocol(), tls, tls, 0,
+        this.connector = new ProtocolConnector(this.opener, this.forwarder,
+                new ProtocolGatewayStatements(this.parser, this.declarer, this.lister), new TwoByteProtocol(), tls, tls, 0,
                 new ProtocolConnector.Timeouts(Duration.ofSeconds(3), Duration.ofSeconds(30)));
         this.server = new Server();
         this.connector.customize(this.server);
@@ -234,7 +243,8 @@ class ProtocolConnectorTest {
         when(secrets.read(any())).thenReturn(
                 Secret.of(Base64.getMimeEncoder().encodeToString(Files.readAllBytes(AUTHORITY.serverKeystore()))),
                 Secret.of(AUTHORITY.keystorePassword()), Secret.of(Files.readString(AUTHORITY.caCertificate())));
-        final ProtocolConnector configured = new ProtocolConnector(this.opener, this.forwarder, secrets, "postgresql",
+        final ProtocolConnector configured = new ProtocolConnector(this.opener, this.forwarder, this.parser,
+                this.declarer, this.lister, secrets, "postgresql",
                 0, "env:KEYSTORE", "env:KEYSTORE_PASSWORD", "env:UPSTREAM_TRUST", Duration.ofSeconds(4),
                 Duration.ofMinutes(5));
         assertThat(configured.loginTimeout()).isEqualTo(Duration.ofSeconds(4));
@@ -256,6 +266,16 @@ class ProtocolConnectorTest {
         assertThat(this.connector.referenceTls()).isNotNull();
         assertThat(this.connector.loginTimeout()).isEqualTo(Duration.ofSeconds(3));
         assertThat(this.connector.threads()).isNotNull();
+    }
+
+    @Test
+    void answersTheGatewaysStatementsWithTheSchemaLister() {
+        when(this.parser.mayBeGatewayStatement("SHOW GATEWAY SCHEMAS")).thenReturn(true);
+        when(this.parser.parse("SHOW GATEWAY SCHEMAS")).thenReturn(Optional.of(new GatewayStatement.ListDeclarations()));
+        assertThat(this.connector.describeGatewayStatement("SHOW GATEWAY SCHEMAS"))
+                .contains(ProtocolGatewayStatements.COLUMNS);
+        assertThat(this.connector.gatewayStatement("SHOW GATEWAY SCHEMAS", "public", "rewind-bank", null))
+                .contains(new GatewayAnswer.Rows(ProtocolGatewayStatements.COLUMNS, List.of(), "SHOW"));
     }
 
     private static SSLSocket handshake(final Socket plain, final boolean offerApplicationProtocol) throws IOException {

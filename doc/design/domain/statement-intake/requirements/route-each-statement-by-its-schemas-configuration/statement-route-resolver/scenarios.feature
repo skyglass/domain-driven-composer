@@ -73,11 +73,11 @@ Feature: statement-route-resolver
   # Covers: uc~statement-intake.statement-route-resolver~1
   # Needs: at
   Scenario: Route Rewind Bank's statements by its schema configurations
-    Given Rewind Bank's DBA configures its schemas:
-      | schema    | mode         | reference   |
-      | accounts  | PASS_THROUGH | rewind-bank |
-      | transfers | PASS_THROUGH | rewind-bank |
-      | reporting | PASS_THROUGH | rewind-bank |
+    Given Rewind Bank's DBA declares its schemas with SQL through the gateway on reference "rewind-bank", instead of the configurations above:
+      | schema    | statement                       |
+      | accounts  | CREATE GATEWAY SCHEMA accounts  |
+      | transfers | CREATE GATEWAY SCHEMA transfers |
+      | reporting | CREATE GATEWAY SCHEMA reporting |
     When a session on schema "accounts" routes "INSERT INTO transfers.transfer (id, amount) SELECT 't-1', balance FROM account WHERE id = 'acc-42'"
     Then the statement passes through to reference "rewind-bank"
     And the counter "ddc.gateway.statement.route" with route "PASS_THROUGH" and schema "transfers" rose by 1

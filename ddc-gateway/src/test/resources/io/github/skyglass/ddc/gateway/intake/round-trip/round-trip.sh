@@ -23,6 +23,8 @@ psql -X -q "$conninfo" -c 'DROP TABLE IF EXISTS round_trip_psql; CREATE TABLE ro
 feature prepared sh -c "printf '%s\\n' 'INSERT INTO round_trip_psql VALUES (\$1, \$2) \\bind 1 a \\g' | psql -X -A -t '$conninfo'"
 feature pipeline sh -c "printf '%s\n' '\\startpipeline' \"INSERT INTO round_trip_psql VALUES (\\\$1, 'b') \\\\bind 1 \\\\sendpipeline\" \"INSERT INTO round_trip_psql VALUES (\\\$1, 'b') \\\\bind 2 \\\\sendpipeline\" '\\endpipeline' | psql -X -A -t '$conninfo'"
 feature copy sh -c "printf '1\tc\n2\tc\n' | psql -X -A -t '$conninfo' -c 'COPY round_trip_psql (id, v) FROM STDIN'"
+feature gateway-schema psql -X -A -t -v ON_ERROR_STOP=1 "$conninfo" -c 'CREATE GATEWAY SCHEMA rt_psql' \
+    -c 'SHOW GATEWAY SCHEMAS' -c 'DROP GATEWAY SCHEMA rt_psql'
 output=$(sh -c "psql -X -A -t '$conninfo' -c 'SELECT pg_sleep(5)' & pid=\$!; sleep 1; kill -INT \$pid; wait \$pid" 2>&1)
 if echo "$output" | grep -q 'canceling statement'; then
     echo "FEATURE cancel ok cancelled"

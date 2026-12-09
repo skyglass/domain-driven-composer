@@ -6,3 +6,4 @@ rule (ADR-41), run by `DomainClassCucumberTest`.
 | Domain class | Item | Scenarios |
 |---|---|---|
 | [Statement Router Domain Service](statement_router_domain_service.md) | `dom~statement-router-domain-service~1` | [statement_router_domain_service.feature](statement_router_domain_service.feature) |
+| [Schema Declaration Domain Service](schema_declaration_domain_service.md) | `dom~schema-declaration-domain-service~1` | [schema_declaration_domain_service.feature](schema_declaration_domain_service.feature) |

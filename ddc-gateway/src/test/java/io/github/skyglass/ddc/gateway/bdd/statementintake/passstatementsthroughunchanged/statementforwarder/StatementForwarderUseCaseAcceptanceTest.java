@@ -12,6 +12,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 
+import org.springframework.jdbc.core.simple.JdbcClient;
+
 import io.cucumber.java.After;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
@@ -38,8 +40,12 @@ public class StatementForwarderUseCaseAcceptanceTest {
     private String lastSql;
     private boolean created;
 
-    StatementForwarderUseCaseAcceptanceTest(final MeterRegistry registry) {
+    private final JdbcClient jdbc;
+    private boolean declared;
+
+    StatementForwarderUseCaseAcceptanceTest(final MeterRegistry registry, final JdbcClient jdbc) {
         this.registry = registry;
+        this.jdbc = jdbc;
     }
 
     @After
@@ -47,9 +53,20 @@ public class StatementForwarderUseCaseAcceptanceTest {
         if (this.session != null) {
             this.session.close();
         }
+        if (this.declared) {
+            this.jdbc.sql("DELETE FROM ddc.ddc_gateway_schema_audit WHERE schema_name = 'accounts'").update();
+            this.jdbc.sql("DELETE FROM ddc.ddc_gateway_schema WHERE schema_name = 'accounts'").update();
+        }
         if (this.created) {
             this.teller.dropAll();
         }
+    }
+
+    @Given("the DBA declared schema {string} with {string} through the gateway")
+    public void theDbaDeclaredTheSchema(final String schema, final String sql) {
+        assertThat(sql).contains("GATEWAY SCHEMA " + schema);
+        this.declared = true;
+        this.teller.throughTheGatewayAsDba(REWIND_BANK, sql);
     }
 
     @Given("the DBA created role {string} with a password and its grants on schemas {string} and {string}")
