@@ -11,7 +11,28 @@ Feature: aggregate-table-generator
     When the developer builds the application
     Then a migration creates the event table "account_event" partitioned by the time an event is recorded
     And it creates the state table "account_state" with column "balance" of type "numeric(12,2)" and a validity period
+    And it creates the stream table "account_stream" that keeps one version per stream
+    And it creates the idempotency table "account_idempotency"
     And it creates the outbox "account_outbox"
+
+  @id:scn~composition.aggregate-table-generator-maps-every-domain-type-to-a-column-type~1
+  # Covers: req~generate-the-tables-of-an-aggregate~1
+  # Covers: uc~composition.aggregate-table-generator~1
+  Scenario Outline: Map every domain type to a column type of the plugin
+    Given the domain schema of aggregate "account" with field "value" of type "<domain type>"
+    And the database plugin "postgresql" is chosen
+    When the developer builds the application
+    Then the state table "account_state" has column "value" of type "<column type>"
+
+    Examples:
+      | domain type   | column type   |
+      | TEXT          | text          |
+      | INTEGER       | bigint        |
+      | DECIMAL(12,2) | numeric(12,2) |
+      | BOOLEAN       | boolean       |
+      | TIMESTAMP     | timestamptz   |
+      | UUID          | uuid          |
+      | JSON          | jsonb         |
 
   @id:scn~composition.aggregate-table-generator-refuses-a-build-without-a-database-plugin~1
   # Covers: req~generate-the-tables-of-an-aggregate~1
@@ -19,4 +40,4 @@ Feature: aggregate-table-generator
   Scenario: Refuse a build without a database plugin
     Given no database plugin is chosen
     When the developer builds the application
-    Then the build fails with an error that lists the available database plugins
+    Then the build fails with error code "E-COMP-7" that lists the available database plugins

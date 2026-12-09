@@ -76,3 +76,17 @@ versions and steps to reproduce (`document-database-issue`). Entries are `DB-<n>
 * **Reproduce:** `probe.go` of `PostgresqlOpenidLoginProbeIT` without `user=bank_app`.
 * **Workaround:** the connection names the role the subject is mapped to (`user=bank_app`).
 * **Depends on it:** `PostgresqlOpenidLoginProbeIT`, the user guide of token logins.
+
+### DB-7 A partitioned table's unique constraints must contain the partition key (DOCUMENTED)
+
+* **Versions:** PostgreSQL 18 (documented for every version with declarative partitioning); 2026-12-09.
+* **What happens:** ADR-70 assumed a primary key `(stream_id, version)` on an event table partitioned by `recorded_at`.
+  PostgreSQL refuses it: a primary key or unique constraint of a partitioned table must include all partition key
+  columns (`0A000 unique constraint on partitioned table must include all partitioning columns`), so uniqueness holds
+  only within one partition.
+* **Reproduce:** `CREATE TABLE e (stream_id text, version bigint, recorded_at timestamptz, PRIMARY KEY (stream_id,
+  version)) PARTITION BY RANGE (recorded_at);` (`PostgresqlDialectIT`).
+* **Workaround:** the primary key `(stream_id, version, recorded_at)` and an unpartitioned `<aggregate>_stream(stream_id,
+  version)` that every save updates from its expected version in the events' transaction (ADR-70).
+* **Depends on it:** ADR-70, `generate-the-event-state-and-outbox-tables-in-the-dialect-of-a-plugin`,
+  `save-and-load-an-aggregate-with-a-generated-repository`.

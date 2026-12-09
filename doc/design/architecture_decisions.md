@@ -123,7 +123,9 @@ This is the one agreed exception to ADR-77 and ADR-95 (maintainer, 2026-12-07): 
 and the processed marks its idempotency table, not state an aggregate holds. When
 `generate-the-event-state-and-outbox-tables-in-the-dialect-of-a-plugin` generates outboxes, the registry and the
 processed marks move onto the gateway's generated outbox and idempotency table, failed publications become
-`DeadLetter` aggregates (ADR-115), and this decision is superseded.
+`DeadLetter` aggregates (ADR-115), and this decision is superseded, all in
+`retry-failed-events-and-route-them-to-dead-letter-channels`, which has the repositories and the dead-letter channels the
+move needs (maintainer, 2026-12-09).
 
 Status: draft
 
@@ -774,7 +776,7 @@ Covers:
 #### ADR-70: One event table per aggregate type, partitioned by recording time
 `dsn~event-table-layout~1`
 
-`<aggregate>_event(stream_id, version, event_type, event_version, payload json, metadata json, transaction_id, recorded_at, global_position)`, primary key `(stream_id, version)`, natively range-partitioned by `recorded_at`, which makes it the time series. A separate idempotency table keys saves by client key.
+`<aggregate>_event(stream_id, version, event_type, event_version, payload json, metadata json, transaction_id, recorded_at, global_position)`, natively range-partitioned by `recorded_at`, which makes it the time series; its primary key is `(stream_id, version, recorded_at)`, because PostgreSQL requires the partition key in every unique constraint of a partitioned table (DB-7). One version per stream is kept by the unpartitioned `<aggregate>_stream(stream_id, version)`: a save updates its stream's row from the expected version in the events' transaction, or inserts it for a new stream, so two saves of the same version never both commit. A separate idempotency table keys saves by client key. Until partition maintenance exists (`maintain-the-time-partitions-of-event-tables`), the migration creates the partitions of the next 12 months and a default partition (maintainer, 2026-12-09).
 
 Status: proposed
 
