@@ -12,8 +12,9 @@ The user guide grows with each issue and gets a ten-minute path per persona with
 
 ## Describing aggregates with annotations
 
-Annotate an aggregate and its events, and add `ddc-composer` as an annotation processor: every build writes the domain
-schema, `META-INF/ddc/domain-schema.json`, into your jar. Rewind Bank's `Account` (`ddc-demo`):
+Annotate an aggregate and its events, and add `ddc-composer` and a database plugin as annotation processors: every
+build writes the domain schema, `META-INF/ddc/domain-schema.json`, and the migrations of your tables into your jar.
+Rewind Bank's `Account` (`ddc-demo`):
 
 ```xml
 <plugin>
@@ -26,7 +27,15 @@ schema, `META-INF/ddc/domain-schema.json`, into your jar. Rewind Bank's `Account
                 <artifactId>ddc-composer</artifactId>
                 <version>${ddc.version}</version>
             </path>
+            <path>
+                <groupId>io.github.skyglass.ddc</groupId>
+                <artifactId>ddc-database-postgresql</artifactId>
+                <version>${ddc.version}</version>
+            </path>
         </annotationProcessorPaths>
+        <compilerArgs>
+            <arg>-Addc.database=postgresql</arg>
+        </compilerArgs>
     </configuration>
 </plugin>
 ```
@@ -62,6 +71,36 @@ fails the build, reported on that field, with every refusal of the build at once
 
 ```text
 E-COMP-3: The decimal field 'Account.balance' names no precision and scale. Declare them, for example @Field(type = "DECIMAL(12,2)").
+```
+
+### The generated tables
+
+The build also writes one migration per aggregate into `db/migration/ddc/`, numbered by the aggregates' names
+(`V1_1__ddc_account.sql`, `V1_2__ddc_transfer.sql`). You write no DDL. Each migration creates, for PostgreSQL:
+
+| Table | What it holds |
+|---|---|
+| `account_event` | every event, append-only, the only source of truth; partitioned by `recorded_at` by month, with the next 12 months and a default partition |
+| `account_stream` | one row per account with its current version, so two saves of the same version never both commit |
+| `account_state` | every state of every account with its validity period `valid`, one typed column per field (`balance numeric(12,2)`) |
+| `account_idempotency` | the client keys of saves already made |
+| `account_outbox` | the events still to send to their channels |
+
+Domain types become `text`, `bigint`, `numeric(p,s)`, `boolean`, `timestamptz`, `uuid`, and `jsonb`. Run the
+migrations with a Flyway instance of their own, apart from your application's migrations, with
+`locations=classpath:db/migration/ddc` and the history table `table=ddc_schema_history`.
+
+The state tables need the PostgreSQL extension `btree_gist`, which the DBA creates once per database with the roles and
+grants: `CREATE EXTENSION btree_gist;`. Without it, the migration stops before it changes anything:
+
+```text
+E-PG-1: The extension btree_gist, which the state tables' validity periods need, is not installed. Ask the DBA to run 'CREATE EXTENSION btree_gist' in this database, then run the migration again.
+```
+
+A build without a database plugin, or with one that is not on the annotation processor path, writes nothing:
+
+```text
+E-COMP-7: No database plugin of the name '' is on the annotation processor path; available: postgresql. Add a database plugin, such as ddc-database-postgresql, to the annotation processor path and choose it with -Addc.database=<name>.
 ```
 
 ## Running the gateway behind Traefik

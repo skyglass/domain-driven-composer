@@ -17,6 +17,11 @@ The ubiquitous language of the composition bounded context (naming: ADR-23). Act
 | Stream | The ordered events of one aggregate instance. |
 | Expected version | The version of the stream a save is based on; a save whose expected version is not the stream's current version is refused (optimistic concurrency). |
 | Idempotency key | A key of the client that makes a repeated save store nothing new and give the same answer. |
+| Event table | The append-only, time-series table of an aggregate's events (`<aggregate>_event`), the only source of truth, partitioned by the time each event is recorded (ADR-70). |
+| Stream table | The table with one row per stream and its current version (`<aggregate>_stream`), which keeps two saves of the same version from both committing (ADR-70). |
+| Idempotency table | The table of the idempotency keys of saves already made (`<aggregate>_idempotency`). |
+| Database plugin | The module that implements the database SPI for one database, such as `ddc-database-postgresql`, found by its name (`-Addc.database`) on the annotation processor path (ADR-56). |
+| Generated migration | The migration the composer writes per aggregate into `db/migration/ddc/` (`V1_<n>__ddc_<aggregate>.sql`), creating its tables in the dialect of the database plugin. |
 | State table | The table of an aggregate's current state, one typed column per domain field, written in the same transaction as its events, with the validity period of every state for queries as of a time. |
 | Outbox | The table of events waiting for their channels, written in the same transaction as the events. |
 | Upcast | A declared transformation of an older event or command version into the current one, so older clients keep working. |

@@ -692,7 +692,7 @@ Status: draft
 Covers:
 - `constr~database-neutral-core~1`
 
-Needs: utest
+Needs: impl, utest, itest
 
 #### ADR-57: The gateway serves the reference database's wire protocol through its plugin
 `dsn~wire-protocol-through-plugin~1`
@@ -776,12 +776,14 @@ Covers:
 #### ADR-70: One event table per aggregate type, partitioned by recording time
 `dsn~event-table-layout~1`
 
-`<aggregate>_event(stream_id, version, event_type, event_version, payload json, metadata json, transaction_id, recorded_at, global_position)`, natively range-partitioned by `recorded_at`, which makes it the time series; its primary key is `(stream_id, version, recorded_at)`, because PostgreSQL requires the partition key in every unique constraint of a partitioned table (DB-7). One version per stream is kept by the unpartitioned `<aggregate>_stream(stream_id, version)`: a save updates its stream's row from the expected version in the events' transaction, or inserts it for a new stream, so two saves of the same version never both commit. A separate idempotency table keys saves by client key. Until partition maintenance exists (`maintain-the-time-partitions-of-event-tables`), the migration creates the partitions of the next 12 months and a default partition (maintainer, 2026-12-09).
+`<aggregate>_event(stream_id, version, event_type, event_version, payload jsonb, metadata jsonb, transaction_id, recorded_at, global_position)`, natively range-partitioned by `recorded_at`, which makes it the time series; its primary key is `(stream_id, version, recorded_at)`, because PostgreSQL requires the partition key in every unique constraint of a partitioned table (DB-7). One version per stream is kept by the unpartitioned `<aggregate>_stream(stream_id, version)`: a save updates its stream's row from the expected version in the events' transaction, or inserts it for a new stream, so two saves of the same version never both commit. A separate idempotency table keys saves by client key. Until partition maintenance exists (`maintain-the-time-partitions-of-event-tables`), the migration creates the partitions of the next 12 months and a default partition (maintainer, 2026-12-09).
 
-Status: proposed
+Status: draft
 
 Covers:
 - `constr~event-sourcing-integrity~1`
+
+Needs: impl, utest, itest
 
 #### ADR-71: The state is written in the events' transaction
 `dsn~state-in-the-events-transaction~1`

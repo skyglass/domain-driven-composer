@@ -1,4 +1,4 @@
-# Generate the Event, State, and Outbox Tables in the Dialect of a Plugin
+# GH-21 Generate the Event, State, and Outbox Tables in the Dialect of a Plugin
 
 **Milestone:** OS-1
 
@@ -11,9 +11,9 @@ Generate the DDL of every aggregate's tables at build time, in the dialect of th
 * `ddc-database-spi` defines `SqlDialect` with `createTables(AggregateDescriptor)`, the type mapping, and its `ServiceLoader` lookup by `-Addc.database`; a build without it, or with an unknown plugin, is refused with `E-COMP-7`, listing the plugins on the processor path.
 * `ddc-database-postgresql` implements it: `<aggregate>_event` range-partitioned by `recorded_at`, primary key `(stream_id, version, recorded_at)`, with the partitions of the next 12 months and a default partition, and `<aggregate>_stream(stream_id, version)` that keeps one version per stream (ADR-70, DB-7); `<aggregate>_state` with typed columns, `version`, and `valid tstzrange` with an exclusion constraint per identity (ADR-71); `<aggregate>_idempotency`; `<aggregate>_outbox`.
 * Type mapping of the PostgreSQL dialect: `TEXT` `text`, `INTEGER` `bigint`, `DECIMAL(p,s)` `numeric(p,s)`, `BOOLEAN` `boolean`, `TIMESTAMP` `timestamptz`, `UUID` `uuid`, `JSON` `jsonb`.
-* The processor writes `db/migration/ddc/V<n>__ddc_<aggregate>.sql` in a Flyway location of its own, with its own history table, so it never collides with the application's migrations; `<n>` is 1 until the domain schema has versions (`evolve-the-domain-model-without-breaking-older-clients`).
+* The processor writes one migration per aggregate, `db/migration/ddc/V1_<n>__ddc_<aggregate>.sql`, numbered in the order of the aggregates' names (maintainer, 2026-12-09: a shared `V1` would collide), in a Flyway location of its own, with its own history table, so it never collides with the application's migrations; versions beyond `V1` come when the domain schema has versions (`evolve-the-domain-model-without-breaking-older-clients`).
 * The exclusion constraint needs `btree_gist`, which the DBA creates with the roles and grants (ADR-58); the migration checks it and refuses with a message that names the statement the DBA runs. The test's DBA fixture creates it.
-* The Rewind Bank demo and the user guide's example add `-Addc.database=postgresql` and the plugin to the annotation processor path.
+* The Rewind Bank demo and the user guide's example add `-Addc.database=postgresql` and the plugin to the annotation processor path; the demo annotates `Transfer` and `TransferRequested` as Rewind Bank's model describes them, so its demo slice has both aggregates.
 
 ## Dependencies
 
@@ -33,19 +33,27 @@ Generate the DDL of every aggregate's tables at build time, in the dialect of th
 
 ## Tasks
 
-- [ ] Write `SqlDialect` and the PostgreSQL dialect.
-- [ ] Generate the migration.
-- [ ] Write the tests and promote ADR-70 to `draft` (ADR-56 is `draft` already); record DB-7 with its reproduction in
+- [x] Write `SqlDialect` and the PostgreSQL dialect.
+- [x] Generate the migration.
+- [x] Write the tests and promote ADR-70 to `draft` (ADR-56 is `draft` already); record DB-7 with its reproduction in
       `PostgresqlDialectIT`.
-- [ ] Add `-Addc.database=postgresql` to the demo and the user guide.
-- [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [x] Add `-Addc.database=postgresql` to the demo and the user guide.
+- [x] Run the product discovery review before committing a visible change.
+- [x] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 
 ## Trace Targets
 
 * req~generate-the-tables-of-an-aggregate~1
 * dsn~database-plugins-behind-spi~1
 * dsn~event-table-layout~1
+
+## Acceptance Evidence
+
+| Acceptance criterion | Evidence | Status |
+|---|---|---|
+| The scenarios of `aggregate-table-generator` pass | `ComposerCucumberIT`, 12 scenarios with the three of `aggregate-table-generator` (the type mapping as 7 examples), `[at]` tags on `AggregateTableGeneratorUseCaseAcceptanceTest`, passed on 2026-12-09; `AggregateTableGeneratorUseCaseTest`, `DatabasePluginsTest` (`E-COMP-7`), `FilerMigrationWriterTest`, and `PostgresqlDialectTest` passed; `scripts/local-ci.sh --affected --sonar` and its recheck passed: 94.1% unit coverage of the 12 changed classes, Sonar without issues or hotspots, Grype clean | Verified |
+| The generated migration runs on the shared PostgreSQL container (`PostgresqlDialectIT`) | `PostgresqlDialectIT`, 4 tests on the shared container: 12 monthly partitions and a default one, one version per stream, no overlapping states, the idempotency table and outbox, `E-PG-1` without `btree_gist`, and DB-7 reproduced; `[itest -> dsn~event-table-layout~1]` (ADR-70 now `draft`) and `[itest -> dsn~database-plugins-behind-spi~1]`; passed on 2026-12-09 | Verified |
+| The demo slice's documents or generated artifacts exist and are traced | `ddc-demo` builds with the PostgreSQL plugin and `-Addc.database=postgresql`, and annotates `Transfer` and `TransferRequested`; `RewindBankTablesIT` (`[itest -> dsn~database-plugins-behind-spi~1]`) finds `V1_1__ddc_account.sql` and `V1_2__ddc_transfer.sql` with `account_event`, `account_state`, `transfer_event`, and their outboxes in the jar; passed on 2026-12-09 | Verified |
 
 ## Planning Audit
 

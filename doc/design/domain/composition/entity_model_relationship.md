@@ -27,5 +27,8 @@ erDiagram
 ```
 
 The domain schema compiler draws these relationships (`describe-aggregates-with-annotations-and-compile-a-domain-schema`);
-an event descriptor names the aggregate that records it. Upcasts and the schema's version come with
+an event descriptor names the aggregate that records it. The aggregate table generator turns each aggregate descriptor
+into one generated migration of its event, stream, state, idempotency, and outbox tables, in the dialect of the database
+plugin (`generate-the-event-state-and-outbox-tables-in-the-dialect-of-a-plugin`); the tables are the plugin's, not
+entities of this model. Upcasts and the schema's version come with
 `evolve-the-domain-model-without-breaking-older-clients`.

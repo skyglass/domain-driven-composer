@@ -11,6 +11,8 @@
   secret reference, from Vault or a mounted file, for every new connection, so a rotated password needs no restart.
 * Developers annotate their aggregates and events, and every build writes the domain schema into their jar, refusing a
   field it cannot store with an error code that names the field.
+* Every build also generates each aggregate's event, stream, state, idempotency, and outbox tables as a migration in
+  the dialect of the chosen database plugin, PostgreSQL first, so developers write no DDL.
 
 ## Documentation
 
@@ -20,6 +22,7 @@
 * GH-6: Register Background Jobs and Purge Old Records
 * GH-8: Read Every Secret Through Secret References from Vault
 * GH-19: Describe Aggregates with Annotations and Compile a Domain Schema
+* GH-21: Generate the Event, State, and Outbox Tables in the Dialect of a Plugin
 
 ## Refactorings
 
