@@ -829,7 +829,10 @@ How the gateway treats a schema is declared only with SQL statements of the gate
 (ADR-66): `CREATE GATEWAY SCHEMA` (pass-through on a named reference database), `CREATE BUFFERED SCHEMA`, `CREATE
 REPLICABLE SCHEMA`, and `CREATE EXCLUSIVE REPLICABLE VIRTUAL SCHEMA`, with their `ALTER` and `DROP`. No file or
 property of the release declares a schema; an undeclared schema passes through to the default reference. Only the
-schema's owner or the DBA may declare it, as PostgreSQL's grants decide for the session's own role; each declaration is
+schema's owner or the DBA may declare it, as PostgreSQL decides in the client's own session (`pg_has_role` on the
+schema's owner: the owner, a member of its owner role, or a superuser); a schema that does not exist yet is created in
+that session, so its grants decide; a declaration names the session's own reference and runs outside a transaction
+(maintainer, 2026-12-09, gap review of `declare-gateway-schemas-with-sql`, as the reference project does); each declaration is
 a row of `ddc_gateway_schema` with its audit row until phase 3 moves it onto the schema-declaration aggregate (ADR-77), and
 tests and Rewind Bank declare their schemas in their fixtures (maintainer, 2026-12-08, confirming the review of the
 reference setup; 2026-12-09, phase 1 of the build order).
@@ -1731,7 +1734,12 @@ Covers:
 #### ADR-66: An ANTLR grammar recognises the extension statements, everything else passes through
 `dsn~antlr-grammar-for-extension-statements~1`
 
-From the milestone that adds gateway-side event-sourcing syntax (for example `SELECT ... AS OF TIMESTAMP`), a small grammar recognises only those statements and rewrites them through the dialect; any other text is passed through unparsed.
+The gateway's own ANTLR grammar, outside any database plugin, recognises only the gateway's statements, first the schema
+declarations of ADR-173 (`CREATE GATEWAY SCHEMA`, `DROP GATEWAY SCHEMA`, `SHOW GATEWAY SCHEMAS`), later the
+event-sourcing syntax (for example `SELECT ... AS OF TIMESTAMP`), which it rewrites through the dialect; any other text
+is passed through unparsed. The plugin hands each statement of its protocol to the gateway (`ProtocolSession`) and
+writes the gateway's database-neutral answer in the database's own format, so a gateway statement never reaches the
+database (maintainer, 2026-12-09, gap review of `declare-gateway-schemas-with-sql`).
 
 Status: proposed
 

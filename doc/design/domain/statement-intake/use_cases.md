@@ -12,6 +12,8 @@ The use cases of the statement intake bounded context ([model](model.md)), with 
 | [Statement Intake](model.md) (`intake`) | `intake` | `statement-router` | Client application, Analyst |
 | [Statement Intake](model.md) (`intake`) | `intake` | `statement-route-resolver` | Client application, Analyst |
 | [Statement Intake](model.md) (`intake`) | `intake` | `client-session-opener` | Client application |
+| [Statement Intake](model.md) (`intake`) | `intake` | `schema-declarer` | DBA |
+| [Statement Intake](model.md) (`intake`) | `intake` | `schema-lister` | DBA, Client application |
 
 ## Use Case Items
 
@@ -116,5 +118,30 @@ Covers:
 - `bp~build-and-run-an-event-sourced-application~1`
 - `act~client-application~1`
 - `act~analyst~1`
+
+Needs: scn
+
+### schema-declarer
+
+`uc~statement-intake.schema-declarer~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~dba~1`
+
+Needs: scn
+
+### schema-lister
+
+`uc~statement-intake.schema-lister~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~dba~1`
+- `act~client-application~1`
 
 Needs: scn

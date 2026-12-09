@@ -233,3 +233,23 @@ store rotation, and the `gateway` channel-binding mode move to the new 012.5
 `serve-the-postgresql-protocol-through-traefik-and-drain-it`, after 013; `FreshDatabaseSetup` and the managed-PostgreSQL
 settings move to 013.4; a canary test keeps secrets in statements out of every output, and one conformance corpus runs
 directly and through the gateway, with the user guide's page "Works exactly as with PostgreSQL".
+
+## Decided: the gap review of `declare-gateway-schemas-with-sql` (2026-12-09)
+
+The maintainer confirmed all nine findings of the gap review of issue 012.1 (GH-29), answered from the reference
+project's implementation where it had one:
+
+* G1: the gateway's own ANTLR grammar recognizes its statements (ADR-66, promoted by this issue); the plugin hands each
+  simple query and `Parse` to `ProtocolSession.gatewayStatement` and answers in PostgreSQL's format, in the simple and
+  the extended protocol.
+* G2: the owner or the DBA, decided in the client's own session with `pg_has_role(current_user, nspowner, 'MEMBER')`;
+  a refusal answers `42501`.
+* G3: a schema that does not exist yet is created in the client's own session.
+* G4: a gateway statement inside a transaction is refused with `25001`.
+* G5: `AT` names the session's own reference, or is left out.
+* G6: migration `V4` makes the audit's `mode_after` and `reference_after` nullable, so a drop is audited.
+* G7: a second declaration is refused with `42710`, a drop of an undeclared schema with `3F000`.
+* G8: only pass-through declarations become SQL; `BUFFERED` and `REPLICABLE` declarations stay fixture rows until their
+  issues, as the reference project did.
+* G9: `SHOW GATEWAY SCHEMAS` answers `schema`, `mode`, `reference`, `declared_by`, and `declared_at`; the requirement
+  `req~declare-each-schemas-configuration~1` has the use cases `schema-declarer` and `schema-lister`.
