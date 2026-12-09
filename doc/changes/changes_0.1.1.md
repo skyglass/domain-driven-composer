@@ -24,6 +24,7 @@
 * GH-19: Describe Aggregates with Annotations and Compile a Domain Schema
 * GH-21: Generate the Event, State, and Outbox Tables in the Dialect of a Plugin
 * GH-25: Declare Each Schema's Configuration and Route Statements by It
+* GH-27: Pass PostgreSQL Statements Through with the Client's Own Login
 
 ## Refactorings
 

@@ -1,4 +1,4 @@
-# Pass PostgreSQL Statements Through with the Client's Own Login
+# GH-27 Pass PostgreSQL Statements Through with the Client's Own Login
 
 **Milestone:** OS-1
 
@@ -90,7 +90,7 @@ in `save-and-load-an-aggregate-with-a-generated-repository`.
 - [x] Promote ADR-57, ADR-58, and ADR-161 to `draft`.
 - [x] Add `DatabaseLoginTimeoutArchitectureTest`: every connection to PostgreSQL is opened by the one class that sets
       its login timeout, so a login never hangs on an unreachable database (maintainer, 2026-12-07).
-- [ ] Run the product discovery review before committing a visible change.
+- [x] Run the product discovery review before committing a visible change.
 - [x] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 
 ## Acceptance Evidence
