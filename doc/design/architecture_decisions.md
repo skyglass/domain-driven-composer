@@ -1186,10 +1186,17 @@ for what cannot be reverted).
 * **Guarantees:** every revert, compensation, and new step is a step of ADR-162 and ADR-171, at least once and once in
   effect, with keys derived from the re-run and the step; one instance handles one thing at a time (ADR-111), and an
   event that arrives during its re-run waits in its mailbox.
-* **Release:** the version ships inactive; a preview computes, for every running instance, what is kept, reverted,
-  compensated, and newly run, and which instance meets an irreversible step or a refused revert; `DefinitionActivated`
-  then starts the upgrades and re-runs, each audited. The instance's own stream says which version handles an event, and
-  a node that does not know an instance's version yet does not acknowledge its event.
+* **One release, drained and replayed:** the new version ships inactive in one release with the old one; a preview
+  computes, for every running instance, what is kept, reverted, compensated, and newly run, and which instance meets an
+  irreversible step or a refused revert. Once every node runs the release, `DefinitionActivated` drains every running
+  instance out of the old version (its steps reverted or compensated back to the beginning of its process) and replays
+  it in the new one, each audited. An operator view counts the instances still in the old version; when it reaches
+  zero, the old definition can no longer start or hold an instance, and its appliers stay, so its history still
+  replays and travels back in time. A process change needs no expanding and contracting releases (maintainer,
+  2026-12-09); expand and contract stays for the contracts between separately deployed parts: commands another context
+  must accept first, events and fields other clients read (ADR-73), and outside systems. The instance's own stream says
+  which version handles an event, and a node that does not know an instance's version yet does not acknowledge its
+  event.
 * **Corrections:** changing a decision already made is a re-run of the selected instances, completed ones included,
   under the same mechanism (`correct-the-decisions-of-running-business-processes`).
 
@@ -1197,7 +1204,7 @@ Considered alternatives:
 
 1. Draining each old version until no instance runs it: one long-running order would hold every later change back.
 2. Only non-breaking versions, with every breaking change split into an expanding and a contracting version: safe, but
-   every change pays two releases and a wait; the split stays possible when reverts are unwanted.
+   every change pays two releases and a wait, which draining and replaying every instance makes unnecessary.
 3. Reverting every step and running everything again: needless effects and resends where the new version does the same.
 
 Status: proposed

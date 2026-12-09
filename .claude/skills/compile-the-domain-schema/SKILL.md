@@ -23,7 +23,7 @@ When the context is deployed, compare the new schema with the one of the deploye
 |---|---|---|
 | new aggregate, event, channel, or optional field with a default | compatible | step 4 only |
 | new event version, retyped or removed field | needs an upcast (ADR-73) | step 4, then `upgrade-a-deployed-domain-model` |
-| changed process: a step, branch, route, or condition | needs a new process version (ADR-174) | `upgrade-a-deployed-domain-model` |
+| changed process: a step, branch, route, or condition | needs a new process version, drained and replayed in one release (ADR-174) | `upgrade-a-deployed-domain-model` |
 | removed aggregate, event, or channel still in stored events | refused | expand first, contract in a later release |
 
 ## Report
