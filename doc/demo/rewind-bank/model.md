@@ -36,7 +36,7 @@ row into a `Deposit` command keyed by the feed's message ID (ADR-124, ADR-117).
 |---|---|---|---|---|
 | `OpenAccount` | `Account` (creates) | `accountId`, `owner` | `AccountOpened` | |
 | `Deposit` | `Account` | `accountId`, `amount` | `MoneyDeposited` | `account-refuses-a-non-positive-amount` |
-| `Withdraw` | `Account` | `accountId`, `amount` | `MoneyWithdrawn` | `account-never-goes-below-zero` |
+| `Withdraw` | `Account` | `accountId`, `amount` | `MoneyWithdrawn`, `FeeCharged` | `account-never-goes-below-zero` |
 | `CreditInterest` | `Account` | `accountId`, `ratePercent` | `InterestCredited` | `account-credits-interest-on-its-current-balance` |
 | `ApproveOverdraft` | `Account` | `accountId`, `limit` | `OverdraftApproved` | |
 | `ReverseWithdrawal` | `Account` | `accountId`, `withdrawalVersion` | `WithdrawalReversed` | |
@@ -53,6 +53,7 @@ row into a `Deposit` command keyed by the feed's message ID (ADR-124, ADR-117).
 | `AccountOpened` | 1 | `ledger` |
 | `MoneyDeposited` | 1, 2 (adds `currency`; upcaster defaults to `EUR`) | `ledger` |
 | `MoneyWithdrawn` | 1, 2 (adds `currency`) | `ledger` |
+| `FeeCharged` | 1 | `ledger` |
 | `InterestCredited` | 1 | `ledger` |
 | `OverdraftApproved`, `WithdrawalReversed` | 1 | `ledger` |
 | `CardIssued`, `CardBlocked` | 1 | `cards` |
