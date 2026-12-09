@@ -11,11 +11,11 @@ Make the replicated event log tamper-evident: every journal entry carries a chec
 * `SqlDialect.canonicalRow` gives the canonical text of a row; `TransactionChecksum` is SHA-256 over the previous checksum and the transaction's canonical rows in key order (ADR-80).
 * The subscriber computes the checksum in the apply transaction and stops at the first difference, with the entry and the differing rows; the reference and its clients are not affected.
 * An unreachable subscriber does not delay saves; it catches up in order.
+* **Phase 2 of the build order** (maintainer, 2026-12-09): no dependency on `detect-state-changes-by-a-hashdiff-of-each-state-row`, which come with event sourcing in phase 3; the checksum covers each transaction of the log and the rows it changed, without the state rows of event sourcing.
 
 ## Dependencies
 
 * `replicate-a-replicable-schema-to-a-subscriber-database`
-* `detect-state-changes-by-a-hashdiff-of-each-state-row`
 
 ## Demo Slice (Rewind Bank)
 
