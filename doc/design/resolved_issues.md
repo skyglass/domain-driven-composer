@@ -279,5 +279,10 @@ documentation and system-architecture article. Not read, because their hosts ref
   DuckDB engine), PostgreSQL extensions such as pg_lake (not database-neutral), Apache Paimon (merges for upserts the
   history does not need), KurrentDB archiving (a license key, a separate server), Kafka, Redpanda, or Pulsar tiered
   storage and InfluxDB 3 (separate clusters without a transaction with the state).
+* **Iceberg after OS-1 (maintainer, 2026-12-09, option B):** Iceberg serves the long-term history and its readers
+  (cheap storage, analytics engines, time travel, maintenance), not the write path; the demos of OS-1 need no more
+  history than PostgreSQL keeps, so `keep-each-aggregates-event-history-in-s3-compatible-object-storage` and
+  `keep-the-transaction-log-in-iceberg-format` move to OS-2, the Iceberg probe moves into the latter, and OS-1 keeps the
+  whole history in PostgreSQL's time-partitioned, append-only, bitemporal event tables.
 * Not pursued: persisting within seconds as small files (the hot window keeps running processes on PostgreSQL), and
   deduplicating at query time (the unique key on stream and version refuses duplicates when they are written).

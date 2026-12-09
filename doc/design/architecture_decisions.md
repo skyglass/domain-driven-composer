@@ -1391,6 +1391,9 @@ patterns of the time-series database, dont reinvent the wheel"):
 * **One history:** the hot partitions and the files are one log: positions and checksums continue across them, and a
   reader of a range merges both. Every event is bitemporal: its valid time (business time) and its transaction time
   (recorded time); corrections (ADR-74) and process upgrades (ADR-174) are appended facts with a later transaction time.
+* **After OS-1** (maintainer, 2026-12-09, option B: "confirm b"): OS-1 keeps the whole history in the time-partitioned event table in
+  PostgreSQL; the Iceberg tier comes with `keep-each-aggregates-event-history-in-s3-compatible-object-storage` and
+  changes no API, query, or data model.
 * **PostgreSQL can be rebuilt** from the files and the hot partitions; the hot window is a setting (default 7 days) so
   that running processes, their rewinds, and their replays stay on the hot partitions.
 
@@ -1981,7 +1984,8 @@ gateway's `replication` module, on the storage port of ADR-155 (maintainer, 2026
   optimistic commit against the snapshot it expected. The proprietary format holds the recent batches; once every
   database applied a batch and it is in the Iceberg table, it is removed. Iceberg's built-in maintenance (rewriting
   small data files, expiring snapshots, removing orphan files) keeps the logs small, run by a leader-only job; no
-  maintenance of our own.
+  maintenance of our own. The Iceberg tier comes after OS-1 (`keep-the-transaction-log-in-iceberg-format`) (maintainer, 2026-12-09, option B: "confirm b");
+  in OS-1 the proprietary log keeps every batch.
 * **PostgreSQL adapters of both formats** read the entries and apply them to a PostgreSQL database, each with its
   processed position in the same transaction (ADR-118) and the checksum verified (ADR-80). They form the module
   `ddc-database-postgresql-transaction-logs`, part of the PostgreSQL provider's distribution and kept as a separate Maven module for now.
