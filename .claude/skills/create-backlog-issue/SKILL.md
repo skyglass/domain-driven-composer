@@ -20,6 +20,9 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
 
 ## Steps
 
+**Reference project:** Synchronize the backlog plan with the reference project's implemented issues first (`follow-the-reference-project`), and answer
+design questions from its implementation before asking the maintainer.
+
 1. Run `manage-issues` "create" with the description: write
    `doc/backlog/<NNN>-<slug>.md`, with `<NNN>` one higher than the highest
    backlog number, and all its sections derived from the requirements and

@@ -22,6 +22,9 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
 
 ## Steps
 
+**Reference project:** Synchronize the backlog plan with the reference project's implemented issues first (`follow-the-reference-project`), and answer
+design questions from its implementation before asking the maintainer.
+
 1. Find the changeset in `doc/backlog/` by backlog number or slug (the
    lowest number is the next issue). Check that every issue under Dependencies is done; if
    not, list the missing ones and ask whether to continue.

@@ -1289,6 +1289,26 @@ Status: proposed
 Covers:
 - `constr~predictable-public-api~1`
 
+#### ADR-178: The PostgreSQL plugin's own ANTLR grammar analyzes statements behind a database-neutral port
+`dsn~postgresql-grammar-behind-a-statement-analyzer~1`
+
+Each database plugin analyzes the statements of its dialect with its own ANTLR grammar, behind the port
+`StatementAnalyzer` of `ddc-database-spi`, which answers the schemas and tables a statement names. The grammar covers the
+forms the gateway acts on and grows issue by issue, the extension statements of ADR-66 included; a statement outside it is `UNRECOGNIZED` and passes through, so the
+analysis is conservative by construction (maintainer, 2026-12-09, after the reference project's grammar).
+
+Considered alternatives:
+
+1. A complete third-party PostgreSQL grammar: wider at once, but thousands of rules nobody here reviewed, and a large,
+   slow generated parser.
+2. A library parser or PostgreSQL's own parser in C: less work or exact syntax, but no extension statements in the same
+   grammar, or a native library per platform.
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
+
 #### ADR-163: Security requirements and threats are a traced assessment of nine documents
 `dsn~security-assessment-documents~1`
 

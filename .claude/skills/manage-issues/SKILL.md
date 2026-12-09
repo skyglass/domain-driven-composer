@@ -168,6 +168,9 @@ section before the next pull request continues.
 
 ## review for gaps
 
+**Always first:** Synchronize the backlog plan with the reference project's implemented issues first (`follow-the-reference-project`), and answer
+design questions from its implementation before asking the maintainer.
+
 The user is not an expert in every area and relies on the review to bring
 up what nobody asked for (for example idempotency keys for safe retries,
 which were missing until the user asked for them). The review looks for two

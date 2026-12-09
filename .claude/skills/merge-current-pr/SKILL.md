@@ -10,6 +10,9 @@ performs the GitHub merge; this workflow prepares and verifies it.
 
 ## Start and finish
 
+**Reference project:** Synchronize the backlog plan with the reference project's implemented issues first (`follow-the-reference-project`), and answer
+design questions from its implementation before asking the maintainer.
+
 Start from the facts: run `scripts/workflow-state.py` and use its JSON
 (branch, issue and changeset, open tasks, planning audit, acceptance
 evidence, previous merge, next backlog issue, recommendation) instead of

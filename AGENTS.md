@@ -12,8 +12,9 @@ The foundation comes first, and everything else builds on it; all three phases a
 2. replicable virtual schemas that replicate through a transaction log;
 3. event sourcing on top: the composer's annotations, generated repositories, and generated SQL.
 
-Follow the reference project's progress before planning (`follow-the-reference-project`), and never write its name or
-location anywhere in the repository. Until phase 3, the gateway keeps its configuration in plain SQL tables, and the
+Always synchronize the backlog plan with the reference project's implemented issues before planning, and answer design
+questions from its implementation before asking (`follow-the-reference-project`); never write its name or location
+anywhere in the repository. Until phase 3, the gateway keeps its configuration in plain SQL tables, and the
 rule below against hand-written tables for aggregate state waits for phase 3, when the configuration moves onto
 composer aggregates (ADR-77).
 

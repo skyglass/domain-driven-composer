@@ -35,6 +35,9 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
 
 ## Steps
 
+**Reference project:** Synchronize the backlog plan with the reference project's implemented issues first (`follow-the-reference-project`), and answer
+design questions from its implementation before asking the maintainer.
+
 1. **Find the changeset** `doc/backlog/<NNN>-<slug>.md` by backlog number or
    slug. Check its Dependencies as in `implement-issue` step 1.
 2. **Create the GitHub issue**, unless the user names an existing one:
