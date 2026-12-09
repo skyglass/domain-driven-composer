@@ -10,11 +10,14 @@ Let the event processors of a client application handle events in global order f
 
 * `ddc-client` gets `EventProcessor`: it reads the event tables by global position, calls the `@EventHandler` methods, and stores its position as an event-sourced aggregate of the application (a generated table).
 * `reset()` calls the `@ResetHandler` methods and replays from position 0; `replay(upTo)` stops at a time (ADR-81).
+* `ddc-client` gets the `CommandGateway`: it loads the target aggregate, runs its command handler, and saves it with
+  its repository (ADR-81; moved from `save-and-load-an-aggregate-with-a-generated-repository`, maintainer, 2026-12-09).
 * Work is split into segments by stream hash, claimed with an expiring claim in the database, so several application instances process in parallel (ADR-87).
 
 ## Dependencies
 
 * `keep-events-as-the-only-source-of-truth`
+* `save-and-load-an-aggregate-with-a-generated-repository`
 
 ## Demo Slice (Rewind Bank)
 
@@ -23,11 +26,13 @@ Let the event processors of a client application handle events in global order f
 ## Acceptance Criteria
 
 * The scenarios of `event-processor-replayer` pass.
+* A command sent through the `CommandGateway` loads its aggregate, runs its handler, and saves its events once, also
+  when it is sent twice with the same idempotency key.
 * The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks
 
-- [ ] Write the processor and its tests.
+- [ ] Write the processor, the `CommandGateway`, and their tests.
 - [ ] Promote ADR-81 to `draft`.
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.

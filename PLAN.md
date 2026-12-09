@@ -22,18 +22,28 @@ its test level (`doc/design/testing_strategy.md`). The OS-1 story ends with dead
 
 ## Delivery sequence
 
-**Next issues:** `save-and-load-an-aggregate-with-a-generated-repository`, `declare-each-schemas-configuration-and-route-statements-by-it`, `pass-postgresql-statements-through-with-the-clients-own-login`, `define-a-pluggable-database-provider-spi`, `serve-the-gateways-database-neutral-protocol-over-websocket`, `connect-with-the-jdbc-driver`, `write-the-threat-model`, `define-degraded-operation-when-a-dependency-is-unavailable`, `build-the-rest-api-foundation-with-problem-details`, `secure-the-administration-api-with-keycloak-roles`, `accept-any-openid-connect-provider`, `prove-http2-through-traefik-on-jetty`, `rotate-secrets-and-keys-without-a-restart`, `run-scheduled-jobs-on-the-leader-only`, `check-the-provided-grants-at-readiness-and-report-health`, `log-in-with-an-openid-token-through-the-postgresql-protocol`, `authorize-clients-with-keycloak-roles-and-postgresql-grants`, `return-database-administration-to-the-dba-with-fixtures`, `prove-that-logical-decoding-reveals-every-change-of-a-postgresql-table`, `log-the-gateways-own-users-in-with-tokens-and-guide-the-cutover`, `probe-transaction-logs-in-object-storage`, `create-an-exclusive-replicable-virtual-schema-based-on-iceberg`, `create-an-exclusive-replicable-virtual-schema-based-on-a-postgresql-schema`, `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`, `route-reads-and-run-the-exclusive-replicable-virtual-schema-demo`, `keep-the-transaction-log-in-iceberg-format`
+**Next issues:** `declare-each-schemas-configuration-and-route-statements-by-it`, `pass-postgresql-statements-through-with-the-clients-own-login`, `declare-gateway-schemas-with-sql`, `log-in-with-an-openid-token-through-the-postgresql-protocol`, `return-database-administration-to-the-dba-with-fixtures`, `run-scheduled-jobs-on-the-leader-only`, `authorize-clients-with-keycloak-roles-and-postgresql-grants`, `define-a-pluggable-database-provider-spi`, `serve-the-gateways-database-neutral-protocol-over-websocket`, `connect-with-the-jdbc-driver`, `check-buffered-writes-against-cached-structures-at-intake`, `infer-types-and-cache-the-analysis-at-intake`, `buffer-asynchronous-writes-of-a-schema-in-the-gateway`, `order-buffered-writes-with-producer-sessions-and-deadlines`, `write-synchronously-and-asynchronously-with-three-clients`, `run-long-reads-asynchronously-and-fetch-their-results-later`, `prove-that-logical-decoding-reveals-every-change-of-a-postgresql-table`, `probe-transaction-logs-in-object-storage`, `create-an-exclusive-replicable-virtual-schema-based-on-iceberg`, `pin-non-deterministic-values-and-refuse-what-cannot-be-replicated`, `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`, `route-reads-and-run-the-exclusive-replicable-virtual-schema-demo`, `keep-the-transaction-log-in-iceberg-format`, `check-the-provided-grants-at-readiness-and-report-health`, `replicate-a-replicable-schema-to-a-subscriber-database`, `create-an-exclusive-replicable-virtual-schema-based-on-a-postgresql-schema`, `verify-every-replicated-transaction-by-a-chained-checksum`, `write-the-threat-model`, `define-degraded-operation-when-a-dependency-is-unavailable`, `build-the-rest-api-foundation-with-problem-details`, `secure-the-administration-api-with-keycloak-roles`, `accept-any-openid-connect-provider`, `prove-http2-through-traefik-on-jetty`, `rotate-secrets-and-keys-without-a-restart`, `log-the-gateways-own-users-in-with-tokens-and-guide-the-cutover`
 
-The line above names the next issues in order (maintainer, 2026-12-07; on 2026-12-08 the composer core, from the
-annotations to a saved and loaded aggregate, moved first, because the schema declaration is an aggregate of the
-gateway (ADR-77); on 2026-12-08 the pass-through moved right after
-the OpenID probe, after the schema declaration it routes by, so the way of a statement from the client to PostgreSQL and back works, verified, before anything
-builds on it): the gateway for PostgreSQL first, along the
-path the reference setup finished, the JDBC driver with Keycloak login first (high priority, over pluggable database
-providers; Traefik, HTTP/2, and Jetty proven; PostgreSQL authorizes and Keycloak admits; DBA
-fixtures; change visibility). The next issue is the first of them still in the backlog; once all are completed, the
-event-sourcing side starts with the lowest-numbered OS-1 issue: replicable schemas, with annotations that turn a
-replicable schema into a time-series schema powered by event sourcing.
+The line above names the next issues in order, in three phases, all three in OS-1, which ends with working demos
+(maintainer, 2026-12-09: "we should still have a working demo in OS-1"; "first you need a working
+prototype, that supports asynchronous SQL with asynchronous transactions, then the implementation of replicable virtual
+schema, which replicates using transaction log, and then we must extend it for event-sourcing ... first we must lay
+the foundation, and then build on top of it"):
+
+1. **A working prototype:** Java, Python, and Go clients use the gateway as their PostgreSQL, logging in with their own
+   Keycloak token, with asynchronous SQL and asynchronous transactions (`declare-each-schemas-configuration-and-route-statements-by-it` to `run-long-reads-asynchronously-and-fetch-their-results-later`).
+2. **Replicable virtual schemas on a transaction log** (`prove-that-logical-decoding-reveals-every-change-of-a-postgresql-table` to `verify-every-replicated-transaction-by-a-chained-checksum`).
+3. **Event sourcing on top**, after the enablers (`write-the-threat-model` to `log-the-gateways-own-users-in-with-tokens-and-guide-the-cutover`): the lowest-numbered OS-1 issue still in
+   the backlog, starting with `save-and-load-an-aggregate-with-a-generated-repository` (its gap review and planning
+   audit are done) and `move-the-gateways-configuration-onto-composer-aggregates`; the composer's annotations,
+   generated repositories, generated SQL, time-series schemas, and the demos, which close OS-1.
+
+Synchronized with the reference project's implemented issues on 2026-12-09 (`follow-the-reference-project`).
+
+The next issue is the first of the line still in the backlog. In phases 1 and 2 the gateway keeps its configuration in
+plain SQL tables (ADR-77 waits for phase 3), and an issue of these phases depends on no phase-3 issue; its gap review
+replaces such a dependency with the simplest mechanism that works. Each plan follows the reference project's progress
+(`follow-the-reference-project`).
 
 Done: GH-1 `bootstrap-the-spec-driven-project` (skills, document layout, Maven modules, scripts, Daily CI,
 the architecture tests, the gateway on Jetty with HTTP/2, and the specification and backlog of OS-1). GH-4
@@ -52,6 +62,9 @@ composer's annotations and its annotation processor write the domain schema of R
 with domain types inferred or declared, and refusals with error codes, ADR-72). GH-21
 `generate-the-event-state-and-outbox-tables-in-the-dialect-of-a-plugin` (the database SPI's `SqlDialect` and the
 PostgreSQL plugin generate one migration per aggregate, `V1_<n>__ddc_<aggregate>.sql`, with the time-partitioned event
-table, the stream, state, idempotency, and outbox tables; Rewind Bank's `account` and `transfer`, ADR-56, ADR-70).
+table, the stream, state, idempotency, and outbox tables; Rewind Bank's `account` and `transfer`, ADR-56, ADR-70). GH-25
+`declare-each-schemas-configuration-and-route-statements-by-it` (one statement router decides every route from the
+schemas' configurations in `ddc_gateway_schema`, read on every transaction; the PostgreSQL plugin's own ANTLR grammar
+analyzes statements behind `StatementAnalyzer`; a route without its path is refused with `E-GW-20`, ADR-177, ADR-178).
 
 Planned, in order: [`doc/backlog/`](doc/backlog/) `001` to `025` with their dotted issues for OS-1, then `026` to `030`; `031` to `037` later (`018.5`, time-series schemas, is OS-1).

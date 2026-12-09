@@ -3,6 +3,21 @@
 The project's workflows are skills in `.claude/skills/<name>/SKILL.md`. Start every session with
 `scripts/workflow-state.py`, and read `PLAN.md` for the milestone and the next issue.
 
+## Build order (maintainer, 2026-12-09)
+
+The foundation comes first, and everything else builds on it; all three phases are OS-1, which ends with working demos:
+
+1. a working prototype: Java, Python, and Go clients through the gateway, logging in with their own Keycloak token, with
+   asynchronous SQL and asynchronous transactions;
+2. replicable virtual schemas that replicate through a transaction log;
+3. event sourcing on top: the composer's annotations, generated repositories, and generated SQL.
+
+Always synchronize the backlog plan with the reference project's implemented issues before planning, and answer design
+questions from its implementation before asking (`follow-the-reference-project`); never write its name or location
+anywhere in the repository. Until phase 3, the gateway keeps its configuration in plain SQL tables, and the
+rule below against hand-written tables for aggregate state waits for phase 3, when the configuration moves onto
+composer aggregates (ADR-77).
+
 ## What the product is
 
 Domain-Driven Composer turns an annotated Java domain model into event-sourced persistence on any relational database:
@@ -115,8 +130,8 @@ Domain-Driven Composer turns an annotated Java domain model into event-sourced p
     configuration database is an event log that each instance applies to its own lifecycle.
   * Failures that wait for a person are dead letters, which are aggregates that can be retried by replay.
   * Every lifecycle can be travelled back in time and replayed.
-  * Never add a hand-written table, an in-memory registry, or an in-place `UPDATE` for state that an aggregate can
-    hold (`design-domain-architecture`, `implement-issue`, `write-integration-and-end-to-end-tests`).
+  * From phase 3 on (see "Build order"), never add a hand-written table, an in-memory registry, or an in-place
+    `UPDATE` for state that an aggregate can hold (`design-domain-architecture`, `implement-issue`, `write-integration-and-end-to-end-tests`).
 
 ## Checks and tests
 

@@ -103,6 +103,51 @@ A build without a database plugin, or with one that is not on the annotation pro
 E-COMP-7: No database plugin of the name '' is on the annotation processor path; available: postgresql. Add a database plugin, such as ddc-database-postgresql, to the annotation processor path and choose it with -Addc.database=<name>.
 ```
 
+## Schema configurations and routes
+
+The gateway routes every statement by the schemas it names. A schema the DBA has not configured passes through
+unchanged to the default reference database, so nothing needs configuring to start. A configuration says how the
+gateway treats one schema:
+
+| Mode | A read | A write or a structure change |
+|---|---|---|
+| `PASS_THROUGH` | goes unchanged to the schema's reference | goes unchanged to the schema's reference |
+| `BUFFERED` | goes unchanged to the schema's reference | is refused with `E-GW-20` until buffered writes arrive |
+| `REPLICABLE` | goes unchanged to the schema's reference | is refused with `E-GW-20` until replication arrives |
+
+Until the gateway accepts `CREATE GATEWAY SCHEMA` (coming next), the DBA writes the configuration into the
+configuration database. Such a direct write is not audited; the gateway's own changes are, in
+`ddc.ddc_gateway_schema_audit` (who, when, before, and after), and `CREATE GATEWAY SCHEMA` will be one of them:
+
+```sql
+INSERT INTO ddc.ddc_gateway_schema (schema_name, mode, reference, declared_by, declared_at)
+VALUES ('accounts', 'PASS_THROUGH', 'rewind-bank', 'dba', now());
+```
+
+Every transaction reads the configuration afresh, so a change routes the next statement on every instance. How the
+gateway reads a statement:
+
+* A name without a schema belongs to the session's schema, the first schema of its `search_path`.
+* Transaction control and session settings (`BEGIN`, `COMMIT`, `SET`, `SHOW`) go to the session schema's reference.
+* A statement the gateway's grammar does not cover, such as `CALL` or `GRANT`, is routed as a write on the session's
+  schema: it passes through on a `PASS_THROUGH` schema and is refused on the others.
+* A statement that names schemas on two reference databases is refused with `E-GW-21`; send one statement per
+  database.
+
+A refusal names the route and the issue that brings it:
+
+```text
+E-GW-20: The route 'BUFFER' of schema 'transfers' is not available yet: it comes with the issue
+'buffer-asynchronous-writes-of-a-schema-in-the-gateway'. Configure the schema as PASS_THROUGH until then.
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `ddc.gateway.database` | `postgresql` | the database plugin whose grammar reads the statements; an unknown plugin stops the start with `E-GW-22` |
+| `ddc.gateway.default-reference` | `reference` | the reference database of every schema without a configuration |
+
+The counter `ddc.gateway.statement.route`, tagged with `route` and `schema`, shows which routes the statements take.
+
 ## Running the gateway behind Traefik
 
 The gateway runs on embedded Jetty. Put Traefik in front of it: Traefik terminates TLS and forwards HTTP/2 to each

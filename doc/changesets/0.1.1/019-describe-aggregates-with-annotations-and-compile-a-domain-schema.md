@@ -70,7 +70,7 @@ Overall: PASS
 
 Sources read: `AGENTS.md`, `PLAN.md`, this changeset, `doc/design/domain/composition/feature.md`, `use_cases.md`, and the
 scenarios of `domain-schema-compiler`, `doc/design/architecture_decisions.md` (ADR-7, ADR-42, ADR-48, ADR-72, ADR-77,
-ADR-81, ADR-119), `error_code_config.yml`, `CucumberSuitesArchitectureTest`, `doc/backlog/011.1-declare-each-schemas-configuration-and-route-statements-by-it.md`.
+ADR-81, ADR-119), `error_code_config.yml`, `CucumberSuitesArchitectureTest`, `doc/changesets/0.1.1/025-declare-each-schemas-configuration-and-route-statements-by-it.md`.
 
 | Gate | Kind | Status | Why | Fix target |
 |---|---|---|---|---|

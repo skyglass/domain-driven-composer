@@ -9,7 +9,7 @@ from scenarios"). Read left to right in time; a pivotal event or a change of per
 | 2 | `payments-feed` | `Deposit` | `Account` | `MoneyDeposited` | | `account_current`, statements | `payments-feed` (via `PaymentsFeedTranslator`) | `accounts` |
 | 3 | Customer | `IssueCard` | `Account` (`Card`) | `CardIssued` | | `card_current` | | `accounts` |
 | 4 | Customer | `TransferMoney` | `Transfer` | `TransferRequested` (pivotal) | `TransferProcess` starts | | | `transfers` |
-| 5 | `TransferProcess` | `Withdraw` | `Account` | `MoneyWithdrawn` | `TransferProcess` continues | | | `accounts` |
+| 5 | `TransferProcess` | `Withdraw` | `Account` | `MoneyWithdrawn`, `FeeCharged` | `TransferProcess` continues | | | `accounts` |
 | 6 | `TransferProcess` | `Deposit` | `Account` | `MoneyDeposited` | `TransferProcess` continues | | | `accounts` |
 | 7 | `TransferProcess` | `CompleteTransfer` or `FailTransfer` | `Transfer` | `TransferCompleted` or `TransferFailed` | `TransferProcess` ends | transfer history | | `transfers` |
 | 8 | (deadline) | `CreditInterest` | `Account` | `InterestCredited` | month-end deadline (ADR-112) | | | `accounts` |

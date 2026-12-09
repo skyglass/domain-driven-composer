@@ -394,7 +394,7 @@ Covers:
 One save of an aggregate is one transaction: its events, its state, its outbox rows, and its idempotency key, all or
 nothing, as a transactional producer is in a message broker. A failure injected in the middle of a save leaves nothing
 of it behind, and a retry with the same idempotency key takes effect once (`doc/design/testing_strategy.md`, "A save is
-all or nothing"; maintainer, 2026-12-08).
+all or nothing"; maintainer, 2026-12-08). The expected version is checked by the aggregate's stream table in the same transaction (ADR-70, DB-7).
 
 Status: proposed
 
@@ -655,6 +655,10 @@ Covers:
 
 Configuration settings, subscribers, the replication lease, durable operations, and administrator actions are annotated aggregates of the gateway, persisted by generated repositories in the configuration database; the administrator audit is their event history.
 
+In phases 1 and 2 of the build order the gateway keeps its configuration in plain SQL tables; the issue
+`move-the-gateways-configuration-onto-composer-aggregates` (phase 3, OS-1) moves it onto aggregates (maintainer,
+2026-12-09: "first we must lay the foundation, and then build on top of it").
+
 Status: proposed
 
 Covers:
@@ -803,8 +807,9 @@ How the gateway treats a schema is declared only with SQL statements of the gate
 REPLICABLE SCHEMA`, and `CREATE EXCLUSIVE REPLICABLE VIRTUAL SCHEMA`, with their `ALTER` and `DROP`. No file or
 property of the release declares a schema; an undeclared schema passes through to the default reference. Only the
 schema's owner or the DBA may declare it, as PostgreSQL's grants decide for the session's own role; each declaration is
-an event of the gateway's schema-declaration aggregate (ADR-77), and tests and Rewind Bank declare their schemas in their
-fixtures (maintainer, 2026-12-08, confirming the review of the reference setup).
+a row of `ddc_gateway_schema` with its audit row until phase 3 moves it onto the schema-declaration aggregate (ADR-77), and
+tests and Rewind Bank declare their schemas in their fixtures (maintainer, 2026-12-08, confirming the review of the
+reference setup; 2026-12-09, phase 1 of the build order).
 
 Status: proposed
 
@@ -821,7 +826,7 @@ repositories and the DDL come with their issues.
 
 Status: draft
 
-Needs: impl, itest
+Needs: dsn, impl, itest
 
 Covers:
 - `constr~database-neutral-core~1`
@@ -1242,6 +1247,71 @@ Status: proposed
 
 Covers:
 - `constr~event-sourcing-integrity~1`
+
+#### ADR-176: Generated repositories extend one hand-written runtime repository
+`dsn~generated-repositories-extend-a-runtime-repository~1`
+
+A generated `<Aggregate>Repository` extends `EventSourcedRepository<A, ID>` of `ddc-client`, which holds what every
+repository does the same way: the JDBC connection and transaction of a save (ADR-43), the JSON of payloads, the check of
+the expected version against the stream table (ADR-70), the idempotency key, and the replay of a load. The generated
+class supplies only what differs per aggregate: the database plugin's statements for its tables (`SqlDialect`), the
+mapping of its events' payloads, and the calls of its event-sourcing handlers. So no generated repository repeats the
+runtime code (ADR-2), and a fix of the runtime reaches every application with a new `ddc-client` (maintainer,
+2026-12-09).
+
+Considered alternatives:
+
+1. Generating the whole repository per aggregate: no runtime library, but the same JDBC and JSON code in every
+   generated class, and a fix needs every application to rebuild.
+2. A reflective repository without generated code: no build step, but no compile-time check of the mapping and slower
+   loads.
+
+Status: proposed
+
+Covers:
+- `dsn~build-time-repository-generation~1`
+
+#### ADR-177: One statement router decides every route
+`dsn~one-statement-router-decides-every-route~1`
+
+One domain service, `StatementRouterDomainService`, decides the route of every statement (`PASS_THROUGH`, `BUFFER`, `REPLICATE`, or
+`REFUSE`) from the modes of the schemas it names and the transaction's write mode (`/* ddc: async */`). Every later path
+adds its route to this rule instead of deciding on its own, and a route whose path does not exist yet is refused with an
+error code that names the issue adding it (maintainer, 2026-12-09, after the reference project).
+
+Considered alternatives:
+
+1. Each path decides for itself whether a statement is its own: simpler at first, but two paths can both claim a
+   statement, or neither, and every new path changes the others.
+
+Status: draft
+
+Covers:
+- `constr~predictable-public-api~1`
+
+Needs: impl, utest
+
+#### ADR-178: The PostgreSQL plugin's own ANTLR grammar analyzes statements behind a database-neutral port
+`dsn~postgresql-grammar-behind-a-statement-analyzer~1`
+
+Each database plugin analyzes the statements of its dialect with its own ANTLR grammar, behind the port
+`StatementAnalyzer` of `ddc-database-spi`, which answers the schemas and tables a statement names. The grammar covers the
+forms the gateway acts on and grows issue by issue, the extension statements of ADR-66 included; a statement outside it is `UNRECOGNIZED` and passes through, so the
+analysis is conservative by construction (maintainer, 2026-12-09, after the reference project's grammar).
+
+Considered alternatives:
+
+1. A complete third-party PostgreSQL grammar: wider at once, but thousands of rules nobody here reviewed, and a large,
+   slow generated parser.
+2. A library parser or PostgreSQL's own parser in C: less work or exact syntax, but no extension statements in the same
+   grammar, or a native library per platform.
+
+Status: draft
+
+Covers:
+- `constr~database-neutral-core~1`
+
+Needs: impl, utest
 
 #### ADR-163: Security requirements and threats are a traced assessment of nine documents
 `dsn~security-assessment-documents~1`

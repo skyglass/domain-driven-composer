@@ -1,0 +1,103 @@
+package io.github.skyglass.ddc.gateway.intake.domain;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+
+import org.jmolecules.ddd.annotation.Service;
+
+import io.github.skyglass.ddc.database.spi.RelationName;
+import io.github.skyglass.ddc.database.spi.StatementAnalysis;
+import io.github.skyglass.ddc.database.spi.StatementKind;
+import io.github.skyglass.ddc.errors.ErrorMessage;
+
+/**
+ * Decides the route of one analyzed statement from the configurations of the schemas it names
+ * ({@code dom~statement-router-domain-service~1}, ADR-177). Every path adds its route here instead of deciding on its
+ * own; a route whose path does not exist yet is refused with an error code that names the issue adding it.
+ */
+@Service
+public final class StatementRouterDomainService {
+    private static final Map<SchemaMode, Route> ROUTE_OF_MODE = Map.of(SchemaMode.BUFFERED, Route.BUFFER,
+            SchemaMode.REPLICABLE, Route.REPLICATE);
+    private static final Map<Route, String> ISSUE_OF_ROUTE = Map.of(Route.BUFFER,
+            "buffer-asynchronous-writes-of-a-schema-in-the-gateway", Route.REPLICATE,
+            "replicate-a-replicable-schema-to-a-subscriber-database");
+
+    private final String defaultReference;
+
+    /**
+     * @param defaultReference the reference database of every schema without a configuration
+     */
+    public StatementRouterDomainService(final String defaultReference) {
+        this.defaultReference = defaultReference;
+    }
+
+    /**
+     * The schemas whose configurations decide a statement's route: those it names, a name without a schema in the
+     * session's schema; for a session statement, a statement outside the grammar, or one naming no relation, the
+     * session's schema.
+     *
+     * @param analysis      the statement's analysis
+     * @param sessionSchema the session's schema
+     * @return the schemas, sorted by name
+     */
+    public SortedSet<String> schemasNamed(final StatementAnalysis analysis, final String sessionSchema) {
+        final Set<RelationName> relations = analysis.kind() == StatementKind.SESSION
+                || analysis.kind() == StatementKind.UNRECOGNIZED ? Set.of() : analysis.relations();
+        final SortedSet<String> schemas = relations.stream()
+                .map(relation -> relation.schema().orElse(sessionSchema))
+                .collect(Collectors.toCollection(TreeSet::new));
+        if (schemas.isEmpty()) {
+            schemas.add(sessionSchema);
+        }
+        return schemas;
+    }
+
+    /**
+     * Decides a statement's route.
+     *
+     * @param analysis       the statement's analysis
+     * @param sessionSchema  the session's schema
+     * @param configurations the configurations of the schemas it names; a schema without one is pass-through on the
+     *                       default reference
+     * @return the route, or the refusal with its reason
+     */
+    // [impl -> dsn~one-statement-router-decides-every-route~1]
+    public RouteDecision route(final StatementAnalysis analysis, final String sessionSchema,
+            final Map<String, SchemaConfiguration> configurations) {
+        final List<SchemaConfiguration> named = schemasNamed(analysis, sessionSchema).stream()
+                .map(schema -> configurations.getOrDefault(schema,
+                        new SchemaConfiguration(schema, SchemaMode.PASS_THROUGH, this.defaultReference)))
+                .toList();
+        final SortedSet<String> references = named.stream().map(SchemaConfiguration::reference)
+                .collect(Collectors.toCollection(TreeSet::new));
+        if (references.size() > 1) {
+            return RouteDecision.refused(Route.REFUSE, Optional.empty(), ErrorMessage.error("E-GW-21")
+                    .message("The statement names schemas on the reference databases {{references}}.",
+                            String.join(", ", references))
+                    .mitigation("Send it as separate statements, one per reference database.").toString());
+        }
+        final String reference = references.first();
+        if (analysis.kind() == StatementKind.READ || analysis.kind() == StatementKind.SESSION) {
+            return RouteDecision.passThrough(reference);
+        }
+        return named.stream().filter(configuration -> configuration.mode() != SchemaMode.PASS_THROUGH)
+                .min(Comparator.comparing(SchemaConfiguration::schema))
+                .map(configuration -> notAvailableYet(configuration, reference))
+                .orElseGet(() -> RouteDecision.passThrough(reference));
+    }
+
+    private static RouteDecision notAvailableYet(final SchemaConfiguration configuration, final String reference) {
+        final Route route = ROUTE_OF_MODE.get(configuration.mode());
+        return RouteDecision.refused(route, Optional.of(reference), ErrorMessage.error("E-GW-20")
+                .message("The route {{route}} of schema {{schema}} is not available yet: it comes with the issue {{issue}}.",
+                        route, configuration.schema(), ISSUE_OF_ROUTE.get(route))
+                .mitigation("Configure the schema as PASS_THROUGH until then.").toString());
+    }
+}

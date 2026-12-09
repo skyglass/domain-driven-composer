@@ -1,0 +1,8 @@
+# Statement Intake Domain Classes
+
+The domain classes of statement intake that hold business rules, each specified by a `dom` item with one scenario per
+rule (ADR-41), run by `DomainClassCucumberTest`.
+
+| Domain class | Item | Scenarios |
+|---|---|---|
+| [Statement Router Domain Service](statement_router_domain_service.md) | `dom~statement-router-domain-service~1` | [statement_router_domain_service.feature](statement_router_domain_service.feature) |

@@ -28,3 +28,15 @@ Feature: aggregate-saver
     When it saves the same change again with idempotency key "k-1"
     Then stream "acc-42" holds the events of that change once
     And the second save answers as the first
+
+  @id:scn~composition.aggregate-saver-leaves-nothing-behind-when-a-save-fails~1
+  # Covers: req~save-an-aggregate-with-a-generated-repository~1
+  # Covers: uc~composition.aggregate-saver~1
+  Scenario: Leave nothing behind when a save fails
+    Given stream "acc-42" is at version 1
+    And the second event of the next save fails to be stored
+    When the client application saves two new events of account "acc-42" with idempotency key "k-2"
+    Then the save fails
+    And stream "acc-42" is still at version 1 with no new event, no new state, no outbox row, and no idempotency key "k-2"
+    When it saves the same change again with idempotency key "k-2"
+    Then stream "acc-42" holds the events of that change once, at versions 2 and 3

@@ -24,10 +24,11 @@ Journal every committed transaction of a replicable schema on the reference and 
   asynchronously, as steps of the schema's declaration aggregate; afterwards it keeps comparing each database's
   structure with the log's, and a deviation turns that schema's readiness down. A failure of one schema stops only that
   schema; every other schema goes on.
+* **Phase 2 of the build order** (maintainer, 2026-12-09): no dependency on `deliver-events-to-their-channels`, which come with event sourcing in phase 3; the subscriber applies the transaction log directly, without channels; its declaration and applied position live in plain SQL tables until phase 3.
 
 ## Dependencies
 
-* `deliver-events-to-their-channels`
+* `declare-gateway-schemas-with-sql`
 * `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`
 * `check-the-provided-grants-at-readiness-and-report-health`
 

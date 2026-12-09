@@ -2,7 +2,7 @@
 
 Module: ddc-gateway (`intake`). Statement Intake serves the wire protocol of the reference database (the PostgreSQL protocol v3 for now, through the database plugin), opens each session with the client's own login, passes every SQL statement through unchanged, so that clients use their usual drivers and tools and change only the host, and translates event-sourcing messages into the same SQL the generated repositories run.
 
-Status: specified, not implemented. The building blocks follow ADR-20 (hexagonal layers) and ADR-42 (jMolecules); use cases coordinate and the rules live in the domain model (ADR-19).
+Status: specified; the routing by schema configuration is implemented. The building blocks follow ADR-20 (hexagonal layers) and ADR-42 (jMolecules); use cases coordinate and the rules live in the domain model (ADR-19).
 
 ## Building Blocks
 
@@ -21,3 +21,11 @@ See the [glossary](glossary.md) for every term and the [entity model](entity_mod
 | ConnectionPool | `io.github.skyglass.ddc.gateway.intake.domain.ConnectionPool` | PLANNED | login identity, bound, idle connections |
 | StatementRoute | `io.github.skyglass.ddc.gateway.intake.domain.StatementRoute` | PLANNED | statement class, session's last write position, target database |
 | PublishedDomainSchema | `io.github.skyglass.ddc.gateway.intake.domain.PublishedDomainSchema` | PLANNED | schema, version (an event-sourced aggregate) |
+| StatementRouterDomainService | `io.github.skyglass.ddc.gateway.intake.domain.StatementRouterDomainService` | IMPLEMENTED | route |
+| SchemaConfiguration | `io.github.skyglass.ddc.gateway.intake.domain.SchemaConfiguration` | IMPLEMENTED | schema, mode, reference |
+| SchemaMode | `io.github.skyglass.ddc.gateway.intake.domain.SchemaMode` | IMPLEMENTED | PASS_THROUGH, BUFFERED, REPLICABLE |
+| Route | `io.github.skyglass.ddc.gateway.intake.domain.Route` | IMPLEMENTED | PASS_THROUGH, BUFFER, REPLICATE, REFUSE |
+| RouteDecision | `io.github.skyglass.ddc.gateway.intake.domain.RouteDecision` | IMPLEMENTED | route, reference, refusal |
+| StatementRouteResolver | `io.github.skyglass.ddc.gateway.intake.application.service.StatementRouteResolverUseCase` | IMPLEMENTED | resolve |
+| StatementAnalyzer | `io.github.skyglass.ddc.database.spi.StatementAnalyzer` | IMPLEMENTED | name, analyze |
+| StatementAnalysis | `io.github.skyglass.ddc.database.spi.StatementAnalysis` | IMPLEMENTED | kind, relations |
