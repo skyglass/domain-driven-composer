@@ -13,21 +13,23 @@ database and use keycloak as authorization server").
 
 * **Every login forwarded, nothing changed for the client:** a SCRAM password login is relayed end to end (ADR-58); an
   OpenID access token is forwarded to PostgreSQL 18 with SASL OAUTHBEARER, where the validator module of
-  `probe-postgresqls-openid-login` checks it and `pg_ident.conf` maps its subject to the client's role. A driver that
-  cannot send OAUTHBEARER passes the token as its password; the gateway forwards it to PostgreSQL as OAUTHBEARER.
+  `probe-postgresqls-openid-login` checks it and `pg_ident.conf` maps its subject to the client's role.
+* **The token is always the password (maintainer, 2026-12-10):** the gateway cannot tell which driver connects, and
+  the PostgreSQL JDBC driver offers no OAUTHBEARER, so when PostgreSQL offers a login only OAUTHBEARER, the gateway asks
+  the client for a cleartext password over TLS and sends it to PostgreSQL as the OAUTHBEARER token. Every driver logs
+  in the same way; a person using `psql` passes the token as `PGPASSWORD` instead of libpq's device flow.
 * **Password logins, one kind per installation:** a user and a password arrive the same way for a database password and
   for a client secret, so `ddc.gateway.protocol.password-logins` decides: `postgresql` (default) relays them to
   PostgreSQL; `client-secret` exchanges the secret at Keycloak for the client's token (client credentials grant) and
-  logs into PostgreSQL with it. A password never reaches a system it was not meant for (ADR-58, ADR-136).
+  logs into PostgreSQL with it. The user is both the Keycloak client ID and the PostgreSQL role: the DBA names the
+  client after its role (`payments_feed`), so the gateway keeps no map (maintainer, 2026-12-10). A client whose tokens are DPoP-bound, such as `payments_feed`, gets its token
+  with a DPoP proof of a key the gateway generates for the session; PostgreSQL's validator ignores the binding. A password never reaches a system it was not meant for (ADR-58, ADR-136).
 * **Three layers, each with one owner:** identity is Keycloak's (tokens, disabled accounts, sessions); admission is
   Keycloak's and can only refuse (`authorize-clients-with-keycloak-roles-and-postgresql-grants`); grants are
   PostgreSQL's alone, and Keycloak's roles never grant a right on data.
 * **The token as it is:** the gateway checks a forwarded token's signature, issuer, and expiry as extra proof that can
   only refuse. The validator checks no audience (DB-3), so `pg_hba.conf` requires the database-only scope
   `ddc-database` (ADR-164); no token exchange.
-* **libpq's two connections (`probe-postgresqls-openid-login`):** `psql` and psycopg first connect without a token to
-  learn the issuer and scope, which PostgreSQL ends with `28000`, then connect again with the token; the gateway relays
-  both, and counts the first as part of the login, not as a refused login.
 * **The client's role from PostgreSQL:** the gateway learns it from the session (`current_user`), never from a map of
   its own; PostgreSQL's audit names the real role.
 * **A long session and its token (G1, maintainer, 2026-12-10, after the reference project):** PostgreSQL checks a token

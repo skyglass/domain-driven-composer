@@ -199,7 +199,7 @@ A developer never edits generated code; to change it, change the annotations or 
 ## Keycloak of the demo
 
 `config/keycloak/compose.yml` runs Rewind Bank's Keycloak on port 8180 with the realm `ddc`: the clients `bank-app`,
-`payments-feed` (DPoP-bound tokens), `statement-worker`, and `reporting-job`, and the people Ada, Olga, Aria, Ben, and
+`payments_feed` (DPoP-bound tokens), `statement-worker`, and `reporting-job`, and the people Ada, Olga, Aria, Ben, and
 Noel. It keeps no database, so a changed realm file applies at the next start, and it refuses to start while a secret
 of its environment is missing:
 
