@@ -6,49 +6,48 @@
 
 Show, on a running shop, that a business process can change while orders are in it: Encore Supply processes orders with
 invoices, stock, payment, and shipping; a new version of its order process adds, changes, and deletes steps; it is
-released in one step: every running order is drained out of the old version, reverted to the beginning of its process
-with its effects compensated, and replayed in the new version, until no order is left in the old one, with nothing lost and nothing taking effect twice (ADR-174,
-maintainer, 2026-12-09: "show how all orders in the process execute compensating steps, are reverted in time to the
-beginning of the process and then replayed the steps in the new process").
+released in one step: every running order is drained out of the old version and replayed in the new one, without undoing
+what it already did, until no order is left in the old one, with nothing lost and nothing taking effect twice (ADR-174,
+maintainer, 2026-12-09). Compensating the effects of an update extends this demo in
+`compensate-the-effects-of-a-process-update` (OS-3).
 
 ## Design (proposed, to be confirmed with the maintainer)
 
 * **The story** (`doc/demo/encore-supply/`, built as `doc/demo/rewind-bank/` was, with an event-storming timeline,
   ADR-122), on one screen per step for the operator Ada and the customer Chris:
-  1. Chris places orders; `OrderProcess` v1 runs: reserve stock, issue the invoice, charge the payment, book the
-     shipment, end. Six orders stand at different steps: just placed, stock reserved, invoiced, paid, shipped, completed.
+  1. Chris places orders; `OrderProcess` v1 runs: send the confirmation e-mail, reserve stock, issue the invoice, charge
+     the payment, book the shipment, end. Six orders stand at different steps: just placed, stock reserved, invoiced, paid, shipped, completed.
   2. The shop changes its process. v2: **adds** a fraud check above 500.00 before the payment; **changes** the payment
      into an authorization before shipping and a capture after it; **deletes** the separate paper-invoice step, whose
      invoice now goes out by e-mail with the shipment.
   3. One release ships v2 inactive beside v1, and `payments` accepts the new authorization and capture commands in the
-     same release. The preview shows, per running order, the steps kept, reverted, compensated, and new.
-  4. Ada activates v2 (`DefinitionActivated`). Every running order is drained out of v1 and replayed in v2: rewound to
-     before its first step, its input events replayed in v2, and compared with what v1 did:
-     * steps v2 does the same are kept by their idempotency key and not sent again (the stock reservation);
-     * steps only v1 did are reverted: the paper invoice is voided by a credit note (a reversing event of `Invoice`),
-       the charge is refunded through the payment provider (a compensating transaction with its own key);
-     * steps only v2 does run once: the fraud check, the authorization;
-     * the shipped order keeps its shipment (marked irreversible) and gets only its capture; the completed order is left
-       as it is.
-  5. Events that arrive during the re-run (a payment reply, a carrier update) wait in the order's mailbox and are applied
+     same release. The preview shows, per running order, the steps kept, superseded, skipped, and still to run.
+  4. Ada activates v2 (`DefinitionActivated`). Every running order is drained out of v1 and replayed in v2 from its
+     input events, and nothing it already did is undone:
+     * steps v2 has unchanged are kept and not sent again: the e-mail confirmation and the stock reservation;
+     * steps only v1 had stay done and are recorded as superseded: an order whose paper invoice went out keeps it, and
+       an order already charged keeps its charge;
+     * steps v2 adds before an order's position are recorded as skipped: an order already paid gets no fraud check;
+     * from its position on, each order runs v2: the placed and the reserved order get the fraud check, the
+       authorization, and later the capture; the shipped order keeps its shipment; the completed order is left as it is.
+  5. Events that arrive during the replay (a payment reply, a carrier update) wait in the order's mailbox and are applied
      after it, in v2.
   6. The order view counts the orders still in v1 until none is left; v1 then starts no order, and its appliers stay,
      so every order still replays and travels back in time. No expanding and contracting releases are needed for a
      process change (ADR-174, maintainer, 2026-12-09).
   7. Back in time: "what did order `o-4` look like at 10:05, before the upgrade, and at 10:20, after it?" is one SQL query
      on its history tables, or `replay(id, upTo)`; the audit shows who activated v2 and what each re-run did.
-* **Contexts and aggregates:** `ordering` (`Order`, and `OrderProcess`, the process manager), `invoicing` (`Invoice`, with
-  credit notes), `inventory` (`StockItem`, with reservations and releases), `payments` (`Payment`, in front of a payment
-  provider stand-in that charges, authorizes, captures, and refunds by idempotency key), `shipping` (`Shipment`, with a
+* **Contexts and aggregates:** `ordering` (`Order`, and `OrderProcess`, the process manager), `invoicing` (`Invoice`), `inventory` (`StockItem`, with reservations), `payments` (`Payment`, in front of a payment
+  provider stand-in that charges, authorizes, and captures by idempotency key), `shipping` (`Shipment`, with a
   carrier stand-in whose booked parcel cannot be recalled).
 * **Model elements** (`derive-the-domain-model-from-acceptance-criteria`, listed, not written):
-  * commands `PlaceOrder`, `ReserveStock`/`ReleaseStock`, `IssueInvoice`/`VoidInvoice`, `ChargePayment`/`RefundPayment`,
-    v2 `CheckFraud`, `AuthorizePayment`/`CapturePayment`/`CancelAuthorization`, `BookShipment`;
-  * events with versions and channels: `OrderPlaced`, `StockReserved`, `StockReleased`, `InvoiceIssued`,
-    `CreditNoteIssued`, `PaymentCharged`, `PaymentRefunded`, `FraudChecked`, `PaymentAuthorized`, `PaymentCaptured`,
+  * commands `PlaceOrder`, `ReserveStock`, `IssueInvoice`, `ChargePayment`, `SendConfirmation`, v2 `CheckFraud`,
+    `AuthorizePayment`/`CapturePayment`, `BookShipment`;
+  * events with versions and channels: `OrderPlaced`, `StockReserved`, `InvoiceIssued`, `ConfirmationSent`,
+    `PaymentCharged`, `FraudChecked`, `PaymentAuthorized`, `PaymentCaptured`,
     `ShipmentBooked`, `OrderCompleted`, on the channels `orders`, `invoices`, `stock`, `payments`, `shipments`;
   * the process events of ADR-170 and ADR-174: `ProcessStarted`, `StepStarted`/`StepCompleted`, `BranchChosen`,
-    `DefinitionActivated`, `ProcessRerun`, `StepReverted`, `StepCompensated`, `ProcessUpgraded`, `ProcessEnded`;
+    `DefinitionActivated`, `StepSuperseded`, `StepSkipped`, `ProcessUpgraded`, `ProcessEnded`;
   * the upgrade drains and replays a deployed process in one release (`upgrade-a-deployed-domain-model`).
 * **Clients:** `encore-app` (the contexts, generated repositories, the process manager), built and upgraded through
   `regenerate-the-domain-model`; the stand-ins of the payment provider and the carrier; the Compose file of Rewind Bank.
@@ -65,15 +64,16 @@ beginning of the process and then replayed the steps in the new process").
 ## Demo Slice (Encore Supply)
 
 E2E: `docker compose up`; steps 1 to 7 of the story: six orders at six positions are drained out of v1 and replayed in v2
-while replies keep arriving; the preview, the reverts, the compensations, the replayed steps, the count of orders left
-in v1 falling to zero, and the travel back in time are shown.
+while replies keep arriving; the preview, the kept, superseded, and skipped steps, the steps run in v2, the count of
+orders left in v1 falling to zero, and the travel back in time are shown.
 
 ## Acceptance Criteria
 
 * (`Slow`) The end-to-end scenario of Encore Supply passes on Compose, and its steps are in
   `doc/end_to_end_testing_scenarios.md`.
-* Each of the six orders ends as its preview showed: kept steps not sent again, reverted steps reverted once,
-  compensations run once, new steps run once, the shipped order's shipment kept, also when a reply or the activation is
+* Each of the six orders ends as its preview showed: no step already done reverted, compensated, or sent again (the
+  e-mail confirmation goes out once), skipped and superseded steps recorded, v2's remaining steps run once, also when a
+  reply or the activation is
   delivered twice.
 * Every order's state before and after its re-run equals a replay of its events up to that time, and the history query
   shows both (ADR-95).
@@ -85,7 +85,7 @@ in v1 falling to zero, and the travel back in time are shown.
 
 - [ ] Write `doc/demo/encore-supply/` (story, event-storming timeline, context map, model, glossary, scenarios, and the
       process diagrams of v1 and v2).
-- [ ] Generate `encore-app`'s model, write its rules, the reverters and compensations, and the two stand-ins.
+- [ ] Generate `encore-app`'s model, write its rules and the two stand-ins.
 - [ ] Write the release with both versions, the Compose file, and the end-to-end test.
 - [ ] Write the user guide's ten-minute path.
 - [ ] Run the product discovery review before committing a visible change.

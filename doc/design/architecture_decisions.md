@@ -1162,50 +1162,41 @@ Status: proposed
 Covers:
 - `constr~event-sourcing-integrity~1`
 
-#### ADR-174: A new process version re-runs running instances by rewind and replay, with reverters and compensations
+#### ADR-174: A new process version drains running instances and replays them, without undoing what they did
 `dsn~process-definitions-evolve-by-replayed-upgrades~1`
 
 When a process definition (ADR-170) changes, every running instance is brought to the new version the event-sourcing
-way, so no long-running instance holds a release back and no breaking change has to be split (maintainer, 2026-12-08:
-"revert all the steps ... replay all steps in the new process definition ... we must have compensating transactions"
-for what cannot be reverted).
+way, in one release, so no long-running instance holds a release back and no change has to be split (maintainer,
+2026-12-08 and 2026-12-09: drain every instance out of the old version and replay it in the new one; skip compensating
+steps for simplicity).
 
-* **Two modes, chosen by the build:** the composer compares the definition with the previous one. A change that cannot
-  alter any effect (a fixed step, a longer deadline, a step after every position an instance can wait in) is a **plain
-  upgrade**: each instance is replayed and records `ProcessUpgraded`. Every other change is a **re-run**.
-* **A re-run** rewinds the instance to before its first step, keeps its input events (they are facts), replays them in
-  the new definition, evaluating its conditions again, and compares the new steps with the old ones: a step with the
-  same command and payload is kept, since its idempotency key (instance, step, input) matches, and is neither reverted
-  nor sent again; a step only the old version did is reverted; a step only the new version does runs; a changed step is
-  reverted and runs anew. The old decisions stay in the history, superseded.
-* **Reverters:** a step without effect outside the process needs none; a command to an aggregate of the same system is
-  reverted out of the box by its declared inverse command or a generated reversing event of that aggregate; a step
-  whose revert needs judgement has a custom reverter; an outside effect has a declared compensating transaction, or is
-  marked irreversible and kept. A revert is a new event, never a deletion, and the target aggregate's rules decide it;
-  a refused revert goes to the step's compensation, or becomes a dead letter for a person.
-* **Guarantees:** every revert, compensation, and new step is a step of ADR-162 and ADR-171, at least once and once in
-  effect, with keys derived from the re-run and the step; one instance handles one thing at a time (ADR-111), and an
-  event that arrives during its re-run waits in its mailbox.
-* **One release, drained and replayed:** the new version ships inactive in one release with the old one; a preview
-  computes, for every running instance, what is kept, reverted, compensated, and newly run, and which instance meets an
-  irreversible step or a refused revert. Once every node runs the release, `DefinitionActivated` drains every running
-  instance out of the old version (its steps reverted or compensated back to the beginning of its process) and replays
-  it in the new one, each audited. An operator view counts the instances still in the old version; when it reaches
-  zero, the old definition can no longer start or hold an instance, and its appliers stay, so its history still
-  replays and travels back in time. A process change needs no expanding and contracting releases (maintainer,
-  2026-12-09); expand and contract stays for the contracts between separately deployed parts: commands another context
-  must accept first, events and fields other clients read (ADR-73), and outside systems. The instance's own stream says
-  which version handles an event, and a node that does not know an instance's version yet does not acknowledge its
-  event.
-* **Corrections:** changing a decision already made is a re-run of the selected instances, completed ones included,
-  under the same mechanism (`correct-the-decisions-of-running-business-processes`).
+* **Replay without compensation:** the instance's input events (they are facts) are replayed in the new definition.
+  What it already did stays done: a step the new version has under the same step ID is marked done from its record and
+  never sent again (an unchanged e-mail confirmation is not sent twice); a step only the old version had stays done and
+  is recorded as superseded; a step the new version adds before the instance's position is recorded as skipped, not run
+  late; decisions already recorded stand. From its position on, the instance runs the new version's steps. Nothing is
+  reverted or compensated; that is `compensate-the-effects-of-a-process-update` (OS-3).
+* **One release, drained and replayed:** the new version ships inactive beside the old one; a preview computes, for
+  every running instance, which steps are kept, superseded, skipped, and still to run. Once every node runs the release,
+  `DefinitionActivated` drains every running instance out of the old version and replays it in the new one, each
+  audited (`ProcessUpgraded`). An operator view counts the instances still in the old version; when it reaches zero, the
+  old definition starts no instance, and its appliers stay, so its history still replays and travels back in time. A
+  process change needs no expanding and contracting releases; expand and contract stays for the contracts between
+  separately deployed parts: commands another context must accept first, events and fields other clients read (ADR-73),
+  and outside systems.
+* **Guarantees:** every step the new version runs is a step of ADR-162 and ADR-171, at least once and once in effect;
+  one instance handles one thing at a time (ADR-111), and an event that arrives during its replay waits in its mailbox.
+  The instance's own stream says which version handles an event, and a node that does not know an instance's version yet
+  does not acknowledge its event.
 
 Considered alternatives:
 
 1. Draining each old version until no instance runs it: one long-running order would hold every later change back.
 2. Only non-breaking versions, with every breaking change split into an expanding and a contracting version: safe, but
    every change pays two releases and a wait, which draining and replaying every instance makes unnecessary.
-3. Reverting every step and running everything again: needless effects and resends where the new version does the same.
+3. Reverting and compensating what the old version did before replaying: correct effects, but an unchanged step would
+   be compensated and run again, and every step needs a reverter; it comes later, as
+   `compensate-the-effects-of-a-process-update` (OS-3).
 
 Status: proposed
 
