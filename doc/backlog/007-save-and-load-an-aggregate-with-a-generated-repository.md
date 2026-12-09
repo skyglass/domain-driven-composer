@@ -9,10 +9,12 @@ Generate a domain repository per aggregate that saves new events, the state, and
 ## Design (proposed, to be confirmed with the maintainer)
 
 * The aggregate root records pending events (`AggregateRoot<ID>` of `ddc-model`: `apply(event)`, `pendingEvents()`, `version()`); the developer writes `@EventSourcingHandler` methods such as `on(MoneyDeposited)`, the domain rules stay in the aggregate (ADR-19).
-* The generated `<Aggregate>Repository(DataSource)` builds its statements with the dialect at build time: `INSERT` events (expected version checked by the primary key `(stream_id, version)` and `SELECT ... FOR UPDATE` of the state row), close and open the state's validity period, `INSERT` outbox rows, in one transaction (ADR-43, ADR-71).
+* The expected version is checked by `<aggregate>_stream` (ADR-70, DB-7): a save updates its stream's row from the expected version, or inserts it for a new stream; no row updated or a duplicate stream is a conflict. The stream row's lock serializes saves of one stream, so no `SELECT ... FOR UPDATE` of the state row is needed (gap review G1, maintainer, 2026-12-09).
+* `SqlDialect` gains the statements of a save and a load, so no SQL of a database is written outside its plugin (`constr~database-neutral-core~1`): `insertEvent`, `updateStream`, `closeState`, `openState`, `insertOutbox`, `insertIdempotencyKey`, `selectIdempotencyKey`, `selectStream` (G2).
+* A hand-written runtime `EventSourcedRepository<A, ID>` in `ddc-client` holds the JDBC, the JSON of payloads (Jackson), and the transaction; the generated `<Aggregate>Repository(DataSource)` extends it and supplies only the dialect's statements, the payload mapping of its events, and its event-sourcing handlers, so no generated repository repeats that code (ADR-2; a new ADR, proposed, then `draft` with this issue) (G3).
+* A save closes the state's validity period and opens the next one, inserts its events, outbox rows, and idempotency key, in one transaction (ADR-43, ADR-71).
 * `save` returns `SaveResult(version, globalPosition, recordedAt)` (ADR-69); a conflict throws `ConcurrencyConflictException` with both versions; a known idempotency key returns the stored result.
 * `load(id)` reads the stream in version order and replays it into a new root through its event-sourcing handlers; absent when there are no events.
-* `ddc-client` gets the `CommandGateway`: it loads the target aggregate, runs its command handler, and saves it (ADR-81).
 * `AggregateTransactionIT` joins the smoke set of `scripts/affected-tests.py`.
 
 ## Dependencies
@@ -26,17 +28,19 @@ Generate a domain repository per aggregate that saves new events, the state, and
 ## Acceptance Criteria
 
 * The scenarios of `aggregate-saver` and `aggregate-loader` pass against PostgreSQL.
-* A save is all or nothing (ADR-43): Rewind Bank's `WithdrawMoney`, which records `MoneyWithdrawn` and `FeeCharged`,
-  fails on the fee's insert and leaves no event, no change of state or version, no outbox row, and no idempotency key,
-  and its retry with the same key takes effect once; a transfer between two of Anna's accounts that fails on the credit
-  leaves the debited account unchanged (ADR-105).
+* A save is all or nothing (ADR-43): Rewind Bank's `Withdraw`, which records `MoneyWithdrawn` and `FeeCharged`, fails
+  on the fee's insert and leaves no event, no change of state or version, no outbox row, and no idempotency key, and
+  its retry with the same key takes effect once (G4; a failed transfer between two accounts moves to
+  `coordinate-aggregates-with-process-managers-that-are-safe-to-replay`).
 * `AggregateTransactionIT` passes directly against PostgreSQL; through the gateway it is proven by
   `pass-postgresql-statements-through-with-the-clients-own-login`.
 * The demo slice works at its test level, and its scenarios are no longer `@pending`.
 
 ## Tasks
 
-- [ ] Write `AggregateRoot` and the repository generator.
+- [ ] Write `AggregateRoot`, the dialect's save and load statements, `EventSourcedRepository`, and the repository
+      generator; write the ADR of the runtime repository.
+- [ ] Add `FeeCharged` to Rewind Bank's `Withdraw` (model and event storming).
 - [ ] Write `AggregateTransactionIT` (smoke set).
 - [ ] Promote ADR-43, ADR-69, ADR-71 to `draft`.
 - [ ] Add `AggregateTransactionIT` to the smoke set.
@@ -49,6 +53,7 @@ Generate a domain repository per aggregate that saves new events, the state, and
 * req~load-an-aggregate-from-its-events~1
 * dsn~save-answer~1
 * dsn~state-in-the-events-transaction~1
+* dsn~generated-repositories-extend-a-runtime-repository~1
 
 ## Planning Audit
 

@@ -394,7 +394,7 @@ Covers:
 One save of an aggregate is one transaction: its events, its state, its outbox rows, and its idempotency key, all or
 nothing, as a transactional producer is in a message broker. A failure injected in the middle of a save leaves nothing
 of it behind, and a retry with the same idempotency key takes effect once (`doc/design/testing_strategy.md`, "A save is
-all or nothing"; maintainer, 2026-12-08).
+all or nothing"; maintainer, 2026-12-08). The expected version is checked by the aggregate's stream table in the same transaction (ADR-70, DB-7).
 
 Status: proposed
 
@@ -821,7 +821,7 @@ repositories and the DDL come with their issues.
 
 Status: draft
 
-Needs: impl, itest
+Needs: dsn, impl, itest
 
 Covers:
 - `constr~database-neutral-core~1`
@@ -1242,6 +1242,29 @@ Status: proposed
 
 Covers:
 - `constr~event-sourcing-integrity~1`
+
+#### ADR-176: Generated repositories extend one hand-written runtime repository
+`dsn~generated-repositories-extend-a-runtime-repository~1`
+
+A generated `<Aggregate>Repository` extends `EventSourcedRepository<A, ID>` of `ddc-client`, which holds what every
+repository does the same way: the JDBC connection and transaction of a save (ADR-43), the JSON of payloads, the check of
+the expected version against the stream table (ADR-70), the idempotency key, and the replay of a load. The generated
+class supplies only what differs per aggregate: the database plugin's statements for its tables (`SqlDialect`), the
+mapping of its events' payloads, and the calls of its event-sourcing handlers. So no generated repository repeats the
+runtime code (ADR-2), and a fix of the runtime reaches every application with a new `ddc-client` (maintainer,
+2026-12-09).
+
+Considered alternatives:
+
+1. Generating the whole repository per aggregate: no runtime library, but the same JDBC and JSON code in every
+   generated class, and a fix needs every application to rebuild.
+2. A reflective repository without generated code: no build step, but no compile-time check of the mapping and slower
+   loads.
+
+Status: proposed
+
+Covers:
+- `dsn~build-time-repository-generation~1`
 
 #### ADR-163: Security requirements and threats are a traced assessment of nine documents
 `dsn~security-assessment-documents~1`
