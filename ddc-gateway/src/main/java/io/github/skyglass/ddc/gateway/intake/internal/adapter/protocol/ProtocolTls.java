@@ -4,8 +4,11 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
+import java.security.KeyStoreException;
+import java.security.PublicKey;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.Collections;
 
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
@@ -41,13 +44,41 @@ final class ProtocolTls {
             context.init(keys.getKeyManagers(), null, new SecureRandom());
             return context;
         } catch (final GeneralSecurityException | IllegalArgumentException exception) {
-            throw new IllegalStateException(ErrorMessage.error("E-GW-25")
-                    .message("The protocol connector's key store cannot be read: {{reason}}.",
-                            exception.getClass().getSimpleName())
-                    .mitigation("Store the reference database's PKCS12 key store base64-encoded behind "
-                            + "ddc.gateway.protocol.keystore, and its password behind "
-                            + "ddc.gateway.protocol.keystore-password.")
-                    .toString(), exception);
+            throw unreadable(exception);
+        }
+    }
+
+    private static IllegalStateException unreadable(final Exception exception) {
+        return new IllegalStateException(ErrorMessage.error("E-GW-25")
+                .message("The protocol connector's key store cannot be read: {{reason}}.",
+                        exception.getClass().getSimpleName())
+                .mitigation("Store the gateway's own PKCS12 key store, or the reference database's, base64-encoded "
+                        + "behind ddc.gateway.protocol.keystore, and its password behind "
+                        + "ddc.gateway.protocol.keystore-password.")
+                .toString(), exception);
+    }
+
+    /**
+     * @param keystore the connector's PKCS12 key store, base64-encoded
+     * @param password its password
+     * @return the public key of the certificate the connector presents, to tell whether it is a database's own
+     */
+    static PublicKey presentedKey(final Secret keystore, final Secret password) {
+        try {
+            final KeyStore store = KeyStore.getInstance("PKCS12");
+            final byte[] bytes = keystore.use(value -> Base64.getMimeDecoder().decode(new String(value).strip()));
+            password.use(value -> {
+                load(store, bytes, value);
+                return null;
+            });
+            for (final String alias : Collections.list(store.aliases())) {
+                if (store.isKeyEntry(alias)) {
+                    return store.getCertificate(alias).getPublicKey();
+                }
+            }
+            throw new KeyStoreException("no key entry");
+        } catch (final GeneralSecurityException | IllegalArgumentException exception) {
+            throw unreadable(exception);
         }
     }
 

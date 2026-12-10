@@ -8,6 +8,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.Optional;
 
 import javax.net.ssl.SSLSocket;
 
@@ -15,10 +17,12 @@ import io.github.skyglass.ddc.database.postgresql.ReferenceConnector.ReferenceRe
 import io.github.skyglass.ddc.database.spi.ConnectionOpening;
 import io.github.skyglass.ddc.database.spi.ConnectionOpening.Step;
 import io.github.skyglass.ddc.database.spi.ForwardedLogin;
+import io.github.skyglass.ddc.database.spi.GatewayAnswer;
 import io.github.skyglass.ddc.database.spi.LoginForwarder;
 import io.github.skyglass.ddc.database.spi.ProtocolSession;
 import io.github.skyglass.ddc.database.spi.ProtocolStreams;
 import io.github.skyglass.ddc.database.spi.ReferenceEndpoint;
+import io.github.skyglass.ddc.database.spi.SessionLease;
 import io.github.skyglass.ddc.database.spi.WireProtocolServer;
 import io.github.skyglass.ddc.errors.ErrorMessage;
 
@@ -31,6 +35,9 @@ import io.github.skyglass.ddc.errors.ErrorMessage;
  */
 public final class PostgresqlWireProtocolServer implements WireProtocolServer {
     private static final String FATAL = "FATAL";
+    /** The SQLSTATE of a session whose token expired: its connection ends, as {@code connection_failure}. */
+    private static final String CONNECTION_FAILURE = "08006";
+    private static final String TOKEN_EXPIRED = CONNECTION_FAILURE;
 
     static final int PROTOCOL_3 = 196_608;
     static final int CANCEL_REQUEST = 80_877_102;
@@ -101,8 +108,26 @@ public final class PostgresqlWireProtocolServer implements WireProtocolServer {
         }
     }
 
-    private void relay(final ProtocolStreams client, final int protocol, final byte[] parameters,
+    /**
+     * Leases the session first, before it uses a database connection, and refuses it before the login, as PostgreSQL
+     * refuses one connection too many (ADR-181).
+     */
+    private void relay(final ProtocolStreams given, final int protocol, final byte[] parameters,
             final ProtocolSession session) throws IOException {
+        final ProtocolStreams client = new ProtocolStreams(given.input(), new WholeMessageOutput(given.output()));
+        try (SessionLease lease = session.leaseSession()) {
+            final Optional<GatewayAnswer.Refused> refused = lease.refusal();
+            if (refused.isPresent()) {
+                PostgresqlMessage.error(FATAL, refused.get().sqlState(), refused.get().message())
+                        .write(client.output());
+                return;
+            }
+            relay(client, protocol, parameters, session, lease);
+        }
+    }
+
+    private void relay(final ProtocolStreams client, final int protocol, final byte[] parameters,
+            final ProtocolSession session, final SessionLease lease) throws IOException {
         final Map<String, String> startup = parameters(parameters);
         final ReferenceEndpoint reference;
         final SSLSocket database;
@@ -110,27 +135,33 @@ public final class PostgresqlWireProtocolServer implements WireProtocolServer {
             reference = session.open(startup.getOrDefault(DATABASE, startup.getOrDefault("user", "")));
             database = ReferenceConnector.connect(reference, session.referenceTls(), session.loginTimeout());
         } catch (final ReferenceRefusedException | IllegalArgumentException exception) {
-            PostgresqlMessage.error(FATAL, "08006", exception.getMessage()).write(client.output());
+            PostgresqlMessage.error(FATAL, CONNECTION_FAILURE, exception.getMessage()).write(client.output());
             return;
         }
         try (database) {
+            session.referenceCertificate(reference.name(), database.getSession().getPeerCertificates()[0]);
             startup.put(DATABASE, reference.database());
             final ProtocolStreams side = new ProtocolStreams(new DataInputStream(database.getInputStream()),
                     database.getOutputStream());
             side.output().write(startupMessage(protocol, startup));
             side.output().flush();
             final ForwardedLogin login = this.logins.forward(client, side, startup.getOrDefault("user", ""), session);
+            session.loginEnded(login.kind(), login.accepted());
             if (!login.accepted()) {
                 return;
             }
             final String schema = currentSchema(client, side);
             database.setSoTimeout(0);
             new PostgresqlMessage('Z', new byte[] { 'I' }).write(client.output());
-            login.sessionEnd().thenAccept(message -> end(client, database, message));
+            login.sessionEnd().thenAccept(message -> end(client, database, TOKEN_EXPIRED, message));
+            // the drain ends many sessions at once: each writes to its client on its own thread
+            final CompletableFuture<Void> drained = lease.end().thenAcceptAsync(
+                    refused -> end(client, database, refused.sqlState(), refused.message()), session.threads());
             try {
-                new PostgresqlSessionRelay(client, side, session, reference.name(), schema).run();
+                new PostgresqlSessionRelay(client, side, session, reference.name(), schema, lease).run();
             } finally {
                 login.sessionEnd().cancel(false);
+                drained.cancel(false);
             }
         } catch (final InterruptedException _) {
             Thread.currentThread().interrupt();
@@ -138,13 +169,15 @@ public final class PostgresqlWireProtocolServer implements WireProtocolServer {
     }
 
     /**
-     * Ends a session the gateway ends, such as one whose token expired: the client gets the error, and closing the
-     * database's side ends the relay.
+     * Ends a session the gateway ends, such as one whose token expired or one of a draining instance: the client gets
+     * the error, and closing the database's side ends the relay.
      */
     // [impl -> dsn~gateway-ends-token-sessions~1]
-    private static void end(final ProtocolStreams client, final SSLSocket database, final String message) {
+    // [impl -> dsn~postgresql-protocol-entry-point~1]
+    private static void end(final ProtocolStreams client, final SSLSocket database, final String sqlState,
+            final String message) {
         try {
-            PostgresqlMessage.error(FATAL, "08006", message).write(client.output());
+            PostgresqlMessage.error(FATAL, sqlState, message).write(client.output());
         } catch (final IOException _) {
             // the client is gone already; closing the database's side below ends the session anyway
         }

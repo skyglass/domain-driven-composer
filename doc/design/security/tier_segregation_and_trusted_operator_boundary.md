@@ -4,16 +4,53 @@ Yes. Clients, Traefik, the gateway's instances, PostgreSQL, Keycloak, Vault, and
 
 ## Main Threats
 
-None recorded yet; see the open threats below.
+### A Compromised Gateway Takes the Secrets It Holds
+`thrt~a-compromised-gateway-takes-the-secrets-it-holds~1`
+
+An attacker who controls a gateway instance copies what it holds: the reference database's TLS key, which ADR-161 puts
+there, impersonates the database to every client, also those that connect directly, until the key is rotated; client
+secrets in the `client-secret` mode log in as those clients from anywhere; tokens in flight log in until they expire;
+and the gateway's own credentials reach its configuration database and Vault. Threat model: row T10.
+
+Status: proposed
+
+Covers:
+- `constr~gateway-acts-for-no-one~1`
+
+Needs: dsn
+
+### A Compromised Gateway Misuses Live Sessions
+`thrt~a-compromised-gateway-misuses-live-sessions~1`
+
+The gateway relays every authenticated session in plain text, so a compromised instance reads every statement and row
+that passes, sends statements of its own into a client's session with that client's rights, and keeps the session open
+after the client disconnected, for as long as the database lets it. Threat model: row T11.
+
+Status: proposed
+
+Covers:
+- `constr~gateway-acts-for-no-one~1`
+
+Needs: dsn
 
 ## Required Controls
 
 * each boundary authenticates its peer; the gateway holds no rights on client data (`constr~gateway-acts-for-no-one~1`)
+* the gateway holds no long-lived secret a stolen copy could reuse, and the database, not the gateway, bounds what a
+  session can do and how long it lives
 
 ## Mitigations
 
-No threat recorded yet.
+| Threat | Decisions |
+|---|---|
+| `thrt~a-compromised-gateway-takes-the-secrets-it-holds~1` | ADR-182 `dsn~gateway-holds-no-reusable-secret~1`, ADR-184 `dsn~hardened-isolated-gateway-instances~1` |
+| `thrt~a-compromised-gateway-misuses-live-sessions~1` | ADR-183 `dsn~database-bounds-client-sessions~1`, ADR-184 `dsn~hardened-isolated-gateway-instances~1` |
 
 ## Residual Risk and Open Threats
 
 * Open: STRIDE per trust boundary (`write-the-threat-model`).
+* Open: ADR-182 to ADR-184 are proposed; `hold-no-reusable-secret-at-the-gateway`,
+  `let-the-database-bound-what-a-compromised-gateway-can-do`, and `harden-and-isolate-gateway-instances` own them
+  (maintainer, 2026-12-10).
+* Residual: while a session is open, a compromised instance reads its data and acts with its client's rights; only
+  encryption by the client application itself, of values the gateway need not read, would hide them.

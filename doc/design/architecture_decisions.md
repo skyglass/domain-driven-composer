@@ -755,12 +755,17 @@ with an error code and a mitigation, and readiness names the database. The gatew
 login (ADR-58) and presents no client certificate of its own; client certificates for its synchronization user wait
 until a database requires them.
 
-`ddc.gateway.protocol.certificate` chooses the mode, shown in health: `database` (the default, for a database whose key
-its operator holds) or `gateway` (the gateway's own certificate, for a managed database such as Amazon RDS, Cloud SQL,
-or Azure Database for PostgreSQL, whose provider never hands out the server's key, `constr~managed-postgresql-supported~1`).
-In `gateway` mode a password login works only with `channel_binding=disable`, and a token login (OAUTHBEARER, which has
-no channel binding) works unchanged; the user guide says so, and a login refused for channel binding answers with an
-error code whose mitigation names both (maintainer, 2026-12-08).
+**The gateway's own certificate by default (maintainer, 2026-12-10, ADR-182):** the key store in
+`ddc.gateway.protocol.keystore` decides the mode, and the user guide and the deployment give the connector a
+certificate of the gateway's own, so that an instance holds no database key: the safest choice, at no cost in speed,
+and the only one for a managed database such as Amazon RDS, Cloud SQL, or Azure Database for PostgreSQL, whose provider
+never hands out the server's key (`constr~managed-postgresql-supported~1`). A password login then works only with
+`channel_binding=disable`, and a token login (OAUTHBEARER, which has no channel binding) works unchanged; a login that
+PostgreSQL refuses for its channel binding answers with `E-PG-9`, whose mitigation names both (maintainer, 2026-12-08).
+An installation may still present a reference database's own certificate, so that password clients keep channel
+binding and change only the host: the gateway compares the certificate it presents with each reference's when it
+connects, and warns once per reference with `W-GW-45` in the operator's log; the `client-secret` mode of ADR-58 warns
+with `W-GW-46` at every start. The warnings stay in the operator's own log (`constr~no-internal-telemetry~1`).
 
 Rationale:
 
@@ -773,9 +778,11 @@ Considered alternatives:
 
 1. Plain text from the gateway to PostgreSQL: default logins work without binding, but a client that requires binding
    is refused, and the hop to the database is not encrypted.
-2. The gateway's own certificate and TLS to PostgreSQL for every database: every client must set
-   `channel_binding=disable`, which breaks "unchanged except the host"; kept only as the `gateway` mode for managed
-   databases, where no other option exists.
+2. The database's own certificate by default, as decided on 2026-12-08: password clients unchanged except for the
+   host, but every instance holds the database's key; superseded as the default by ADR-182 (maintainer, 2026-12-10),
+   and kept as the installation's choice, with its warning.
+3. A setting `ddc.gateway.protocol.certificate` naming the mode: it could disagree with the key store it describes;
+   the gateway compares the certificates instead.
 
 Status: draft
 
@@ -796,6 +803,18 @@ TLS. Traefik only picks an instance; the connector ends TLS itself (ADR-161). Ea
 `53300` and an error code; during the readiness drain it accepts no new connection, ends idle sessions at once with
 `57P01`, and gives a session in a transaction until `ddc.gateway.protocol.drain-timeout`.
 
+Settings, each with its default:
+
+* `ddc.gateway.protocol.max-sessions` 10,000 per instance; every session holds one database connection, so the DBA
+  sizes it with the database's `max_connections`, which refuses beyond its own limit with the same `53300`;
+* `ddc.gateway.protocol.drain-timeout` 20 s, so the 10 s readiness drain and the protocol drain, which run at the same
+  time, fit Kubernetes' default grace period of 30 s; a longer timeout needs a longer
+  `spring.lifecycle.timeout-per-shutdown-phase` and grace period.
+
+The plugin leases each session before it connects to the database (`SessionLease`), tells the lease whether the session
+is in a transaction from PostgreSQL's `ReadyForQuery`, and ends the session when the lease ends it. The rules are the
+domain class `ProtocolSessions` (`dom~protocol-sessions~1`).
+
 Rationale:
 
 The gateway must read each login and each statement, so TLS cannot end at Traefik, whose HTTP router also cannot carry
@@ -809,10 +828,13 @@ Considered alternatives:
    channel binding (ADR-161), and Traefik cannot read PostgreSQL's `SSLRequest`.
 2. A drain that waits for every session: a rolling restart would never finish with connection pools.
 
-Status: proposed
+Status: draft
 
 Covers:
 - `dsn~wire-protocol-through-plugin~1`
+- `thrt~a-client-exhausts-the-gateways-resources~1`
+
+Needs: impl, utest, itest
 
 #### ADR-79: The PostgreSQL plugin targets PostgreSQL 18 and is pinned by study tests
 `dsn~postgresql-18-target~1`
@@ -1872,6 +1894,81 @@ Status: proposed
 
 Covers:
 - `constr~gateway-acts-for-no-one~1`
+
+#### ADR-182: The gateway holds no long-lived secret that a stolen copy could reuse elsewhere
+`dsn~gateway-holds-no-reusable-secret~1`
+
+What a compromised instance can take with it is bounded by what it holds, so the gateway holds as little as works:
+
+* **Client logins:** SCRAM is relayed, so the gateway never sees a password; a password method that sends the password
+  itself (`password`, `md5`) is refused for clients through the gateway. A token login forwards the client's own
+  short-lived token with the database-only scope (ADR-164), which is useless at any other service. The `client-secret`
+  mode of ADR-58, where the gateway sees reusable client secrets, stays opt-in and is documented as the weaker choice.
+* **The database's TLS key (ADR-161):** it is needed only where password logins keep channel binding. An installation
+  whose clients log in with tokens, or that accepts `channel_binding=disable` with `sslmode=verify-full`, runs the
+  connector with the gateway's own certificate and holds no database key at all; where the key is needed, it is read
+  from the secret store into memory only, rotated without a restart (`rotate-secrets-and-keys-without-a-restart`), and,
+  as a stricter setting, kept in a non-exportable key store (PKCS#11 or a cloud KMS), so that a compromised instance can
+  use it only while it runs and never copy it.
+* **The gateway's own credentials** (configuration database, Vault): short-lived, from Vault with a lease, and granted
+  only on the gateway's own schema.
+
+Performance: SCRAM relay, token forwarding, and an in-memory key cost nothing extra; a non-exportable key adds the key
+store's latency to each TLS handshake (not yet measured), which pooled connections pay once per connection, so it is an
+operator's setting, not the default.
+
+Considered alternatives:
+
+1. The database's key always at the gateway, as ADR-161 does today: channel binding everywhere, but a stolen key
+   impersonates the database to every client, also those that connect directly.
+2. Sender-constrained (DPoP) tokens at the database: a stolen token would be useless, but PostgreSQL's validator would
+   have to check DPoP proofs; unverified whether `pg_oidc_validator` can.
+3. Removing the database's key from the gateway altogether, so that the instance refuses to start with it: rejected
+   (maintainer, 2026-12-10). Password clients would have to add `channel_binding=disable` or move to tokens, clients
+   whose policy requires channel binding could not log in with a password, and older drivers without a setting to turn
+   channel binding off could not log in at all; the option that keeps clients unchanged except for the host stays.
+
+Status: proposed
+
+Covers:
+- `thrt~a-compromised-gateway-takes-the-secrets-it-holds~1`
+
+#### ADR-183: The database bounds what a compromised gateway can do with a client's session
+`dsn~database-bounds-client-sessions~1`
+
+A compromised instance can send statements of its own into a session a client authenticated, and keep the session open
+after the client left. Only controls outside the gateway hold against it, so the DBA's setup of every reference
+database, which the user guide prescribes, carries them:
+
+* `pg_hba.conf` admits client roles only from the gateway's hosts and only with SCRAM or OAuth, so a login stolen
+  elsewhere fails, and the gateway's hosts cannot log in as the DBA;
+* client roles get least privilege, `CONNECTION LIMIT`, and `idle_session_timeout` and `idle_in_transaction_session_timeout`,
+  so a session the client abandoned does not live on;
+* `pgaudit` records each role's statements on the database, independent of the gateway, and an alert compares the
+  database's sessions with the gateway's open-session counter (ADR-181), so a session without a client shows up.
+
+Performance: `pg_hba.conf`, limits, and timeouts cost nothing; `pgaudit` costs write throughput in proportion to what
+it logs, so the default logs logins, DDL, and role changes, and statement logging per role is the stricter setting.
+
+Status: proposed
+
+Covers:
+- `thrt~a-compromised-gateway-misuses-live-sessions~1`
+
+#### ADR-184: Gateway instances are hardened and can be isolated per tenant
+`dsn~hardened-isolated-gateway-instances~1`
+
+A compromise of one instance should neither persist nor spread: instances run as non-root on a read-only root file
+system, without a shell, with a seccomp profile, and with a network policy that lets in only Traefik and lets out only
+the reference databases, Keycloak, and Vault. As a stricter setting, an operator runs a separate pool of instances per
+tenant or per sensitivity class, each with its own Traefik entry point, secrets, and database roles, so that a
+compromise reaches one pool's clients only; its cost is the extra instances, not latency.
+
+Status: proposed
+
+Covers:
+- `thrt~a-compromised-gateway-takes-the-secrets-it-holds~1`
+- `thrt~a-compromised-gateway-misuses-live-sessions~1`
 
 ## Statement Intake
 

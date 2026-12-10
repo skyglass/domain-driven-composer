@@ -6,9 +6,11 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import io.github.skyglass.ddc.database.spi.ForwardedLogin;
 import io.github.skyglass.ddc.database.spi.LoginForwarder;
+import io.github.skyglass.ddc.database.spi.LoginKind;
 import io.github.skyglass.ddc.database.spi.ProtocolSession;
 import io.github.skyglass.ddc.database.spi.ProtocolStreams;
 import io.github.skyglass.ddc.database.spi.TokenAdmission;
@@ -33,6 +35,7 @@ final class PostgresqlLoginForwarder implements LoginForwarder {
     /** RFC 7628's separator of the client's key-value pairs; alone, it ends an exchange the server refused. */
     private static final byte SEPARATOR = 0x01;
     private static final String INVALID_AUTHORIZATION = "28000";
+    private static final String FATAL = "FATAL";
 
     @Override
     // [impl -> dsn~forwarded-client-login~1]
@@ -45,7 +48,7 @@ final class PostgresqlLoginForwarder implements LoginForwarder {
                     return ForwardedLogin.admitted();
                 }
                 case 'E' -> {
-                    message.write(client.output());
+                    refusedLogin(message).write(client.output());
                     return ForwardedLogin.refused();
                 }
                 case 'R' -> {
@@ -63,6 +66,25 @@ final class PostgresqlLoginForwarder implements LoginForwarder {
         }
     }
 
+    /**
+     * Passes the database's refusal of a password login on, and names the fix when PostgreSQL refused its channel
+     * binding: the gateway presented a certificate of its own, not the database's (ADR-161).
+     */
+    // [impl -> dsn~database-certificate-at-the-gateway~1]
+    static PostgresqlMessage refusedLogin(final PostgresqlMessage refusal) {
+        final String reason = refusal.errorField('M');
+        if (!reason.toLowerCase(Locale.ROOT).contains("channel binding")) {
+            return refusal;
+        }
+        final String sqlState = refusal.errorField('C');
+        return PostgresqlMessage.error(FATAL, sqlState.isEmpty() ? INVALID_AUTHORIZATION : sqlState,
+                ErrorMessage.error("E-PG-9").message("PostgreSQL refused the login's channel binding: {{reason}}", reason)
+                        .mitigation("The gateway presents its own certificate, not the database's: connect with "
+                                + "channel_binding=disable (channelBinding=disable in JDBC) and sslmode=verify-full, "
+                                + "or log in with an access token.")
+                        .toString());
+    }
+
     /** Asks the client for its password, lets the gateway admit it, and logs in to PostgreSQL with the token. */
     private static ForwardedLogin token(final ProtocolStreams client, final ProtocolStreams database, final String user,
             final ProtocolSession session) throws IOException {
@@ -75,8 +97,8 @@ final class PostgresqlLoginForwarder implements LoginForwarder {
         final TokenAdmission admission = session.admitTokenLogin(user, cString(answer.body()));
         return switch (admission) {
             case TokenAdmission.Refused(final String refusal) -> {
-                PostgresqlMessage.error("FATAL", INVALID_AUTHORIZATION, refusal).write(client.output());
-                yield ForwardedLogin.refused();
+                PostgresqlMessage.error(FATAL, INVALID_AUTHORIZATION, refusal).write(client.output());
+                yield ForwardedLogin.refused(LoginKind.TOKEN);
             }
             case TokenAdmission.Admitted admitted -> bearer(client, database, admitted);
         };
@@ -89,17 +111,17 @@ final class PostgresqlLoginForwarder implements LoginForwarder {
             final PostgresqlMessage message = PostgresqlMessage.read(database.input());
             switch (message.type()) {
                 case 'Z' -> {
-                    return new ForwardedLogin(true, admitted.sessionEnd());
+                    return new ForwardedLogin(true, admitted.sessionEnd(), LoginKind.TOKEN);
                 }
                 case 'E' -> {
                     admitted.sessionEnd().cancel(false);
                     admitted.refusedByDatabase().run();
-                    PostgresqlMessage.error("FATAL", INVALID_AUTHORIZATION, ErrorMessage.error("E-PG-8")
+                    PostgresqlMessage.error(FATAL, INVALID_AUTHORIZATION, ErrorMessage.error("E-PG-8")
                             .message("PostgreSQL refused the token.")
                             .mitigation("Check that the token carries the scope ddc-database and has not expired, "
                                     + "and that the DBA mapped its subject to the role in pg_ident.conf.")
                             .toString()).write(client.output());
-                    return ForwardedLogin.refused();
+                    return ForwardedLogin.refused(LoginKind.TOKEN);
                 }
                 case 'R' -> {
                     if (kind(message) == SASL_CONTINUE) {

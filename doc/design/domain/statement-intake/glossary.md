@@ -26,3 +26,6 @@ The ubiquitous language of the statement intake bounded context (naming: ADR-23)
 | Gateway statement | A statement of the gateway's own, recognized by its grammar and answered by the gateway in the database's protocol, never sent to the database: `CREATE GATEWAY SCHEMA`, `DROP GATEWAY SCHEMA`, `SHOW GATEWAY SCHEMAS` (ADR-66). |
 | Schema declaration | How the gateway treats one schema, declared with a gateway statement by the schema's owner or the DBA, with who declared it and when; a row of `ddc_gateway_schema` until phase 3 (ADR-173). |
 | Session facts | What the client's own session tells the gateway before a schema declaration: its role, whether it is inside a transaction, and whether the role administers the schema, which may not exist yet. |
+| Session limit | The most protocol sessions one gateway instance takes (`ddc.gateway.protocol.max-sessions`); one more is refused with the database's answer to too many connections. |
+| Drain | An instance's stop of protocol sessions before it shuts down: it takes no new session, ends idle sessions at once so that their clients reconnect to another instance, and lets a session in a transaction finish. |
+| Drain timeout | How long a session in a transaction may still run after its instance starts to drain (`ddc.gateway.protocol.drain-timeout`). |

@@ -1,5 +1,6 @@
 package io.github.skyglass.ddc.database.spi;
 
+import java.security.cert.Certificate;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -72,5 +73,35 @@ public interface ProtocolSession {
                 .message("This gateway admits no token logins.")
                 .mitigation("Log in with the role's database password, or ask the operator to configure the identity provider.")
                 .toString());
+    }
+
+    /**
+     * Leases the session before the plugin connects to the database (ADR-181).
+     *
+     * @return the session's lease, refused when the instance takes no more sessions
+     */
+    default SessionLease leaseSession() {
+        return SessionLease.unbounded();
+    }
+
+    /**
+     * Learns how a login ended, for the gateway's counters.
+     *
+     * @param kind     how the client logged in
+     * @param accepted whether the login was accepted
+     */
+    default void loginEnded(final LoginKind kind, final boolean accepted) {
+        // a gateway without counters learns nothing
+    }
+
+    /**
+     * Learns the certificate a reference database presented, so that the gateway can tell whether it presents the same
+     * certificate to its clients and holds that database's key (ADR-182).
+     *
+     * @param reference   the reference's name
+     * @param certificate the database's own certificate, verified
+     */
+    default void referenceCertificate(final String reference, final Certificate certificate) {
+        // a gateway that checks nothing learns nothing
     }
 }

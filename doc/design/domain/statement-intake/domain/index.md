@@ -7,3 +7,4 @@ rule (ADR-41), run by `DomainClassCucumberTest`.
 |---|---|---|
 | [Statement Router Domain Service](statement_router_domain_service.md) | `dom~statement-router-domain-service~1` | [statement_router_domain_service.feature](statement_router_domain_service.feature) |
 | [Schema Declaration Domain Service](schema_declaration_domain_service.md) | `dom~schema-declaration-domain-service~1` | [schema_declaration_domain_service.feature](schema_declaration_domain_service.feature) |
+| [Protocol Sessions](protocol_sessions.md) | `dom~protocol-sessions~1` | [protocol_sessions.feature](protocol_sessions.feature) |

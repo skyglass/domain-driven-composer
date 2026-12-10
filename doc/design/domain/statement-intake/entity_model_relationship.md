@@ -54,6 +54,11 @@ erDiagram
         string reference
         string refusal
     }
+    PROTOCOLSESSIONS {
+        int sessionLimit
+        duration drainTimeout
+    }
+    PROTOCOLSESSIONS ||--o{ CLIENTSESSION : "bounds and drains"
     WIREPROTOCOLSERVER ||--o{ CLIENTSESSION : "serves, with the client's own login"
     REFERENCEDATABASE ||--o{ CLIENTSESSION : "is the database of"
     CLIENTSESSION ||--o{ STATEMENTANALYSIS : "sends statements analyzed as"

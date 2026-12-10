@@ -1,4 +1,4 @@
-# Serve the PostgreSQL Protocol Through Traefik and Drain It
+# GH-33 Serve the PostgreSQL Protocol Through Traefik and Drain It
 
 **Milestone:** OS-1
 
@@ -23,6 +23,10 @@ operator can watch, and token logins that need no channel binding.
 * During the readiness drain the connector stops accepting new connections, so Traefik's TCP probe fails; idle
   sessions end at once with `57P01` and an error code, so a JDBC pool reconnects to another instance, and a session in a
   transaction gets until `ddc.gateway.protocol.drain-timeout` (N4, maintainer, 2026-12-10).
+* The requirement is `req~bound-and-drain-protocol-sessions~1` with its use case `protocol-session-keeper`;
+  `ddc.gateway.protocol.drain-timeout` is 20 s, so the 10 s readiness drain and the drain fit Kubernetes' default 30 s
+  grace period; `ddc.gateway.protocol.max-sessions` stays 10,000, and the user guide sizes it with PostgreSQL's
+  `max_connections` (maintainer, 2026-12-10).
 * Counters show open protocol sessions, logins by kind and outcome, and sessions refused by the limit (N5, maintainer,
   2026-12-10, as the reference project's protocol slice).
 * A key store rotated in Vault, and readiness naming a stale certificate, belong to
@@ -59,10 +63,10 @@ finishes their open sessions.
 
 ## Tasks
 
-- [ ] Write the Traefik TCP entry point, the session limit, and the drain; prove them with `ProtocolThroughTraefikIT`.
-- [ ] Write the `gateway` channel-binding mode and the protocol counters.
-- [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [x] Write the Traefik TCP entry point, the session limit, and the drain; prove them with `ProtocolThroughTraefikIT`.
+- [x] Write the `gateway` channel-binding mode and the protocol counters.
+- [x] Run the product discovery review before committing a visible change.
+- [x] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 
 ## Trace Targets
 
@@ -92,3 +96,27 @@ ADR-133, ADR-161, ADR-181), and the reference project's protocol slice and its r
 
 Product review: PASS - an operator restarts the gateway behind Traefik and no teller loses work; signal: the protocol
 counters and readiness (N5).
+
+## Acceptance Evidence
+
+| Acceptance criterion | Evidence | Status |
+|---|---|---|
+| `ProtocolThroughTraefikIT` (`Slow`): JDBC and `psql` through Traefik's TCP entry point with TLS passed through, with `SSLRequest` and direct TLS, each login kind on the real Keycloak; readiness answers while the limit is reached and one more session gets `53300`; a draining instance refuses new connections, ends idle sessions with `57P01`, and lets a transaction finish | `ProtocolThroughTraefikIT` (`ReverseProxy`, `Slow`, 7 tests, 0 failures, 35 s): password and token logins with the JDBC driver and `psql`, each with `sslNegotiation`/`sslnegotiation` `postgres` and `direct`; `oneSessionMoreThanTheLimitIsRefusedWhileReadinessStillAnswers` (`53300`, `E-GW-41`, readiness 200); `aDrainEndsIdleSessionsAtOnceAndLetsATransactionFinish` (`E-GW-42` on the idle session, a new connection refused, the transaction commits within the 4 s drain timeout); the client-secret login through Traefik in `ClientSecretLoginThroughTheGatewayIT.aClientLogsInWithItsSecretThroughTraefik` (2 tests, 0 failures); `[itest -> dsn~postgresql-protocol-entry-point~1]` | Verified |
+| Counters show open protocol sessions, logins by kind and outcome, and sessions refused by the limit | `MicrometerProtocolSessionCounterTest` and `ProtocolSessionKeeperUseCaseTest` (`ddc.gateway.protocol.sessions.open`, `ddc.gateway.protocol.sessions.refused` with `reason`, `ddc.gateway.protocol.logins` with `kind` and `outcome`); the user guide's meters table | Verified |
+| ADR-181 is `draft` with its evidence | `doc/design/architecture_decisions.md`: ADR-181 `Status: draft`, `Needs: impl, utest, itest`; the trace finds no defect | Verified |
+| In `gateway` mode, the JDBC driver and `psql` log in with `channel_binding=disable`, and a default login is refused with its error code and mitigation | the gateway's own certificate is the default (ADR-161, ADR-182); `ProtocolThroughTraefikIT.theJdbcDriverLogsInThroughTraefikWithAPasswordAndAToken`, `psqlLogsInThroughTraefikWithAPasswordAndAToken`, and `aPasswordLoginWithTheDriversDefaultChannelBindingIsRefusedWithItsFix` (`E-PG-9`, `channel_binding=disable`); the scenario outline `client-session-opener-refuses-channel-binding-to-the-gateways-own-certificate` (`disable`, `prefer`, `require`) in `GatewayCucumberIT`; `PostgresqlLoginForwarderTest` (3 tests); `W-GW-45` in `ProtocolConnectorTest`, `W-GW-46` in `TokenLoginAdmitterUseCaseTest` | Verified |
+| The demo slice works at its test level, and its scenarios are no longer `@pending` | tellers log in through Traefik with their tokens and a drain finishes their open sessions: `ProtocolThroughTraefikIT`; the 4 scenarios of `req~bound-and-drain-protocol-sessions~1` and the channel-binding outline run in `GatewayCucumberIT`, none `@pending` | Verified |
+
+Validation: `scripts/local-ci.sh --affected --sonar` passed every step but Sonar (project files, workflow lint, secrets,
+the JDK 27 build, verify in 220 s, coverage, Grype); Sonar's 6 issues were fixed together and the recheck of the
+developer guide passed: a clean `verify` with 192 gateway, 111, 28, 5, 4, and 2 unit tests in the other modules, and 47
+Cucumber scenarios plus 34 domain scenarios, all without a failure; the coverage gate at 92.4% of the 18 changed classes;
+Grype without a vulnerability; Sonar with 0 issues, 0 hotspots, and an unchanged maintainability ratchet. Sonar's own
+gate condition on new code since the previous version (74.1% against 80%) counts files this issue did not touch, which a
+scoped run does not test, and `scripts/sonar-local.sh` reports it without failing.
+
+Security findings (ADR-168): the maintainer confirmed on 2026-12-10 that none of Sonar's six findings of this issue is a
+security concern (two duplicated literals, two lambdas, and two locks on a method parameter that could only split a
+message to the same client at a session end), so none became a threat; `WholeMessageOutput` fixed the locks. The session
+limit now mitigates `thrt~a-client-exhausts-the-gateways-resources~1` (ADR-181), and one client taking every session of
+an instance is an open threat owned by `let-the-database-bound-what-a-compromised-gateway-can-do`.

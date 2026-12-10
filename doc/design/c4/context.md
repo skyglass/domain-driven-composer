@@ -19,7 +19,7 @@ C4Context
     Rel(app, proxy, "Database protocol, or the gateway protocol through ddc-jdbc")
     Rel(analyst, proxy, "Database protocol or ddc-jdbc")
     Rel(administrator, proxy, "Admin REST API over HTTP/2")
-    Rel(proxy, ddc, "h2c and TCP, internal network")
+    Rel(proxy, ddc, "h2c, and TCP with the client's TLS passed through, internal network")
     Rel(ddc, reference, "Forwards sessions")
     Rel(ddc, subscribers, "Applies the journal")
     Rel(ddc, configuration, "Stores its events")

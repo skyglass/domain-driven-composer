@@ -22,7 +22,7 @@ its test level (`doc/design/testing_strategy.md`). The OS-1 story ends with dead
 
 ## Delivery sequence
 
-**Next issues:** `serve-the-postgresql-protocol-through-traefik-and-drain-it`, `return-database-administration-to-the-dba-with-fixtures`, `run-scheduled-jobs-on-the-leader-only`, `authorize-clients-with-keycloak-roles-and-postgresql-grants`, `define-a-pluggable-database-provider-spi`, `serve-the-gateways-database-neutral-protocol-over-websocket`, `connect-with-the-jdbc-driver`, `check-buffered-writes-against-cached-structures-at-intake`, `infer-types-and-cache-the-analysis-at-intake`, `keep-objects-in-s3-compatible-storage-behind-one-port`, `buffer-asynchronous-writes-of-a-schema-in-the-gateway`, `order-buffered-writes-with-producer-sessions-and-deadlines`, `write-synchronously-and-asynchronously-with-three-clients`, `run-long-reads-asynchronously-and-fetch-their-results-later`, `prove-that-logical-decoding-reveals-every-change-of-a-postgresql-table`, `probe-transaction-logs-in-object-storage`, `create-an-exclusive-replicable-virtual-schema-based-on-iceberg`, `pin-non-deterministic-values-and-refuse-what-cannot-be-replicated`, `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`, `route-reads-and-run-the-exclusive-replicable-virtual-schema-demo`, `check-the-provided-grants-at-readiness-and-report-health`, `replicate-a-replicable-schema-to-a-subscriber-database`, `create-an-exclusive-replicable-virtual-schema-based-on-a-postgresql-schema`, `verify-every-replicated-transaction-by-a-chained-checksum`, `write-the-threat-model`, `define-degraded-operation-when-a-dependency-is-unavailable`, `build-the-rest-api-foundation-with-problem-details`, `secure-the-administration-api-with-keycloak-roles`, `accept-any-openid-connect-provider`, `prove-http2-through-traefik-on-jetty`, `rotate-secrets-and-keys-without-a-restart`, `log-the-gateways-own-users-in-with-tokens-and-guide-the-cutover`
+**Next issues:** `define-a-pluggable-database-provider-spi`, `serve-the-gateways-database-neutral-protocol-over-websocket`, `connect-with-the-jdbc-driver`, `benchmark-ddc-jdbc-against-postgresqls-driver-with-rewind-bank-data`, `return-database-administration-to-the-dba-with-fixtures`, `run-scheduled-jobs-on-the-leader-only`, `authorize-clients-with-keycloak-roles-and-postgresql-grants`, `check-buffered-writes-against-cached-structures-at-intake`, `infer-types-and-cache-the-analysis-at-intake`, `keep-objects-in-s3-compatible-storage-behind-one-port`, `buffer-asynchronous-writes-of-a-schema-in-the-gateway`, `order-buffered-writes-with-producer-sessions-and-deadlines`, `write-synchronously-and-asynchronously-with-three-clients`, `run-long-reads-asynchronously-and-fetch-their-results-later`, `prove-that-logical-decoding-reveals-every-change-of-a-postgresql-table`, `probe-transaction-logs-in-object-storage`, `create-an-exclusive-replicable-virtual-schema-based-on-iceberg`, `pin-non-deterministic-values-and-refuse-what-cannot-be-replicated`, `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`, `route-reads-and-run-the-exclusive-replicable-virtual-schema-demo`, `check-the-provided-grants-at-readiness-and-report-health`, `replicate-a-replicable-schema-to-a-subscriber-database`, `create-an-exclusive-replicable-virtual-schema-based-on-a-postgresql-schema`, `verify-every-replicated-transaction-by-a-chained-checksum`, `write-the-threat-model`, `define-degraded-operation-when-a-dependency-is-unavailable`, `build-the-rest-api-foundation-with-problem-details`, `secure-the-administration-api-with-keycloak-roles`, `accept-any-openid-connect-provider`, `prove-http2-through-traefik-on-jetty`, `rotate-secrets-and-keys-without-a-restart`, `log-the-gateways-own-users-in-with-tokens-and-guide-the-cutover`
 
 The line above names the next issues in order, in three phases, all three in OS-1, which ends with working demos
 (maintainer, 2026-12-09: "we should still have a working demo in OS-1"; "first you need a working
@@ -39,6 +39,11 @@ the foundation, and then build on top of it"):
    generated repositories, generated SQL, time-series schemas, and the demos, which close OS-1.
 
 Synchronized with the reference project's implemented issues on 2026-12-09 (`follow-the-reference-project`).
+
+**The JDBC driver first (maintainer, 2026-12-10):** `ddc-jdbc` is the main client, needed as soon as possible so that
+its defects are found early and real data is benchmarked before the demo; its chain (provider SPI, WebSocket protocol,
+driver, benchmark) comes right after the PostgreSQL protocol, ahead of the DBA fixtures, the leader-only jobs, and the
+Keycloak roles, none of which it depends on.
 
 The next issue is the first of the line still in the backlog. In phases 1 and 2 the gateway keeps its configuration in
 plain SQL tables (ADR-77 waits for phase 3), and an issue of these phases depends on no phase-3 issue; its gap review
@@ -78,5 +83,9 @@ GH-31 `log-in-with-an-openid-token-through-the-postgresql-protocol` (a client gi
 the gateway checks it through the pluggable identity provider and forwards it as SASL OAUTHBEARER, where PostgreSQL's
 validator and `pg_ident.conf` decide; `password-logins=client-secret` exchanges a client ID and secret for the client's
 token and renews it; a session ends when its token expires, ADR-58, ADR-61, ADR-169).
+GH-33 `serve-the-postgresql-protocol-through-traefik-and-drain-it` (the protocol through Traefik's own TCP entry
+point with TLS passed through; at most `max-sessions` sessions per instance, one more refused with `53300`; a drain
+ends idle sessions at once with `57P01` and lets a transaction finish; counters of sessions and logins; the gateway's
+own certificate by default, with a warning when an instance holds a database's key, ADR-161, ADR-181).
 
 Planned, in order: [`doc/backlog/`](doc/backlog/) `001` to `025` with their dotted issues for OS-1, then `026` to `030`; `031` to `037` later (`018.5`, time-series schemas, is OS-1).

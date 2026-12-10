@@ -15,7 +15,9 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import io.github.skyglass.ddc.gateway.TestConfigurationDatabase;
 import io.github.skyglass.ddc.gateway.TestProtocolConnector;
+import io.github.skyglass.ddc.gateway.TraefikTcpEntryPoint;
 import io.github.skyglass.ddc.testsupport.KeycloakFixture;
+import io.github.skyglass.ddc.testsupport.TestCertificateAuthority;
 
 /**
  * A client-secret login end to end ({@code ddc.gateway.protocol.password-logins=client-secret}): the client's ID is the
@@ -23,7 +25,7 @@ import io.github.skyglass.ddc.testsupport.KeycloakFixture;
  * and PostgreSQL 18 with its OpenID validator authenticates it (ADR-61).
  */
 @Tag("Slow")
-@Tag("Keycloak")
+@Tag("ReverseProxy") // Traefik of its own, beside the shared Keycloak (ADR-35)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "ddc.gateway.protocol.password-logins=client-secret")
 class ClientSecretLoginThroughTheGatewayIT {
     private static final int PORT = TestProtocolConnector.freePort();
@@ -44,6 +46,19 @@ class ClientSecretLoginThroughTheGatewayIT {
                 Statement statement = session.createStatement()) {
             assertThat(TokenLoginThroughTheGatewayIT.currentUser(statement)).isEqualTo("payments_feed");
             statement.executeQuery("SELECT count(*) FROM granted").close();
+        }
+    }
+
+    // [itest -> dsn~postgresql-protocol-entry-point~1]
+    @Test
+    void aClientLogsInWithItsSecretThroughTraefik() throws SQLException {
+        try (TraefikTcpEntryPoint traefik = new TraefikTcpEntryPoint(PORT);
+                Connection session = DriverManager.getConnection("jdbc:postgresql://localhost:" + traefik.port() + "/"
+                        + OpenidReferenceDatabase.REFERENCE + "?sslmode=verify-full&sslrootcert="
+                        + TestCertificateAuthority.shared().caCertificate(), TokenLoginThroughTheGatewayIT.login(
+                                "payments_feed", KeycloakFixture.clientSecret("payments_feed")));
+                Statement statement = session.createStatement()) {
+            assertThat(TokenLoginThroughTheGatewayIT.currentUser(statement)).isEqualTo("payments_feed");
         }
     }
 }
