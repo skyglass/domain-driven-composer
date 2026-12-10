@@ -43,6 +43,7 @@ Every use case of every bounded context, with the global process that runs it. E
 | [Statement Intake](statement-intake/use_cases.md) | `statement-router` | Client application, Analyst | `bp~build-and-run-an-event-sourced-application~1` |
 | [Statement Intake](statement-intake/use_cases.md) | `statement-route-resolver` | Client application, Analyst | `bp~build-and-run-an-event-sourced-application~1` |
 | [Statement Intake](statement-intake/use_cases.md) | `client-session-opener` | Client application | `bp~build-and-run-an-event-sourced-application~1` |
+| [Statement Intake](statement-intake/use_cases.md) | `protocol-session-keeper` | Client application, Service instance | `bp~build-and-run-an-event-sourced-application~1` |
 | [Access](access/use_cases.md) | `token-login-admitter` | Client application, DBA | `bp~build-and-run-an-event-sourced-application~1` |
 | [Access](access/use_cases.md) | `grant-readiness-checker` | Service instance, DBA | `bp~build-and-run-an-event-sourced-application~1` |
 | [Operations](operations/use_cases.md) | `configuration-database-migrator` | Service instance | `bp~build-and-run-an-event-sourced-application~1` |

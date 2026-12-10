@@ -12,6 +12,7 @@ The use cases of the statement intake bounded context ([model](model.md)), with 
 | [Statement Intake](model.md) (`intake`) | `intake` | `statement-router` | Client application, Analyst |
 | [Statement Intake](model.md) (`intake`) | `intake` | `statement-route-resolver` | Client application, Analyst |
 | [Statement Intake](model.md) (`intake`) | `intake` | `client-session-opener` | Client application |
+| [Statement Intake](model.md) (`intake`) | `intake` | `protocol-session-keeper` | Client application, Service instance |
 | [Statement Intake](model.md) (`intake`) | `intake` | `schema-declarer` | DBA |
 | [Statement Intake](model.md) (`intake`) | `intake` | `schema-lister` | DBA, Client application |
 
@@ -105,6 +106,19 @@ Status: proposed
 Covers:
 - `bp~build-and-run-an-event-sourced-application~1`
 - `act~client-application~1`
+
+Needs: scn
+
+### protocol-session-keeper
+
+`uc~statement-intake.protocol-session-keeper~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~client-application~1`
+- `act~service-instance~1`
 
 Needs: scn
 

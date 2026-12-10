@@ -33,3 +33,17 @@ Feature: client-session-opener
     Given reference "unverified" names a host that the database's certificate does not name
     When the teller logs in through the gateway to database "unverified"
     Then the login is refused with an error code naming reference "unverified" and the mitigation to check its certificate
+
+  @pending
+  @id:scn~statement-intake.client-session-opener-refuses-channel-binding-to-the-gateways-own-certificate~1
+  # Covers: req~open-sessions-with-the-clients-own-login~1
+  # Covers: uc~statement-intake.client-session-opener~1
+  Scenario Outline: Refuse channel binding when the gateway presents its own certificate
+    Given the gateway presents its own certificate, because the database's key is not available
+    When the teller logs in through the gateway with that password and channel binding "<channel_binding>"
+    Then <outcome>
+
+    Examples:
+      | channel_binding | outcome                                                                                                  |
+      | disable         | the session runs as "teller" on the reference database                                                   |
+      | require         | the login is refused with an error code whose mitigation names channel_binding=disable and token logins |
