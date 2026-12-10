@@ -7,6 +7,8 @@ import java.util.concurrent.Executor;
 
 import javax.net.ssl.SSLContext;
 
+import io.github.skyglass.ddc.errors.ErrorMessage;
+
 /** What the gateway decides for one client connection that a {@link WireProtocolServer} serves. */
 public interface ProtocolSession {
     /** @return the TLS towards the reference database, which verifies its certificate and host name (ADR-161) */
@@ -56,4 +58,19 @@ public interface ProtocolSession {
      */
     Optional<GatewayAnswer> gatewayStatement(String statement, String sessionSchema, String reference,
             ClientSessionAccess session);
+
+    /**
+     * Admits a password login of a role that the database lets log in only with a token: the password is the client's
+     * access token, or the client's secret that the gateway exchanges for its token (ADR-58, ADR-61).
+     *
+     * @param user     the user the client's startup message names
+     * @param password the password the client gave
+     * @return the token to send to the database, or why the gateway refuses the login
+     */
+    default TokenAdmission admitTokenLogin(final String user, final String password) {
+        return new TokenAdmission.Refused(ErrorMessage.error("E-SPI-1")
+                .message("This gateway admits no token logins.")
+                .mitigation("Log in with the role's database password, or ask the operator to configure the identity provider.")
+                .toString());
+    }
 }

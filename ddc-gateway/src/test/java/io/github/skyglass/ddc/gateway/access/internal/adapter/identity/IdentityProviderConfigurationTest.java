@@ -1,0 +1,89 @@
+package io.github.skyglass.ddc.gateway.access.internal.adapter.identity;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.net.URI;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.health.contributor.Health;
+import org.springframework.boot.health.contributor.Status;
+
+import io.github.skyglass.ddc.gateway.SecretStore;
+import io.github.skyglass.ddc.identity.spi.IdentityProvider;
+import io.github.skyglass.ddc.identity.spi.IdentityProviderPlugin;
+import io.github.skyglass.ddc.identity.spi.IdentityProviderSettings;
+import io.github.skyglass.ddc.identity.spi.IssuedToken;
+import io.github.skyglass.ddc.identity.spi.TokenRefusedException;
+import io.github.skyglass.ddc.identity.spi.ValidatedToken;
+import io.github.skyglass.ddc.identity.spi.AccessToken;
+
+class IdentityProviderConfigurationTest {
+    private static final Instant EXPIRY = Instant.parse("2026-12-10T12:05:00Z");
+    private static final IdentityProviderSettings SETTINGS = new IdentityProviderSettings("https://realm", URI.create(
+            "https://realm"), null, "ddc-database", Clock.systemUTC());
+
+    private final IdentityProvider plugged = mock(IdentityProvider.class);
+    private final IdentityProviderPlugin plugin = new IdentityProviderPlugin() {
+        @Override
+        public String name() {
+            return "keycloak";
+        }
+
+        @Override
+        public IdentityProvider open(final IdentityProviderSettings settings) {
+            return IdentityProviderConfigurationTest.this.plugged;
+        }
+    };
+
+    // [utest -> dsn~pluggable-openid-provider~1]
+    @Test
+    void usesThePluginTheSettingNamesForTheRealmOfTheIssuer() throws TokenRefusedException {
+        final var provider = IdentityProviderConfiguration.open("keycloak", "https://realm", List.of(this.plugin),
+                () -> SETTINGS);
+        when(this.plugged.validate("token")).thenReturn(new ValidatedToken("subject", EXPIRY));
+        when(this.plugged.tokenFor("payments_feed", "secret"))
+                .thenReturn(new IssuedToken(AccessToken.of("token"), "subject", EXPIRY));
+        assertThat(provider.validate("token").subject()).isEqualTo("subject");
+        assertThat(provider.tokenFor("payments_feed", "secret").subject()).isEqualTo("subject");
+        assertThat(provider.health().getStatus()).isEqualTo(Status.UP);
+        assertThat(provider.health().getDetails()).containsEntry("available", true);
+    }
+
+    // [utest -> dsn~pluggable-openid-provider~1]
+    @Test
+    void refusesEveryTokenLoginAndReportsWhyWhenNoIssuerIsSet() {
+        final var provider = IdentityProviderConfiguration.open("keycloak", "", List.of(this.plugin), () -> SETTINGS);
+        final Health health = provider.health();
+        assertThat(health.getStatus()).isEqualTo(Status.UP);
+        assertThat(health.getDetails()).containsEntry("available", false);
+        assertThat((String) health.getDetails().get("reason")).startsWith("E-GW-39")
+                .contains("ddc.gateway.identity.issuer is not set").contains("database password");
+        assertThatThrownBy(() -> provider.validate("token")).isInstanceOf(TokenRefusedException.class)
+                .hasMessageStartingWith("E-GW-39");
+        assertThatThrownBy(() -> provider.tokenFor("payments_feed", "secret"))
+                .isInstanceOf(TokenRefusedException.class).hasMessageStartingWith("E-GW-39");
+    }
+
+    @Test
+    void namesTheMissingPluginWhenNoneOnTheClassPathHasItsName() {
+        final var provider = IdentityProviderConfiguration.open("other", "https://realm", List.of(this.plugin),
+                () -> SETTINGS);
+        assertThat((String) provider.health().getDetails().get("reason"))
+                .contains("no identity provider plugin named other");
+    }
+
+    @Test
+    void opensTheKeycloakPluginOfTheClassPathFromTheSettings() {
+        final IdentityProviderConfiguration configuration = new IdentityProviderConfiguration();
+        final var provider = configuration.tokenLoginProvider("keycloak", "https://keycloak/realms/ddc", "", "",
+                "ddc-database", mock(SecretStore.class));
+        assertThat(provider.health().getDetails()).containsEntry("available", true);
+        assertThat(configuration.tokenLoginsHealthIndicator(provider).health(true).getStatus()).isEqualTo(Status.UP);
+    }
+}

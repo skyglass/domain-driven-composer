@@ -14,6 +14,7 @@ import javax.net.ssl.SSLSocket;
 import io.github.skyglass.ddc.database.postgresql.ReferenceConnector.ReferenceRefusedException;
 import io.github.skyglass.ddc.database.spi.ConnectionOpening;
 import io.github.skyglass.ddc.database.spi.ConnectionOpening.Step;
+import io.github.skyglass.ddc.database.spi.ForwardedLogin;
 import io.github.skyglass.ddc.database.spi.LoginForwarder;
 import io.github.skyglass.ddc.database.spi.ProtocolSession;
 import io.github.skyglass.ddc.database.spi.ProtocolStreams;
@@ -29,6 +30,8 @@ import io.github.skyglass.ddc.errors.ErrorMessage;
  * the databases that do not know its key ignore it.
  */
 public final class PostgresqlWireProtocolServer implements WireProtocolServer {
+    private static final String FATAL = "FATAL";
+
     static final int PROTOCOL_3 = 196_608;
     static final int CANCEL_REQUEST = 80_877_102;
     static final int GSSENC_REQUEST = 80_877_104;
@@ -89,7 +92,7 @@ public final class PostgresqlWireProtocolServer implements WireProtocolServer {
         if (code == CANCEL_REQUEST) {
             cancel(body, session);
         } else if (!encrypted) {
-            PostgresqlMessage.error("FATAL", "28000", ErrorMessage.error("E-PG-4")
+            PostgresqlMessage.error(FATAL, "28000", ErrorMessage.error("E-PG-4")
                     .message("The gateway accepts encrypted connections only.")
                     .mitigation("Connect with sslmode=require or stronger, such as verify-full.").toString())
                     .write(client.output());
@@ -107,7 +110,7 @@ public final class PostgresqlWireProtocolServer implements WireProtocolServer {
             reference = session.open(startup.getOrDefault(DATABASE, startup.getOrDefault("user", "")));
             database = ReferenceConnector.connect(reference, session.referenceTls(), session.loginTimeout());
         } catch (final ReferenceRefusedException | IllegalArgumentException exception) {
-            PostgresqlMessage.error("FATAL", "08006", exception.getMessage()).write(client.output());
+            PostgresqlMessage.error(FATAL, "08006", exception.getMessage()).write(client.output());
             return;
         }
         try (database) {
@@ -116,15 +119,39 @@ public final class PostgresqlWireProtocolServer implements WireProtocolServer {
                     database.getOutputStream());
             side.output().write(startupMessage(protocol, startup));
             side.output().flush();
-            if (!this.logins.forward(client, side)) {
+            final ForwardedLogin login = this.logins.forward(client, side, startup.getOrDefault("user", ""), session);
+            if (!login.accepted()) {
                 return;
             }
             final String schema = currentSchema(client, side);
             database.setSoTimeout(0);
             new PostgresqlMessage('Z', new byte[] { 'I' }).write(client.output());
-            new PostgresqlSessionRelay(client, side, session, reference.name(), schema).run();
+            login.sessionEnd().thenAccept(message -> end(client, database, message));
+            try {
+                new PostgresqlSessionRelay(client, side, session, reference.name(), schema).run();
+            } finally {
+                login.sessionEnd().cancel(false);
+            }
         } catch (final InterruptedException _) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
+     * Ends a session the gateway ends, such as one whose token expired: the client gets the error, and closing the
+     * database's side ends the relay.
+     */
+    // [impl -> dsn~gateway-ends-token-sessions~1]
+    private static void end(final ProtocolStreams client, final SSLSocket database, final String message) {
+        try {
+            PostgresqlMessage.error(FATAL, "08006", message).write(client.output());
+        } catch (final IOException _) {
+            // the client is gone already; closing the database's side below ends the session anyway
+        }
+        try {
+            database.close();
+        } catch (final IOException _) {
+            // closed already
         }
     }
 
@@ -185,4 +212,9 @@ public final class PostgresqlWireProtocolServer implements WireProtocolServer {
                 .putInt(protocol).put(bytes).array();
     }
 
+
+    @Override
+    public LoginForwarder logins() {
+        return this.logins;
+    }
 }

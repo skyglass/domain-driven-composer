@@ -42,8 +42,8 @@ class KeycloakRealmIT {
         assertRoles(claims(this.keycloak.clientToken("reporting-job")), List.of("schema-reader:reporting"));
         final RSAKey key = new RSAKeyGenerator(2048).generate();
         final JWTClaimsSet feed = claims(KeycloakFixture.field(this.keycloak.requestToken(Map.of("grant_type",
-                CLIENT_CREDENTIALS, "client_id", "payments-feed", "client_secret", KeycloakFixture.clientSecret(
-                        "payments-feed")), proof(key)), "access_token"));
+                CLIENT_CREDENTIALS, "client_id", "payments_feed", "client_secret", KeycloakFixture.clientSecret(
+                        "payments_feed")), proof(key)), "access_token"));
         assertRoles(feed, List.of("schema-writer:transfers"));
         assertThat(feed.getAudience()).contains(GATEWAY);
         assertThat(feed.getExpirationTime().getTime() - feed.getIssueTime().getTime()).isEqualTo(300_000L);
@@ -54,10 +54,10 @@ class KeycloakRealmIT {
     void aDpopBoundClientGetsOnlyTokensBoundToItsKey() throws Exception {
         final RSAKey key = new RSAKeyGenerator(2048).generate();
         final JWTClaimsSet bound = claims(KeycloakFixture.field(this.keycloak.requestToken(Map.of("grant_type",
-                CLIENT_CREDENTIALS, "client_id", "payments-feed", "client_secret", KeycloakFixture.clientSecret(
-                        "payments-feed")), proof(key)), "access_token"));
+                CLIENT_CREDENTIALS, "client_id", "payments_feed", "client_secret", KeycloakFixture.clientSecret(
+                        "payments_feed")), proof(key)), "access_token"));
         final HttpResponse<String> withoutProof = this.keycloak.requestToken(Map.of("grant_type", CLIENT_CREDENTIALS,
-                "client_id", "payments-feed", "client_secret", KeycloakFixture.clientSecret("payments-feed")), null);
+                "client_id", "payments_feed", "client_secret", KeycloakFixture.clientSecret("payments_feed")), null);
         assertThat(bound.getJSONObjectClaim("cnf")).containsEntry("jkt",
                 key.computeThumbprint().toString());
         assertThat(withoutProof.statusCode()).as(withoutProof.body()).isNotEqualTo(200);

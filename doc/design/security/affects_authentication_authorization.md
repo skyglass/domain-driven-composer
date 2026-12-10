@@ -33,7 +33,9 @@ Needs: dsn
 
 PostgreSQL checks a token only at login (`probe-postgresqls-openid-login`), so a session keeps its role's rights after
 its token expires, or after Keycloak disables the client or the person, until the session ends. Threat model: row T9.
-Open: the gateway ends such a session itself (`log-in-with-an-openid-token-through-the-postgresql-protocol`).
+The gateway ends a forwarded token's session at its expiry and a client-secret session when its renewal is refused
+(ADR-169); a session of a client or person disabled before its token expires waits for the admission check
+(`authorize-clients-with-keycloak-roles-and-postgresql-grants`).
 
 Status: proposed
 
@@ -55,10 +57,11 @@ Needs: dsn
 |---|---|
 | `thrt~gateway-acts-with-rights-of-its-own~1` | ADR-58 `dsn~forwarded-client-login~1`, ADR-145 `dsn~postgresql-authorizes-keycloak-admits~1` |
 | `thrt~a-token-issued-for-another-purpose-logs-in~1` | ADR-164 `dsn~database-only-scope-for-token-logins~1` |
-| `thrt~a-token-session-outlives-its-token~1` | ADR-169 `dsn~gateway-ends-token-sessions~1` (proposed; `log-in-with-an-openid-token-through-the-postgresql-protocol`) |
+| `thrt~a-token-session-outlives-its-token~1` | ADR-169 `dsn~gateway-ends-token-sessions~1` |
 
 ## Residual Risk and Open Threats
 
-* `thrt~a-token-session-outlives-its-token~1`, until `log-in-with-an-openid-token-through-the-postgresql-protocol`
-  ends token sessions in the gateway.
+* `thrt~a-token-session-outlives-its-token~1`: a client or person disabled in Keycloak keeps its session until its
+  token expires, at most the token's lifetime (5 minutes in the test realm), until
+  `authorize-clients-with-keycloak-roles-and-postgresql-grants` ends it at the admission check.
 * Token logins rest on a validator module that is still marked experimental (`probe-postgresqls-openid-login`).

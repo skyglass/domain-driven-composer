@@ -34,4 +34,7 @@ public interface WireProtocolServer {
      * @throws IOException if the connection fails
      */
     void serve(ProtocolStreams client, boolean encrypted, ProtocolSession session) throws IOException;
+
+    /** @return how the plugin forwards a client's own login to the database, which its sessions use (ADR-58) */
+    LoginForwarder logins();
 }

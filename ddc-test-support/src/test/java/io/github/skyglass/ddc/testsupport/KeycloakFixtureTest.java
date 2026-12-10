@@ -49,7 +49,7 @@ class KeycloakFixtureTest {
         assertThat(KeycloakFixture.environment()).containsEntry("BANK_APP_SECRET", KeycloakFixture.clientSecret("bank-app"))
                 .containsEntry("BEN_PASSWORD", KeycloakFixture.password("ben"))
                 .containsEntry("DDC_GATEWAY_ADMISSION_SECRET", KeycloakFixture.clientSecret("ddc-gateway-admission"));
-        assertThat(KeycloakFixture.clientSecret("bank-app")).isNotEqualTo(KeycloakFixture.clientSecret("payments-feed"));
+        assertThat(KeycloakFixture.clientSecret("bank-app")).isNotEqualTo(KeycloakFixture.clientSecret("payments_feed"));
     }
 
     // [utest -> dsn~shared-test-database-container~1]

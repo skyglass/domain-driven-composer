@@ -18,6 +18,15 @@
             <artifactId>ddc-identity-spi</artifactId>
         </dependency>
         <dependency>
+            <groupId>io.github.skyglass.ddc</groupId>
+            <artifactId>ddc-errors</artifactId>
+        </dependency>
+        <dependency>
+            <!-- Checks the tokens' signatures with the realm's keys and signs the DPoP proofs of client credentials. -->
+            <groupId>com.nimbusds</groupId>
+            <artifactId>nimbus-jose-jwt</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
             <scope>test</scope>

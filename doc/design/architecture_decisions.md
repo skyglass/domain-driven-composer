@@ -735,7 +735,7 @@ Status: draft
 Covers:
 - `constr~database-neutral-core~1`
 
-Needs: impl, utest, itest
+Needs: impl, utest, itest, dsn
 
 #### ADR-161: The gateway presents the reference database's own certificate to protocol clients
 `dsn~database-certificate-at-the-gateway~1`
@@ -785,6 +785,34 @@ Covers:
 - `thrt~the-gateway-trusts-an-unknown-database~1`
 
 Needs: impl, utest, itest
+
+#### ADR-181: The PostgreSQL protocol has its own Traefik entry point, with TLS passed through to the gateway
+`dsn~postgresql-protocol-entry-point~1`
+
+The PostgreSQL protocol reaches the gateway through its own Traefik TCP entry point (port 5432 by default), which passes
+TLS through to the protocol connector of an instance instead of ending it, both after an `SSLRequest` and with direct
+TLS. Traefik only picks an instance; the connector ends TLS itself (ADR-161). Each instance takes at most
+`ddc.gateway.protocol.max-sessions` sessions, apart from Jetty's request limit, and refuses one more with PostgreSQL's
+`53300` and an error code; during the readiness drain it accepts no new connection, ends idle sessions at once with
+`57P01`, and gives a session in a transaction until `ddc.gateway.protocol.drain-timeout`.
+
+Rationale:
+
+The gateway must read each login and each statement, so TLS cannot end at Traefik, whose HTTP router also cannot carry
+PostgreSQL's `SSLRequest`. The reference project made the same choice for its database protocol. A JDBC pool keeps its
+idle connections open forever, so a drain that waits for every session to end never ends; ending idle sessions at once
+lets the pools reconnect to another instance.
+
+Considered alternatives:
+
+1. TLS ended at Traefik and re-encrypted to the instance: the client would see Traefik's certificate, which breaks
+   channel binding (ADR-161), and Traefik cannot read PostgreSQL's `SSLRequest`.
+2. A drain that waits for every session: a rolling restart would never finish with connection pools.
+
+Status: proposed
+
+Covers:
+- `dsn~wire-protocol-through-plugin~1`
 
 #### ADR-79: The PostgreSQL plugin targets PostgreSQL 18 and is pinned by study tests
 `dsn~postgresql-18-target~1`
@@ -1557,13 +1585,18 @@ Covers:
 
 PostgreSQL checks a token only at login (`probe-postgresqls-openid-login`), so the gateway ends a token session itself
 when its token expires without renewal, and when the admission check refuses the client or the person; the client sees
-an error code whose mitigation says to log in again (maintainer, 2026-12-08). It is decided in
-`log-in-with-an-openid-token-through-the-postgresql-protocol`.
+an error code whose mitigation says to log in again (maintainer, 2026-12-08). A forwarded token's session ends at its
+expiry (`E-GW-35`, SQLSTATE `08006`); a client-secret session's token is renewed before it expires, and its session ends
+when the realm refuses the renewal (`E-GW-36`) (G1, maintainer, 2026-12-10). The admission check that ends a session of a
+refused client or person comes with the admission check itself (G2,
+`authorize-clients-with-keycloak-roles-and-postgresql-grants`).
 
-Status: proposed
+Status: draft
 
 Covers:
 - `thrt~a-token-session-outlives-its-token~1`
+
+Needs: impl, utest, itest
 
 #### ADR-112: Deadlines are events of the aggregate's own stream
 `dsn~durable-deadlines~1`
@@ -1760,11 +1793,16 @@ admission of clients (ADR-145). The REST API runs on Jetty behind Traefik with H
 the same realm's tokens; a token of the REST API is refused on the protocol, since it lacks the scope `ddc-database`. Without an identity plugin, only
 forwarded password logins are accepted. The probe `probe-postgresqls-openid-login` chose Percona's
 `pg_oidc_validator` (Apache-2.0); PostgreSQL checks a token only at login (`doc/experiments/postgresql-openid-login.md`).
+The gateway finds the identity provider with `ServiceLoader` (`IdentityProviderPlugin`), by `ddc.gateway.identity.provider`,
+and compiles against `ddc-identity-spi` only; without the plugin or `ddc.gateway.identity.issuer`, readiness reports token
+logins as unavailable (`E-GW-39`) while password logins go on.
 
-Status: proposed
+Status: draft
 
 Covers:
 - `constr~gateway-acts-for-no-one~1`
+
+Needs: impl, utest, itest
 
 #### ADR-68: Access is a bounded context of its own
 `dsn~access-is-its-own-context~1`

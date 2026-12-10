@@ -307,7 +307,7 @@
       ]
     },
     {
-      "clientId": "payments-feed",
+      "clientId": "payments_feed",
       "enabled": true,
       "protocol": "openid-connect",
       "bearerOnly": false,
@@ -324,7 +324,9 @@
       "defaultClientScopes": [
         "ddc-gateway-token"
       ],
-      "optionalClientScopes": []
+      "optionalClientScopes": [
+        "ddc-database"
+      ]
     },
     {
       "clientId": "statement-worker",
@@ -387,7 +389,7 @@
       ]
     },
     {
-      "client": "payments-feed",
+      "client": "payments_feed",
       "roles": [
         "DDC_GATEWAY_PRODUCER"
       ]
@@ -423,7 +425,7 @@
         ]
       },
       {
-        "client": "payments-feed",
+        "client": "payments_feed",
         "roles": [
           "schema-writer:transfers"
         ]
@@ -466,9 +468,9 @@
       }
     },
     {
-      "username": "service-account-payments-feed",
+      "username": "service-account-payments_feed",
       "enabled": true,
-      "serviceAccountClientId": "payments-feed",
+      "serviceAccountClientId": "payments_feed",
       "realmRoles": [
         "DDC_GATEWAY_PRODUCER"
       ],

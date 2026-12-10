@@ -96,7 +96,7 @@ Overall: PASS
 
 Sources read: `AGENTS.md`, `PLAN.md`, this changeset, `doc/experiments/driver-protocol.md`, `doc/design/database_issues.md`,
 `doc/design/constraints.md` (`constr~managed-postgresql-supported~1`), `doc/design/architecture_decisions.md`
-(ADR-58, ADR-61, ADR-145, ADR-151, ADR-161), `doc/backlog/013-log-in-with-an-openid-token-through-the-postgresql-protocol.md`,
+(ADR-58, ADR-61, ADR-145, ADR-151, ADR-161), `doc/changesets/0.1.1/031-log-in-with-an-openid-token-through-the-postgresql-protocol.md`,
 `doc/changesets/0.1.1/015-probe-which-protocol-postgresql-drivers-speak.md`.
 
 | Gate | Kind | Status | Why | Fix target |

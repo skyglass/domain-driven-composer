@@ -22,6 +22,10 @@
             <artifactId>ddc-errors</artifactId>
         </dependency>
         <dependency>
+            <groupId>io.github.skyglass.ddc</groupId>
+            <artifactId>ddc-identity-spi</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.antlr</groupId>
             <artifactId>antlr4-runtime</artifactId>
         </dependency>

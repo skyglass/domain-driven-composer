@@ -10,6 +10,8 @@ Serve many client sessions in parallel with few database connections, pooled per
 
 * `ConnectionPool` per login identity in `intake`, opened with that identity's own login (ADR-85); reuse between transactions with `DISCARD ALL`; pinned sessions keep their connection.
 * Sessions on virtual threads with bounded pools and an accept queue (ADR-86); pool waits, sizes, and resets are metrics.
+* PostgreSQL checks a token only at login, so a pooled connection of a token login is never reused after its token
+  expires, and a refused admission closes the pool of that identity (ADR-169, P1, maintainer, 2026-12-10).
 
 ## Dependencies
 
@@ -22,6 +24,8 @@ Many `bank-app` sessions share a few connections of role `bank_app`.
 ## Acceptance Criteria
 
 * The scenarios of `connection-pooler` pass.
+* A pooled connection of a token login is not reused after its token expires, and a client refused at admission loses
+  its pool (ADR-169).
 * The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks

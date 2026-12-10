@@ -1,0 +1,107 @@
+package io.github.skyglass.ddc.gateway.access;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.testcontainers.images.builder.Transferable;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
+
+import io.github.skyglass.ddc.testsupport.KeycloakFixture;
+import io.github.skyglass.ddc.testsupport.PostgresqlOpenidImage;
+import io.github.skyglass.ddc.testsupport.TestCertificateAuthority;
+import io.github.skyglass.ddc.testsupport.TestNetwork;
+
+/**
+ * The DBA fixture of token logins: PostgreSQL 18 with its OpenID validator (ADR-164), set up as the DBA's guide says,
+ * on the test network beside the shared Keycloak. {@code pg_hba.conf} lets {@code ben} log in with his password and every
+ * other role with a token of the realm that carries the scope {@code ddc-database}; {@code pg_ident.conf} maps the
+ * subjects of the clients {@code bank-app} and {@code payments_feed} to their roles; {@code bank_app} may read
+ * {@code granted}, not {@code withheld}. One container per test JVM, started on first use; the shared database stays as
+ * it is.
+ */
+public final class OpenidReferenceDatabase {
+    /** The reference that names this database in the gateway's configuration. */
+    public static final String REFERENCE = "tokens";
+    /** The password of the role {@code ben}. */
+    public static final String BEN_PASSWORD = "ben-" + java.util.UUID.randomUUID();
+    /** The scope that admits a token to the database. */
+    public static final String DATABASE_SCOPE = "ddc-database";
+
+    private static final String TRUSTED_CA = "/usr/local/share/ca-certificates/ddc-test-ca.crt";
+
+    private OpenidReferenceDatabase() {
+    }
+
+    /** @param registry the gateway's properties, which get the reference {@code tokens} and the realm */
+    public static void register(final DynamicPropertyRegistry registry) {
+        final PostgreSQLContainer database = Holder.DATABASE;
+        registry.add("ddc.gateway.references." + REFERENCE + ".url", () -> "postgresql://localhost:"
+                + database.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT) + "/" + database.getDatabaseName());
+        registry.add("ddc.gateway.identity.issuer", KeycloakFixture::issuer);
+        registry.add("ddc.gateway.identity.realm-url", () -> KeycloakFixture.shared().realm());
+    }
+
+    @SuppressWarnings("resource") // one container per test JVM, removed by Testcontainers when the JVM ends
+    private static PostgreSQLContainer start() {
+        final KeycloakFixture keycloak = KeycloakFixture.shared();
+        final TestCertificateAuthority authority = TestCertificateAuthority.shared();
+        try {
+            final PostgreSQLContainer database = new PostgreSQLContainer(DockerImageName
+                    .parse(PostgresqlOpenidImage.name()).asCompatibleSubstituteFor("postgres"))
+                    .withNetwork(TestNetwork.shared())
+                    .withCopyToContainer(Transferable.of(Files.readAllBytes(authority.serverCertificate()), 0644),
+                            "/certs/server.pem")
+                    .withCopyToContainer(Transferable.of(Files.readAllBytes(authority.serverKey()), 0600),
+                            "/certs/server.key")
+                    .withCopyToContainer(Transferable.of(Files.readAllBytes(authority.caCertificate()), 0644),
+                            TRUSTED_CA)
+                    .withCopyToContainer(Transferable.of(hba(), 0644), "/certs/pg_hba.conf")
+                    .withCopyToContainer(Transferable.of("ddc " + keycloak.subjectOf("service-account-bank-app")
+                            + " bank_app\nddc " + keycloak.subjectOf("service-account-payments_feed")
+                            + " payments_feed\n", 0644), "/certs/pg_ident.conf")
+                    .withCreateContainerCmdModifier(command -> command.withEntrypoint("sh", "-c",
+                            "update-ca-certificates >/dev/null 2>&1 && install -o postgres -g postgres -m 0600 "
+                                    + "/certs/server.key /var/lib/postgresql/server.key "
+                                    + "&& exec docker-entrypoint.sh \"$0\" \"$@\""))
+                    .withCommand("postgres", "-c", "ssl=on", "-c", "ssl_cert_file=/certs/server.pem", "-c",
+                            "ssl_key_file=/var/lib/postgresql/server.key", "-c", "hba_file=/certs/pg_hba.conf", "-c",
+                            "ident_file=/certs/pg_ident.conf", "-c", "oauth_validator_libraries=pg_oidc_validator");
+            database.start();
+            final var setup = database.execInContainer("psql", "-v", "ON_ERROR_STOP=1", "-U", database.getUsername(),
+                    "-d", database.getDatabaseName(), "-c", """
+                            create role bank_app login;
+                            create role payments_feed login;
+                            create role ben login password '%s';
+                            create table granted (amount int);
+                            create table withheld (amount int);
+                            grant select on granted to bank_app, payments_feed, ben;
+                            """.formatted(BEN_PASSWORD));
+            if (setup.getExitCode() != 0) {
+                throw new IllegalStateException("The DBA's setup failed: " + setup.getStderr());
+            }
+            return database;
+        } catch (final IOException exception) {
+            throw new UncheckedIOException(exception);
+        } catch (final InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(exception);
+        }
+    }
+
+    private static String hba() {
+        return """
+                local all all trust
+                hostssl all test all scram-sha-256
+                hostssl all ben all scram-sha-256
+                hostssl all all all oauth issuer=%s scope="%s" map=ddc
+                hostnossl all all all reject
+                """.formatted(KeycloakFixture.issuer(), DATABASE_SCOPE);
+    }
+
+    private static final class Holder {
+        private static final PostgreSQLContainer DATABASE = start();
+    }
+}
