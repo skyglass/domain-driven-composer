@@ -13,8 +13,12 @@ import java.net.InetAddress;
 import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
+import java.security.PublicKey;
+import java.security.cert.Certificate;
+import java.security.cert.CertificateFactory;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
@@ -43,6 +47,7 @@ import io.github.skyglass.ddc.database.spi.TokenLogins;
 import io.github.skyglass.ddc.database.spi.WireProtocolServer;
 import io.github.skyglass.ddc.gateway.Secret;
 import io.github.skyglass.ddc.gateway.SecretStore;
+import io.github.skyglass.ddc.gateway.access.RecordingLog;
 import io.github.skyglass.ddc.gateway.intake.application.port.GatewayStatementParser;
 import io.github.skyglass.ddc.gateway.intake.application.service.ClientSessionOpenerUseCase;
 import io.github.skyglass.ddc.gateway.intake.application.service.ProtocolSessionKeeperUseCase;
@@ -71,6 +76,8 @@ class ProtocolConnectorTest {
     private final TokenLogins tokenLogins = mock(TokenLogins.class);
     private final ProtocolSessionKeeperUseCase keeper = new ProtocolSessionKeeperUseCase(
             new ProtocolSessions(2, Duration.ofSeconds(1)), Clock.systemUTC());
+    private final List<String> operatorLog = new ArrayList<>();
+    private PublicKey presented;
     private Server server;
     private ProtocolConnector connector;
 
@@ -130,10 +137,13 @@ class ProtocolConnectorTest {
     void start() throws Exception {
         final SSLContext tls = ProtocolTls.server(Secret.of(Base64.getMimeEncoder().encodeToString(
                 Files.readAllBytes(AUTHORITY.serverKeystore()))), Secret.of(AUTHORITY.keystorePassword()));
+        this.presented = ProtocolTls.presentedKey(Secret.of(Base64.getMimeEncoder().encodeToString(
+                Files.readAllBytes(AUTHORITY.serverKeystore()))), Secret.of(AUTHORITY.keystorePassword()));
         this.connector = new ProtocolConnector(this.opener, this.forwarder,
                 new ProtocolGatewayStatements(this.parser, this.declarer, this.lister), this.tokenLogins, this.keeper,
                 new TwoByteProtocol(), tls, tls, 0,
-                new ProtocolConnector.Timeouts(Duration.ofSeconds(3), Duration.ofSeconds(30)));
+                new ProtocolConnector.Timeouts(Duration.ofSeconds(3), Duration.ofSeconds(30)),
+                new DatabaseKeyCheck(this.presented, new RecordingLog(this.operatorLog)));
         this.server = new Server();
         this.connector.customize(this.server);
         this.server.start();
@@ -258,13 +268,34 @@ class ProtocolConnectorTest {
         final SecretStore secrets = mock(SecretStore.class);
         when(secrets.read(any())).thenReturn(
                 Secret.of(Base64.getMimeEncoder().encodeToString(Files.readAllBytes(AUTHORITY.serverKeystore()))),
-                Secret.of(AUTHORITY.keystorePassword()), Secret.of(Files.readString(AUTHORITY.caCertificate())));
+                Secret.of(AUTHORITY.keystorePassword()), Secret.of(Files.readString(AUTHORITY.caCertificate())),
+                // read again for the certificate the connector presents
+                Secret.of(Base64.getMimeEncoder().encodeToString(Files.readAllBytes(AUTHORITY.serverKeystore()))),
+                Secret.of(AUTHORITY.keystorePassword()));
         final ProtocolConnector configured = new ProtocolConnector(this.opener, this.forwarder, this.parser,
                 this.declarer, this.lister, this.tokenLogins, this.keeper, secrets, "postgresql",
                 0, "env:KEYSTORE", "env:KEYSTORE_PASSWORD", "env:UPSTREAM_TRUST", Duration.ofSeconds(4),
                 Duration.ofMinutes(5));
         assertThat(configured.loginTimeout()).isEqualTo(Duration.ofSeconds(4));
         assertThat(configured.referenceTls().getProtocol()).isEqualTo("TLS");
+    }
+
+    // [utest -> dsn~database-certificate-at-the-gateway~1]
+    @Test
+    void warnsOncePerReferenceWhoseOwnCertificateTheConnectorPresents() throws Exception {
+        final Certificate own;
+        try (var pem = Files.newInputStream(AUTHORITY.serverCertificate())) {
+            own = CertificateFactory.getInstance("X.509").generateCertificate(pem);
+        }
+        final Certificate other;
+        try (var pem = Files.newInputStream(AUTHORITY.caCertificate())) {
+            other = CertificateFactory.getInstance("X.509").generateCertificate(pem);
+        }
+        this.connector.referenceCertificate("other", other);
+        this.connector.referenceCertificate("bank", own);
+        this.connector.referenceCertificate("bank", own);
+        assertThat(this.operatorLog).singleElement().asString().startsWith("W-GW-45").contains("bank",
+                "channel_binding=disable");
     }
 
     @Test

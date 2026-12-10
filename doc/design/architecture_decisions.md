@@ -755,12 +755,17 @@ with an error code and a mitigation, and readiness names the database. The gatew
 login (ADR-58) and presents no client certificate of its own; client certificates for its synchronization user wait
 until a database requires them.
 
-`ddc.gateway.protocol.certificate` chooses the mode, shown in health: `database` (the default, for a database whose key
-its operator holds) or `gateway` (the gateway's own certificate, for a managed database such as Amazon RDS, Cloud SQL,
-or Azure Database for PostgreSQL, whose provider never hands out the server's key, `constr~managed-postgresql-supported~1`).
-In `gateway` mode a password login works only with `channel_binding=disable`, and a token login (OAUTHBEARER, which has
-no channel binding) works unchanged; the user guide says so, and a login refused for channel binding answers with an
-error code whose mitigation names both (maintainer, 2026-12-08).
+**The gateway's own certificate by default (maintainer, 2026-12-10, ADR-182):** the key store in
+`ddc.gateway.protocol.keystore` decides the mode, and the user guide and the deployment give the connector a
+certificate of the gateway's own, so that an instance holds no database key: the safest choice, at no cost in speed,
+and the only one for a managed database such as Amazon RDS, Cloud SQL, or Azure Database for PostgreSQL, whose provider
+never hands out the server's key (`constr~managed-postgresql-supported~1`). A password login then works only with
+`channel_binding=disable`, and a token login (OAUTHBEARER, which has no channel binding) works unchanged; a login that
+PostgreSQL refuses for its channel binding answers with `E-PG-9`, whose mitigation names both (maintainer, 2026-12-08).
+An installation may still present a reference database's own certificate, so that password clients keep channel
+binding and change only the host: the gateway compares the certificate it presents with each reference's when it
+connects, and warns once per reference with `W-GW-45` in the operator's log; the `client-secret` mode of ADR-58 warns
+with `W-GW-46` at every start. The warnings stay in the operator's own log (`constr~no-internal-telemetry~1`).
 
 Rationale:
 
@@ -773,9 +778,11 @@ Considered alternatives:
 
 1. Plain text from the gateway to PostgreSQL: default logins work without binding, but a client that requires binding
    is refused, and the hop to the database is not encrypted.
-2. The gateway's own certificate and TLS to PostgreSQL for every database: every client must set
-   `channel_binding=disable`, which breaks "unchanged except the host"; kept only as the `gateway` mode for managed
-   databases, where no other option exists.
+2. The database's own certificate by default, as decided on 2026-12-08: password clients unchanged except for the
+   host, but every instance holds the database's key; superseded as the default by ADR-182 (maintainer, 2026-12-10),
+   and kept as the installation's choice, with its warning.
+3. A setting `ddc.gateway.protocol.certificate` naming the mode: it could disagree with the key store it describes;
+   the gateway compares the certificates instead.
 
 Status: draft
 
@@ -1915,6 +1922,10 @@ Considered alternatives:
    impersonates the database to every client, also those that connect directly.
 2. Sender-constrained (DPoP) tokens at the database: a stolen token would be useless, but PostgreSQL's validator would
    have to check DPoP proofs; unverified whether `pg_oidc_validator` can.
+3. Removing the database's key from the gateway altogether, so that the instance refuses to start with it: rejected
+   (maintainer, 2026-12-10). Password clients would have to add `channel_binding=disable` or move to tokens, clients
+   whose policy requires channel binding could not log in with a password, and older drivers without a setting to turn
+   channel binding off could not log in at all; the option that keeps clients unchanged except for the host stays.
 
 Status: proposed
 

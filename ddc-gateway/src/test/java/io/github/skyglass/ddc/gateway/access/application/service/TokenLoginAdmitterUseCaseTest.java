@@ -82,8 +82,8 @@ class TokenLoginAdmitterUseCaseTest {
         assertThat(admitted.sessionEnd().join()).startsWith("E-GW-36").contains("payments_feed")
                 .doesNotContain("E-IDP-4").contains("enabled");
         assertThat(this.timer.waiting()).isZero();
-        assertThat(this.operatorLog).singleElement().asString().startsWith("W-GW-40").contains("payments_feed",
-                "E-IDP-4: disabled");
+        assertThat(this.operatorLog).hasSize(2);
+        assertThat(this.operatorLog.getLast()).startsWith("W-GW-40").contains("payments_feed", "E-IDP-4: disabled");
     }
 
     @Test
@@ -94,10 +94,12 @@ class TokenLoginAdmitterUseCaseTest {
 
     @Test
     void readsWhatAPasswordMeansFromItsSetting() {
-        final TokenLoginAdmitterUseCase admitter = new TokenLoginAdmitterUseCase(this.realm, this.realm,
-                "client-secret", this.timer);
+        final TokenLoginAdmitterUseCase admitter = admitter(this.realm, this.realm, PasswordLogins.of("client-secret"));
         assertThat(admitter.admit("payments_feed", this.realm.secretOf("payments_feed")))
                 .isInstanceOf(TokenAdmission.Admitted.class);
+        // [utest -> dsn~database-certificate-at-the-gateway~1]
+        assertThat(this.operatorLog).singleElement().asString().startsWith("W-GW-46")
+                .contains("reusable secrets", "password-logins to postgresql");
     }
 
     @Test
@@ -125,7 +127,7 @@ class TokenLoginAdmitterUseCaseTest {
         this.timer.pass(Duration.ofMinutes(5));
         assertThat(admitted.sessionEnd()).isNotDone();
         assertThat(this.realm.issuedForSecrets()).isGreaterThanOrEqualTo(3);
-        assertThat(this.operatorLog).isEmpty();
+        assertThat(this.operatorLog).singleElement().asString().startsWith("W-GW-46");
         admitted.sessionEnd().cancel(false);
         assertThat(this.timer.waiting()).isZero();
     }

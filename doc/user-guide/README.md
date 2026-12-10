@@ -106,19 +106,19 @@ E-COMP-7: No database plugin of the name '' is on the annotation processor path;
 
 ## Connecting through the gateway
 
-A client connects to the gateway exactly as to its PostgreSQL database and changes only the host and port: the same
-driver, the same login, and its driver's default TLS settings, `channel_binding=require` included. The gateway presents
-the database's own certificate, so `sslmode=verify-full` and SCRAM's channel binding pass through it, and it forwards
-the client's own login to the database, which authenticates it; the gateway has no login of its own for a client's
-session. What works, statement by statement and driver by driver, is on the page
+A client connects to the gateway as to its PostgreSQL database and changes the host and port: the same driver, the
+same login, and `sslmode=verify-full`. The gateway forwards the client's own login to the database, which
+authenticates it; the gateway has no login of its own for a client's session. By default the gateway presents a
+certificate of its own, so a password client adds `channel_binding=disable` (`channelBinding=disable` in JDBC), and a
+token client changes nothing else; see "Choosing the certificate" below. What works, statement by statement and driver by driver, is on the page
 [Works exactly as with PostgreSQL](works-exactly-as-with-postgresql.md).
 
 ```shell
-psql "host=gateway.bank.example port=5432 dbname=rewind-bank user=teller sslmode=verify-full sslrootcert=bank-ca.pem"
+psql "host=gateway.bank.example port=5432 dbname=rewind-bank user=teller sslmode=verify-full sslrootcert=gateway-ca.pem channel_binding=disable"
 ```
 
 ```text
-jdbc:postgresql://gateway.bank.example:5432/rewind-bank?sslmode=verify-full&sslrootcert=bank-ca.pem
+jdbc:postgresql://gateway.bank.example:5432/rewind-bank?sslmode=verify-full&sslrootcert=gateway-ca.pem&channelBinding=disable
 ```
 
 The login's database names the reference database: `rewind-bank` reaches the reference of that name, and a database
@@ -129,7 +129,7 @@ name its host (`E-PG-2`), or that it cannot reach (`E-PG-3`).
 | Setting | Default | Meaning |
 |---|---|---|
 | `ddc.gateway.protocol.port` | `5432` | the port of the protocol connector, a second connector of the gateway's Jetty server |
-| `ddc.gateway.protocol.keystore` | none | a secret reference to the reference database's own PKCS12 key store, base64-encoded; the connector starts only when it is set |
+| `ddc.gateway.protocol.keystore` | none | a secret reference to the PKCS12 key store of the certificate the connector presents, base64-encoded: the gateway's own (recommended) or a reference database's; the connector starts only when it is set |
 | `ddc.gateway.protocol.keystore-password` | none | a secret reference to the key store's password |
 | `ddc.gateway.protocol.upstream-trust` | none | a secret reference to the PEM certificates of the CA that signed the reference databases' certificates |
 | `ddc.gateway.protocol.login-timeout` | `10s` | how long connecting to a reference database and its login may take |
@@ -137,6 +137,23 @@ name its host (`E-PG-2`), or that it cannot reach (`E-PG-3`).
 | `ddc.gateway.references.<name>.url` | none | where reference `<name>` is: `postgresql://<host>:<port>/<database>` |
 | `ddc.gateway.protocol.max-sessions` | `10000` | the most protocol sessions one instance takes; each holds one database connection, so size it with the database's `max_connections` |
 | `ddc.gateway.protocol.drain-timeout` | `20s` | how long a session in a transaction may still run when its instance shuts down; above 20s, raise `spring.lifecycle.timeout-per-shutdown-phase` and the pod's grace period with it |
+
+### Choosing the certificate
+
+The certificate in `ddc.gateway.protocol.keystore` decides what a compromised gateway instance could take, and what
+clients change. The gateway's own certificate is the safest choice and costs nothing in speed:
+
+| Certificate the connector presents | What a compromised instance could take | What clients change | Cost |
+|---|---|---|---|
+| the gateway's own (recommended) | no database key and no reusable password: SCRAM is relayed, and a token works only at the database | password clients add `channel_binding=disable`; token clients nothing | none |
+| a reference database's own | that database's private key, to impersonate it to every client, also those that connect directly | nothing but the host | none; rotate the database's key after any suspected compromise |
+
+With the gateway's own certificate, a password client that keeps channel binding on (`prefer`, the driver's default,
+or `require`) is refused with `E-PG-9`, whose mitigation names `channel_binding=disable` and token logins. The gateway
+compares the two certificates when it connects to each reference: when it presents a database's own, it warns once per
+reference with `W-GW-45` in its own log, and with `W-GW-46` at every start when
+`ddc.gateway.protocol.password-logins` is `client-secret`, because clients' reusable secrets then pass through it.
+Nothing leaves the installation: the warnings are only in the operator's log.
 
 ### When an instance is full or shuts down
 

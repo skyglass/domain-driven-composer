@@ -1,5 +1,6 @@
 package io.github.skyglass.ddc.gateway.intake.internal.adapter.protocol;
 
+import java.security.cert.Certificate;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -68,6 +69,7 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
     private final ProtocolSessionKeeperUseCase keeper;
     private final SSLContext clientTls;
     private final SSLContext referenceTls;
+    private final DatabaseKeyCheck keyCheck;
     private final int configuredPort;
     private final Duration loginTimeout;
     private final Duration idleTimeout;
@@ -90,14 +92,18 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
                 ProtocolTls.server(secrets.read(SecretReference.parse(keystore)),
                         secrets.read(SecretReference.parse(keystorePassword))),
                 ProtocolTls.trusting(secrets.read(SecretReference.parse(upstreamTrust))), port,
-                new Timeouts(loginTimeout, idleTimeout));
+                new Timeouts(loginTimeout, idleTimeout),
+                new DatabaseKeyCheck(ProtocolTls.presentedKey(secrets.read(SecretReference.parse(keystore)),
+                        secrets.read(SecretReference.parse(keystorePassword))),
+                        System.getLogger(ProtocolConnector.class.getName())));
     }
 
     @SuppressWarnings("java:S107")
     ProtocolConnector(final ClientSessionOpenerUseCase opener, final StatementForwarderUseCase forwarder,
             final ProtocolGatewayStatements gatewayStatements, final TokenLogins tokenLogins,
             final ProtocolSessionKeeperUseCase keeper, final WireProtocolServer protocol, final SSLContext clientTls, final SSLContext referenceTls,
-            final int port, final Timeouts timeouts) {
+            final int port, final Timeouts timeouts, final DatabaseKeyCheck keyCheck) {
+        this.keyCheck = keyCheck;
         this.opener = opener;
         this.forwarder = forwarder;
         this.gatewayStatements = gatewayStatements;
@@ -211,6 +217,11 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
     @Override
     public SessionLease leaseSession() {
         return this.keeper.lease();
+    }
+
+    @Override
+    public void referenceCertificate(final String reference, final Certificate certificate) {
+        this.keyCheck.check(reference, certificate);
     }
 
     @Override

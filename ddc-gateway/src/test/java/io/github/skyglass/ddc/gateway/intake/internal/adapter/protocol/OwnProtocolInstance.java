@@ -3,10 +3,13 @@ package io.github.skyglass.ddc.gateway.intake.internal.adapter.protocol;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.List;
 import java.util.ServiceLoader;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import javax.net.ssl.SSLContext;
 
@@ -16,6 +19,7 @@ import org.springframework.context.ApplicationContext;
 import io.github.skyglass.ddc.database.spi.TokenLogins;
 import io.github.skyglass.ddc.database.spi.WireProtocolServer;
 import io.github.skyglass.ddc.gateway.Secret;
+import io.github.skyglass.ddc.gateway.access.RecordingLog;
 import io.github.skyglass.ddc.gateway.intake.application.port.GatewayStatementParser;
 import io.github.skyglass.ddc.gateway.intake.application.service.ClientSessionOpenerUseCase;
 import io.github.skyglass.ddc.gateway.intake.application.service.ProtocolSessionKeeperUseCase;
@@ -30,21 +34,35 @@ import io.github.skyglass.ddc.testsupport.TestCertificateAuthority;
  * so that a scenario can fill it and drain it without touching the shared connector.
  */
 public final class OwnProtocolInstance implements AutoCloseable {
-    private static final TestCertificateAuthority AUTHORITY = TestCertificateAuthority.shared();
+    private static final TestCertificateAuthority DATABASES = TestCertificateAuthority.shared();
 
     private final Server server = new Server();
     private final ProtocolConnector connector;
     private final ProtocolDrain drain;
     private final int port;
+    private final List<String> operatorLog = new CopyOnWriteArrayList<>();
 
     /**
+     * An instance that presents the database's own certificate, as the shared connector does.
+     *
      * @param application the shared application, whose use cases the instance uses
      * @param keeper      the instance's own keeper
      */
     public OwnProtocolInstance(final ApplicationContext application, final ProtocolSessionKeeperUseCase keeper) {
-        final SSLContext clientTls = ProtocolTls.server(Secret.of(base64Keystore()),
-                Secret.of(AUTHORITY.keystorePassword()));
-        final SSLContext referenceTls = ProtocolTls.trusting(Secret.of(caCertificate()));
+        this(application, keeper, DATABASES);
+    }
+
+    /**
+     * @param application the shared application, whose use cases the instance uses
+     * @param keeper      the instance's own keeper
+     * @param presented   the authority whose server certificate the instance presents: the database's, or
+     *                    {@link TestCertificateAuthority#gateways()} for a certificate of the gateway's own
+     */
+    public OwnProtocolInstance(final ApplicationContext application, final ProtocolSessionKeeperUseCase keeper,
+            final TestCertificateAuthority presented) {
+        final Secret keystore = Secret.of(base64Keystore(presented));
+        final SSLContext clientTls = ProtocolTls.server(keystore, Secret.of(presented.keystorePassword()));
+        final SSLContext referenceTls = ProtocolTls.trusting(Secret.of(read(DATABASES.caCertificate())));
         this.connector = new ProtocolConnector(application.getBean(ClientSessionOpenerUseCase.class),
                 application.getBean(StatementForwarderUseCase.class),
                 new ProtocolGatewayStatements(application.getBean(GatewayStatementParser.class),
@@ -52,7 +70,9 @@ public final class OwnProtocolInstance implements AutoCloseable {
                         application.getBean(SchemaListerUseCase.class)),
                 application.getBean(TokenLogins.class), keeper,
                 ProtocolConnector.plugin("postgresql", ServiceLoader.load(WireProtocolServer.class)), clientTls,
-                referenceTls, 0, new ProtocolConnector.Timeouts(Duration.ofSeconds(10), Duration.ofMinutes(5)));
+                referenceTls, 0, new ProtocolConnector.Timeouts(Duration.ofSeconds(10), Duration.ofMinutes(5)),
+                new DatabaseKeyCheck(ProtocolTls.presentedKey(keystore, Secret.of(presented.keystorePassword())),
+                        new RecordingLog(this.operatorLog)));
         this.connector.customize(this.server);
         this.drain = new ProtocolDrain(this.connector, keeper);
         try {
@@ -77,22 +97,43 @@ public final class OwnProtocolInstance implements AutoCloseable {
         return done;
     }
 
-    @Override
-    public void close() throws Exception {
-        this.server.stop();
+    /** @return what the instance told the operator, recorded instead of printed */
+    public List<String> operatorLog() {
+        return List.copyOf(this.operatorLog);
     }
 
-    private static String base64Keystore() {
+    /**
+     * @param directory where to write the file
+     * @return a PEM file with the roots of the databases' and the gateways' authorities, as a client trusts both
+     */
+    public static Path bothRoots(final Path directory) {
         try {
-            return Base64.getMimeEncoder().encodeToString(Files.readAllBytes(AUTHORITY.serverKeystore()));
+            Files.createDirectories(directory);
+            final Path roots = directory.resolve("database-and-gateway-roots.pem");
+            Files.writeString(roots, read(DATABASES.caCertificate()) + read(TestCertificateAuthority.gateways()
+                    .caCertificate()));
+            return roots;
         } catch (final IOException exception) {
             throw new UncheckedIOException(exception);
         }
     }
 
-    private static String caCertificate() {
+    @Override
+    public void close() throws Exception {
+        this.server.stop();
+    }
+
+    private static String base64Keystore(final TestCertificateAuthority authority) {
         try {
-            return Files.readString(AUTHORITY.caCertificate());
+            return Base64.getMimeEncoder().encodeToString(Files.readAllBytes(authority.serverKeystore()));
+        } catch (final IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+
+    private static String read(final Path file) {
+        try {
+            return Files.readString(file);
         } catch (final IOException exception) {
             throw new UncheckedIOException(exception);
         }

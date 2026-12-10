@@ -82,6 +82,16 @@ public final class TestCertificateAuthority {
         return Holder.SHARED;
     }
 
+    /**
+     * Returns a second authority of the machine, whose server certificate names the same hosts: the certificate a gateway
+     * presents as its own instead of the database's (ADR-161, ADR-182). A client trusts both roots.
+     *
+     * @return the gateways' authority
+     */
+    public static TestCertificateAuthority gateways() {
+        return Holder.GATEWAYS;
+    }
+
     static TestCertificateAuthority in(final Path directory) {
         BuildLock.whileHolding(directory.resolveSibling(directory.getFileName() + ".lock"), () -> {
             if (!current(directory)) {
@@ -280,5 +290,7 @@ public final class TestCertificateAuthority {
     private static final class Holder {
         private static final TestCertificateAuthority SHARED = in(
                 Path.of(System.getProperty("java.io.tmpdir"), "ddc-test-ca"));
+        private static final TestCertificateAuthority GATEWAYS = in(
+                Path.of(System.getProperty("java.io.tmpdir"), "ddc-test-gateway-ca"));
     }
 }

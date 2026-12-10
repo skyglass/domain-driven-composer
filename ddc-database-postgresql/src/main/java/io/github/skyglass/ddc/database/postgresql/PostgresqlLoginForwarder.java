@@ -6,6 +6,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import io.github.skyglass.ddc.database.spi.ForwardedLogin;
 import io.github.skyglass.ddc.database.spi.LoginForwarder;
@@ -46,7 +47,7 @@ final class PostgresqlLoginForwarder implements LoginForwarder {
                     return ForwardedLogin.admitted();
                 }
                 case 'E' -> {
-                    message.write(client.output());
+                    refusedLogin(message).write(client.output());
                     return ForwardedLogin.refused();
                 }
                 case 'R' -> {
@@ -62,6 +63,25 @@ final class PostgresqlLoginForwarder implements LoginForwarder {
                 default -> message.write(client.output());
             }
         }
+    }
+
+    /**
+     * Passes the database's refusal of a password login on, and names the fix when PostgreSQL refused its channel
+     * binding: the gateway presented a certificate of its own, not the database's (ADR-161).
+     */
+    // [impl -> dsn~database-certificate-at-the-gateway~1]
+    static PostgresqlMessage refusedLogin(final PostgresqlMessage refusal) {
+        final String reason = refusal.errorField('M');
+        if (!reason.toLowerCase(Locale.ROOT).contains("channel binding")) {
+            return refusal;
+        }
+        final String sqlState = refusal.errorField('C');
+        return PostgresqlMessage.error("FATAL", sqlState.isEmpty() ? INVALID_AUTHORIZATION : sqlState,
+                ErrorMessage.error("E-PG-9").message("PostgreSQL refused the login's channel binding: {{reason}}", reason)
+                        .mitigation("The gateway presents its own certificate, not the database's: connect with "
+                                + "channel_binding=disable (channelBinding=disable in JDBC) and sslmode=verify-full, "
+                                + "or log in with an access token.")
+                        .toString());
     }
 
     /** Asks the client for its password, lets the gateway admit it, and logs in to PostgreSQL with the token. */

@@ -1,5 +1,6 @@
 package io.github.skyglass.ddc.database.spi;
 
+import java.security.cert.Certificate;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -91,5 +92,16 @@ public interface ProtocolSession {
      */
     default void loginEnded(final LoginKind kind, final boolean accepted) {
         // a gateway without counters learns nothing
+    }
+
+    /**
+     * Learns the certificate a reference database presented, so that the gateway can tell whether it presents the same
+     * certificate to its clients and holds that database's key (ADR-182).
+     *
+     * @param reference   the reference's name
+     * @param certificate the database's own certificate, verified
+     */
+    default void referenceCertificate(final String reference, final Certificate certificate) {
+        // a gateway that checks nothing learns nothing
     }
 }

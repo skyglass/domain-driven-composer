@@ -137,6 +137,7 @@ public final class PostgresqlWireProtocolServer implements WireProtocolServer {
             return;
         }
         try (database) {
+            session.referenceCertificate(reference.name(), database.getSession().getPeerCertificates()[0]);
             startup.put(DATABASE, reference.database());
             final ProtocolStreams side = new ProtocolStreams(new DataInputStream(database.getInputStream()),
                     database.getOutputStream());

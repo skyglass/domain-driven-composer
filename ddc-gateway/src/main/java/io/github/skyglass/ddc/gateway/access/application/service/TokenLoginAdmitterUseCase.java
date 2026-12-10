@@ -71,6 +71,21 @@ public class TokenLoginAdmitterUseCase {
         this.credentials = credentials;
         this.passwordLogins = passwordLogins;
         this.timer = timer;
+        if (passwordLogins == PasswordLogins.CLIENT_SECRET) {
+            warnOfClientSecrets(log);
+        }
+    }
+
+    /** Tells the operator at the start that clients' reusable secrets pass through the gateway (ADR-182). */
+    // [impl -> dsn~database-certificate-at-the-gateway~1]
+    private static void warnOfClientSecrets(final System.Logger log) {
+        log.log(Level.WARNING, ErrorMessage.warning("W-GW-46")
+                .message("ddc.gateway.protocol.password-logins is client-secret, so clients' reusable secrets pass "
+                        + "through this instance; a compromised instance could log in as those clients from anywhere.")
+                .mitigation("Let clients log in with their own access tokens and set "
+                        + "ddc.gateway.protocol.password-logins to postgresql, or rotate the secrets after any suspected "
+                        + "compromise.")
+                .toString());
     }
 
     /**
