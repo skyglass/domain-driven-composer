@@ -25,7 +25,8 @@ each driver and compares the answers, and it runs the driver features below.
 
 | Feature | JDBC | psycopg | pgx | `psql` |
 |---|---|---|---|---|
-| Login with SCRAM, `verify-full`, and channel binding | yes | yes | yes | yes |
+| Login with SCRAM and `verify-full` | yes | yes | yes | yes |
+| SCRAM's channel binding | only where the gateway presents the database's own certificate; by default `channel_binding=disable` ([Choosing the certificate](README.md#choosing-the-certificate)) | same | same | same |
 | Simple and prepared statements | yes | yes | yes | yes |
 | Batches and pipelines | yes | yes | yes | `\startpipeline` |
 | `COPY ... FROM STDIN` | yes | yes | yes | yes |

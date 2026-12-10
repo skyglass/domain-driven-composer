@@ -19,7 +19,8 @@ versions and steps to reproduce (`document-database-issue`). Entries are `DB-<n>
   `channel_binding=require`), or talks to PostgreSQL without TLS (mode `plain`: defaults log in, `require` is refused),
   or the client sets `channel_binding=disable`.
 * **Depends on it:** ADR-57, `pass-postgresql-statements-through-with-the-clients-own-login`,
-  `doc/experiments/driver-protocol.md`.
+  `doc/experiments/driver-protocol.md`; ADR-161 and ADR-182: since 2026-12-10 the gateway presents a certificate of its
+  own by default, so password clients set `channel_binding=disable`, and a refused binding answers with `E-PG-9`.
 
 ### DB-2 pgx closes its connection when a context deadline cancels a statement (SURPRISE)
 

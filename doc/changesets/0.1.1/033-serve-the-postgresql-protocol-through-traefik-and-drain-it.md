@@ -114,3 +114,9 @@ Cucumber scenarios plus 34 domain scenarios, all without a failure; the coverage
 Grype without a vulnerability; Sonar with 0 issues, 0 hotspots, and an unchanged maintainability ratchet. Sonar's own
 gate condition on new code since the previous version (74.1% against 80%) counts files this issue did not touch, which a
 scoped run does not test, and `scripts/sonar-local.sh` reports it without failing.
+
+Security findings (ADR-168): the maintainer confirmed on 2026-12-10 that none of Sonar's six findings of this issue is a
+security concern (two duplicated literals, two lambdas, and two locks on a method parameter that could only split a
+message to the same client at a session end), so none became a threat; `WholeMessageOutput` fixed the locks. The session
+limit now mitigates `thrt~a-client-exhausts-the-gateways-resources~1` (ADR-181), and one client taking every session of
+an instance is an open threat owned by `let-the-database-bound-what-a-compromised-gateway-can-do`.

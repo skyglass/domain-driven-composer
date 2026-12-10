@@ -832,6 +832,7 @@ Status: draft
 
 Covers:
 - `dsn~wire-protocol-through-plugin~1`
+- `thrt~a-client-exhausts-the-gateways-resources~1`
 
 Needs: impl, utest, itest
 

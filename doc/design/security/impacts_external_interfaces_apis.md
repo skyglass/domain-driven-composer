@@ -18,7 +18,10 @@ Needs: dsn
 
 ## Required Controls
 
-* keep the clients' drivers' defaults, including `channel_binding=require`
+* a password client changes only the host, the trusted CA, and `channel_binding=disable`, because the gateway presents a
+  certificate of its own by default; the drivers' defaults, `channel_binding=require` included, stay only where an
+  installation presents the database's own certificate, and the gateway warns that it then holds the database's key
+  (ADR-161, ADR-182)
 * answer every refusal with an error code and a mitigation, never with data the caller may not see
 
 ## Mitigations

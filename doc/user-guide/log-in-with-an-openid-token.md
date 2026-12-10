@@ -13,7 +13,9 @@ psql "host=gateway.bank.example port=5432 dbname=rewind-bank user=bank_app sslmo
 ```
 
 A role with a database password keeps logging in with it: SCRAM runs between the client and PostgreSQL, the gateway
-never sees the password, and `channel_binding=require` works.
+never sees the password. With the gateway's own certificate, the default, the client sets `channel_binding=disable`;
+`channel_binding=require` works only where the gateway presents the database's own certificate (see
+[Choosing the certificate](README.md#choosing-the-certificate)).
 
 ## The DBA's setup
 

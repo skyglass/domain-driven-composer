@@ -32,6 +32,9 @@ Many `bank-app` sessions share a few connections of role `bank_app`.
 
 - [ ] Write the pools and the pinning rules.
 - [ ] Promote ADR-85 and ADR-86 to `draft`.
+- [ ] Update ADR-181's sizing and the user guide's row of `ddc.gateway.protocol.max-sessions`: with pooled
+      connections a session no longer holds a database connection of its own, so the limit is sized by the pools, not
+      by `max_connections` (P3, maintainer, 2026-12-10).
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 
