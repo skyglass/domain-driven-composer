@@ -35,6 +35,7 @@ final class PostgresqlLoginForwarder implements LoginForwarder {
     /** RFC 7628's separator of the client's key-value pairs; alone, it ends an exchange the server refused. */
     private static final byte SEPARATOR = 0x01;
     private static final String INVALID_AUTHORIZATION = "28000";
+    private static final String FATAL = "FATAL";
 
     @Override
     // [impl -> dsn~forwarded-client-login~1]
@@ -76,7 +77,7 @@ final class PostgresqlLoginForwarder implements LoginForwarder {
             return refusal;
         }
         final String sqlState = refusal.errorField('C');
-        return PostgresqlMessage.error("FATAL", sqlState.isEmpty() ? INVALID_AUTHORIZATION : sqlState,
+        return PostgresqlMessage.error(FATAL, sqlState.isEmpty() ? INVALID_AUTHORIZATION : sqlState,
                 ErrorMessage.error("E-PG-9").message("PostgreSQL refused the login's channel binding: {{reason}}", reason)
                         .mitigation("The gateway presents its own certificate, not the database's: connect with "
                                 + "channel_binding=disable (channelBinding=disable in JDBC) and sslmode=verify-full, "
@@ -96,7 +97,7 @@ final class PostgresqlLoginForwarder implements LoginForwarder {
         final TokenAdmission admission = session.admitTokenLogin(user, cString(answer.body()));
         return switch (admission) {
             case TokenAdmission.Refused(final String refusal) -> {
-                PostgresqlMessage.error("FATAL", INVALID_AUTHORIZATION, refusal).write(client.output());
+                PostgresqlMessage.error(FATAL, INVALID_AUTHORIZATION, refusal).write(client.output());
                 yield ForwardedLogin.refused(LoginKind.TOKEN);
             }
             case TokenAdmission.Admitted admitted -> bearer(client, database, admitted);
@@ -115,7 +116,7 @@ final class PostgresqlLoginForwarder implements LoginForwarder {
                 case 'E' -> {
                     admitted.sessionEnd().cancel(false);
                     admitted.refusedByDatabase().run();
-                    PostgresqlMessage.error("FATAL", INVALID_AUTHORIZATION, ErrorMessage.error("E-PG-8")
+                    PostgresqlMessage.error(FATAL, INVALID_AUTHORIZATION, ErrorMessage.error("E-PG-8")
                             .message("PostgreSQL refused the token.")
                             .mitigation("Check that the token carries the scope ddc-database and has not expired, "
                                     + "and that the DBA mapped its subject to the role in pg_ident.conf.")

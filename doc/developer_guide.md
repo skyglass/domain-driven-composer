@@ -313,6 +313,7 @@ A check passes only with proof that it ran on something. Report:
 | Test | Why it is slow | Run it when |
 |---|---|---|
 | `ModuleEventsIT.deliversAnEventLeftIncompleteAfterARestart` | starts a second gateway (about 11 s) | a change to module events, the registry migration, or startup (ADR-134) |
+| `ProtocolThroughTraefikIT`, `ClientSecretLoginThroughTheGatewayIT` (`ReverseProxy`) | start Traefik beside the shared Keycloak and PostgreSQL with its OpenID validator, the first also a `psql` container (about 35 s and 17 s) | a change to the protocol connector, the session limit, the drain, the protocol's certificate, or logins (ADR-161, ADR-181) |
 
 ## Test coverage
 

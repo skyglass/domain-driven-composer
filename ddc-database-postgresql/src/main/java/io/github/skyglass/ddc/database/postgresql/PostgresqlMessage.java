@@ -214,12 +214,8 @@ record PostgresqlMessage(char type, byte[] body) {
             bytes.writeBytes(ByteBuffer.allocate(Integer.BYTES).putInt(Integer.BYTES + message.body.length).array());
             bytes.writeBytes(message.body);
         }
-        final byte[] all = bytes.toByteArray();
-        // the gateway may end a session from another thread: whole messages, never parts of two
-        synchronized (output) {
-            output.write(all);
-            output.flush();
-        }
+        output.write(bytes.toByteArray());
+        output.flush();
     }
 
     /** @return the first column of a {@code DataRow}'s values, or empty when it is {@code NULL} */
@@ -254,10 +250,7 @@ record PostgresqlMessage(char type, byte[] body) {
     void write(final OutputStream output) throws IOException {
         final byte[] bytes = ByteBuffer.allocate(1 + Integer.BYTES + this.body.length).put((byte) this.type)
                 .putInt(Integer.BYTES + this.body.length).put(this.body).array();
-        // the gateway may end a session from another thread: whole messages, never parts of two
-        synchronized (output) {
-            output.write(bytes);
-            output.flush();
-        }
+        output.write(bytes);
+        output.flush();
     }
 }

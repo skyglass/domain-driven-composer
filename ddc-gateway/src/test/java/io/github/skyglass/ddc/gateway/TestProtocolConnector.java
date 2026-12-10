@@ -70,14 +70,25 @@ public final class TestProtocolConnector {
      * @param port     the connector's port, for a test whose context runs beside the shared one in the same JVM
      */
     public static void register(final DynamicPropertyRegistry registry, final int port) {
+        register(registry, port, TestCertificateAuthority.shared());
+    }
+
+    /**
+     * @param registry  the test's dynamic properties
+     * @param port      the connector's port
+     * @param presented the authority whose server certificate the connector presents:
+     *                  {@link TestCertificateAuthority#gateways()} for a certificate of the gateway's own (ADR-161)
+     */
+    public static void register(final DynamicPropertyRegistry registry, final int port,
+            final TestCertificateAuthority presented) {
         final PostgreSQLContainer database = SharedTestDatabase.container();
         final TestCertificateAuthority authority = TestCertificateAuthority.shared();
         final int mapped = database.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT);
         registry.add("ddc.gateway.protocol.port", () -> port);
         registry.add("ddc.gateway.protocol.keystore", () -> "file:" + ownerOnly("protocol-keystore.base64",
-                base64(authority.serverKeystore())));
+                base64(presented.serverKeystore())));
         registry.add("ddc.gateway.protocol.keystore-password", () -> "file:" + ownerOnly("protocol-keystore.password",
-                authority.keystorePassword()));
+                presented.keystorePassword()));
         registry.add("ddc.gateway.protocol.upstream-trust", () -> "file:" + authority.caCertificate());
         registry.add("ddc.gateway.references.rewind-bank.url",
                 () -> "postgresql://localhost:" + mapped + "/" + database.getDatabaseName());

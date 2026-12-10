@@ -833,7 +833,7 @@ Status: draft
 Covers:
 - `dsn~wire-protocol-through-plugin~1`
 
-Needs: impl, utest
+Needs: impl, utest, itest
 
 #### ADR-79: The PostgreSQL plugin targets PostgreSQL 18 and is pinned by study tests
 `dsn~postgresql-18-target~1`

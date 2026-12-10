@@ -36,7 +36,8 @@ import io.github.skyglass.ddc.errors.ErrorMessage;
 public final class PostgresqlWireProtocolServer implements WireProtocolServer {
     private static final String FATAL = "FATAL";
     /** The SQLSTATE of a session whose token expired: its connection ends, as {@code connection_failure}. */
-    private static final String TOKEN_EXPIRED = "08006";
+    private static final String CONNECTION_FAILURE = "08006";
+    private static final String TOKEN_EXPIRED = CONNECTION_FAILURE;
 
     static final int PROTOCOL_3 = 196_608;
     static final int CANCEL_REQUEST = 80_877_102;
@@ -111,8 +112,9 @@ public final class PostgresqlWireProtocolServer implements WireProtocolServer {
      * Leases the session first, before it uses a database connection, and refuses it before the login, as PostgreSQL
      * refuses one connection too many (ADR-181).
      */
-    private void relay(final ProtocolStreams client, final int protocol, final byte[] parameters,
+    private void relay(final ProtocolStreams given, final int protocol, final byte[] parameters,
             final ProtocolSession session) throws IOException {
+        final ProtocolStreams client = new ProtocolStreams(given.input(), new WholeMessageOutput(given.output()));
         try (SessionLease lease = session.leaseSession()) {
             final Optional<GatewayAnswer.Refused> refused = lease.refusal();
             if (refused.isPresent()) {
@@ -133,7 +135,7 @@ public final class PostgresqlWireProtocolServer implements WireProtocolServer {
             reference = session.open(startup.getOrDefault(DATABASE, startup.getOrDefault("user", "")));
             database = ReferenceConnector.connect(reference, session.referenceTls(), session.loginTimeout());
         } catch (final ReferenceRefusedException | IllegalArgumentException exception) {
-            PostgresqlMessage.error(FATAL, "08006", exception.getMessage()).write(client.output());
+            PostgresqlMessage.error(FATAL, CONNECTION_FAILURE, exception.getMessage()).write(client.output());
             return;
         }
         try (database) {

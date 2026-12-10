@@ -108,8 +108,7 @@ public class ProtocolSessionKeeperUseCase {
                     : "drain");
             return new RefusedLease(answer(refusal.get()));
         }
-        final Lease lease = new Lease(this.clock.instant(), (leased, inTransaction) -> changed(leased, inTransaction),
-                closed -> closed(closed));
+        final Lease lease = new Lease(this.clock.instant(), this::changed, this::closed);
         this.open.add(lease);
         return lease;
     }

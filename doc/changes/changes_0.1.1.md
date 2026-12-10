@@ -30,6 +30,7 @@
 * GH-27: Pass PostgreSQL Statements Through with the Client's Own Login
 * GH-29: Declare Gateway Schemas with SQL
 * GH-31: Log In with an OpenID Token Through the PostgreSQL Protocol
+* GH-33: Serve the PostgreSQL Protocol Through Traefik and Drain It
 
 ## Refactorings
 
