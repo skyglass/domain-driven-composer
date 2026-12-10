@@ -364,10 +364,10 @@ final class PostgresqlSessionRelay {
                 rows.rows().forEach(row -> answer.add(PostgresqlMessage.dataRow(row)));
                 answer.add(PostgresqlMessage.ofText('C', rows.commandTag()));
             }
-            case final GatewayAnswer.Completed completed -> answer.add(
-                    PostgresqlMessage.ofText('C', completed.commandTag()));
-            case final GatewayAnswer.Refused refused -> {
-                answer.add(PostgresqlMessage.error("ERROR", refused.sqlState(), refused.message()));
+            case GatewayAnswer.Completed(final String commandTag) -> answer.add(
+                    PostgresqlMessage.ofText('C', commandTag));
+            case GatewayAnswer.Refused(final String sqlState, final String message) -> {
+                answer.add(PostgresqlMessage.error("ERROR", sqlState, message));
                 return false;
             }
         }

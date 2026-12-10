@@ -1557,13 +1557,18 @@ Covers:
 
 PostgreSQL checks a token only at login (`probe-postgresqls-openid-login`), so the gateway ends a token session itself
 when its token expires without renewal, and when the admission check refuses the client or the person; the client sees
-an error code whose mitigation says to log in again (maintainer, 2026-12-08). It is decided in
-`log-in-with-an-openid-token-through-the-postgresql-protocol`.
+an error code whose mitigation says to log in again (maintainer, 2026-12-08). A forwarded token's session ends at its
+expiry (`E-GW-35`, SQLSTATE `08006`); a client-secret session's token is renewed before it expires, and its session ends
+when the realm refuses the renewal (`E-GW-36`) (G1, maintainer, 2026-12-10). The admission check that ends a session of a
+refused client or person comes with the admission check itself (G2,
+`authorize-clients-with-keycloak-roles-and-postgresql-grants`).
 
-Status: proposed
+Status: draft
 
 Covers:
 - `thrt~a-token-session-outlives-its-token~1`
+
+Needs: impl, utest, itest
 
 #### ADR-112: Deadlines are events of the aggregate's own stream
 `dsn~durable-deadlines~1`
@@ -1760,11 +1765,16 @@ admission of clients (ADR-145). The REST API runs on Jetty behind Traefik with H
 the same realm's tokens; a token of the REST API is refused on the protocol, since it lacks the scope `ddc-database`. Without an identity plugin, only
 forwarded password logins are accepted. The probe `probe-postgresqls-openid-login` chose Percona's
 `pg_oidc_validator` (Apache-2.0); PostgreSQL checks a token only at login (`doc/experiments/postgresql-openid-login.md`).
+The gateway finds the identity provider with `ServiceLoader` (`IdentityProviderPlugin`), by `ddc.gateway.identity.provider`,
+and compiles against `ddc-identity-spi` only; without the plugin or `ddc.gateway.identity.issuer`, readiness reports token
+logins as unavailable (`E-GW-39`) while password logins go on.
 
-Status: proposed
+Status: draft
 
 Covers:
 - `constr~gateway-acts-for-no-one~1`
+
+Needs: impl, utest, itest
 
 #### ADR-68: Access is a bounded context of its own
 `dsn~access-is-its-own-context~1`

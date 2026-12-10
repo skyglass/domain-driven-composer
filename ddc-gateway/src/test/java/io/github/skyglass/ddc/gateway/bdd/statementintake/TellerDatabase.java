@@ -138,6 +138,20 @@ public final class TellerDatabase {
         return DriverManager.getConnection(SharedTestDatabase.verifiedJdbcUrl(), login(ROLE, this.password));
     }
 
+    /**
+     * Creates a role that logs in with the scenario's password and holds no grants.
+     *
+     * @param role the role's name
+     */
+    public void createLoginRole(final String role) {
+        asDba("DROP ROLE IF EXISTS " + role, "CREATE ROLE " + role + " LOGIN PASSWORD '" + this.password + "'");
+    }
+
+    /** @param role a role that holds nothing, which is dropped */
+    public void dropRole(final String role) {
+        asDba("DROP ROLE IF EXISTS " + role);
+    }
+
     /** Drops the teller's schemas and role. */
     public void dropAll() {
         asDba("DROP SCHEMA IF EXISTS accounts, transfers, reporting CASCADE", "DROP ROLE IF EXISTS auditor",

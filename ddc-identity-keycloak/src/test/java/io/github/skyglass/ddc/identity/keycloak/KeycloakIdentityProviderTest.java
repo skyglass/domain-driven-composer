@@ -1,0 +1,221 @@
+package io.github.skyglass.ddc.identity.keycloak;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Date;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+import javax.net.ssl.SSLContext;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.ECDSASigner;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.jwk.Curve;
+import com.nimbusds.jose.jwk.ECKey;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
+import io.github.skyglass.ddc.identity.spi.IdentityProvider;
+import io.github.skyglass.ddc.identity.spi.IdentityProviderSettings;
+import io.github.skyglass.ddc.identity.spi.IssuedToken;
+import io.github.skyglass.ddc.identity.spi.TokenRefusedException;
+
+/** The Keycloak provider on a scripted realm: its keys, its token endpoint, and every refusal. */
+class KeycloakIdentityProviderTest {
+    private static final String ISSUER = "https://keycloak:8443/realms/ddc";
+    private static final Instant NOW = Instant.parse("2026-12-10T12:00:00Z");
+
+    private final RSAKey key = generate("key-1");
+    private final ECKey ecKey = generateEc("ec-1");
+    private final AtomicInteger keyFetches = new AtomicInteger();
+    private final AtomicReference<String> dpop = new AtomicReference<>();
+    private final AtomicReference<String> form = new AtomicReference<>();
+    private volatile int tokenStatus = 200;
+    private volatile String keysBody;
+    private volatile String tokenBody;
+    private HttpServer realm;
+    private IdentityProvider provider;
+
+    @BeforeEach
+    void start() throws IOException, NoSuchAlgorithmException {
+        this.realm = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        this.realm.createContext("/realms/ddc/protocol/openid-connect/certs", exchange -> {
+            this.keyFetches.incrementAndGet();
+            answer(exchange, 200, this.keysBody);
+        });
+        this.realm.createContext("/realms/ddc/protocol/openid-connect/token", exchange -> {
+            this.dpop.set(exchange.getRequestHeaders().getFirst("DPoP"));
+            this.form.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            answer(exchange, this.tokenStatus, this.tokenBody);
+        });
+        this.keysBody = new JWKSet(List.of(this.key.toPublicJWK(), this.ecKey.toPublicJWK())).toString();
+        this.tokenBody = "{\"access_token\":\"" + token(this.key, ISSUER, "feed-subject", NOW.plusSeconds(300))
+                + "\"}";
+        this.realm.start();
+        this.provider = new KeycloakIdentityProviderPlugin().open(new IdentityProviderSettings(ISSUER,
+                URI.create("http://localhost:" + this.realm.getAddress().getPort() + "/realms/ddc"),
+                SSLContext.getDefault(), "ddc-database", Clock.fixed(NOW, ZoneOffset.UTC)));
+    }
+
+    @AfterEach
+    void stop() {
+        this.realm.stop(0);
+    }
+
+    // [utest -> dsn~pluggable-openid-provider~1]
+    @Test
+    void acceptsATokenOfTheRealmAndCachesItsKeys() throws TokenRefusedException {
+        final String token = token(this.key, ISSUER, "bank-subject", NOW.plusSeconds(60));
+        assertThat(this.provider.validate(token).subject()).isEqualTo("bank-subject");
+        assertThat(this.provider.validate(token).expiry()).isEqualTo(NOW.plusSeconds(60));
+        assertThat(this.keyFetches).hasValue(1);
+        assertThat(new KeycloakIdentityProviderPlugin().name()).isEqualTo("keycloak");
+    }
+
+    @Test
+    void refusesAnExpiredTokenAndNamesItsSubjectForTheLog() {
+        assertThatThrownBy(() -> this.provider.validate(token(this.key, ISSUER, "bank-subject", NOW.minusSeconds(1))))
+                .isInstanceOf(TokenRefusedException.class).hasMessageStartingWith("E-IDP-3")
+                .hasMessageContaining("bank-subject");
+    }
+
+    @Test
+    void refusesATokenOfAnotherIssuer() {
+        assertThatThrownBy(() -> this.provider.validate(token(this.key, "https://elsewhere/realms/ddc", "s",
+                NOW.plusSeconds(60)))).isInstanceOf(TokenRefusedException.class).hasMessageStartingWith("E-IDP-2");
+    }
+
+    @Test
+    void refusesATokenSignedWithAnotherKeyUnderTheRealmsKeyId() {
+        assertThatThrownBy(() -> this.provider.validate(token(generate("key-1"), ISSUER, "s", NOW.plusSeconds(60))))
+                .isInstanceOf(TokenRefusedException.class).hasMessageStartingWith("E-IDP-6")
+                .hasMessageContaining("signature is wrong");
+    }
+
+    @Test
+    void refusesAnUnknownKeyIdAndAsksTheRealmAgainAtMostEveryTenSeconds() {
+        final String foreign = token(generate("key-2"), ISSUER, "s", NOW.plusSeconds(60));
+        assertThatThrownBy(() -> this.provider.validate(foreign)).hasMessageContaining("no key with the token's key ID");
+        assertThatThrownBy(() -> this.provider.validate(foreign)).isInstanceOf(TokenRefusedException.class);
+        assertThat(this.keyFetches).hasValue(1);
+    }
+
+    @Test
+    void refusesAPasswordThatIsNoToken() {
+        assertThatThrownBy(() -> this.provider.validate("secret")).isInstanceOf(TokenRefusedException.class)
+                .hasMessageStartingWith("E-IDP-1").hasMessageContaining("no signed access token");
+    }
+
+    // [utest -> dsn~pluggable-openid-provider~1]
+    @Test
+    void getsTheClientsTokenWithTheDatabaseScopeAndADpopProof() throws Exception {
+        final IssuedToken issued = this.provider.tokenFor("payments_feed", "s3cret&more");
+        assertThat(issued.subject()).isEqualTo("feed-subject");
+        assertThat(issued.expiry()).isEqualTo(NOW.plusSeconds(300));
+        assertThat(this.form.get()).contains("grant_type=client_credentials", "client_id=payments_feed",
+                "client_secret=s3cret%26more", "scope=ddc-database");
+        final SignedJWT proof = SignedJWT.parse(this.dpop.get());
+        assertThat(proof.getHeader().getType().getType()).isEqualTo("dpop+jwt");
+        assertThat(proof.getJWTClaimsSet().getStringClaim("htm")).isEqualTo("POST");
+        assertThat(proof.getJWTClaimsSet().getStringClaim("htu")).endsWith("/protocol/openid-connect/token");
+    }
+
+    @Test
+    void refusesAClientTheRealmRefuses() {
+        this.tokenStatus = 401;
+        assertThatThrownBy(() -> this.provider.tokenFor("payments_feed", "wrong"))
+                .isInstanceOf(TokenRefusedException.class).hasMessageStartingWith("E-IDP-4")
+                .hasMessageContaining("401");
+    }
+
+    @Test
+    void namesTheRealmWhenItCannotBeReached() {
+        this.realm.stop(0);
+        assertThatThrownBy(() -> this.provider.tokenFor("payments_feed", "s"))
+                .isInstanceOf(TokenRefusedException.class).hasMessageStartingWith("E-IDP-5")
+                .hasMessageContaining("cannot be asked");
+    }
+
+    @Test
+    void acceptsATokenSignedWithAnEllipticCurveKeyOfTheRealm() throws Exception {
+        final SignedJWT jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.ES256).keyID("ec-1").build(),
+                new JWTClaimsSet.Builder().issuer(ISSUER).subject("ec-subject").expirationTime(Date.from(NOW
+                        .plusSeconds(60))).build());
+        jwt.sign(new ECDSASigner(this.ecKey));
+        assertThat(this.provider.validate(jwt.serialize()).subject()).isEqualTo("ec-subject");
+    }
+
+    @Test
+    void namesTheRealmWhenItsKeysCannotBeRead() {
+        this.keysBody = "not json";
+        assertThatThrownBy(() -> this.provider.validate(token(this.key, ISSUER, "s", NOW.plusSeconds(60))))
+                .isInstanceOf(TokenRefusedException.class).hasMessageStartingWith("E-IDP-5");
+    }
+
+    @Test
+    void namesTheRealmWhenItsTokenAnswerCannotBeRead() {
+        this.tokenBody = "{\"access_token\":\"not-a-token\"}";
+        assertThatThrownBy(() -> this.provider.tokenFor("payments_feed", "s"))
+                .isInstanceOf(TokenRefusedException.class).hasMessageStartingWith("E-IDP-5");
+    }
+
+    private static ECKey generateEc(final String keyId) {
+        try {
+            return new ECKeyGenerator(Curve.P_256).keyID(keyId).generate();
+        } catch (final JOSEException exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+
+    private static void answer(final HttpExchange exchange, final int status, final String body) throws IOException {
+        final byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().add("Content-Type", "application/json");
+        exchange.sendResponseHeaders(status, bytes.length);
+        exchange.getResponseBody().write(bytes);
+        exchange.close();
+    }
+
+    private static RSAKey generate(final String keyId) {
+        try {
+            return new RSAKeyGenerator(2048).keyID(keyId).generate();
+        } catch (final JOSEException exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+
+    private static String token(final RSAKey signer, final String issuer, final String subject, final Instant expiry) {
+        try {
+            final SignedJWT jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(signer.getKeyID())
+                    .build(), new JWTClaimsSet.Builder().issuer(issuer).subject(subject)
+                            .expirationTime(Date.from(expiry)).build());
+            jwt.sign(new RSASSASigner(signer));
+            return jwt.serialize();
+        } catch (final JOSEException exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+}

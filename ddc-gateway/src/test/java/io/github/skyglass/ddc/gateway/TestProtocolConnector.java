@@ -46,16 +46,34 @@ public final class TestProtocolConnector {
      * @return a JDBC URL through the gateway that verifies its certificate and host name
      */
     public static String jdbcUrl(final String database, final String options) {
-        return "jdbc:postgresql://localhost:" + PORT + "/" + database + "?sslmode=verify-full&sslrootcert="
+        return jdbcUrl(PORT, database, options);
+    }
+
+    /**
+     * @param port     the port of a connector that a test registered on a port of its own
+     * @param database the database a client's login names
+     * @param options  further URL options
+     * @return a JDBC URL through that connector that verifies its certificate and host name
+     */
+    public static String jdbcUrl(final int port, final String database, final String options) {
+        return "jdbc:postgresql://localhost:" + port + "/" + database + "?sslmode=verify-full&sslrootcert="
                 + TestCertificateAuthority.shared().caCertificate() + options;
     }
 
     /** @param registry the test's dynamic properties */
     public static void register(final DynamicPropertyRegistry registry) {
+        register(registry, PORT);
+    }
+
+    /**
+     * @param registry the test's dynamic properties
+     * @param port     the connector's port, for a test whose context runs beside the shared one in the same JVM
+     */
+    public static void register(final DynamicPropertyRegistry registry, final int port) {
         final PostgreSQLContainer database = SharedTestDatabase.container();
         final TestCertificateAuthority authority = TestCertificateAuthority.shared();
         final int mapped = database.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT);
-        registry.add("ddc.gateway.protocol.port", () -> PORT);
+        registry.add("ddc.gateway.protocol.port", () -> port);
         registry.add("ddc.gateway.protocol.keystore", () -> "file:" + ownerOnly("protocol-keystore.base64",
                 base64(authority.serverKeystore())));
         registry.add("ddc.gateway.protocol.keystore-password", () -> "file:" + ownerOnly("protocol-keystore.password",
@@ -98,7 +116,8 @@ public final class TestProtocolConnector {
         }
     }
 
-    private static int freePort() {
+    /** @return a free port of this machine */
+    public static int freePort() {
         try (ServerSocket socket = new ServerSocket(0)) {
             return socket.getLocalPort();
         } catch (final IOException exception) {

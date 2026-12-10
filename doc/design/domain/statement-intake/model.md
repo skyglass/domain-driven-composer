@@ -18,9 +18,9 @@ See the [glossary](glossary.md) for every term and the [entity model](entity_mod
 | ReferenceDatabase | `io.github.skyglass.ddc.gateway.intake.domain.ReferenceDatabase` | IMPLEMENTED | certificate |
 | ClientSessionOpener | `io.github.skyglass.ddc.gateway.intake.application.service.ClientSessionOpenerUseCase` | IMPLEMENTED | open, references |
 | StatementForwarder | `io.github.skyglass.ddc.gateway.intake.application.service.StatementForwarderUseCase` | IMPLEMENTED | admit |
-| WireProtocolServer | `io.github.skyglass.ddc.database.spi.WireProtocolServer` | IMPLEMENTED | name, application protocols, open, serve |
+| WireProtocolServer | `io.github.skyglass.ddc.database.spi.WireProtocolServer` | IMPLEMENTED | name, application protocols, open, serve, logins |
 | ConnectionOpening | `io.github.skyglass.ddc.database.spi.ConnectionOpening` | IMPLEMENTED | step, consumed, answer |
-| ProtocolSession | `io.github.skyglass.ddc.database.spi.ProtocolSession` | IMPLEMENTED | reference TLS, threads, login timeout, open, references, refusal |
+| ProtocolSession | `io.github.skyglass.ddc.database.spi.ProtocolSession` | IMPLEMENTED | reference TLS, threads, login timeout, open, references, refusal, admit token login |
 | LoginForwarder | `io.github.skyglass.ddc.database.spi.LoginForwarder` | IMPLEMENTED | forward |
 | ReferenceEndpoint | `io.github.skyglass.ddc.database.spi.ReferenceEndpoint` | IMPLEMENTED | name, host, port, database |
 | MessageTranslator | `io.github.skyglass.ddc.gateway.intake.application.service.MessageTranslatorUseCase` | PLANNED | translate, store |

@@ -29,6 +29,7 @@
 * GH-25: Declare Each Schema's Configuration and Route Statements by It
 * GH-27: Pass PostgreSQL Statements Through with the Client's Own Login
 * GH-29: Declare Gateway Schemas with SQL
+* GH-31: Log In with an OpenID Token Through the PostgreSQL Protocol
 
 ## Refactorings
 

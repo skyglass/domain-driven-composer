@@ -3,14 +3,24 @@
 ```mermaid
 erDiagram
     TOKENLOGIN {
-        string name
+        string subject
+        string role
+        timestamp expiry
+        boolean renewable
+    }
+    PASSWORDLOGINS {
+        string kind
+    }
+    CLIENTCREDENTIALS {
+        string clientId
     }
     GRANTREQUIREMENT {
         string name
     }
     TOKENVALIDATOR {
-        string name
+        string issuer
     }
+    TOKENVALIDATOR ||--o{ TOKENLOGIN : "validates"
+    CLIENTCREDENTIALS ||--o{ TOKENLOGIN : "issues the token of a client-secret"
+    PASSWORDLOGINS ||--o{ TOKENLOGIN : "decides the meaning of the password of"
 ```
-
-The relationships are drawn when the first issue of this context designs them (`reconcile-diagrams`).

@@ -30,6 +30,7 @@ final class FakeReferenceDatabase implements AutoCloseable {
     private volatile String database = "";
     private volatile String schema = "public";
     private volatile byte status = 'I';
+    private volatile boolean tokenLogins;
     /** The schemas, and whether the session's role {@code teller} administers each. */
     private final Map<String, String> administered = new ConcurrentHashMap<>(Map.of("accounts", "t", "ledger", "f"));
 
@@ -50,6 +51,11 @@ final class FakeReferenceDatabase implements AutoCloseable {
     /** @return the database the forwarded startup named */
     String database() {
         return this.database;
+    }
+
+    /** Lets the session's role log in only with a token, as PostgreSQL's OpenID validator does (SASL OAUTHBEARER). */
+    void letLogInWithTokens() {
+        this.tokenLogins = true;
     }
 
     private void accept() {
@@ -127,6 +133,9 @@ final class FakeReferenceDatabase implements AutoCloseable {
     }
 
     private boolean login(final DataInputStream input, final OutputStream output) throws IOException {
+        if (this.tokenLogins) {
+            return tokenLogin(input, output);
+        }
         send(output, 'R', ByteBuffer.allocate(4 + 15).putInt(10).put("SCRAM-SHA-256\0\0".getBytes(StandardCharsets.US_ASCII)).array());
         final PostgresqlMessage first = PostgresqlMessage.read(input);
         this.received.add("p first");
@@ -141,6 +150,25 @@ final class FakeReferenceDatabase implements AutoCloseable {
         send(output, 'R', ByteBuffer.allocate(8).putInt(12).putInt(0).array());
         send(output, 'R', ByteBuffer.allocate(4).putInt(0).array());
         return true;
+    }
+
+    /**
+     * Accepts the token {@code valid}; any other one is refused as PostgreSQL refuses it: with the discovery document
+     * in a SASL continue, whose answer ends the exchange, then the error.
+     */
+    private boolean tokenLogin(final DataInputStream input, final OutputStream output) throws IOException {
+        send(output, 'R', ByteBuffer.allocate(4 + 13).putInt(10).put("OAUTHBEARER\0\0".getBytes(StandardCharsets.US_ASCII)).array());
+        final String response = new String(PostgresqlMessage.read(input).body(), StandardCharsets.UTF_8);
+        final String token = response.substring(response.indexOf("auth=Bearer ") + 12, response.indexOf('\u0001', 20));
+        this.received.add("p bearer " + token);
+        if ("valid".equals(token)) {
+            send(output, 'R', ByteBuffer.allocate(4).putInt(0).array());
+            return true;
+        }
+        send(output, 'R', ByteBuffer.allocate(4 + 17).putInt(11).put("{\"status\":\"401\"}".getBytes(StandardCharsets.US_ASCII)).array());
+        this.received.add("p " + PostgresqlMessage.read(input).body()[0]);
+        PostgresqlMessage.error("FATAL", "28000", "OAuth bearer authentication failed for user \"teller\"").write(output);
+        return false;
     }
 
     private void query(final OutputStream output, final String sql) throws IOException {

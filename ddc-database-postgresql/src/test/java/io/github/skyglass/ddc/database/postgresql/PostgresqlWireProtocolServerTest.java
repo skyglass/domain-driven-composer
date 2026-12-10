@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
@@ -32,6 +33,8 @@ import io.github.skyglass.ddc.database.spi.ClientSessionFacts;
 import io.github.skyglass.ddc.database.spi.GatewayAnswer;
 import io.github.skyglass.ddc.database.spi.ProtocolSession;
 import io.github.skyglass.ddc.database.spi.ReferenceEndpoint;
+import io.github.skyglass.ddc.database.spi.TokenAdmission;
+import io.github.skyglass.ddc.identity.spi.AccessToken;
 
 /**
  * The PostgreSQL relay between a raw protocol client and a scripted reference database: TLS on both sides, the
@@ -45,6 +48,8 @@ class PostgresqlWireProtocolServerTest {
     private String referenceHost = "localhost";
     private boolean routingFails;
     private final GatewayStatements gatewayStatements = new GatewayStatements();
+    private TokenAdmission tokenAdmission = new TokenAdmission.Refused("E-SPI-1: no token logins");
+    private final List<String> tokenLogins = new CopyOnWriteArrayList<>();
 
     @BeforeEach
     void start() throws IOException {
@@ -173,6 +178,49 @@ class PostgresqlWireProtocolServerTest {
         try (Client client = Client.connect(port(), "bank", FakeReferenceDatabase.WRONG_PASSWORD)) {
             assertThat(client.login()).contains("E 28P01 password authentication failed for user \"teller\"");
         }
+    }
+
+    // [utest -> dsn~forwarded-client-login~1]
+    // [utest -> dsn~gateway-ends-token-sessions~1]
+    @Test
+    void sendsAnAdmittedTokenAsOauthbearerAndEndsTheSessionWhenTheGatewaySays() throws IOException {
+        this.database.letLogInWithTokens();
+        final CompletableFuture<String> sessionEnd = new CompletableFuture<>();
+        this.tokenAdmission = new TokenAdmission.Admitted(AccessToken.of("valid"), sessionEnd, () -> this.tokenLogins.add("refused"));
+        try (Client client = Client.connect(port(), "bank", "the-clients-token")) {
+            assertThat(client.login()).containsSubsequence("R", "R", "S", "K", "Z");
+            assertThat(client.query("SELECT 1")).containsExactly("C", "Z");
+            sessionEnd.complete("E-GW-35: The access token of role teller expired");
+            assertThat(client.answersUntilEnd()).contains("E 08006 E-GW-35: The access token of role teller expired");
+        }
+        assertThat(this.tokenLogins).containsExactly("teller the-clients-token");
+        assertThat(this.database.received()).contains("p bearer valid");
+    }
+
+    // [utest -> dsn~forwarded-client-login~1]
+    @Test
+    void refusesATokenLoginTheGatewayRefusesBeforeTheDatabaseSeesIt() throws IOException {
+        this.database.letLogInWithTokens();
+        this.tokenAdmission = new TokenAdmission.Refused("E-GW-34: refused");
+        try (Client client = Client.connect(port(), "bank", "expired")) {
+            assertThat(client.login()).contains("E 28000 E-GW-34: refused");
+        }
+        assertThat(this.database.received()).noneMatch(message -> message.startsWith("p bearer"));
+    }
+
+    // [utest -> dsn~forwarded-client-login~1]
+    @Test
+    void answersTheDatabasesRefusalOfATokenWithItsOwnErrorAndTellsTheGateway() throws IOException {
+        this.database.letLogInWithTokens();
+        final CompletableFuture<String> sessionEnd = new CompletableFuture<>();
+        this.tokenAdmission = new TokenAdmission.Admitted(AccessToken.of("unmapped"), sessionEnd, () -> this.tokenLogins.add("refused"));
+        try (Client client = Client.connect(port(), "bank", "unmapped")) {
+            assertThat(client.login()).anySatisfy(answer -> assertThat(answer)
+                    .startsWith("E 28000 E-PG-8: PostgreSQL refused the token.").contains("pg_ident.conf"));
+        }
+        assertThat(this.database.received()).contains("p bearer unmapped", "p 1");
+        assertThat(this.tokenLogins).contains("refused");
+        assertThat(sessionEnd).isCancelled();
     }
 
     // [utest -> dsn~database-certificate-at-the-gateway~1]
@@ -472,6 +520,12 @@ class PostgresqlWireProtocolServerTest {
         }
 
         @Override
+        public TokenAdmission admitTokenLogin(final String user, final String password) {
+            PostgresqlWireProtocolServerTest.this.tokenLogins.add(user + " " + password);
+            return PostgresqlWireProtocolServerTest.this.tokenAdmission;
+        }
+
+        @Override
         public Optional<GatewayAnswer> gatewayStatement(final String statement, final String sessionSchema,
                 final String reference, final ClientSessionAccess access) {
             return PostgresqlWireProtocolServerTest.this.gatewayStatements.answer(statement, access);
@@ -537,10 +591,24 @@ class PostgresqlWireProtocolServerTest {
                     final int kind = ByteBuffer.wrap(message.body()).getInt();
                     if (kind == 10 || kind == 11) {
                         send('p', text(kind == 10 ? this.password : "proof"));
+                    } else if (kind == 3) {
+                        send('p', text(this.password));
                     }
                 } else if (message.type() == 'Z' || message.type() == 'E') {
                     return answers;
                 }
+            }
+        }
+
+        /** @return the answers until the gateway closes the connection */
+        List<String> answersUntilEnd() throws IOException {
+            final List<String> answers = new ArrayList<>();
+            try {
+                while (true) {
+                    answers.add(describe(PostgresqlMessage.read(this.input)));
+                }
+            } catch (final java.io.EOFException | java.net.SocketException _) {
+                return answers;
             }
         }
 

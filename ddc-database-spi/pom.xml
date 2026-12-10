@@ -18,6 +18,10 @@
             <artifactId>ddc-errors</artifactId>
         </dependency>
         <dependency>
+            <groupId>io.github.skyglass.ddc</groupId>
+            <artifactId>ddc-identity-spi</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
             <scope>test</scope>

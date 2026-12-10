@@ -31,10 +31,14 @@ import org.junit.jupiter.api.Test;
 
 import io.github.skyglass.ddc.database.spi.ConnectionOpening;
 import io.github.skyglass.ddc.database.spi.ConnectionOpening.Step;
+import io.github.skyglass.ddc.database.spi.ForwardedLogin;
 import io.github.skyglass.ddc.database.spi.GatewayAnswer;
+import io.github.skyglass.ddc.database.spi.LoginForwarder;
 import io.github.skyglass.ddc.database.spi.ProtocolSession;
 import io.github.skyglass.ddc.database.spi.ProtocolStreams;
 import io.github.skyglass.ddc.database.spi.ReferenceEndpoint;
+import io.github.skyglass.ddc.database.spi.TokenAdmission;
+import io.github.skyglass.ddc.database.spi.TokenLogins;
 import io.github.skyglass.ddc.database.spi.WireProtocolServer;
 import io.github.skyglass.ddc.gateway.Secret;
 import io.github.skyglass.ddc.gateway.SecretStore;
@@ -61,6 +65,7 @@ class ProtocolConnectorTest {
     private final GatewayStatementParser parser = mock(GatewayStatementParser.class);
     private final SchemaDeclarerUseCase declarer = mock(SchemaDeclarerUseCase.class);
     private final SchemaListerUseCase lister = mock(SchemaListerUseCase.class);
+    private final TokenLogins tokenLogins = mock(TokenLogins.class);
     private Server server;
     private ProtocolConnector connector;
 
@@ -70,6 +75,11 @@ class ProtocolConnectorTest {
      * byte and says whether it is encrypted.
      */
     private static final class TwoByteProtocol implements WireProtocolServer {
+        @Override
+        public LoginForwarder logins() {
+            return (client, database, user, session) -> ForwardedLogin.admitted();
+        }
+
         @Override
         public String name() {
             return "postgresql";
@@ -116,7 +126,8 @@ class ProtocolConnectorTest {
         final SSLContext tls = ProtocolTls.server(Secret.of(Base64.getMimeEncoder().encodeToString(
                 Files.readAllBytes(AUTHORITY.serverKeystore()))), Secret.of(AUTHORITY.keystorePassword()));
         this.connector = new ProtocolConnector(this.opener, this.forwarder,
-                new ProtocolGatewayStatements(this.parser, this.declarer, this.lister), new TwoByteProtocol(), tls, tls, 0,
+                new ProtocolGatewayStatements(this.parser, this.declarer, this.lister), this.tokenLogins,
+                new TwoByteProtocol(), tls, tls, 0,
                 new ProtocolConnector.Timeouts(Duration.ofSeconds(3), Duration.ofSeconds(30)));
         this.server = new Server();
         this.connector.customize(this.server);
@@ -244,11 +255,18 @@ class ProtocolConnectorTest {
                 Secret.of(Base64.getMimeEncoder().encodeToString(Files.readAllBytes(AUTHORITY.serverKeystore()))),
                 Secret.of(AUTHORITY.keystorePassword()), Secret.of(Files.readString(AUTHORITY.caCertificate())));
         final ProtocolConnector configured = new ProtocolConnector(this.opener, this.forwarder, this.parser,
-                this.declarer, this.lister, secrets, "postgresql",
+                this.declarer, this.lister, this.tokenLogins, secrets, "postgresql",
                 0, "env:KEYSTORE", "env:KEYSTORE_PASSWORD", "env:UPSTREAM_TRUST", Duration.ofSeconds(4),
                 Duration.ofMinutes(5));
         assertThat(configured.loginTimeout()).isEqualTo(Duration.ofSeconds(4));
         assertThat(configured.referenceTls().getProtocol()).isEqualTo("TLS");
+    }
+
+    @Test
+    void asksTheGatewaysTokenLoginsToAdmitATokenLogin() {
+        final TokenAdmission refused = new TokenAdmission.Refused("E-GW-34: refused");
+        when(this.tokenLogins.admit("bank_app", "token")).thenReturn(refused);
+        assertThat(this.connector.admitTokenLogin("bank_app", "token")).isSameAs(refused);
     }
 
     @Test

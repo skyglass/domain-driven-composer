@@ -5,7 +5,8 @@ The user guide grows with each issue and gets a ten-minute path per persona with
 
 * **Developers:** annotate or specify your aggregates, add `ddc-composer` as an annotation processor with
   `-Addc.database=postgresql`, and use the generated repositories.
-* **DBAs:** the setup SQL of roles, grants, and subject mappings for the gateway and its clients.
+* **DBAs:** the setup SQL of roles, grants, and subject mappings for the gateway and its clients; token logins in
+  [Log in with an OpenID token](log-in-with-an-openid-token.md).
 * **Analysts:** connect any PostgreSQL tool to the gateway's host. Read `<aggregate>_event` and `<aggregate>_state`,
   and use `WHERE valid @> timestamptz '...'` for the state as of a time.
 * **Administrators:** the admin REST API, health, and the audit.
@@ -134,6 +135,9 @@ name its host (`E-PG-2`), or that it cannot reach (`E-PG-3`).
 | `ddc.gateway.protocol.login-timeout` | `10s` | how long connecting to a reference database and its login may take |
 | `ddc.gateway.protocol.idle-timeout` | `1h` | how long a session may stay idle before the gateway closes it; keep a connection pool's maximum lifetime below it |
 | `ddc.gateway.references.<name>.url` | none | where reference `<name>` is: `postgresql://<host>:<port>/<database>` |
+
+A client can also log in with an OpenID access token of the identity provider as its password: the DBA's setup, the
+gateway's settings, and the refusals are on the page [Log in with an OpenID token](log-in-with-an-openid-token.md).
 
 ## Schema configurations and routes
 
