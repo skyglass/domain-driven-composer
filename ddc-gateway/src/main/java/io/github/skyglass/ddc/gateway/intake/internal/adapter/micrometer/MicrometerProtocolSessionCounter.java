@@ -17,6 +17,7 @@ class MicrometerProtocolSessionCounter implements ProtocolSessionCounter {
     static final String OPEN = "ddc.gateway.protocol.sessions.open";
     static final String REFUSED = "ddc.gateway.protocol.sessions.refused";
     static final String LOGINS = "ddc.gateway.protocol.logins";
+    static final String PROTOCOL = "protocol";
 
     private final MeterRegistry registry;
 
@@ -25,20 +26,21 @@ class MicrometerProtocolSessionCounter implements ProtocolSessionCounter {
     }
 
     @Override
-    public void watchOpen(final IntSupplier openSessions) {
+    public void watchOpen(final String protocol, final IntSupplier openSessions) {
         Gauge.builder(OPEN, openSessions, IntSupplier::getAsInt).description("Open protocol sessions of the instance")
-                .register(this.registry);
+                .tag(PROTOCOL, protocol).register(this.registry);
     }
 
     @Override
-    public void refused(final String reason) {
-        Counter.builder(REFUSED).description("Protocol sessions the instance refused").tag("reason", reason)
+    public void refused(final String protocol, final String reason) {
+        Counter.builder(REFUSED).description("Protocol sessions the instance refused").tag(PROTOCOL, protocol)
+                .tag("reason", reason)
                 .register(this.registry).increment();
     }
 
     @Override
-    public void login(final String kind, final boolean accepted) {
-        Counter.builder(LOGINS).description("Protocol logins").tag("kind", kind)
+    public void login(final String protocol, final String kind, final boolean accepted) {
+        Counter.builder(LOGINS).description("Protocol logins").tag(PROTOCOL, protocol).tag("kind", kind)
                 .tag("outcome", accepted ? "accepted" : "refused").register(this.registry).increment();
     }
 }

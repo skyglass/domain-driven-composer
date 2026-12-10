@@ -26,7 +26,7 @@ Rewind Bank keeps its regulatory ledger in such a schema, and a verification aft
 
 - [ ] Write the schema mode, the verification, and the tests.
 - [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 

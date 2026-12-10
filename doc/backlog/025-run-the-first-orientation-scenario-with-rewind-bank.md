@@ -58,7 +58,7 @@ E2E-1: the whole story on Docker Compose, with step 14: the analyst finds the da
       step) and `ProcessStepArchitectureTest` (every step is of a known kind and sits in its lane) (ADR-33) (from
       `adopt-the-spring-platform-and-the-general-architecture-tests`).
 - [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 

@@ -89,7 +89,7 @@ broker, change-data capture, or stream processor runs.
 - [ ] Write the Compose file with SeaweedFS and the end-to-end test.
 - [ ] Write the user guide's ten-minute path.
 - [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 

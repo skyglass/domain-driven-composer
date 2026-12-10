@@ -38,17 +38,17 @@ public class ProtocolSessionKeeperUseCase {
     /** Counts nothing, for a keeper outside the application. */
     private static final ProtocolSessionCounter NOTHING_COUNTED = new ProtocolSessionCounter() {
         @Override
-        public void watchOpen(final IntSupplier openSessions) {
+        public void watchOpen(final String protocol, final IntSupplier openSessions) {
             // nothing to watch
         }
 
         @Override
-        public void refused(final String reason) {
+        public void refused(final String protocol, final String reason) {
             // nothing to count
         }
 
         @Override
-        public void login(final String kind, final boolean accepted) {
+        public void login(final String protocol, final String kind, final boolean accepted) {
             // nothing to count
         }
     };
@@ -58,6 +58,7 @@ public class ProtocolSessionKeeperUseCase {
     private final ProtocolSessionCounter counter;
     private final boolean clientSecrets;
     private final Set<Lease> open = new HashSet<>();
+    private final Set<String> watched = new HashSet<>();
     private Instant drainStart;
     private CompletableFuture<Void> drained = new CompletableFuture<>();
 
@@ -92,7 +93,6 @@ public class ProtocolSessionKeeperUseCase {
         this.clock = clock;
         this.counter = counter;
         this.clientSecrets = clientSecrets;
-        counter.watchOpen(this::openSessions);
     }
 
     /** @return the session limit and the drain timeout */
@@ -100,36 +100,63 @@ public class ProtocolSessionKeeperUseCase {
         return this.rules;
     }
 
-    /** @return a lease of one more session, or a refused one when the instance is full or drains */
-    public synchronized SessionLease lease() {
+    /**
+     * @param protocol the protocol the session speaks, such as {@code postgresql} or {@code websocket}, which its
+     *                 meters carry
+     * @return a lease of one more session, or a refused one when the instance is full or drains; the limit counts
+     *         the sessions of every protocol together
+     */
+    public synchronized SessionLease lease(final String protocol) {
+        if (this.watched.add(protocol)) {
+            this.counter.watchOpen(protocol, () -> openSessions(protocol));
+        }
         final Optional<Refusal> refusal = this.rules.refusal(this.open.size(), this.drainStart != null);
         if (refusal.isPresent()) {
-            this.counter.refused(ProtocolSessions.TOO_MANY_CONNECTIONS.equals(refusal.get().sqlState()) ? "limit"
-                    : "drain");
+            this.counter.refused(protocol, ProtocolSessions.TOO_MANY_CONNECTIONS.equals(refusal.get().sqlState())
+                    ? "limit" : "drain");
             return new RefusedLease(answer(refusal.get()));
         }
-        final Lease lease = new Lease(this.clock.instant(), this::changed, this::closed);
+        final Lease lease = new Lease(protocol, this.clock.instant(), this::changed, this::closed);
         this.open.add(lease);
         return lease;
     }
 
     /**
-     * Counts how a login ended.
+     * Counts how a login of the database's own protocol ended.
      *
+     * @param protocol the protocol the session speaks
      * @param kind     how the client logged in
      * @param accepted whether the login was accepted
      */
-    public void loginEnded(final LoginKind kind, final boolean accepted) {
-        final String counted = switch (kind) {
+    public void loginEnded(final String protocol, final LoginKind kind, final boolean accepted) {
+        loginEnded(protocol, switch (kind) {
             case PASSWORD -> "password";
             case TOKEN -> this.clientSecrets ? CLIENT_SECRET : "token";
-        };
-        this.counter.login(counted, accepted);
+        }, accepted);
     }
 
-    /** @return the sessions open now */
+    /**
+     * Counts how a login ended.
+     *
+     * @param protocol the protocol the session speaks
+     * @param kind     how the client logged in: {@code password}, {@code token}, or {@code client-secret}
+     * @param accepted whether the login was accepted
+     */
+    public void loginEnded(final String protocol, final String kind, final boolean accepted) {
+        this.counter.login(protocol, kind, accepted);
+    }
+
+    /** @return the sessions open now, of every protocol */
     public synchronized int openSessions() {
         return this.open.size();
+    }
+
+    /**
+     * @param protocol a protocol
+     * @return the sessions of that protocol open now
+     */
+    public synchronized int openSessions(final String protocol) {
+        return (int) this.open.stream().filter(lease -> lease.protocol.equals(protocol)).count();
     }
 
     /** Starts the drain: no new session, and every idle session ends at once. A second call changes nothing. */
@@ -226,11 +253,14 @@ public class ProtocolSessionKeeperUseCase {
      */
     private static final class Lease implements SessionLease {
         private final CompletableFuture<GatewayAnswer.Refused> end = new CompletableFuture<>();
+        private final String protocol;
         private final BiConsumer<Lease, Boolean> changed;
         private final Consumer<Lease> closed;
         private Instant idleSince;
 
-        Lease(final Instant admitted, final BiConsumer<Lease, Boolean> changed, final Consumer<Lease> closed) {
+        Lease(final String protocol, final Instant admitted, final BiConsumer<Lease, Boolean> changed,
+                final Consumer<Lease> closed) {
+            this.protocol = protocol;
             this.idleSince = admitted;
             this.changed = changed;
             this.closed = closed;

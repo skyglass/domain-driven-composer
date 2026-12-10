@@ -1,4 +1,4 @@
-# Serve the Gateway's Database-Neutral Protocol over WebSocket
+# GH-37 Serve the Gateway's Database-Neutral Protocol over WebSocket
 
 **Milestone:** OS-1
 
@@ -78,14 +78,30 @@ A test client logs in with `bank-app`'s token and reads an account through `/ws/
 
 ## Tasks
 
-- [ ] Specify the requirement and its scenarios (`@pending` first).
-- [ ] Write the WebSocket endpoint, the messages, and their mapping onto the provider SPI.
-- [ ] Write the protocol document and its check.
-- [ ] Promote ADR-152 and ADR-185 to `draft`.
-- [ ] Add the Traefik entry point and the Jetty connector of the protocol.
-- [ ] Write `WebSocketProtocolThroughTraefikIT`.
-- [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [x] Specify the requirement and its scenarios (`@pending` first).
+- [x] Write the WebSocket endpoint, the messages, and their mapping onto the provider SPI.
+- [x] Write the protocol document and its check.
+- [x] Promote ADR-152 and ADR-185 to `draft`.
+- [x] Add the Traefik entry point and the Jetty connector of the protocol.
+- [x] Write `WebSocketProtocolThroughTraefikIT`.
+- [x] Run the product discovery review before committing a visible change.
+- [x] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+
+## Acceptance Evidence
+
+| Acceptance criterion | Evidence | Status |
+|---|---|---|
+| The scenarios of `req~serve-a-database-neutral-protocol~1` pass in `GatewayCucumberIT` | `GatewayCucumberIT` with the requirement's features: 17 scenarios, 0 failures, 2026-12-10 22:31; each message, token and client-secret login, refused login, unknown version, chunked fetch, cancel, and dropped connection (`scn~statement-intake.neutral-protocol-session-server-...~1`, `[at ->]` tags in `NeutralProtocolSessionServerUseCaseAcceptanceTest`); the trace passes | Verified |
+| `WebSocketProtocolThroughTraefikIT` logs in through Traefik with a real Keycloak token and queries as its own role | `WebSocketProtocolThroughTraefikIT` (`ReverseProxy`, `Slow`): 3 tests, 0 failures, 2026-12-10 22:34, on Traefik's own entry point with TLS passed through and a real Keycloak token; `current_user` is the client's role | Verified |
+| A browser origin, a first message other than `login`, and an oversized message are refused with an error code; ADR-185 is `draft` with its test | scenarios `scn~statement-intake.neutral-protocol-session-server-refuses-a-browser-origin~1`, `scn~statement-intake.neutral-protocol-session-server-refuses-a-statement-before-the-login~1`, `scn~statement-intake.neutral-protocol-session-server-ends-a-session-on-an-oversized-message~1` (E-GW-50, E-GW-52, E-GW-53); `NeutralProtocolAdmissionDomainAcceptanceTest` and `WebSocketConnectorTest` (`[utest -> dsn~websocket-handshake-refuses-browser-origins~1]`); ADR-185 `draft`, `Needs: impl, utest, itest` | Verified |
+| The session and login meters carry the protocol, and the log entry names the client and driver | `MicrometerProtocolSessionCounterTest.countsOpenAndRefusedSessionsAndLoginsByKindAndOutcome`, `ProtocolSessionKeeperUseCaseTest.countsTheSessionsOfEachProtocolAgainstOneLimit`, `NeutralProtocolSessionServerUseCaseTest.opensAPasswordSessionAndLogsTheClient` | Verified |
+| The protocol document equals the messages the code accepts | `NeutralMessagesTest.theProtocolDocumentListsExactlyTheCommandsTheCodeAccepts` against `doc/api/websocket-protocol-v1.md` | Verified |
+| ADR-152 is `draft` with `Needs` and a test traced to it | ADR-152 `draft`; `[utest ->]` in `NeutralMessagesTest` and `NeutralProtocolAdmissionDomainAcceptanceTest`, `[itest ->]` in `WebSocketProtocolThroughTraefikIT`; the trace passes | Verified |
+| A session whose token expires or whose renewal is refused ends with `E-GW-35` or `E-GW-36` | scenario `scn~statement-intake.neutral-protocol-session-server-ends-a-session-when-its-token-expires~1` (E-GW-35); the refused renewal shares the token's session end: `TokenLoginAdmitterUseCaseTest.endsTheSessionWithItsErrorWhenARenewalIsRefused` (E-GW-36) and `NeutralSessionTest.endsWhenTheLeaseOrTheTokenEnds` | Verified |
+| WebSocket sessions share the session limit and the drain: `E-GW-41` above the limit, `E-GW-42` for an idle session, a transaction commits | scenarios `scn~statement-intake.neutral-protocol-session-server-shares-the-session-limit~1` and `scn~statement-intake.neutral-protocol-session-server-drains-its-sessions~1`; `WebSocketConnectorTest.endsATokenSessionWhenItsTokenExpiresAndAnIdleSessionWhenTheInstanceDrains` | Verified |
+| The demo slice's documents or generated artifacts exist and are traced | `WebSocketProtocolThroughTraefikIT`: `bank-app`'s token reads `granted` as `bank_app` and is refused `withheld` with 42501 | Verified |
+
+Checks, 2026-12-10: the recheck of the developer guide (`clean verify` with the scoped unit tests, 597 run, `GatewayApplicationIT` 5, `AutocommitCursorReadIT` 2), the coverage gate (91.8% of 24 changed classes), Grype (no vulnerabilities), Sonar (0 issues, 0 hotspots, quality gate passed). The acceptance tests were written after the first code, not red first. Added on the quality goal review (maintainer, 2026-12-10, "confirm all in OS-1"): ADR-186 (a fast client is slowed down by its waiting bytes, `WebSocketConnectorTest.slowsAClientThatLeavesTooManyMessagesWaitingDownAndAnswersThemAll`) and ADR-187 (autocommit results read with a cursor, `JdbcProviderSessionTest`, `AutocommitCursorReadIT`).
 
 ## Trace Targets
 

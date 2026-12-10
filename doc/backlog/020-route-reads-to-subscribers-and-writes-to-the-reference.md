@@ -30,7 +30,7 @@ Scale reads out to caught-up subscribers while every session still reads its own
 - [ ] Write the classifier, the routing, and the tests.
 - [ ] Promote ADR-84 to `draft`.
 - [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 

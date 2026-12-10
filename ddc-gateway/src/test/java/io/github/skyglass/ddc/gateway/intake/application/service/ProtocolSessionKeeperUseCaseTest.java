@@ -16,6 +16,7 @@ import io.github.skyglass.ddc.gateway.intake.domain.ProtocolSessions;
 
 /** The keeper's bookkeeping of leases on a clock the test moves; the rules are the domain class's scenarios. */
 class ProtocolSessionKeeperUseCaseTest {
+    private static final String PROTOCOL = "postgresql";
     private final AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-10T10:00:00Z"));
     private final InstantSource clock = this.now::get;
     private final ProtocolSessionKeeperUseCase keeper = new ProtocolSessionKeeperUseCase(
@@ -24,9 +25,9 @@ class ProtocolSessionKeeperUseCaseTest {
     @Test
     // [utest -> dsn~postgresql-protocol-entry-point~1]
     void refusesALeaseAboveTheLimitAndLeasesAgainWhenOneCloses() {
-        final SessionLease first = this.keeper.lease();
-        this.keeper.lease();
-        final SessionLease third = this.keeper.lease();
+        final SessionLease first = this.keeper.lease(PROTOCOL);
+        this.keeper.lease(PROTOCOL);
+        final SessionLease third = this.keeper.lease(PROTOCOL);
         assertThat(first.refusal()).isEmpty();
         assertThat(third.refusal()).map(GatewayAnswer.Refused::sqlState).contains("53300");
         assertThat(third.end()).isCompletedWithValue(third.refusal().orElseThrow());
@@ -34,24 +35,24 @@ class ProtocolSessionKeeperUseCaseTest {
         third.close();
         assertThat(this.keeper.openSessions()).isEqualTo(2);
         first.close();
-        assertThat(this.keeper.lease().refusal()).isEmpty();
+        assertThat(this.keeper.lease(PROTOCOL).refusal()).isEmpty();
     }
 
     @Test
     void endsIdleSessionsAtOnceAndRefusesNewOnesWhenItDrains() {
-        final SessionLease idle = this.keeper.lease();
-        final SessionLease working = this.keeper.lease();
+        final SessionLease idle = this.keeper.lease(PROTOCOL);
+        final SessionLease working = this.keeper.lease(PROTOCOL);
         working.inTransaction(true);
         this.keeper.drain();
         assertThat(idle.end()).isCompleted();
         assertThat(idle.end().join().sqlState()).isEqualTo("57P01");
         assertThat(working.end()).isNotDone();
-        assertThat(this.keeper.lease().refusal()).map(GatewayAnswer.Refused::sqlState).contains("57P01");
+        assertThat(this.keeper.lease(PROTOCOL).refusal()).map(GatewayAnswer.Refused::sqlState).contains("57P01");
     }
 
     @Test
     void endsASessionWhenItsTransactionEndsDuringTheDrain() {
-        final SessionLease working = this.keeper.lease();
+        final SessionLease working = this.keeper.lease(PROTOCOL);
         working.inTransaction(true);
         this.keeper.drain();
         this.now.set(this.now.get().plusSeconds(10));
@@ -61,7 +62,7 @@ class ProtocolSessionKeeperUseCaseTest {
 
     @Test
     void endsASessionStillInATransactionAtTheDeadline() {
-        final SessionLease working = this.keeper.lease();
+        final SessionLease working = this.keeper.lease(PROTOCOL);
         working.inTransaction(true);
         this.keeper.drain();
         assertThat(this.keeper.drainDeadline()).contains(Instant.parse("2026-12-10T10:00:20Z"));
@@ -75,7 +76,7 @@ class ProtocolSessionKeeperUseCaseTest {
 
     @Test
     void isDrainedWhenTheLastSessionCloses() {
-        final SessionLease lease = this.keeper.lease();
+        final SessionLease lease = this.keeper.lease(PROTOCOL);
         this.keeper.drain();
         assertThat(this.keeper.drained()).isNotDone();
         lease.close();
@@ -103,7 +104,7 @@ class ProtocolSessionKeeperUseCaseTest {
         this.keeper.resume();
         assertThat(this.keeper.drained()).isNotDone();
         assertThat(this.keeper.drainDeadline()).isEmpty();
-        assertThat(this.keeper.lease().refusal()).isEmpty();
+        assertThat(this.keeper.lease(PROTOCOL).refusal()).isEmpty();
         assertThat(this.keeper.rules().sessionLimit()).isEqualTo(2);
     }
 
@@ -121,32 +122,46 @@ class ProtocolSessionKeeperUseCaseTest {
                 new java.util.concurrent.atomic.AtomicReference<>();
         final ProtocolSessionCounter recording = new ProtocolSessionCounter() {
             @Override
-            public void watchOpen(final java.util.function.IntSupplier openSessions) {
+            public void watchOpen(final String protocol, final java.util.function.IntSupplier openSessions) {
                 open.set(openSessions);
+                counted.add("watch " + protocol);
             }
 
             @Override
-            public void refused(final String reason) {
-                counted.add("refused " + reason);
+            public void refused(final String protocol, final String reason) {
+                counted.add(protocol + " refused " + reason);
             }
 
             @Override
-            public void login(final String kind, final boolean accepted) {
-                counted.add(kind + " " + accepted);
+            public void login(final String protocol, final String kind, final boolean accepted) {
+                counted.add(protocol + " " + kind + " " + accepted);
             }
         };
         final ProtocolSessionKeeperUseCase counting = new ProtocolSessionKeeperUseCase(
                 new ProtocolSessions(1, Duration.ofSeconds(20)), this.clock, recording, true);
-        counting.lease();
-        counting.lease();
+        counting.lease(PROTOCOL);
+        counting.lease(PROTOCOL);
         assertThat(open.get().getAsInt()).isEqualTo(1);
         counting.drain();
-        counting.lease();
-        counting.loginEnded(io.github.skyglass.ddc.database.spi.LoginKind.TOKEN, true);
-        counting.loginEnded(io.github.skyglass.ddc.database.spi.LoginKind.PASSWORD, false);
+        counting.lease(PROTOCOL);
+        counting.loginEnded(PROTOCOL, io.github.skyglass.ddc.database.spi.LoginKind.TOKEN, true);
+        counting.loginEnded(PROTOCOL, io.github.skyglass.ddc.database.spi.LoginKind.PASSWORD, false);
         new ProtocolSessionKeeperUseCase(new ProtocolSessions(1, Duration.ZERO), this.clock, recording, false)
-                .loginEnded(io.github.skyglass.ddc.database.spi.LoginKind.TOKEN, false);
-        assertThat(counted).containsExactly("refused limit", "refused drain", "client-secret true", "password false",
-                "token false");
+                .loginEnded(PROTOCOL, io.github.skyglass.ddc.database.spi.LoginKind.TOKEN, false);
+        assertThat(counted).containsExactly("watch postgresql", "postgresql refused limit", "postgresql refused drain",
+                "postgresql client-secret true", "postgresql password false", "postgresql token false");
+    }
+
+    @Test
+    void countsTheSessionsOfEachProtocolAgainstOneLimit() {
+        final ProtocolSessionKeeperUseCase shared = new ProtocolSessionKeeperUseCase(
+                new ProtocolSessions(2, Duration.ofSeconds(20)), this.clock);
+        shared.lease(PROTOCOL);
+        shared.lease("websocket");
+        assertThat(shared.lease("websocket").refusal()).hasValueSatisfying(
+                refused -> assertThat(refused.sqlState()).isEqualTo("53300"));
+        assertThat(shared.openSessions(PROTOCOL)).isEqualTo(1);
+        assertThat(shared.openSessions("websocket")).isEqualTo(1);
+        assertThat(shared.openSessions()).isEqualTo(2);
     }
 }

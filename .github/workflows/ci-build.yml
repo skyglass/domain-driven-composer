@@ -3,9 +3,6 @@
 # uses no GitHub Actions minutes (maintainer, 2026-12-08). Only the daily run includes the Slow tests.
 name: CI Build
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions: {}

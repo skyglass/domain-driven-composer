@@ -50,7 +50,8 @@ design questions from its implementation before asking the maintainer.
    first), and one row per gate (`acceptance-criteria-traced`,
    `trace-targets-exist`, `dependencies-done`, `open-questions-resolved`
    are REQUIRED; `scope-stays-in-bounds`, `failure-paths-tested`, `events-stay-the-source-of-truth`,
-   `built-as-the-gateways-own-client`, and, for an OS-1 issue, `scales-without-architecture-change` are FLAG).
+   `built-as-the-gateways-own-client`, and, for an OS-1 issue, `scales-without-architecture-change` are FLAG; for an
+   OS-2 issue also `quality-goals-reachable`, from `question-the-architecture-against-the-quality-goals`).
    Reuse what the Socratic review of `merge-current-pr` step 4 already
    recorded. Before publishing the verdict, check each finding against the
    changeset, the trace, and the sources once more, and drop the ones you
@@ -84,7 +85,8 @@ design questions from its implementation before asking the maintainer.
    Mapping table to `IMPLEMENTED`, and put new domain rules in the aggregate or a
    domain service, not in the use case (ADR-19).
 6. **Check by the table "Which checks to run when" of `doc/developer_guide.md`, nothing else:** while implementing,
-   run only the new or changed tests; before the merge, the scoped check (`scripts/local-ci.sh --affected --sonar`), once;
+   run only the new or changed tests; before the merge, the scoped check (`scripts/local-ci.sh --affected`), once, and Sonar only in the final pre-merge
+   check;
    after a failed step, see every finding on the same build, fix them all in one round, and run the targeted recheck,
    never the whole scoped check again. `Slow` tests run only when the user asks. A check passes only with the evidence
    the table names (tests, classes, packages, and files counted above 0, a fresh build).

@@ -105,6 +105,8 @@ Domain-Driven Composer turns an annotated Java domain model into event-sourced p
     `doc/design/constraints.md`, with a stable ID. It starts `Status: proposed`. The issue that enforces it promotes
     it to `draft` with `Needs` and evidence: an ArchUnit test (`enforce-architecture-rules`) or a build check.
   * Backlog issues, reviews, and skills refer to the ID instead of restating the rule.
+* Question every OS-2 design against the quality goals of OS-2 (backlog issue 042): can the current architecture
+  reach each goal it touches, and if not, which improvement can (`question-the-architecture-against-the-quality-goals`).
 * Name everything by ADR-23 with the `naming` skill.
 * Build the product from Rewind Bank (`doc/demo/rewind-bank/`): every OS-1 issue makes its `## Demo Slice` work at
   its test level first. Prove each trace item at its level with Cucumber, OpenFastTrace, and event-sourcing test
@@ -135,7 +137,7 @@ Domain-Driven Composer turns an annotated Java domain model into event-sourced p
 
 ## Checks and tests
 
-* Check a change by its scope: `scripts/local-ci.sh --affected`, with `--sonar` before a merge. It runs:
+* Check a change by its scope: `scripts/local-ci.sh --affected`. It runs:
   * the tests of the modules and bounded contexts the change touched, without `Slow` tests;
   * the architecture, layout, and catalog tests, and a smoke set;
   * the trace, Grype, and the 90% coverage gate of the changed classes.
@@ -168,7 +170,8 @@ Domain-Driven Composer turns an annotated Java domain model into event-sourced p
   process has one scenario in `doc/end_to_end_testing_scenarios.md`, and every scenario has a test, tagged `pending`
   until it is implemented (`maintain-end-to-end-scenarios`, ADR-31).
 * Keep modules cohesive and loosely coupled, without duplicated code (ADR-2, `maintain-multi-module-project`).
-* Run the local SonarQube analysis (`scripts/sonar-local.sh`, `sonar-local`) with Grype in every pre-merge check
-  (`merge-current-pr`), and fix every issue and hotspot of the pull request's code.
+* Run the local SonarQube analysis (`scripts/sonar-local.sh --skip-build`, `sonar-local`) only in the final pre-merge
+  check, once every other check is green, never in the first scoped check or a recheck (maintainer, 2026-12-10), and fix
+  every issue and hotspot of the pull request's code.
 * After a pull request is merged, delete its branch with `clean-merged-branch`. Releases follow the `release` skill,
   only when the user asks.

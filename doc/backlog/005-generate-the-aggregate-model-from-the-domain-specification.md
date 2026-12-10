@@ -33,7 +33,7 @@ Generate the annotated aggregate model from the domain specification of a bounde
       command has an actor), and promote ADR-122 to `draft`.
 - [ ] Promote ADR-82 to `draft`.
 - [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 

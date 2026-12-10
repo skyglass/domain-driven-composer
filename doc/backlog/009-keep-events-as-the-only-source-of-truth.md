@@ -30,7 +30,7 @@ Enforce strict event sourcing: the event table is append-only in the database it
 - [ ] Add the trigger, `replay`, `rebuildAll`, `verify`.
 - [ ] Write the tests; promote ADR-76 to `draft`.
 - [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 

@@ -29,7 +29,7 @@ Let a client application read with raw SQL in its domain repositories, with gene
 - [ ] Write the query generation and its tests.
 - [ ] Promote ADR-83 to `draft`.
 - [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 

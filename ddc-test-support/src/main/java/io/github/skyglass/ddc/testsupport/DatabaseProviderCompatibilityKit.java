@@ -3,7 +3,6 @@ package io.github.skyglass.ddc.testsupport;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
-import java.sql.JDBCType;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -113,13 +112,25 @@ public abstract class DatabaseProviderCompatibilityKit {
         assertThat(insert.executeBatch(rows)).hasSize(25).containsOnly(1L);
         insert.close();
         try (ResultRows result = rows(session, "SELECT id, name FROM " + this.table + " ORDER BY id")) {
-            assertThat(result.columns()).extracting(ResultColumn::type).containsExactly(JDBCType.INTEGER,
-                    JDBCType.VARCHAR);
+            assertThat(result.columns()).extracting(ResultColumn::type).containsExactly("INTEGER", "VARCHAR");
             assertThat(result.fetch(10)).hasSize(10).first().isEqualTo(List.of(1, "name 1"));
             assertThat(result.fetch(10)).hasSize(10);
             assertThat(result.fetch(10)).hasSize(5).last().isEqualTo(List.of(25, "name 25"));
             assertThat(result.fetch(10)).isEmpty();
         }
+    }
+
+    // [itest -> dsn~autocommit-results-stream-with-a-cursor~1]
+    @Test
+    void keepsAnOpenAutocommitResultReadableAndCommitsTheNextStatement() throws ProviderException {
+        final ProviderSession session = open();
+        update(session, INSERT_INTO + this.table + " VALUES (1, 'a'), (2, 'b'), (3, 'c')");
+        try (ResultRows result = rows(session, "SELECT id FROM " + this.table + " ORDER BY id")) {
+            assertThat(result.fetch(1)).containsExactly(List.of(1));
+            update(session, INSERT_INTO + this.table + " VALUES (4, 'd')");
+            assertThat(result.fetch(10)).containsExactly(List.of(2), List.of(3));
+        }
+        assertThat(single(open(), COUNT_FROM + this.table)).as("autocommit committed the insert").isEqualTo(4L);
     }
 
     @Test

@@ -19,6 +19,9 @@
 * A database plugin is a jar on the gateway's class path: the gateway finds every installed provider at start, shows
   them in readiness, and refuses to start with a clear error when one is missing, fails, or is installed twice; the
   user guide shows how to write one and check it with the compatibility kit.
+* A client talks to the gateway in its own database-neutral protocol on WebSocket (`/ws/v1`), logging in with its own
+  Keycloak token or database password, and runs SQL, batches, transactions, and large results in chunks as its own
+  role; the protocol is documented message by message, and a fast client is slowed down instead of cut off.
 
 ## Documentation
 
@@ -35,6 +38,7 @@
 * GH-31: Log In with an OpenID Token Through the PostgreSQL Protocol
 * GH-33: Serve the PostgreSQL Protocol Through Traefik and Drain It
 * GH-35: Define a Pluggable Database Provider SPI
+* GH-37: Serve the Gateway's Database-Neutral Protocol over WebSocket
 
 ## Refactorings
 
@@ -149,7 +153,12 @@
 * Added `io.swagger.core.v3:swagger-models-jakarta:2.2.55`
 * Added `org.antlr:antlr4-runtime:4.13.2`
 * Added `org.springdoc:springdoc-openapi-starter-common:3.1.1`
+* Added `org.eclipse.jetty:jetty-http:12.1.14`
+* Added `org.eclipse.jetty.websocket:jetty-websocket-jetty-api:12.1.14`
+* Added `org.eclipse.jetty.websocket:jetty-websocket-jetty-server:12.1.14`
 * Added `org.springframework.vault:spring-vault-core:4.1.2`
+* Added `tools.jackson.core:jackson-core:3.1.7`
+* Added `tools.jackson.core:jackson-databind:3.1.7`
 
 #### Runtime Dependency Updates
 

@@ -11,15 +11,23 @@ import org.jmolecules.architecture.hexagonal.Port;
  */
 @Port
 public interface ProtocolSessionCounter {
-    /** @param openSessions the sessions open now, read whenever the counter is read */
-    void watchOpen(IntSupplier openSessions);
-
-    /** @param reason why a session was refused: {@code limit} or {@code drain} */
-    void refused(String reason);
+    /**
+     * @param protocol     the protocol whose sessions are watched, which the meter carries as its tag
+     *                     {@code protocol}
+     * @param openSessions the sessions of that protocol open now, read whenever the counter is read
+     */
+    void watchOpen(String protocol, IntSupplier openSessions);
 
     /**
+     * @param protocol the protocol the refused session spoke
+     * @param reason   why a session was refused: {@code limit} or {@code drain}
+     */
+    void refused(String protocol, String reason);
+
+    /**
+     * @param protocol the protocol the client logged in with
      * @param kind     how the client logged in: {@code password}, {@code token}, or {@code client-secret}
      * @param accepted whether the login was accepted
      */
-    void login(String kind, boolean accepted);
+    void login(String protocol, String kind, boolean accepted);
 }

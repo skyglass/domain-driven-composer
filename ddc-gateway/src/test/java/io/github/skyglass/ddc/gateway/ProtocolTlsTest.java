@@ -1,4 +1,4 @@
-package io.github.skyglass.ddc.gateway.intake.internal.adapter.protocol;
+package io.github.skyglass.ddc.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
@@ -9,7 +9,6 @@ import java.util.Base64;
 
 import org.junit.jupiter.api.Test;
 
-import io.github.skyglass.ddc.gateway.Secret;
 import io.github.skyglass.ddc.testsupport.TestCertificateAuthority;
 
 class ProtocolTlsTest {

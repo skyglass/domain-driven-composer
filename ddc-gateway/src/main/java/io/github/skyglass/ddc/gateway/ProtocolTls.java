@@ -1,4 +1,4 @@
-package io.github.skyglass.ddc.gateway.intake.internal.adapter.protocol;
+package io.github.skyglass.ddc.gateway;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -14,20 +14,18 @@ import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 
 import io.github.skyglass.ddc.errors.ErrorMessage;
-import io.github.skyglass.ddc.gateway.Secret;
-import io.github.skyglass.ddc.gateway.TrustedCertificates;
 
 /**
  * The protocol connector's TLS in both directions (ADR-161): towards clients the reference database's own key and
  * certificate, from a PKCS12 key store kept base64-encoded behind a secret reference; towards the database the CA that
  * signed its certificate, in PEM.
  */
-final class ProtocolTls {
+public final class ProtocolTls {
     private ProtocolTls() {
     }
 
     // [impl -> dsn~database-certificate-at-the-gateway~1]
-    static SSLContext server(final Secret keystore, final Secret password) {
+    public static SSLContext server(final Secret keystore, final Secret password) {
         try {
             final KeyStore store = KeyStore.getInstance("PKCS12");
             final byte[] bytes = keystore.use(value -> Base64.getMimeDecoder().decode(new String(value).strip()));
@@ -63,7 +61,7 @@ final class ProtocolTls {
      * @param password its password
      * @return the public key of the certificate the connector presents, to tell whether it is a database's own
      */
-    static PublicKey presentedKey(final Secret keystore, final Secret password) {
+    public static PublicKey presentedKey(final Secret keystore, final Secret password) {
         try {
             final KeyStore store = KeyStore.getInstance("PKCS12");
             final byte[] bytes = keystore.use(value -> Base64.getMimeDecoder().decode(new String(value).strip()));
@@ -83,7 +81,7 @@ final class ProtocolTls {
     }
 
     // [impl -> dsn~database-certificate-at-the-gateway~1]
-    static SSLContext trusting(final Secret caCertificates) {
+    public static SSLContext trusting(final Secret caCertificates) {
         return TrustedCertificates.context(caCertificates, "ddc.gateway.protocol.upstream-trust");
     }
 

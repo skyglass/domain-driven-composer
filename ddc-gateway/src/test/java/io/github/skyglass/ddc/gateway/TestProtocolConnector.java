@@ -85,6 +85,7 @@ public final class TestProtocolConnector {
         final TestCertificateAuthority authority = TestCertificateAuthority.shared();
         final int mapped = database.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT);
         registry.add("ddc.gateway.protocol.port", () -> port);
+        registry.add("ddc.gateway.ws.port", () -> 0);
         registry.add("ddc.gateway.protocol.keystore", () -> "file:" + ownerOnly("protocol-keystore.base64",
                 base64(presented.serverKeystore())));
         registry.add("ddc.gateway.protocol.keystore-password", () -> "file:" + ownerOnly("protocol-keystore.password",

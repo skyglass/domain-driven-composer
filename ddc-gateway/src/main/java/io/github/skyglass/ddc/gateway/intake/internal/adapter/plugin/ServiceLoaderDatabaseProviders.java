@@ -4,8 +4,11 @@ import java.security.CodeSource;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.jmolecules.architecture.hexagonal.SecondaryAdapter;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +28,7 @@ class ServiceLoaderDatabaseProviders implements DatabaseProviderLoader {
     /** More entries than any installation has: a loader that keeps failing cannot loop forever. */
     private static final int MOST_ENTRIES = 1_000;
     private final ClassLoader classLoader;
+    private final Map<String, DatabaseProvider> loaded = new ConcurrentHashMap<>();
 
     @Autowired
     ServiceLoaderDatabaseProviders() {
@@ -48,12 +52,21 @@ class ServiceLoaderDatabaseProviders implements DatabaseProviderLoader {
                     break;
                 }
                 final DatabaseProvider provider = providers.next();
+                this.loaded.putIfAbsent(provider.name(), provider);
                 discoveries.add(new ProviderDiscovery.Found(provider.name(), source(provider)));
             } catch (final ServiceConfigurationError | LinkageError | RuntimeException error) {
                 discoveries.add(new ProviderDiscovery.Broken(reason(error)));
             }
         }
         return discoveries;
+    }
+
+    @Override
+    public Optional<DatabaseProvider> provider(final String name) {
+        if (this.loaded.isEmpty()) {
+            discover();
+        }
+        return Optional.ofNullable(this.loaded.get(name));
     }
 
     private static String reason(final Throwable error) {

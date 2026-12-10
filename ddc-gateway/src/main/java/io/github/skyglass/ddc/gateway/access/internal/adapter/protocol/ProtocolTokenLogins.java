@@ -21,4 +21,14 @@ class ProtocolTokenLogins implements TokenLogins {
     public TokenAdmission admit(final String user, final String password) {
         return this.admitter.admit(user, password);
     }
+
+    @Override
+    public TokenAdmission admitAccessToken(final String user, final String token) {
+        return this.admitter.admitAccessToken(user, token);
+    }
+
+    @Override
+    public TokenAdmission admitClientSecret(final String clientId, final String secret) {
+        return this.admitter.admitClientSecret(clientId, secret);
+    }
 }

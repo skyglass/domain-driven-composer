@@ -26,7 +26,7 @@ A subscriber with an older version of an extension is reported before it applies
 
 - [ ] Write the comparison and its tests.
 - [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 

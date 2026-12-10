@@ -21,6 +21,8 @@ class GuardedProviderSessionTest {
             assertThat(insert.execute(List.of(2))).isEqualTo(new StatementResult.UpdateCount(1));
             assertThat(insert.executeBatch(List.of(List.of(3)))).containsExactly(1);
         }
+        session.setCurrentSchema("PUBLIC");
+        assertThat(session.currentSchema()).isEqualTo("PUBLIC");
         session.setAutocommit(false);
         session.commit();
         session.rollback();

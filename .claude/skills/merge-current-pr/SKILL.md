@@ -62,7 +62,8 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
    retries, recovery, security, observability, operations, and every
    acceptance criterion. A criterion must not require functionality from a
    later issue and must be sufficient for all later issues that depend on it.
-   Add the `product-discovery` review of the next issue's plan (outcome, risks, usability, measurement).
+   Add the `product-discovery` review of the next issue's plan (outcome, risks, usability, measurement), and for an
+   OS-2 issue the review of `question-the-architecture-against-the-quality-goals`.
    Record the result in the next issue's changeset as its `## Planning
    Audit` (ADR-12, gates as in `implement-issue` step 2), `Overall: FAIL`
    while a REQUIRED gate fails, so that the implementation starts from it.
@@ -111,13 +112,13 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
    tests its logic needs, every stand-in its contract test (`implement-issue`, "Every test has a job"); add what is missing first, aiming at about 95% unit coverage of the
    changed classes, well above the gate's 90%, so the coverage gate and Sonar pass the first time instead of after a
    second round of tests and duplicate runs (maintainer, 2026-12-05).
-   **The scoped check is the pre-merge check:** `scripts/local-ci.sh --affected --sonar`, run once, by the table "Which
+   **The scoped check is the pre-merge check:** `scripts/local-ci.sh --affected`, run once, by the table "Which
    checks to run when" of `doc/developer_guide.md`. It runs the tests of the bounded contexts the pull request touched
    (everything when shared code outside a context changed), without `Slow` tests, the architecture, layout, and catalog
-   tests, the smoke set, the trace, the coverage gate of the changed classes, Grype, and Sonar; the Daily CI runs the
+   tests, the smoke set, the trace, the coverage gate of the changed classes, and Grype; the Daily CI runs the
    rest, and a red daily run is fixed first.
    * **A failed step:** see every finding on the same build first (the other late steps: coverage gate, Grype,
-     `scripts/sonar-local.sh --skip-build`), fix them all in one round, then the targeted recheck of the table, never
+     no Sonar), fix them all in one round, then the targeted recheck of the table, never
      the whole scoped check again; use the table's exact recheck command.
    * **Evidence:** a check passes only with the evidence the table names (tests, classes, packages, and files counted
      above 0, a fresh build); report those numbers with the result.
@@ -126,7 +127,8 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
    * **Grype** (`.grype.yaml`, fail on `high`): a finding blocks the merge until an update fixes it or, when not
      exploitable, it is ignored with a reason and a "Revisit when" condition; review the ignored vulnerabilities and
      blocked updates and remove what lost its reason.
-   * **Sonar** (`sonar-local` skill): fix every issue and security hotspot of the PR's code; the quality gate and the
+   * **Sonar, only in the final pre-merge check of the table "Which checks to run when" (`doc/developer_guide.md`)** (`sonar-local` skill), once every other check is green: fix every issue and
+     security hotspot of the PR's code in one round, then the recheck and Sonar once more; the quality gate and the
      maintainability ratchet (ADR-54) pass; never suppress a finding without the user's agreement.
    * **Documentation or skills only:** the trace and document check of the table instead (no Grype, no Sonar).
    * **`Slow` tests:** only when the user asks (`scripts/local-ci.sh --slow --sonar`); otherwise name the slow tests the
