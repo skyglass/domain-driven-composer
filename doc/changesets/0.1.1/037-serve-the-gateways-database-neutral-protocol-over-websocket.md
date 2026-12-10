@@ -1,4 +1,4 @@
-# Serve the Gateway's Database-Neutral Protocol over WebSocket
+# GH-37 Serve the Gateway's Database-Neutral Protocol over WebSocket
 
 **Milestone:** OS-1
 
