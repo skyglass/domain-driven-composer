@@ -735,7 +735,7 @@ Status: draft
 Covers:
 - `constr~database-neutral-core~1`
 
-Needs: impl, utest, itest
+Needs: impl, utest, itest, dsn
 
 #### ADR-161: The gateway presents the reference database's own certificate to protocol clients
 `dsn~database-certificate-at-the-gateway~1`
@@ -785,6 +785,34 @@ Covers:
 - `thrt~the-gateway-trusts-an-unknown-database~1`
 
 Needs: impl, utest, itest
+
+#### ADR-181: The PostgreSQL protocol has its own Traefik entry point, with TLS passed through to the gateway
+`dsn~postgresql-protocol-entry-point~1`
+
+The PostgreSQL protocol reaches the gateway through its own Traefik TCP entry point (port 5432 by default), which passes
+TLS through to the protocol connector of an instance instead of ending it, both after an `SSLRequest` and with direct
+TLS. Traefik only picks an instance; the connector ends TLS itself (ADR-161). Each instance takes at most
+`ddc.gateway.protocol.max-sessions` sessions, apart from Jetty's request limit, and refuses one more with PostgreSQL's
+`53300` and an error code; during the readiness drain it accepts no new connection, ends idle sessions at once with
+`57P01`, and gives a session in a transaction until `ddc.gateway.protocol.drain-timeout`.
+
+Rationale:
+
+The gateway must read each login and each statement, so TLS cannot end at Traefik, whose HTTP router also cannot carry
+PostgreSQL's `SSLRequest`. The reference project made the same choice for its database protocol. A JDBC pool keeps its
+idle connections open forever, so a drain that waits for every session to end never ends; ending idle sessions at once
+lets the pools reconnect to another instance.
+
+Considered alternatives:
+
+1. TLS ended at Traefik and re-encrypted to the instance: the client would see Traefik's certificate, which breaks
+   channel binding (ADR-161), and Traefik cannot read PostgreSQL's `SSLRequest`.
+2. A drain that waits for every session: a rolling restart would never finish with connection pools.
+
+Status: proposed
+
+Covers:
+- `dsn~wire-protocol-through-plugin~1`
 
 #### ADR-79: The PostgreSQL plugin targets PostgreSQL 18 and is pinned by study tests
 `dsn~postgresql-18-target~1`
