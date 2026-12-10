@@ -1,4 +1,4 @@
-# Define a Pluggable Database Provider SPI
+# GH-35 Define a Pluggable Database Provider SPI
 
 **Milestone:** OS-1
 
@@ -87,6 +87,8 @@ The demo's gateway lists its providers in readiness: `postgresql`.
 * `DatabaseNeutralityArchitectureTest` also covers the provider SPI's new packages and `ddc-jdbc`: nothing outside a
   provider imports a database's driver, such as `org.postgresql` (N3).
 * ADR-151 is `draft` with `Needs` and a test traced to it.
+* Every integration-test run starts without an earlier run's Failsafe summaries, so `verify` fails only for the
+  tests of the run.
 * The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks
@@ -143,5 +145,6 @@ and an operator sees which providers an instance has; signal: the providers in r
 | `DatabaseNeutralityArchitectureTest` also covers the provider SPI's new packages and `ddc-jdbc` | `checksTheProviderSpiAndTheJdbcDriver` asserts the imported classes include the SPI, `ddc-jdbc`, and the provider finder, and `onlyThePluginDependsOnPostgresql` checks them | Verified |
 | ADR-151 is `draft` with `Needs` and a test traced to it | ADR-151 `Status: draft`, `Needs: impl, utest, itest`; `[impl ->]` on the provider, the finder, and the catalog, `[utest ->]` and `[itest ->]` on their tests | Verified |
 | The demo slice's documents or generated artifacts exist and are traced | the demo's gateway lists `postgresql` in readiness: `GatewayApplicationIT.answersReadinessOverCleartextHttp2`; the user guide's page "Write a database provider" | Verified |
-| Scoped pre-merge check | `scripts/local-ci.sh --affected --sonar`: project files, workflows, secrets, JDK 27 build, verify, Grype (no vulnerabilities), and coverage passed; its 4 architecture findings and 13 Sonar issues were fixed in one round, then the guide's recheck: 255 + 270 unit tests and `GatewayApplicationIT` green, unit coverage of the 26 changed classes 92.2% (minimum 90%), Grype clean, Sonar 0 issues and 0 hotspots, maintainability at its baseline; the kit on PostgreSQL rerun after the fixes: 33 run, 0 failed | Verified |
 | Every integration-test run starts without an earlier run's Failsafe summaries | planted `failsafe-summary-keycloak.xml` and `-cucumber.xml` with 44 errors, then `GatewayApplicationIT`: `drop-earlier-failsafe-summaries` deleted them, 5 tests run, BUILD SUCCESS | Verified |
+
+The scoped pre-merge check: `scripts/local-ci.sh --affected --sonar`: project files, workflows, secrets, JDK 27 build, verify, Grype (no vulnerabilities), and coverage passed; its 4 architecture findings and 13 Sonar issues were fixed in one round, then the guide's recheck: 255 + 270 unit tests and `GatewayApplicationIT` green, unit coverage of the 26 changed classes 92.2% (minimum 90%), Grype clean, Sonar 0 issues and 0 hotspots, maintainability at its baseline; the kit on PostgreSQL rerun after the fixes: 33 run, 0 failed.
