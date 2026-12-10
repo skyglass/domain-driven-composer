@@ -1887,6 +1887,77 @@ Status: proposed
 Covers:
 - `constr~gateway-acts-for-no-one~1`
 
+#### ADR-182: The gateway holds no long-lived secret that a stolen copy could reuse elsewhere
+`dsn~gateway-holds-no-reusable-secret~1`
+
+What a compromised instance can take with it is bounded by what it holds, so the gateway holds as little as works:
+
+* **Client logins:** SCRAM is relayed, so the gateway never sees a password; a password method that sends the password
+  itself (`password`, `md5`) is refused for clients through the gateway. A token login forwards the client's own
+  short-lived token with the database-only scope (ADR-164), which is useless at any other service. The `client-secret`
+  mode of ADR-58, where the gateway sees reusable client secrets, stays opt-in and is documented as the weaker choice.
+* **The database's TLS key (ADR-161):** it is needed only where password logins keep channel binding. An installation
+  whose clients log in with tokens, or that accepts `channel_binding=disable` with `sslmode=verify-full`, runs the
+  connector with the gateway's own certificate and holds no database key at all; where the key is needed, it is read
+  from the secret store into memory only, rotated without a restart (`rotate-secrets-and-keys-without-a-restart`), and,
+  as a stricter setting, kept in a non-exportable key store (PKCS#11 or a cloud KMS), so that a compromised instance can
+  use it only while it runs and never copy it.
+* **The gateway's own credentials** (configuration database, Vault): short-lived, from Vault with a lease, and granted
+  only on the gateway's own schema.
+
+Performance: SCRAM relay, token forwarding, and an in-memory key cost nothing extra; a non-exportable key adds the key
+store's latency to each TLS handshake (not yet measured), which pooled connections pay once per connection, so it is an
+operator's setting, not the default.
+
+Considered alternatives:
+
+1. The database's key always at the gateway, as ADR-161 does today: channel binding everywhere, but a stolen key
+   impersonates the database to every client, also those that connect directly.
+2. Sender-constrained (DPoP) tokens at the database: a stolen token would be useless, but PostgreSQL's validator would
+   have to check DPoP proofs; unverified whether `pg_oidc_validator` can.
+
+Status: proposed
+
+Covers:
+- `thrt~a-compromised-gateway-takes-the-secrets-it-holds~1`
+
+#### ADR-183: The database bounds what a compromised gateway can do with a client's session
+`dsn~database-bounds-client-sessions~1`
+
+A compromised instance can send statements of its own into a session a client authenticated, and keep the session open
+after the client left. Only controls outside the gateway hold against it, so the DBA's setup of every reference
+database, which the user guide prescribes, carries them:
+
+* `pg_hba.conf` admits client roles only from the gateway's hosts and only with SCRAM or OAuth, so a login stolen
+  elsewhere fails, and the gateway's hosts cannot log in as the DBA;
+* client roles get least privilege, `CONNECTION LIMIT`, and `idle_session_timeout` and `idle_in_transaction_session_timeout`,
+  so a session the client abandoned does not live on;
+* `pgaudit` records each role's statements on the database, independent of the gateway, and an alert compares the
+  database's sessions with the gateway's open-session counter (ADR-181), so a session without a client shows up.
+
+Performance: `pg_hba.conf`, limits, and timeouts cost nothing; `pgaudit` costs write throughput in proportion to what
+it logs, so the default logs logins, DDL, and role changes, and statement logging per role is the stricter setting.
+
+Status: proposed
+
+Covers:
+- `thrt~a-compromised-gateway-misuses-live-sessions~1`
+
+#### ADR-184: Gateway instances are hardened and can be isolated per tenant
+`dsn~hardened-isolated-gateway-instances~1`
+
+A compromise of one instance should neither persist nor spread: instances run as non-root on a read-only root file
+system, without a shell, with a seccomp profile, and with a network policy that lets in only Traefik and lets out only
+the reference databases, Keycloak, and Vault. As a stricter setting, an operator runs a separate pool of instances per
+tenant or per sensitivity class, each with its own Traefik entry point, secrets, and database roles, so that a
+compromise reaches one pool's clients only; its cost is the extra instances, not latency.
+
+Status: proposed
+
+Covers:
+- `thrt~a-compromised-gateway-takes-the-secrets-it-holds~1`
+- `thrt~a-compromised-gateway-misuses-live-sessions~1`
+
 ## Statement Intake
 
 #### ADR-66: An ANTLR grammar recognises the extension statements, everything else passes through
