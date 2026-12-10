@@ -25,15 +25,15 @@ import io.github.skyglass.ddc.errors.ErrorMessage;
  * {@code ReadyForQuery}, which the session relay passes on after it learned the session's schema, or with its error.
  */
 final class PostgresqlLoginForwarder implements LoginForwarder {
-    private static final int AUTHENTICATION_OK = 0;
+    static final int AUTHENTICATION_OK = 0;
     private static final int CLEARTEXT_PASSWORD = 3;
-    private static final int SASL = 10;
-    private static final int SASL_CONTINUE = 11;
+    static final int SASL = 10;
+    static final int SASL_CONTINUE = 11;
     /** SASL's last message carries the server's proof and needs no answer; every other request needs one. */
     private static final int SASL_FINAL = 12;
-    private static final String OAUTHBEARER = "OAUTHBEARER";
+    static final String OAUTHBEARER = "OAUTHBEARER";
     /** RFC 7628's separator of the client's key-value pairs; alone, it ends an exchange the server refused. */
-    private static final byte SEPARATOR = 0x01;
+    static final byte SEPARATOR = 0x01;
     private static final String INVALID_AUTHORIZATION = "28000";
     private static final String FATAL = "FATAL";
 
@@ -147,7 +147,7 @@ final class PostgresqlLoginForwarder implements LoginForwarder {
         return new PostgresqlMessage('p', body.toByteArray());
     }
 
-    private static int kind(final PostgresqlMessage message) {
+    static int kind(final PostgresqlMessage message) {
         return ByteBuffer.wrap(message.body()).getInt();
     }
 

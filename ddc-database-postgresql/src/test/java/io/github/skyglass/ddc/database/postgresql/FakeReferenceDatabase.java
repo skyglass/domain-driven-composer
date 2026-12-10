@@ -103,6 +103,9 @@ final class FakeReferenceDatabase implements AutoCloseable {
             return;
         }
         send(output, 'S', text("search_path", "public"));
+        send(output, 'S', text("server_version", "18.1"));
+        send(output, 'S', text("client_encoding", "UTF8"));
+        send(output, 'S', text("standard_conforming_strings", "on"));
         send(output, 'K', ByteBuffer.allocate(8).putInt(42).putInt(7).array());
         send(output, 'Z', new byte[] { 'I' });
         while (true) {

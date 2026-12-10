@@ -19,7 +19,7 @@ import io.github.skyglass.ddc.gateway.intake.domain.ReferenceDatabase;
 
 /**
  * The reference databases of the settings {@code ddc.gateway.references.<name>.url}, each
- * {@code postgresql://<host>:<port>/<database>}, read once at startup.
+ * {@code <provider>://<host>:<port>/<database>} such as {@code postgresql://db:5432/bank}, read once at startup.
  */
 @SecondaryAdapter
 @Component
@@ -50,10 +50,11 @@ class SettingsReferenceDatabases implements ReferenceDatabases {
         try {
             final URI uri = URI.create(url == null ? "" : url.strip());
             final String database = uri.getPath() == null ? "" : uri.getPath().replaceFirst("^/", "");
-            if (uri.getHost() == null || database.isEmpty()) {
-                throw new IllegalArgumentException("no host or no database");
+            if (uri.getScheme() == null || uri.getHost() == null || database.isEmpty()) {
+                throw new IllegalArgumentException("no provider, no host, or no database");
             }
-            return new ReferenceDatabase(name, uri.getHost(), uri.getPort() < 0 ? 5432 : uri.getPort(), database);
+            return new ReferenceDatabase(name, uri.getHost(), uri.getPort() < 0 ? 5432 : uri.getPort(), database,
+                    uri.getScheme().toLowerCase(java.util.Locale.ROOT));
         } catch (final IllegalArgumentException exception) {
             throw new IllegalArgumentException(ErrorMessage.error("E-GW-24")
                     .message("The address {{url}} of reference {{reference}} is invalid: {{reason}}.", url, name,

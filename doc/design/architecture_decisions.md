@@ -2045,10 +2045,20 @@ a replicable schema must implement `NativeTransactionLogReader` (ADR-160). Anyon
 Iceberg installation keeps the transaction log of an exclusive replicable virtual schema whose PostgreSQL databases
 follow it (ADR-154, `create-an-exclusive-replicable-virtual-schema-based-on-iceberg`).
 
-Status: proposed
+The gateway finds the providers with `ServiceLoader`; a reference's address names its provider by its scheme
+(`postgresql://db:5432/bank`), and an instance refuses to start when a provider cannot be loaded, two share a name, or
+a reference names one that is not installed (`req~plug-in-database-providers~1`). A provider decides how sessions map
+onto connections and says whether sessions of one login share one between their transactions, which the kit then
+proves. The gateway opens every provider session through `GuardedProviderSession`, so a provider's unchecked exception
+ends only that session, with an error code. The PostgreSQL provider runs on PostgreSQL's own JDBC driver, which cannot
+log in with a token, through an in-memory login shim that answers OAUTHBEARER with the client's token (DB-8).
+
+Status: draft
 
 Covers:
 - `constr~database-neutral-core~1`
+
+Needs: impl, utest, itest
 
 #### ADR-152: The gateway serves a database-neutral protocol over WebSocket
 `dsn~database-neutral-protocol-over-websocket~1`

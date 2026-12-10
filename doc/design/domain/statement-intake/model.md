@@ -16,6 +16,12 @@ See the [glossary](glossary.md) for every term and the [entity model](entity_mod
 |---------------|-----------|--------|-----------------------------|
 | ClientSession | `io.github.skyglass.ddc.gateway.intake.domain.ClientSession` | IMPLEMENTED | client login and connection, held by the plugin's relay |
 | ReferenceDatabase | `io.github.skyglass.ddc.gateway.intake.domain.ReferenceDatabase` | IMPLEMENTED | certificate |
+| DatabaseProviderCatalog | `io.github.skyglass.ddc.gateway.intake.domain.DatabaseProviderCatalog` | IMPLEMENTED | decided at startup |
+| ProviderDiscovery | `io.github.skyglass.ddc.gateway.intake.domain.ProviderDiscovery` | IMPLEMENTED | Found, Broken |
+| DatabaseProviderFinder | `io.github.skyglass.ddc.gateway.intake.application.service.DatabaseProviderFinderUseCase` | IMPLEMENTED | find at startup, providers |
+| DatabaseProvider | `io.github.skyglass.ddc.database.spi.DatabaseProvider` | IMPLEMENTED | name, capabilities, open, optional parts |
+| ProviderSession | `io.github.skyglass.ddc.database.spi.ProviderSession` | IMPLEMENTED | execute, batch, prepare, metadata, transactions, cancel |
+| LoginCredentials | `io.github.skyglass.ddc.database.spi.LoginCredentials` | IMPLEMENTED | Password, Token |
 | ClientSessionOpener | `io.github.skyglass.ddc.gateway.intake.application.service.ClientSessionOpenerUseCase` | IMPLEMENTED | open, references |
 | StatementForwarder | `io.github.skyglass.ddc.gateway.intake.application.service.StatementForwarderUseCase` | IMPLEMENTED | admit |
 | WireProtocolServer | `io.github.skyglass.ddc.database.spi.WireProtocolServer` | IMPLEMENTED | name, application protocols, open, serve, logins |

@@ -7,6 +7,15 @@ erDiagram
         string host
         int port
         string database
+        string provider
+    }
+    DATABASEPROVIDERCATALOG {
+        string names
+    }
+    PROVIDERDISCOVERY {
+        string name
+        string source
+        string reason
     }
     CLIENTSESSION {
         string reference
@@ -59,6 +68,8 @@ erDiagram
         duration drainTimeout
     }
     PROTOCOLSESSIONS ||--o{ CLIENTSESSION : "bounds and drains"
+    DATABASEPROVIDERCATALOG ||--o{ PROVIDERDISCOVERY : "decides from"
+    REFERENCEDATABASE }o--|| DATABASEPROVIDERCATALOG : "names a provider of"
     WIREPROTOCOLSERVER ||--o{ CLIENTSESSION : "serves, with the client's own login"
     REFERENCEDATABASE ||--o{ CLIENTSESSION : "is the database of"
     CLIENTSESSION ||--o{ STATEMENTANALYSIS : "sends statements analyzed as"

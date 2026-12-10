@@ -307,7 +307,7 @@ class ProtocolConnectorTest {
 
     @Test
     void answersThePluginsQuestionsWithTheUseCases() {
-        final ReferenceDatabase bank = new ReferenceDatabase("rewind-bank", "db", 5432, "bank");
+        final ReferenceDatabase bank = new ReferenceDatabase("rewind-bank", "db", 5432, "bank", "postgresql");
         when(this.opener.open("rewind-bank")).thenReturn(bank);
         when(this.opener.references()).thenReturn(List.of(bank));
         when(this.forwarder.admit("INSERT", new ClientSession("rewind-bank", "transfers")))

@@ -13,8 +13,8 @@ import io.github.skyglass.ddc.gateway.intake.application.port.ReferenceDatabases
 import io.github.skyglass.ddc.gateway.intake.domain.ReferenceDatabase;
 
 class ClientSessionOpenerUseCaseTest {
-    private static final ReferenceDatabase BANK = new ReferenceDatabase("rewind-bank", "db", 5432, "bank");
-    private static final ReferenceDatabase DEFAULT = new ReferenceDatabase("reference", "db", 5432, "postgres");
+    private static final ReferenceDatabase BANK = new ReferenceDatabase("rewind-bank", "db", 5432, "bank", "postgresql");
+    private static final ReferenceDatabase DEFAULT = new ReferenceDatabase("reference", "db", 5432, "postgres", "postgresql");
 
     private static ReferenceDatabases of(final ReferenceDatabase... references) {
         final Map<String, ReferenceDatabase> byName = new java.util.TreeMap<>();

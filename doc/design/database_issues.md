@@ -91,3 +91,18 @@ versions and steps to reproduce (`document-database-issue`). Entries are `DB-<n>
   version)` that every save updates from its expected version in the events' transaction (ADR-70).
 * **Depends on it:** ADR-70, `generate-the-event-state-and-outbox-tables-in-the-dialect-of-a-plugin`,
   `save-and-load-an-aggregate-with-a-generated-repository`.
+
+### DB-8 PostgreSQL's JDBC driver cannot log in with OAUTHBEARER (LIMITATION)
+
+* **Versions:** pgjdbc 42.7.14 against PostgreSQL 18 with Percona's `pg_oidc_validator`; 2026-12-10.
+* **What happens:** `define-a-pluggable-database-provider-spi` assumed that the PostgreSQL provider forwards a client's
+  token through the JDBC driver. The driver implements only password, MD5, and SCRAM logins; when PostgreSQL asks for
+  SASL `OAUTHBEARER`, it fails with `unsupported authentication type` before a statement runs, and its
+  `AuthenticationPlugin` supplies only passwords.
+* **Reproduce:** `jdbc:postgresql://<host>/<db>?sslmode=verify-full` with a role whose `pg_hba.conf` line is `oauth`,
+  the token as the password; the driver's `ConnectionFactoryImpl` knows no OAUTHBEARER.
+* **Workaround:** the provider gives the driver a socket of an in-process login shim, which opens TLS to PostgreSQL,
+  answers OAUTHBEARER with the client's token by the gateway's own login code, and then relays the session to the driver
+  unchanged; password logins pass through the shim, and the driver runs SCRAM itself (maintainer, 2026-12-10).
+* **Depends on it:** ADR-145, ADR-151, `define-a-pluggable-database-provider-spi`,
+  `serve-the-gateways-database-neutral-protocol-over-websocket`, `connect-with-the-jdbc-driver`.

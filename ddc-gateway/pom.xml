@@ -252,6 +252,12 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <!-- Only for DatabaseNeutralityArchitectureTest, which checks the JDBC driver too (ADR-151). -->
+            <groupId>io.github.skyglass.ddc</groupId>
+            <artifactId>ddc-jdbc</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
             <scope>test</scope>

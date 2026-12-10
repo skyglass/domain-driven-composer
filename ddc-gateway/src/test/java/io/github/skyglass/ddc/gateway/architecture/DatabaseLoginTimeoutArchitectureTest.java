@@ -28,8 +28,10 @@ class DatabaseLoginTimeoutArchitectureTest {
             .callMethodWhere(target(owner(type(DriverManager.class))).and(target(name("getConnection"))))
             .because("only SecretPasswordDataSource sets the login timeout of a JDBC connection");
 
+    // its nested shim socket, which PostgreSQL's JDBC driver needs as a Socket, connects through it (DB-8)
     static final ArchRule ONLY_THE_REFERENCE_CONNECTOR_OPENS_SOCKETS = noClasses().that()
-            .doNotHaveFullyQualifiedName(CONNECTOR).should()
+            .doNotHaveFullyQualifiedName(CONNECTOR).and().doNotHaveFullyQualifiedName(CONNECTOR + "$ShimSocket")
+            .should()
             .callConstructorWhere(target(owner(DescribedPredicate.describe("a socket",
                     (JavaClass owner) -> owner.isAssignableTo(Socket.class)))))
             .because("only ReferenceConnector sets the connect and login timeouts of a database's socket");

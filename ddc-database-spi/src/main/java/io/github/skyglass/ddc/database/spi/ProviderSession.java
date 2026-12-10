@@ -1,0 +1,77 @@
+package io.github.skyglass.ddc.database.spi;
+
+import java.util.List;
+
+/**
+ * A client's session on a provider's database, opened with its own login (ADR-151). Errors are the database's, with its
+ * SQLSTATE and message. A session is used by one client at a time; {@link #cancel()} may come from another thread.
+ */
+public interface ProviderSession extends AutoCloseable {
+    /**
+     * @param sql the statement, passed on unchanged
+     * @return its rows or its update count
+     * @throws ProviderException when the database refuses it
+     */
+    StatementResult execute(String sql) throws ProviderException;
+
+    /**
+     * @param statements statements without results, run at once
+     * @return each statement's update count
+     * @throws ProviderException when the database refuses one
+     */
+    long[] executeBatch(List<String> statements) throws ProviderException;
+
+    /**
+     * @param sql the statement with {@code ?} for its parameters
+     * @return the prepared statement, to run and to close
+     * @throws ProviderException when the database refuses it
+     */
+    PreparedStatement prepare(String sql) throws ProviderException;
+
+    /**
+     * @param query the question about the database's structure
+     * @return the answer, as rows in the layout of {@code java.sql.DatabaseMetaData}
+     * @throws ProviderException when the database fails
+     */
+    ResultRows metadata(MetadataQuery query) throws ProviderException;
+
+    /**
+     * @param autocommit whether each statement commits on its own
+     * @throws ProviderException when the database refuses it
+     */
+    void setAutocommit(boolean autocommit) throws ProviderException;
+
+    /** @throws ProviderException when the database refuses the commit */
+    void commit() throws ProviderException;
+
+    /** @throws ProviderException when the database fails */
+    void rollback() throws ProviderException;
+
+    /** Asks the database to stop the statement that runs now, from any thread. */
+    void cancel();
+
+    /** Ends the session. */
+    @Override
+    void close();
+
+    /** A statement prepared once and run with parameters. */
+    interface PreparedStatement extends AutoCloseable {
+        /**
+         * @param parameters the values of its {@code ?}, in order
+         * @return its rows or its update count
+         * @throws ProviderException when the database refuses it
+         */
+        StatementResult execute(List<Object> parameters) throws ProviderException;
+
+        /**
+         * @param parameterSets several sets of values, run at once
+         * @return each set's update count
+         * @throws ProviderException when the database refuses one
+         */
+        long[] executeBatch(List<List<Object>> parameterSets) throws ProviderException;
+
+        /** Releases the statement. */
+        @Override
+        void close() throws ProviderException;
+    }
+}

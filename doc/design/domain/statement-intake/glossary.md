@@ -20,6 +20,10 @@ The ubiquitous language of the statement intake bounded context (naming: ADR-23)
 | Route | Where a statement goes: `PASS_THROUGH` to a reference, or `BUFFER` or `REPLICATE`, which are refused until their issues add the path (ADR-177). |
 | Statement router | The domain service that decides one statement's route from its analysis and the configurations of the schemas it names. |
 | Reference database | A database the gateway passes statements through to, configured as `ddc.gateway.references.<name>.url`; a login's `database` names it. |
+| Database provider | Everything database-specific of the gateway for one database, in a jar beside the gateway: its sessions with the client's own login, and optionally its wire protocol, grammar, and dialect (ADR-151). A reference's address names it by its scheme, such as `postgresql://db:5432/bank`. |
+| Provider discovery | What the gateway found where providers are installed: a provider, with its name and its jar, or one that cannot be loaded, with the reason. |
+| Database provider catalog | The providers an instance found, which its readiness lists; an instance starts only when every provider loads, no two share a name, and every reference names an installed one. |
+| Provider session | A client's session on a provider's database, opened with its own login; its errors are the database's, unchanged. |
 | Client session | One client connection through the gateway, logged in with the client's own login on its reference database; the gateway keeps nothing of it beyond the connection. |
 | Protocol connector | The gateway's port for the database's wire protocol (`ddc.gateway.protocol.port`), a connector of the instance's Jetty server whose sessions the database's plugin serves (ADR-57). |
 | Connection opening | What a connection's first bytes on the protocol connector ask for, as the database's plugin reads them: an answer, the start of TLS, or the session itself (ADR-57). |
