@@ -18,6 +18,7 @@ import org.springframework.context.ApplicationContext;
 
 import io.github.skyglass.ddc.database.spi.TokenLogins;
 import io.github.skyglass.ddc.database.spi.WireProtocolServer;
+import io.github.skyglass.ddc.gateway.ProtocolTls;
 import io.github.skyglass.ddc.gateway.Secret;
 import io.github.skyglass.ddc.gateway.access.RecordingLog;
 import io.github.skyglass.ddc.gateway.intake.application.port.GatewayStatementParser;

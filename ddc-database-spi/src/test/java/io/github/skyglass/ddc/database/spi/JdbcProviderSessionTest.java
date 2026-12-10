@@ -1,10 +1,10 @@
 package io.github.skyglass.ddc.database.spi;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import java.sql.DriverManager;
-import java.sql.JDBCType;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
@@ -37,12 +37,45 @@ class JdbcProviderSessionTest {
                 .isEqualTo(new StatementResult.UpdateCount(3));
         try (ResultRows rows = rows("SELECT id, owner FROM account ORDER BY id")) {
             assertThat(rows.columns()).containsExactly(
-                    new ResultColumn("ID", JDBCType.INTEGER, "INTEGER", 32, 0, false),
-                    new ResultColumn("OWNER", JDBCType.VARCHAR, "CHARACTER VARYING", 20, 0, false));
+                    new ResultColumn("ID", "INTEGER", "INTEGER", 32, 0, false),
+                    new ResultColumn("OWNER", "VARCHAR", "CHARACTER VARYING", 20, 0, false));
             assertThat(rows.fetch(2)).containsExactly(List.of(1, "ben"), List.of(2, "ada"));
             assertThat(rows.fetch(2)).containsExactly(List.of(3, "eve"));
             assertThat(rows.fetch(2)).isEmpty();
             assertThat(rows.fetch(2)).isEmpty();
+        }
+    }
+
+    // [utest -> dsn~autocommit-results-stream-with-a-cursor~1]
+    @Test
+    void streamsAnAutocommitResultInAnImplicitTransactionAndKeepsItsRestForTheNextStatement() throws Exception {
+        this.session.execute("INSERT INTO account VALUES (1, 'ben'), (2, 'ada'), (3, 'eve')");
+        final ResultRows rows = rows("SELECT owner FROM account ORDER BY id");
+        assertThat(rows.fetch(1)).containsExactly(List.of("ben"));
+        assertThat(this.session.execute("INSERT INTO account VALUES (4, 'joe')")).isEqualTo(
+                new StatementResult.UpdateCount(1));
+        assertThat(rows.fetch(5)).containsExactly(List.of("ada"), List.of("eve"));
+        rows.close();
+        try (ProviderSession.PreparedStatement select = this.session.prepare("SELECT owner FROM account WHERE id > ?")) {
+            final ResultRows prepared = ((StatementResult.Rows) select.execute(List.of(3))).rows();
+            this.session.setAutocommit(false);
+            assertThat(prepared.fetch(5)).containsExactly(List.of("joe"));
+            this.session.rollback();
+            this.session.setAutocommit(true);
+        }
+        try (ResultRows count = rows("SELECT COUNT(*) FROM account")) {
+            assertThat(count.fetch(1)).containsExactly(List.of(4L));
+        }
+    }
+
+    @Test
+    void rollsTheImplicitTransactionOfAFailedStatementBackAndStaysInAutocommit() throws ProviderException {
+        assertThatThrownBy(() -> this.session.execute("INSERT INTO account VALUES (1, NULL)"))
+                .isInstanceOf(ProviderException.class);
+        this.session.execute("INSERT INTO account VALUES (1, 'ben')");
+        this.session.rollback();
+        try (ResultRows count = rows("SELECT COUNT(*) FROM account")) {
+            assertThat(count.fetch(1)).as("autocommit kept the insert").containsExactly(List.of(1L));
         }
     }
 
@@ -70,6 +103,20 @@ class JdbcProviderSessionTest {
                 .sqlState()).isEqualTo("42S02");
         assertThat(catchThrowableOfType(ProviderException.class, () -> this.session.prepare("SELECT FROM WHERE"))
                 .sqlState()).startsWith("42");
+    }
+
+    @Test
+    void setsTheCurrentSchemaAndAnswersTimesAsJavaTime() throws ProviderException {
+        this.session.execute("CREATE SCHEMA accounts");
+        this.session.setCurrentSchema("ACCOUNTS");
+        assertThat(this.session.currentSchema()).isEqualTo("ACCOUNTS");
+        try (ResultRows rows = rows("SELECT DATE '2026-12-10', TIME '12:00:00', TIMESTAMP '2026-12-10 12:00:00', "
+                + "TIMESTAMP WITH TIME ZONE '2026-12-10 12:00:00+01:00'")) {
+            assertThat(rows.fetch(1)).containsExactly(List.of(java.time.LocalDate.of(2026, 12, 10),
+                    java.time.LocalTime.of(12, 0), java.time.LocalDateTime.of(2026, 12, 10, 12, 0),
+                    java.time.OffsetDateTime.parse("2026-12-10T12:00+01:00")));
+        }
+        assertThatThrownBy(() -> this.session.setCurrentSchema("MISSING")).isInstanceOf(ProviderException.class);
     }
 
     @Test
@@ -111,7 +158,7 @@ class JdbcProviderSessionTest {
     @Test
     void mapsAnUnknownTypeCodeToOther() throws ProviderException {
         try (ResultRows rows = rows("SELECT CAST(NULL AS GEOMETRY) AS shape")) {
-            assertThat(rows.columns().getFirst().type()).isIn(JDBCType.OTHER, JDBCType.BINARY, JDBCType.VARBINARY);
+            assertThat(rows.columns().getFirst().type()).isIn("OTHER", "BINARY", "VARBINARY");
         }
     }
 

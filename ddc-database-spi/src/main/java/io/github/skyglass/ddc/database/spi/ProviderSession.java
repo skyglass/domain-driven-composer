@@ -2,6 +2,8 @@ package io.github.skyglass.ddc.database.spi;
 
 import java.util.List;
 
+import io.github.skyglass.ddc.errors.ErrorMessage;
+
 /**
  * A client's session on a provider's database, opened with its own login (ADR-151). Errors are the database's, with its
  * SQLSTATE and message. A session is used by one client at a time; {@link #cancel()} may come from another thread.
@@ -40,6 +42,29 @@ public interface ProviderSession extends AutoCloseable {
      * @throws ProviderException when the database refuses it
      */
     void setAutocommit(boolean autocommit) throws ProviderException;
+
+    /**
+     * @return the schema that unqualified names of the session's statements resolve in
+     * @throws ProviderException when the database refuses, or when the provider has no current schema
+     */
+    default String currentSchema() throws ProviderException {
+        throw noCurrentSchema();
+    }
+
+    /**
+     * @param schema the schema that unqualified names of the session's next statements resolve in
+     * @throws ProviderException when the database refuses, or when the provider has no current schema
+     */
+    default void setCurrentSchema(final String schema) throws ProviderException {
+        throw noCurrentSchema();
+    }
+
+    private static ProviderException noCurrentSchema() {
+        return new ProviderException("0A000", ErrorMessage.error("E-SPI-4")
+                .message("This database provider has no current schema of a session.")
+                .mitigation("Qualify the names in the statements with their schema.")
+                .toString(), null);
+    }
 
     /** @throws ProviderException when the database refuses the commit */
     void commit() throws ProviderException;

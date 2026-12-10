@@ -9,3 +9,4 @@ rule (ADR-41), run by `DomainClassCucumberTest`.
 | [Schema Declaration Domain Service](schema_declaration_domain_service.md) | `dom~schema-declaration-domain-service~1` | [schema_declaration_domain_service.feature](schema_declaration_domain_service.feature) |
 | [Protocol Sessions](protocol_sessions.md) | `dom~protocol-sessions~1` | [protocol_sessions.feature](protocol_sessions.feature) |
 | [Database Provider Catalog](database_provider_catalog.md) | `dom~database-provider-catalog~1` | [database_provider_catalog.feature](database_provider_catalog.feature) |
+| [Neutral Protocol Admission](neutral_protocol_admission.md) | `dom~neutral-protocol-admission~1` | [neutral_protocol_admission.feature](neutral_protocol_admission.feature) |

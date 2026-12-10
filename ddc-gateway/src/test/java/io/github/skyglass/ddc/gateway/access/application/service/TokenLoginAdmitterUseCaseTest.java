@@ -93,6 +93,21 @@ class TokenLoginAdmitterUseCaseTest {
     }
 
     @Test
+    void admitsAnAccessTokenOrAClientSecretByNameAndRefusesWhatTheRealmRefuses() {
+        final TokenLoginAdmitterUseCase admitter = admitter(this.realm, this.realm, PasswordLogins.POSTGRESQL);
+        assertThat(admitter.admitAccessToken("bank_app", this.realm.accessToken("bank_app",
+                java.util.Set.of(StandInIdentityProvider.DATABASE_SCOPE)))).isInstanceOf(TokenAdmission.Admitted.class);
+        assertThat(admitter.admitClientSecret("payments_feed", this.realm.secretOf("payments_feed")))
+                .isInstanceOf(TokenAdmission.Admitted.class);
+        assertThat(admitter.admitAccessToken("bank_app", "no-token")).isInstanceOfSatisfying(
+                TokenAdmission.Refused.class, refused -> assertThat(refused.message()).startsWith("E-GW-34")
+                        .contains("access token"));
+        assertThat(admitter.admitClientSecret("payments_feed", "wrong")).isInstanceOfSatisfying(
+                TokenAdmission.Refused.class, refused -> assertThat(refused.message()).startsWith("E-GW-34")
+                        .contains("client secret"));
+    }
+
+    @Test
     void readsWhatAPasswordMeansFromItsSetting() {
         final TokenLoginAdmitterUseCase admitter = admitter(this.realm, this.realm, PasswordLogins.of("client-secret"));
         assertThat(admitter.admit("payments_feed", this.realm.secretOf("payments_feed")))

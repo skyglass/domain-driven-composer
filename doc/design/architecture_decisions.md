@@ -1980,10 +1980,106 @@ the session's first message, and a message above `ddc.gateway.ws.max-message-siz
 carries an error code and a mitigation (gap review of `serve-the-gateways-database-neutral-protocol-over-websocket`,
 maintainer, 2026-12-10).
 
-Status: proposed
+Status: draft
 
 Covers:
 - `thrt~a-web-page-opens-the-gateways-websocket~1`
+
+Needs: impl, utest, itest
+
+#### ADR-186: A WebSocket session slows a fast client down instead of ending it
+`dsn~websocket-sessions-slow-a-fast-client-down~1`
+
+A session of `/ws/v1` reads its client's next message only while fewer than 1024 messages and fewer than
+`ddc.gateway.ws.max-waiting-size` bytes (4 MiB by default) wait for their answers; otherwise it stops reading, so that
+TCP slows the client down, and reads on once answers went out. The memory a session holds is bounded by the waiting
+bytes plus one message, not by the number of messages, and a fast client is never cut off for being fast (quality goal
+review of `define-and-prove-the-products-quality-goals-on-load-profiles`, goals 11 and C7, maintainer, 2026-12-10:
+"confirm all in OS-1"). A `cancel` sent while the session stops reading waits behind the messages before it.
+
+Status: draft
+
+Covers:
+- `thrt~a-client-exhausts-the-gateways-resources~1`
+
+Needs: impl, utest
+
+#### ADR-187: An autocommit result is read with a cursor in an implicit transaction
+`dsn~autocommit-results-stream-with-a-cursor~1`
+
+A JDBC driver such as PostgreSQL's reads a result with a cursor only outside autocommit, and otherwise keeps it whole in
+memory. A provider session in autocommit therefore runs each statement in an implicit transaction: the rows are read
+chunk by chunk, and the transaction commits when they end or are closed, or at once for an update count. A failed
+statement rolls it back; a statement that only runs outside a transaction block (SQLSTATE `25001`, such as `CREATE
+DATABASE`) runs again in autocommit; the next statement, transaction command, or schema change first keeps the rest of
+open rows in memory, as autocommit would have, and commits. The client sees autocommit unchanged (quality goal review,
+goal 2, maintainer, 2026-12-10: "confirm all in OS-1").
+
+Status: draft
+
+Covers:
+- `thrt~a-client-exhausts-the-gateways-resources~1`
+
+Needs: impl, utest, itest
+
+#### ADR-188: The partitions of a schema are applied in parallel, in bulk
+`dsn~partitions-applied-in-parallel~1`
+
+The applier of buffered and replicated transactions (ADR-149, ADR-160) applies the partitions of a schema in parallel,
+each on an apply session of its own (ADR-180), in its own order, with its applied position in the same transaction
+(ADR-118). Partitions whose transactions write the same rows are applied in one stream. A batch uses the provider's
+bulk path (`COPY` for PostgreSQL) where its rows allow, and a new subscriber starts from a consistent snapshot instead
+of replaying the whole log. One leader-only applier per schema cannot reach the throughput, catch-up, and scale-out
+goals (quality goal review, goals 4, 10, 13, and 16, maintainer, 2026-12-10). Open: the proof that parallel streams give
+the same state as log order, and the measurement against one stream.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-189: Each partition keeps its own positions and checksum chain, anchored across partitions
+`dsn~per-partition-log-chains-with-anchors~1`
+
+A schema's transaction log (ADR-156) numbers its entries and chains their checksums (ADR-80) per partition, so that the
+buffers of the partitions flush in parallel and an object write never waits for another partition's. At a configured
+interval the writer records an anchor: the last position and checksum of every partition, chained to the previous
+anchor, which gives replay and time travel one consistent cut across partitions. One sequence and one chain per schema
+allows one object write at a time per schema, far below the goal of parallel buffers of any size (quality goal review,
+goal 14, maintainer, 2026-12-10). It changes ADR-80 and ADR-156 when it is accepted.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-190: The recent tier of the transaction log may live in low-latency object storage
+`dsn~low-latency-recent-tier-of-the-transaction-log~1`
+
+A deployment may keep the recent batches of a transaction log in a low-latency, single-zone storage class and copy each
+batch to the multi-zone class in the background; a buffered write is answered once its batch is in the recent tier. A
+write that has not finished at the recent tier's p90 latency is sent a second time (a hedged write), and the conditional
+create keeps only one. The tradeoff, single-zone durability until the copy, is the deployment's choice per schema. One
+object write to a multi-zone storage class takes about 100 to 200 ms, which misses the buffered-write goal (quality goal
+review, goal 12, maintainer, 2026-12-10).
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-191: The writer of a transaction log tells the subscribers about new positions
+`dsn~writers-notify-subscribers-of-new-positions~1`
+
+After a batch is written, the writing instance sends its last position to the instances that apply the log, which read
+the batch at once by its predicted key, without listing the storage; polling stays only as the fallback after a missed
+notice (ADR-52: the log stays the only truth). Listing or polling object storage adds its interval to every subscriber's
+lag and misses the freshness goal (quality goal review, goal 8, maintainer, 2026-12-10).
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
 
 ## Statement Intake
 
@@ -2082,12 +2178,16 @@ Besides a provider's native wire protocol (ADR-57), the gateway serves its own p
 on Jetty, through Traefik, modelled on the published WebSocket protocol of the reference setup's database (login,
 execute, batches, prepared statements, chunked fetch, cancel, attributes, transactions, metadata). Each session opens a
 session of the schema's provider with the client's own login, so one thin driver per language serves every database.
-The protocol is documented and checked against the code.
+The protocol is documented and checked against the code. It runs on a Jetty connector of its own, behind a Traefik TCP
+entry point of its own with TLS passed through, as the database's own protocol (ADR-181); the login names the
+protocol version the client speaks, and the gateway refuses a version it does not serve.
 
-Status: proposed
+Status: draft
 
 Covers:
 - `constr~database-neutral-core~1`
+
+Needs: impl, utest, itest
 
 #### ADR-153: The JDBC driver is a thin driver over the gateway protocol
 `dsn~jdbc-driver-over-the-gateway-protocol~1`

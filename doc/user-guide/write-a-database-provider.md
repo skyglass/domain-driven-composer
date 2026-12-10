@@ -25,7 +25,8 @@ A provider implements `io.github.skyglass.ddc.database.spi.DatabaseProvider` of 
 A `ProviderSession` runs statements (`execute`, `executeBatch`, `prepare`), fetches results in chunks
 (`ResultRows.fetch`), runs transactions (`setAutocommit`, `commit`, `rollback`), stops a running statement from
 another thread (`cancel`), and answers questions about the database's structure (`metadata`) in the layout of
-`java.sql.DatabaseMetaData`. Each result column carries its `java.sql.JDBCType` and the database's own type name.
+`java.sql.DatabaseMetaData`. Each result column carries its neutral type, as `java.sql.JDBCType` names it
+(`NUMERIC`, `VARCHAR`), and the database's own type name.
 
 The rules every provider keeps:
 

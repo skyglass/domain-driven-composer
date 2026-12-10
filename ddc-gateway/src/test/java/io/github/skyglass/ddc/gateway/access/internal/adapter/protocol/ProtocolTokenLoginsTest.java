@@ -17,4 +17,16 @@ class ProtocolTokenLoginsTest {
         when(admitter.admit("bank_app", "token")).thenReturn(refused);
         assertThat(new ProtocolTokenLogins(admitter).admit("bank_app", "token")).isSameAs(refused);
     }
+
+    @Test
+    void asksTheTokenLoginAdmitterForAnAccessTokenOrAClientSecretByName() {
+        final TokenLoginAdmitterUseCase admitter = mock(TokenLoginAdmitterUseCase.class);
+        final TokenAdmission token = new TokenAdmission.Refused("E-GW-34: token");
+        final TokenAdmission secret = new TokenAdmission.Refused("E-GW-34: secret");
+        when(admitter.admitAccessToken("bank_app", "eyJ")).thenReturn(token);
+        when(admitter.admitClientSecret("bank-app", "s")).thenReturn(secret);
+        final ProtocolTokenLogins logins = new ProtocolTokenLogins(admitter);
+        assertThat(logins.admitAccessToken("bank_app", "eyJ")).isSameAs(token);
+        assertThat(logins.admitClientSecret("bank-app", "s")).isSameAs(secret);
+    }
 }

@@ -24,7 +24,7 @@ Needs: dsn
 
 | Threat | Decisions |
 |---|---|
-| `thrt~a-client-exhausts-the-gateways-resources~1` | ADR-86 `dsn~parallel-sessions-with-backpressure~1`, ADR-143 `dsn~credit-based-backpressure-for-client-transactions~1`, ADR-181 `dsn~postgresql-protocol-entry-point~1` (at most `ddc.gateway.protocol.max-sessions` protocol sessions per instance, one more refused with `53300`) |
+| `thrt~a-client-exhausts-the-gateways-resources~1` | ADR-86 `dsn~parallel-sessions-with-backpressure~1`, ADR-143 `dsn~credit-based-backpressure-for-client-transactions~1`, ADR-181 `dsn~postgresql-protocol-entry-point~1` (at most `ddc.gateway.protocol.max-sessions` protocol sessions per instance, one more refused with `53300`), ADR-186 `dsn~websocket-sessions-slow-a-fast-client-down~1`, ADR-187 `dsn~autocommit-results-stream-with-a-cursor~1` |
 
 ## Residual Risk and Open Threats
 

@@ -69,6 +69,9 @@ Sources read: AGENTS.md, doc/design/domain/composition/model.md, ...
   * its state lives in the configuration database as events (ADR-77);
   * its background work is a leader-only job (ADR-29);
   * no instance-local cache is the only truth (ADR-52).
+* `quality-goals-reachable` (OS-2 issues) asks whether the current architecture can reach every quality goal the
+  issue touches on its load profile, with a measurement, a documented limit, or a written estimate, and names the
+  alternatives for a goal at risk (`question-the-architecture-against-the-quality-goals`).
 * `events-stay-the-source-of-truth` asks whether every state the issue adds can be rebuilt by replaying events, and
   whether no event is ever changed (`constr~event-sourcing-integrity~1`).
 * `built-as-the-gateways-own-client` asks whether the issue builds the gateway the way a client application would
@@ -284,11 +287,12 @@ a change that cannot affect it.
 |---|---|---|
 | none yet | | |
 | Implementing | only the new or changed tests (`-Dtest=`, `-Dit.test=`) | the scoped check, or all tests |
-| Before the merge, first time | `scripts/local-ci.sh --affected --sonar`, once | the same tests separately before it |
+| Before the merge, first time | `scripts/local-ci.sh --affected`, once | the same tests separately before it; Sonar |
 | An early step failed (workflow lint, JDK 27 build) | fix it, rerun that step's command, then the scoped check | |
 | A test of `verify` failed | fix it, rerun that test alone, then the **recheck** | the scoped check again |
-| A late step failed (coverage, Grype, Sonar) | first the other late steps on the same build, to see every finding; fix them all in one round; then the **recheck** | a rerun per finding |
-| **Recheck** | `./mvnw clean verify` with the scoped unit tests and `-Dit.test=` naming only the integration tests the fixes can affect; then, on that build, the coverage gate of the changed classes, Grype, and `scripts/sonar-local.sh --skip-build` | all integration tests again |
+| A late step failed (coverage, Grype) | first the other late steps on the same build, to see every finding; fix them all in one round; then the **recheck** | a rerun per finding |
+| **Recheck** | `./mvnw clean verify` with the scoped unit tests and `-Dit.test=` naming only the integration tests the fixes can affect; then, on that build, the coverage gate of the changed classes and Grype | all integration tests again; Sonar |
+| **Final pre-merge check**: every other check green, the pull request about to be reported ready | `scripts/sonar-local.sh --skip-build` on the last green build; after a finding, fix every finding in one round, then the recheck and Sonar once more (maintainer, 2026-12-10) | Sonar in any earlier run |
 | Only documentation or skills changed since the last green run | `./mvnw -q verify -DskipUnitTests=true -DskipITs` (the trace) and `git diff --check` | any test run |
 | `Slow` tests | only when the user asks (`--slow`), otherwise the Daily CI | |
 
@@ -299,6 +303,7 @@ eval "$(python3 -I scripts/affected-tests.py origin/main)"
     -Dsurefire.failIfNoSpecifiedTests=false -Dit.test=GatewayApplicationIT -Dfailsafe.failIfNoSpecifiedTests=false
 COVERAGE_CLASSES="$CHANGED_CLASSES" scripts/check-coverage.sh unit
 .tools/grype/grype dir:ddc-gateway/target --config .grype.yaml --fail-on high -q -o table
+# only in the final pre-merge check:
 COVERAGE_CLASSES="$CHANGED_CLASSES" scripts/sonar-local.sh --skip-build
 ```
 

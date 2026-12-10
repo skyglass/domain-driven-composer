@@ -1,0 +1,206 @@
+package io.github.skyglass.ddc.gateway.intake.application.service;
+
+import java.lang.System.Logger.Level;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.concurrent.CompletableFuture;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+import io.github.skyglass.ddc.database.spi.DatabasePassword;
+import io.github.skyglass.ddc.database.spi.DatabaseProvider;
+import io.github.skyglass.ddc.database.spi.GuardedProviderSession;
+import io.github.skyglass.ddc.database.spi.LoginCredentials;
+import io.github.skyglass.ddc.database.spi.ProviderException;
+import io.github.skyglass.ddc.database.spi.ProviderSession;
+import io.github.skyglass.ddc.database.spi.SessionLease;
+import io.github.skyglass.ddc.database.spi.TokenAdmission;
+import io.github.skyglass.ddc.database.spi.TokenLogins;
+import io.github.skyglass.ddc.ddd.ApplicationService;
+import io.github.skyglass.ddc.errors.ErrorMessage;
+import io.github.skyglass.ddc.gateway.Secret;
+import io.github.skyglass.ddc.gateway.intake.application.port.DatabaseProviderLoader;
+import io.github.skyglass.ddc.gateway.intake.application.port.ProviderEndpoints;
+import io.github.skyglass.ddc.gateway.intake.application.port.ReferenceDatabases;
+import io.github.skyglass.ddc.gateway.intake.domain.NeutralProtocolAdmission;
+import io.github.skyglass.ddc.gateway.intake.domain.ReferenceDatabase;
+import io.github.skyglass.ddc.gateway.intake.domain.Refusal;
+import io.github.skyglass.ddc.identity.spi.AccessToken;
+
+/**
+ * Serves the sessions of the gateway's WebSocket protocol ({@code uc~statement-intake.neutral-protocol-session-server~1},
+ * ADR-152): it admits a handshake and a session's first message by {@link NeutralProtocolAdmission}, and logs a client
+ * in by opening a session of the reference's provider with the client's own login, a database password, an access
+ * token, or a client secret exchanged for the client's token (ADR-58, ADR-61, ADR-145).
+ */
+@ApplicationService
+@Service
+public class NeutralProtocolSessionServerUseCase {
+    /** The protocol's name, which the session meters carry. */
+    public static final String PROTOCOL = "websocket";
+    /** The protocol versions the gateway serves. */
+    public static final Set<Integer> SERVED_VERSIONS = Set.of(1);
+
+    private final NeutralProtocolAdmission admission;
+    private final ReferenceDatabases references;
+    private final String defaultReference;
+    private final DatabaseProviderLoader providers;
+    private final ProviderEndpoints endpoints;
+    private final TokenLogins tokenLogins;
+    private final System.Logger log;
+
+    @Autowired
+    @SuppressWarnings("java:S107") // one collaborator or setting each, as Spring injects them
+    NeutralProtocolSessionServerUseCase(final ReferenceDatabases references,
+            @Value("${ddc.gateway.default-reference}") final String defaultReference,
+            final DatabaseProviderLoader providers, final ProviderEndpoints endpoints, final TokenLogins tokenLogins,
+            @Value("${ddc.gateway.ws.allowed-origins:}") final Set<String> allowedOrigins) {
+        this(new NeutralProtocolAdmission(allowedOrigins, new TreeSet<>(SERVED_VERSIONS)), references,
+                defaultReference, new Collaborators(providers, endpoints, tokenLogins),
+                System.getLogger(NeutralProtocolSessionServerUseCase.class.getName()));
+    }
+
+    /**
+     * @param admission        what the protocol lets in
+     * @param references       the configured reference databases
+     * @param defaultReference the reference of a login that names no configured database
+     * @param collaborators    the providers, their endpoints, and the token logins
+     * @param log              the operator's log, which names each session's client and driver
+     */
+    public NeutralProtocolSessionServerUseCase(final NeutralProtocolAdmission admission,
+            final ReferenceDatabases references, final String defaultReference, final Collaborators collaborators,
+            final System.Logger log) {
+        this.admission = admission;
+        this.references = references;
+        this.defaultReference = defaultReference;
+        this.providers = collaborators.providers();
+        this.endpoints = collaborators.endpoints();
+        this.tokenLogins = collaborators.tokenLogins();
+        this.log = log;
+    }
+
+    /**
+     * What the use case works with besides the references.
+     *
+     * @param providers   the installed database providers
+     * @param endpoints   how a provider reaches a reference
+     * @param tokenLogins the gateway's admission of token logins
+     */
+    public record Collaborators(DatabaseProviderLoader providers, ProviderEndpoints endpoints,
+            TokenLogins tokenLogins) {
+    }
+
+    /**
+     * @param origin the handshake's {@code Origin} header
+     * @return why the handshake is refused, or empty when it is admitted
+     */
+    public Optional<Refusal> handshake(final Optional<String> origin) {
+        return this.admission.handshake(origin);
+    }
+
+    /**
+     * @param command the command of a session's first message
+     * @return why the message is refused, or empty when it is the login
+     */
+    public Optional<Refusal> firstMessage(final String command) {
+        return this.admission.firstMessage(command);
+    }
+
+    /**
+     * Logs a client in. The lease is given back when the login is refused, and by the session when it closes.
+     *
+     * @param login the client's login
+     * @param lease the session's lease of the instance's session limit, which may be refused
+     * @return the session, or why the gateway or the database refused the login
+     */
+    // [impl -> dsn~database-neutral-protocol-over-websocket~1]
+    public LoginOutcome logIn(final NeutralLogin login, final SessionLease lease) {
+        final Optional<Refusal> refusal = this.admission.login(login.protocolVersion())
+                .or(() -> lease.refusal().map(refused -> new Refusal(refused.sqlState(), refused.message())));
+        if (refusal.isPresent()) {
+            lease.close();
+            return new LoginOutcome.Refused(refusal.get());
+        }
+        final LoginOutcome outcome = open(login, lease);
+        if (outcome instanceof LoginOutcome.Refused) {
+            lease.close();
+        }
+        return outcome;
+    }
+
+    private LoginOutcome open(final NeutralLogin login, final SessionLease lease) {
+        final Optional<ReferenceDatabase> reference = this.references.find(login.database())
+                .or(() -> this.references.find(this.defaultReference));
+        if (reference.isEmpty()) {
+            return new LoginOutcome.Refused(new Refusal("3D000", ErrorMessage.error("E-GW-56")
+                    .message("No reference database serves the database {{database}}, and the default reference "
+                            + "{{reference}} is not configured.", login.database(), this.defaultReference)
+                    .mitigation("Log in to the database of a configured reference, or configure "
+                            + "ddc.gateway.references.{{reference|uq}}.url.", this.defaultReference)
+                    .toString()));
+        }
+        final DatabaseProvider provider = this.providers.provider(reference.get().provider()).orElseThrow(
+                () -> new IllegalStateException("The provider " + reference.get().provider() + " of the reference "
+                        + reference.get().name() + " is not installed, although the gateway started with it."));
+        final Admission granted = admit(login.credentials());
+        if (granted.refusal().isPresent()) {
+            return new LoginOutcome.Refused(granted.refusal().get());
+        }
+        try {
+            final ProviderSession opened = provider.open(this.endpoints.endpoint(reference.get()),
+                    granted.credentials());
+            this.log.log(Level.INFO, "A WebSocket session of role {0} logged in to {1} with protocol version {2}: "
+                    + "client {3} {4}, driver {5}", login.credentials().role(), reference.get().name(),
+                    login.protocolVersion(), login.client().name(), login.client().version(),
+                    login.client().driver());
+            return new LoginOutcome.LoggedIn(new NeutralSession(new GuardedProviderSession(provider.name(), opened),
+                    lease, granted.sessionEnd()), provider.name());
+        } catch (final ProviderException exception) {
+            granted.refusedByDatabase().run();
+            return new LoginOutcome.Refused(new Refusal(exception.sqlState(), exception.getMessage()));
+        }
+    }
+
+    private Admission admit(final NeutralLogin.Credentials credentials) {
+        final TokenAdmission admitted;
+        switch (credentials) {
+            case NeutralLogin.DatabasePassword(String role, Secret password) -> {
+                return new Admission(Optional.empty(), new LoginCredentials.Password(role,
+                        password.use(DatabasePassword::of)), new CompletableFuture<>(), () -> { });
+            }
+            case NeutralLogin.AccessToken(String role, Secret token) -> admitted = this.tokenLogins
+                    .admitAccessToken(role, token.use(String::new));
+            case NeutralLogin.ClientSecret(String clientId, Secret secret) -> admitted = this.tokenLogins
+                    .admitClientSecret(clientId, secret.use(String::new));
+        }
+        return switch (admitted) {
+            case TokenAdmission.Admitted(AccessToken token, CompletableFuture<String> sessionEnd,
+                    Runnable refusedByDatabase) -> new Admission(Optional.empty(),
+                            new LoginCredentials.Token(credentials.role(), token), sessionEnd, refusedByDatabase);
+            case TokenAdmission.Refused(String message) -> new Admission(Optional.of(new Refusal("28000", message)),
+                    null, new CompletableFuture<>(), () -> { });
+        };
+    }
+
+    /** How the gateway admitted a login before the database checks it. */
+    private record Admission(Optional<Refusal> refusal, LoginCredentials credentials,
+            CompletableFuture<String> sessionEnd, Runnable refusedByDatabase) {
+    }
+
+    /** How a login ended. */
+    public sealed interface LoginOutcome {
+        /**
+         * @param session  the client's session
+         * @param provider the name of the provider that serves it
+         */
+        record LoggedIn(NeutralSession session, String provider) implements LoginOutcome {
+        }
+
+        /** @param refusal why the gateway or the database refused the login */
+        record Refused(Refusal refusal) implements LoginOutcome {
+        }
+    }
+}

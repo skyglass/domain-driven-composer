@@ -3,7 +3,6 @@ package io.github.skyglass.ddc.testsupport;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
-import java.sql.JDBCType;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -113,8 +112,7 @@ public abstract class DatabaseProviderCompatibilityKit {
         assertThat(insert.executeBatch(rows)).hasSize(25).containsOnly(1L);
         insert.close();
         try (ResultRows result = rows(session, "SELECT id, name FROM " + this.table + " ORDER BY id")) {
-            assertThat(result.columns()).extracting(ResultColumn::type).containsExactly(JDBCType.INTEGER,
-                    JDBCType.VARCHAR);
+            assertThat(result.columns()).extracting(ResultColumn::type).containsExactly("INTEGER", "VARCHAR");
             assertThat(result.fetch(10)).hasSize(10).first().isEqualTo(List.of(1, "name 1"));
             assertThat(result.fetch(10)).hasSize(10);
             assertThat(result.fetch(10)).hasSize(5).last().isEqualTo(List.of(25, "name 25"));

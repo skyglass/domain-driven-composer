@@ -1,13 +1,14 @@
 ---
 name: sonar-local
-description: Run the local SonarQube analysis (scripts/sonar-local.sh) and fix every reported issue and security hotspot. Run as part of every pre-merge check (merge-current-pr, step 8) and when the user asks.
+description: Run the local SonarQube analysis (scripts/sonar-local.sh) and fix every reported issue and security hotspot. Run only in the final pre-merge check (merge-current-pr, step 8), once every other check is green, and when the user asks.
 argument-hint: "[--skip-build] [file or package to focus on]"
 ---
 
 # Local SonarQube analysis and fix loop
 
-Run this as part of every pre-merge check (`merge-current-pr`, step 8, after
-the Grype scan) and when the user asks for it. Sonar is deliberately not part
+Run this only in the final pre-merge check (`merge-current-pr`, step 8), once
+every other check is green, never in the first scoped check or a recheck
+(maintainer, 2026-12-10), and when the user asks for it. Sonar is deliberately not part
 of `./mvnw verify`, `pom.xml`, or CI, because SonarCloud is not free for this
 private repository.
 

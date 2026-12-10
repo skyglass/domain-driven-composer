@@ -115,7 +115,8 @@ design questions from its implementation before asking the maintainer.
 ## Check the PR build
 
 **GitHub Actions does not run on pull requests for now (ADR-34).** `ci-build.yml` is disabled, and `daily-ci.yml` runs it once a
-day on `main`. So the check of a pull request is `scripts/local-ci.sh --affected --sonar`, the scoped equivalent of step 7 below:
+day on `main`. So the check of a pull request is `scripts/local-ci.sh --affected`, the scoped equivalent of step 7 below, with Sonar only in
+the final pre-merge check:
 run it on the branch, fix every failure and warning, and report its result, instead of steps 1 and 2. It skips integration tests
 tagged `Slow`, also those of the touched contexts, which the daily build runs; add `--slow` only when the user asks.
 

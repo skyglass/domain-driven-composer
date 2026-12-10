@@ -1,0 +1,348 @@
+package io.github.skyglass.ddc.gateway.intake.internal.adapter.websocket;
+
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicReference;
+
+import org.eclipse.jetty.websocket.api.Callback;
+import org.eclipse.jetty.websocket.api.Session;
+import org.eclipse.jetty.websocket.api.StatusCode;
+import org.eclipse.jetty.websocket.api.exceptions.MessageTooLargeException;
+
+import io.github.skyglass.ddc.database.spi.ProviderException;
+import io.github.skyglass.ddc.errors.ErrorMessage;
+import io.github.skyglass.ddc.gateway.SerialExecutor;
+import io.github.skyglass.ddc.gateway.intake.application.service.NeutralLogin;
+import io.github.skyglass.ddc.gateway.intake.application.service.NeutralProtocolSessionServerUseCase;
+import io.github.skyglass.ddc.gateway.intake.application.service.NeutralSession;
+import io.github.skyglass.ddc.gateway.intake.application.service.ProtocolSessionKeeperUseCase;
+import io.github.skyglass.ddc.gateway.intake.domain.Refusal;
+import io.github.skyglass.ddc.gateway.intake.internal.adapter.websocket.NeutralMessages.Command;
+import io.github.skyglass.ddc.gateway.intake.internal.adapter.websocket.NeutralMessages.MalformedMessage;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * One connection of the gateway's WebSocket protocol (ADR-152): its first message must be the login; each later
+ * command runs on the session's own virtual thread, in order, so a slow client or a long statement slows only its own
+ * session, while a {@code cancel} reaches the database at once. A drain or an expired token ends the session with a
+ * message that carries the error code, and a dropped connection closes the provider's session and gives the lease
+ * back.
+ */
+public final class WebSocketSession implements Session.Listener {
+    /** The most messages of a session that may wait for their answers before the session stops reading more. */
+    static final int WAITING_COMMANDS = 1024;
+    /** The longest close reason WebSocket allows, in bytes. */
+    static final int LONGEST_CLOSE_REASON = 123;
+
+    private final NeutralProtocolSessionServerUseCase server;
+    private final ProtocolSessionKeeperUseCase keeper;
+    private final long maxMessageSize;
+    private final long maxWaitingSize;
+    private final java.util.concurrent.atomic.AtomicLong waitingBytes = new java.util.concurrent.atomic.AtomicLong();
+    private final Object demandLock = new Object();
+    private boolean paused;
+    private final AtomicReference<Thread> commandThread = new AtomicReference<>();
+    private final StringBuilder partial = new StringBuilder();
+    private long messageBytes;
+    private boolean tooLarge;
+    private final SerialExecutor commands;
+    private final AtomicReference<NeutralSession> loggedIn = new AtomicReference<>();
+    private volatile boolean loginSent;
+    private final AtomicReference<Session> connection = new AtomicReference<>();
+
+    /**
+     * @param server         logs the client in and admits its first message
+     * @param keeper         leases the session and counts its login
+     * @param settings       the largest message and the most waiting bytes the installation allows
+     * @param threads        the connector's threads, which run the session's commands in order
+     */
+    WebSocketSession(final NeutralProtocolSessionServerUseCase server, final ProtocolSessionKeeperUseCase keeper,
+            final WebSocketConnector.Settings settings, final Executor threads) {
+        this.commands = new SerialExecutor("the commands of a WebSocket session", threads, WAITING_COMMANDS);
+        this.server = server;
+        this.keeper = keeper;
+        this.maxMessageSize = settings.maxMessageSize();
+        this.maxWaitingSize = settings.maxWaitingSize();
+    }
+
+    @Override
+    public void onWebSocketOpen(final Session session) {
+        this.connection.set(session);
+        session.demand();
+    }
+
+    /**
+     * Collects a message's fragments and ends the session as soon as the message passes the installation's limit,
+     * without keeping more of it.
+     */
+    @Override
+    public void onWebSocketPartialText(final String fragment, final boolean last) {
+        if (this.tooLarge) {
+            return;
+        }
+        this.messageBytes += fragment.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        if (this.messageBytes > this.maxMessageSize) {
+            this.tooLarge = true;
+            this.partial.setLength(0);
+            endForTheSize();
+            return;
+        }
+        this.partial.append(fragment);
+        if (!last) {
+            demand();
+            return;
+        }
+        final String text = this.partial.toString();
+        final long bytes = this.messageBytes;
+        this.partial.setLength(0);
+        this.messageBytes = 0;
+        handle(text, bytes);
+        demandWhileThereIsRoom();
+    }
+
+    /**
+     * Reads the client's next message while fewer than {@link #WAITING_COMMANDS} messages and the installation's
+     * waiting bytes wait for their answers; otherwise stops reading, so that TCP slows the client down, until the
+     * answers went out.
+     */
+    // [impl -> dsn~websocket-sessions-slow-a-fast-client-down~1]
+    private void demandWhileThereIsRoom() {
+        synchronized (this.demandLock) {
+            if (this.commands.waiting() < WAITING_COMMANDS && this.waitingBytes.get() < this.maxWaitingSize) {
+                this.paused = false;
+                demand();
+            } else {
+                this.paused = true;
+            }
+        }
+    }
+
+    private void answered(final long bytes) {
+        this.waitingBytes.addAndGet(-bytes);
+        synchronized (this.demandLock) {
+            if (!this.paused) {
+                return;
+            }
+        }
+        demandWhileThereIsRoom();
+    }
+
+    private void demand() {
+        final Session session = this.connection.get();
+        if (session != null && session.isOpen()) {
+            session.demand();
+        }
+    }
+
+    private void handle(final String text, final long bytes) {
+        final JsonNode message;
+        final Command command;
+        try {
+            message = NeutralMessages.request(text);
+            command = NeutralMessages.command(message);
+        } catch (final MalformedMessage malformed) {
+            send(NeutralMessages.malformed(malformed));
+            return;
+        }
+        if (!this.loginSent) {
+            final Optional<Refusal> refusal = this.server.firstMessage(command.messageName());
+            if (refusal.isPresent()) {
+                end(refusal.get().sqlState(), refusal.get().message(), StatusCode.POLICY_VIOLATION);
+                return;
+            }
+            this.loginSent = true;
+        }
+        if (command == Command.CANCEL) {
+            final NeutralSession session = this.loggedIn.get();
+            if (session != null) {
+                session.cancel();
+            }
+        }
+        this.waitingBytes.addAndGet(bytes);
+        if (!this.commands.offer(() -> {
+            try {
+                run(command, message);
+            } finally {
+                answered(bytes);
+            }
+        })) {
+            this.waitingBytes.addAndGet(-bytes);
+        }
+    }
+
+    @Override
+    public void onWebSocketError(final Throwable cause) {
+        if (cause instanceof MessageTooLargeException) {
+            endForTheSize();
+        }
+    }
+
+    private void endForTheSize() {
+        end("54000", ErrorMessage.error("E-GW-53")
+                .message("The client sent a message above the {{limit}} bytes the installation allows.",
+                        this.maxMessageSize)
+                .mitigation("Send smaller messages, such as a batch split into parts, or ask the operator to raise "
+                        + "ddc.gateway.ws.max-message-size.")
+                .toString(), StatusCode.MESSAGE_TOO_LARGE);
+    }
+
+    @Override
+    public void onWebSocketClose(final int statusCode, final String reason, final Callback callback) {
+        closeSession();
+        callback.succeed();
+    }
+
+    private void run(final Command command, final JsonNode message) {
+        this.commandThread.set(Thread.currentThread());
+        try {
+            if (command == Command.LOGIN) {
+                logIn(message);
+                return;
+            }
+            final NeutralSession session = this.loggedIn.get();
+            if (session == null) {
+                return;
+            }
+            if (command == Command.DISCONNECT) {
+                closeSession();
+                this.connection.get().close(StatusCode.NORMAL, "disconnect", Callback.NOOP);
+                return;
+            }
+            send(answer(session, command, message));
+        } catch (final MalformedMessage malformed) {
+            send(NeutralMessages.malformed(malformed));
+        } catch (final ProviderException refused) {
+            send(NeutralMessages.error(refused.sqlState(), refused.getMessage()));
+        }
+    }
+
+    private void logIn(final JsonNode message) throws MalformedMessage {
+        if (this.loggedIn.get() != null) {
+            throw new MalformedMessage("is a second login of the session");
+        }
+        final NeutralLogin login = NeutralMessages.login(message);
+        final var outcome = this.server.logIn(login,
+                this.keeper.lease(NeutralProtocolSessionServerUseCase.PROTOCOL));
+        switch (outcome) {
+            case NeutralProtocolSessionServerUseCase.LoginOutcome.LoggedIn(NeutralSession session,
+                    String provider) -> {
+                this.keeper.loginEnded(NeutralProtocolSessionServerUseCase.PROTOCOL, login.credentials().kind(),
+                        true);
+                this.loggedIn.set(session);
+                session.end().thenAccept(ended -> endAfterTheAnswer(ended.sqlState(), ended.message()));
+                send(NeutralMessages.ok(NeutralMessages.loggedIn(login.protocolVersion(), provider,
+                        UUID.randomUUID().toString())));
+                if (!this.connection.get().isOpen()) {
+                    closeSession();
+                }
+            }
+            case NeutralProtocolSessionServerUseCase.LoginOutcome.Refused(Refusal refusal) -> {
+                this.keeper.loginEnded(NeutralProtocolSessionServerUseCase.PROTOCOL, login.credentials().kind(),
+                        false);
+                end(refusal.sqlState(), refusal.message(), StatusCode.POLICY_VIOLATION);
+            }
+        }
+    }
+
+    private static String answer(final NeutralSession session, final Command command, final JsonNode message)
+            throws MalformedMessage, ProviderException {
+        return switch (command) {
+            case EXECUTE -> NeutralMessages.ok(NeutralMessages.result(session.execute(
+                    NeutralMessages.required(message, "sqlText"), NeutralMessages.fetchSize(message))));
+            case EXECUTE_BATCH -> NeutralMessages.ok(NeutralMessages.result(session.executeBatch(
+                    NeutralMessages.sqlTexts(message))));
+            case CREATE_PREPARED_STATEMENT -> NeutralMessages.ok(NeutralMessages.prepared(session.prepare(
+                    NeutralMessages.required(message, "sqlText"))));
+            case EXECUTE_PREPARED_STATEMENT -> NeutralMessages.ok(NeutralMessages.result(session.executePrepared(
+                    NeutralMessages.number(message, "statementHandle"), NeutralMessages.parameters(message),
+                    NeutralMessages.fetchSize(message))));
+            case CLOSE_PREPARED_STATEMENT -> {
+                session.closePrepared(NeutralMessages.number(message, "statementHandle"));
+                yield NeutralMessages.ok(null);
+            }
+            case FETCH -> NeutralMessages.ok(NeutralMessages.chunk(session.fetch(
+                    NeutralMessages.number(message, "resultSetHandle"), NeutralMessages.number(message, "numRows"))));
+            case CLOSE_RESULT_SET -> {
+                session.closeResult(NeutralMessages.number(message, "resultSetHandle"));
+                yield NeutralMessages.ok(null);
+            }
+            case GET_ATTRIBUTES -> NeutralMessages.ok(NeutralMessages.attributes(session.attributes()));
+            case SET_ATTRIBUTES -> {
+                session.setAttributes(NeutralMessages.autocommit(message), NeutralMessages.currentSchema(message));
+                yield NeutralMessages.ok(NeutralMessages.attributes(session.attributes()));
+            }
+            case COMMIT -> {
+                session.commit();
+                yield NeutralMessages.ok(null);
+            }
+            case ROLLBACK -> {
+                session.rollback();
+                yield NeutralMessages.ok(null);
+            }
+            case GET_METADATA -> NeutralMessages.ok(NeutralMessages.chunk(session.metadata(
+                    NeutralMessages.metadata(message), NeutralMessages.fetchSize(message))));
+            case CANCEL -> NeutralMessages.ok(null);
+            case LOGIN, DISCONNECT -> throw new MalformedMessage("is out of the session's order");
+        };
+    }
+
+    /**
+     * Ends the session for the instance: at once when no command runs, or after the answer of the command that ended
+     * it, such as the commit that ended the last transaction of a draining instance.
+     */
+    private void endAfterTheAnswer(final String sqlState, final String message) {
+        if (Thread.currentThread() != this.commandThread.get()) {
+            end(sqlState, message, StatusCode.SHUTDOWN);
+            return;
+        }
+        if (!this.commands.offer(() -> end(sqlState, message, StatusCode.SHUTDOWN))) {
+            end(sqlState, message, StatusCode.SHUTDOWN);
+        }
+    }
+
+    /**
+     * Sends the message and closes the connection with a status and the message's error code as its reason, both
+     * queued at once, so that they go out before any close of the WebSocket server's own.
+     */
+    private void end(final String sqlState, final String message, final int status) {
+        final Session session = this.connection.get();
+        if (session == null || !session.isOpen()) {
+            closeSession();
+            return;
+        }
+        synchronized (this) {
+            session.sendText(NeutralMessages.sessionEnded(sqlState, message), Callback.NOOP);
+            session.close(status, reason(message), Callback.NOOP);
+        }
+    }
+
+    private void send(final String message) {
+        final Session session = this.connection.get();
+        if (session != null && session.isOpen()) {
+            synchronized (this) {
+                final Callback.Completable sent = new Callback.Completable();
+                session.sendText(message, sent);
+                sent.join();
+            }
+        }
+    }
+
+    private void closeSession() {
+        final NeutralSession session = this.loggedIn.getAndSet(null);
+        if (session != null) {
+            session.close();
+        }
+        this.commands.close();
+    }
+
+    /** @return the message's error code and as much of its text as a close reason holds */
+    static String reason(final String message) {
+        final byte[] bytes = message.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        if (bytes.length <= LONGEST_CLOSE_REASON) {
+            return message;
+        }
+        final int colon = message.indexOf(':');
+        return message.substring(0, colon > 0 && colon < LONGEST_CLOSE_REASON ? colon : LONGEST_CLOSE_REASON / 4);
+    }
+}

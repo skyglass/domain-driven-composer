@@ -27,6 +27,16 @@ class ServiceLoaderDatabaseProvidersTest {
 
     // [utest -> dsn~pluggable-database-providers~1]
     @Test
+    void findsAnInstalledProviderByItsNameAndKeepsIt() {
+        final ServiceLoaderDatabaseProviders providers = new ServiceLoaderDatabaseProviders();
+        assertThat(providers.provider("postgresql")).hasValueSatisfying(provider ->
+                assertThat(provider.name()).isEqualTo("postgresql"));
+        assertThat(providers.provider("postgresql").orElseThrow()).isSameAs(providers.provider("postgresql")
+                .orElseThrow());
+        assertThat(providers.provider("iceberg")).isEmpty();
+    }
+
+    @Test
     void findsAProviderInAJarOfItsOwnAndShowsItInReadiness() throws Exception {
         try (InstalledProviders installed = new InstalledProviders()) {
             installed.installTheTestProvider();

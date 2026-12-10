@@ -33,6 +33,7 @@ import io.github.skyglass.ddc.database.spi.TokenAdmission;
 import io.github.skyglass.ddc.database.spi.TokenLogins;
 import io.github.skyglass.ddc.database.spi.WireProtocolServer;
 import io.github.skyglass.ddc.errors.ErrorMessage;
+import io.github.skyglass.ddc.gateway.ProtocolTls;
 import io.github.skyglass.ddc.gateway.SecretReference;
 import io.github.skyglass.ddc.gateway.SecretStore;
 import io.github.skyglass.ddc.gateway.intake.application.port.GatewayStatementParser;
@@ -216,7 +217,7 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
 
     @Override
     public SessionLease leaseSession() {
-        return this.keeper.lease();
+        return this.keeper.lease(this.protocol.name());
     }
 
     @Override
@@ -226,7 +227,7 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
 
     @Override
     public void loginEnded(final LoginKind kind, final boolean accepted) {
-        this.keeper.loginEnded(kind, accepted);
+        this.keeper.loginEnded(this.protocol.name(), kind, accepted);
     }
 
     @Override

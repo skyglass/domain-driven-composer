@@ -177,9 +177,9 @@ Each instance counts its protocol sessions, so you see when to add instances or 
 
 | Meter | Tags | What it shows |
 |---|---|---|
-| `ddc.gateway.protocol.sessions.open` | none | the open sessions of the instance, against `ddc.gateway.protocol.max-sessions` |
-| `ddc.gateway.protocol.sessions.refused` | `reason`: `limit` or `drain` | the sessions the instance refused |
-| `ddc.gateway.protocol.logins` | `kind`: `password`, `token`, or `client-secret`; `outcome`: `accepted` or `refused` | the logins, with their outcome |
+| `ddc.gateway.protocol.sessions.open` | `protocol`: `postgresql` or `websocket` | the open sessions of the instance; both protocols together count against `ddc.gateway.protocol.max-sessions` |
+| `ddc.gateway.protocol.sessions.refused` | `protocol`; `reason`: `limit` or `drain` | the sessions the instance refused |
+| `ddc.gateway.protocol.logins` | `protocol`; `kind`: `password`, `token`, or `client-secret`; `outcome`: `accepted` or `refused` | the logins, with their outcome |
 
 The meters are in the instance's Micrometer registry. The actuator does not publish them by default; to read them over
 HTTP, add `metrics` to `management.endpoints.web.exposure.include` on the internal network only:
@@ -188,6 +188,29 @@ HTTP, add `metrics` to `management.endpoints.web.exposure.include` on the intern
 curl http://gateway:8080/actuator/metrics/ddc.gateway.protocol.sessions.open
 {"name":"ddc.gateway.protocol.sessions.open","measurements":[{"statistic":"VALUE","value":42.0}],...}
 ```
+
+### The gateway's own protocol over WebSocket
+
+Besides PostgreSQL's protocol, the gateway speaks a protocol of its own that is the same for every database: one JSON
+message per command, on `wss://<gateway>:8765/ws/v1`, through a Traefik TCP entry point of its own with TLS passed
+through. A driver logs in with a database password, an access token, or a client's secret, and runs SQL, batches,
+prepared statements, and transactions; large results come in chunks:
+
+```json
+{"command": "login", "protocolVersion": 1, "database": "rewind-bank", "user": "teller", "password": "..."}
+{"status": "ok", "responseData": {"protocolVersion": 1, "provider": "postgresql", "sessionId": "..."}}
+```
+
+Its sessions share the instance's session limit and drain with PostgreSQL's protocol. Every command and answer is in
+[the protocol document](../api/websocket-protocol-v1.md).
+
+| Setting | Default | What it does |
+|---|---|---|
+| `ddc.gateway.ws.port` | `8765` | the port of the protocol's TLS connector, with the protocol's certificate (`ddc.gateway.protocol.keystore`) |
+| `ddc.gateway.ws.max-message-size` | `1048576` | the largest message a client may send, in bytes; a larger one ends the session with `E-GW-53` |
+| `ddc.gateway.ws.max-waiting-size` | `4194304` | the most bytes of a session's messages that may wait for their answers; above it, or at 1024 waiting messages, the gateway stops reading the session's messages until answers went out, so a fast client is slowed down instead of cut off |
+| `ddc.gateway.ws.idle-timeout` | `1h` | how long a session may stay silent before the gateway closes it |
+| `ddc.gateway.ws.allowed-origins` | empty | the web pages (`https://host`) whose browsers may open the protocol; a handshake from any other page is refused with HTTP 403 and `E-GW-50`, and drivers send no origin |
 
 A client can also log in with an OpenID access token of the identity provider as its password: the DBA's setup, the
 gateway's settings, and the refusals are on the page [Log in with an OpenID token](log-in-with-an-openid-token.md).

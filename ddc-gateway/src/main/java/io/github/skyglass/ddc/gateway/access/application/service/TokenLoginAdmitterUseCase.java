@@ -95,20 +95,46 @@ public class TokenLoginAdmitterUseCase {
      */
     // [impl -> dsn~pluggable-openid-provider~1]
     public TokenAdmission admit(final String role, final String password) {
+        return switch (this.passwordLogins) {
+            case POSTGRESQL -> admitAccessToken(role, password);
+            case CLIENT_SECRET -> admitClientSecret(role, password);
+        };
+    }
+
+    /**
+     * @param role  the role the client logs in as
+     * @param token the client's access token
+     * @return the token to send to the database and when its session ends, or why the gateway refuses the login
+     */
+    // [impl -> dsn~pluggable-openid-provider~1]
+    public TokenAdmission admitAccessToken(final String role, final String token) {
         try {
-            return switch (this.passwordLogins) {
-                case POSTGRESQL -> forwarded(role, password, this.validator.validate(password));
-                case CLIENT_SECRET -> exchanged(role, password, this.credentials.tokenFor(role, password));
-            };
+            return forwarded(role, token, this.validator.validate(token));
         } catch (final TokenRefusedException exception) {
-            this.log.log(Level.INFO, "The gateway refused the token login of role {0}: {1}", role, exception.getMessage());
-            return new TokenAdmission.Refused(ErrorMessage.error("E-GW-34")
-                    .message("The gateway refused the {{kind}} given as the password of role {{role}}.",
-                            this.passwordLogins == PasswordLogins.POSTGRESQL ? "access token" : "client secret", role)
-                    .mitigation("Log in with a fresh access token of the configured realm that carries the scope "
-                            + "ddc-database and has not expired, and ask the DBA to map its subject to the role.")
-                    .toString());
+            return refused(role, "access token", exception);
         }
+    }
+
+    /**
+     * @param clientId the client's ID, which is also the role it logs in as
+     * @param secret   the client's secret, which the gateway exchanges for the client's token
+     * @return the token to send to the database and when its session ends, or why the gateway refuses the login
+     */
+    public TokenAdmission admitClientSecret(final String clientId, final String secret) {
+        try {
+            return exchanged(clientId, secret, this.credentials.tokenFor(clientId, secret));
+        } catch (final TokenRefusedException exception) {
+            return refused(clientId, "client secret", exception);
+        }
+    }
+
+    private TokenAdmission refused(final String role, final String kind, final TokenRefusedException exception) {
+        this.log.log(Level.INFO, "The gateway refused the token login of role {0}: {1}", role, exception.getMessage());
+        return new TokenAdmission.Refused(ErrorMessage.error("E-GW-34")
+                .message("The gateway refused the {{kind}} given as the password of role {{role}}.", kind, role)
+                .mitigation("Log in with a fresh access token of the configured realm that carries the scope "
+                        + "ddc-database and has not expired, and ask the DBA to map its subject to the role.")
+                .toString());
     }
 
     // [impl -> dsn~gateway-ends-token-sessions~1]

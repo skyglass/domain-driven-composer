@@ -149,7 +149,12 @@
 * Added `io.swagger.core.v3:swagger-models-jakarta:2.2.55`
 * Added `org.antlr:antlr4-runtime:4.13.2`
 * Added `org.springdoc:springdoc-openapi-starter-common:3.1.1`
+* Added `org.eclipse.jetty:jetty-http:12.1.14`
+* Added `org.eclipse.jetty.websocket:jetty-websocket-jetty-api:12.1.14`
+* Added `org.eclipse.jetty.websocket:jetty-websocket-jetty-server:12.1.14`
 * Added `org.springframework.vault:spring-vault-core:4.1.2`
+* Added `tools.jackson.core:jackson-core:3.1.7`
+* Added `tools.jackson.core:jackson-databind:3.1.7`
 
 #### Runtime Dependency Updates
 

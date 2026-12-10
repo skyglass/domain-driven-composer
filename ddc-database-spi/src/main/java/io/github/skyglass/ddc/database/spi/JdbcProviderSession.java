@@ -7,6 +7,10 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -18,9 +22,16 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class JdbcProviderSession implements ProviderSession {
     private static final int FETCH_SIZE = 1_000;
+    /** The SQLSTATE of a statement that cannot run inside a transaction block, such as {@code CREATE DATABASE}. */
+    private static final String ONLY_OUTSIDE_A_TRANSACTION = "25001";
+    private static final RowsEnd NOTHING_TO_END = rows -> {
+        // rows outside an implicit transaction end with their statement
+    };
     private final Connection connection;
     private final Runnable afterClose;
     private final AtomicReference<Statement> running = new AtomicReference<>();
+    private boolean implicit;
+    private Rows streaming;
 
     /** @param connection the session's connection, opened with the client's own login */
     public JdbcProviderSession(final Connection connection) {
@@ -40,22 +51,113 @@ public final class JdbcProviderSession implements ProviderSession {
 
     @Override
     public StatementResult execute(final String sql) throws ProviderException {
-        final Statement statement = attempt(this.connection::createStatement);
+        try {
+            return implicitly(inTransaction -> run(sql, inTransaction));
+        } catch (final SQLException exception) {
+            throw refused(exception);
+        }
+    }
+
+    private StatementResult run(final String sql, final boolean inTransaction) throws SQLException {
+        final Statement statement = this.connection.createStatement();
         try {
             statement.setFetchSize(FETCH_SIZE);
             this.running.set(statement);
             final boolean rows = statement.execute(sql);
-            return result(statement, rows);
+            return result(statement, rows, inTransaction);
         } catch (final SQLException exception) {
             closeQuietly(statement);
-            throw refused(exception);
+            throw exception;
         } finally {
             this.running.compareAndSet(statement, null);
         }
     }
 
+    /**
+     * Runs a statement of an autocommit session in an implicit transaction, so that the driver reads its rows with a
+     * cursor, chunk by chunk, instead of keeping the whole result in memory. The transaction commits once the rows end
+     * or are closed, or at once for an update count; a statement that only runs outside a transaction block runs again
+     * in autocommit.
+     */
+    // [impl -> dsn~autocommit-results-stream-with-a-cursor~1]
+    private StatementResult implicitly(final Run run) throws SQLException {
+        final boolean inTransaction = beginImplicit();
+        try {
+            return run.run(inTransaction);
+        } catch (final SQLException exception) {
+            if (!inTransaction) {
+                throw exception;
+            }
+            finishImplicit(false);
+            if (!ONLY_OUTSIDE_A_TRANSACTION.equals(exception.getSQLState())) {
+                throw exception;
+            }
+            return run.run(false);
+        }
+    }
+
+    private boolean beginImplicit() throws SQLException {
+        endImplicit();
+        if (!this.connection.getAutoCommit()) {
+            return false;
+        }
+        this.connection.setAutoCommit(false);
+        this.implicit = true;
+        return true;
+    }
+
+    /** Keeps the rest of open rows in memory, as autocommit would have, and commits the implicit transaction. */
+    private void endImplicit() throws SQLException {
+        if (!this.implicit) {
+            return;
+        }
+        final Rows open = this.streaming;
+        this.streaming = null;
+        if (open != null) {
+            open.keepTheRest();
+        }
+        finishImplicit(true);
+    }
+
+    private void finishImplicit(final boolean commit) throws SQLException {
+        this.implicit = false;
+        this.streaming = null;
+        try {
+            if (commit) {
+                this.connection.commit();
+            } else {
+                this.connection.rollback();
+            }
+        } finally {
+            this.connection.setAutoCommit(true);
+        }
+    }
+
+    private void rowsEnded(final Rows rows) throws SQLException {
+        if (this.implicit && this.streaming == rows) {
+            finishImplicit(true);
+        }
+    }
+
+    private StatementResult rows(final Statement owner, final ResultSet results, final boolean inTransaction)
+            throws SQLException {
+        final Rows rows = new Rows(owner, results, inTransaction ? this::rowsEnded : NOTHING_TO_END);
+        if (inTransaction) {
+            this.streaming = rows;
+        }
+        return new StatementResult.Rows(rows);
+    }
+
+    private StatementResult updated(final long count, final boolean inTransaction) throws SQLException {
+        if (inTransaction) {
+            finishImplicit(true);
+        }
+        return new StatementResult.UpdateCount(Math.max(count, 0));
+    }
+
     @Override
     public long[] executeBatch(final List<String> statements) throws ProviderException {
+        attemptRun(this::endImplicit);
         try (Statement statement = this.connection.createStatement()) {
             this.running.set(statement);
             for (final String sql : statements) {
@@ -72,6 +174,7 @@ public final class JdbcProviderSession implements ProviderSession {
     @Override
     public PreparedStatement prepare(final String sql) throws ProviderException {
         final java.sql.PreparedStatement prepared = attempt(() -> this.connection.prepareStatement(sql));
+        attemptRun(() -> prepared.setFetchSize(FETCH_SIZE));
         return new Prepared(prepared);
     }
 
@@ -92,7 +195,7 @@ public final class JdbcProviderSession implements ProviderSession {
                     metadata.getPrimaryKeys(catalog, schema, table);
                 case MetadataQuery.Types() -> metadata.getTypeInfo();
             };
-            return new Rows(rows.getStatement(), rows);
+            return new Rows(rows.getStatement(), rows, NOTHING_TO_END);
         } catch (final SQLException exception) {
             throw refused(exception);
         }
@@ -101,7 +204,27 @@ public final class JdbcProviderSession implements ProviderSession {
     @Override
     public void setAutocommit(final boolean autocommit) throws ProviderException {
         try {
+            endImplicit();
             this.connection.setAutoCommit(autocommit);
+        } catch (final SQLException exception) {
+            throw refused(exception);
+        }
+    }
+
+    @Override
+    public String currentSchema() throws ProviderException {
+        try {
+            return this.connection.getSchema();
+        } catch (final SQLException exception) {
+            throw refused(exception);
+        }
+    }
+
+    @Override
+    public void setCurrentSchema(final String schema) throws ProviderException {
+        try {
+            endImplicit();
+            this.connection.setSchema(schema);
         } catch (final SQLException exception) {
             throw refused(exception);
         }
@@ -110,6 +233,7 @@ public final class JdbcProviderSession implements ProviderSession {
     @Override
     public void commit() throws ProviderException {
         try {
+            endImplicit();
             this.connection.commit();
         } catch (final SQLException exception) {
             throw refused(exception);
@@ -119,6 +243,7 @@ public final class JdbcProviderSession implements ProviderSession {
     @Override
     public void rollback() throws ProviderException {
         try {
+            endImplicit();
             this.connection.rollback();
         } catch (final SQLException exception) {
             throw refused(exception);
@@ -140,6 +265,13 @@ public final class JdbcProviderSession implements ProviderSession {
     @Override
     public void close() {
         try {
+            if (this.implicit) {
+                finishImplicit(true);
+            }
+        } catch (final SQLException _) {
+            // the connection closes anyway
+        }
+        try {
             this.connection.close();
         } catch (final SQLException _) {
             // the database closed it already
@@ -156,18 +288,27 @@ public final class JdbcProviderSession implements ProviderSession {
         return new ProviderException(exception.getSQLState(), exception.getMessage(), exception);
     }
 
-    private StatementResult result(final Statement statement, final boolean rows) throws SQLException {
+    private StatementResult result(final Statement statement, final boolean rows, final boolean inTransaction)
+            throws SQLException {
         if (rows) {
-            return new StatementResult.Rows(new Rows(statement, statement.getResultSet()));
+            return rows(statement, statement.getResultSet(), inTransaction);
         }
-        final long count = Math.max(statement.getLargeUpdateCount(), 0);
+        final long count = statement.getLargeUpdateCount();
         statement.close();
-        return new StatementResult.UpdateCount(count);
+        return updated(count, inTransaction);
     }
 
     private static <T> T attempt(final SqlCall<T> call) throws ProviderException {
         try {
             return call.call();
+        } catch (final SQLException exception) {
+            throw refused(exception);
+        }
+    }
+
+    private static void attemptRun(final SqlRun call) throws ProviderException {
+        try {
+            call.run();
         } catch (final SQLException exception) {
             throw refused(exception);
         }
@@ -186,6 +327,21 @@ public final class JdbcProviderSession implements ProviderSession {
         T call() throws SQLException;
     }
 
+    @FunctionalInterface
+    private interface SqlRun {
+        void run() throws SQLException;
+    }
+
+    @FunctionalInterface
+    private interface Run {
+        StatementResult run(boolean inTransaction) throws SQLException;
+    }
+
+    @FunctionalInterface
+    private interface RowsEnd {
+        void ended(Rows rows) throws SQLException;
+    }
+
     private final class Prepared implements PreparedStatement {
         private final java.sql.PreparedStatement statement;
 
@@ -196,11 +352,20 @@ public final class JdbcProviderSession implements ProviderSession {
         @Override
         public StatementResult execute(final List<Object> parameters) throws ProviderException {
             try {
-                bind(parameters);
-                JdbcProviderSession.this.running.set(this.statement);
-                return result(this.statement.execute());
+                return implicitly(inTransaction -> run(parameters, inTransaction));
             } catch (final SQLException exception) {
                 throw refused(exception);
+            }
+        }
+
+        private StatementResult run(final List<Object> parameters, final boolean inTransaction) throws SQLException {
+            try {
+                bind(parameters);
+                JdbcProviderSession.this.running.set(this.statement);
+                if (this.statement.execute()) {
+                    return rows(null, this.statement.getResultSet(), inTransaction);
+                }
+                return updated(this.statement.getLargeUpdateCount(), inTransaction);
             } finally {
                 JdbcProviderSession.this.running.compareAndSet(this.statement, null);
             }
@@ -209,6 +374,7 @@ public final class JdbcProviderSession implements ProviderSession {
         @Override
         public long[] executeBatch(final List<List<Object>> parameterSets) throws ProviderException {
             try {
+                endImplicit();
                 for (final List<Object> parameters : parameterSets) {
                     bind(parameters);
                     this.statement.addBatch();
@@ -231,14 +397,6 @@ public final class JdbcProviderSession implements ProviderSession {
             }
         }
 
-        /** @return its rows, which keep the statement open for reuse, or its update count */
-        private StatementResult result(final boolean rows) throws SQLException {
-            if (rows) {
-                return new StatementResult.Rows(new Rows(null, this.statement.getResultSet()));
-            }
-            return new StatementResult.UpdateCount(Math.max(this.statement.getLargeUpdateCount(), 0));
-        }
-
         private void bind(final List<Object> parameters) throws SQLException {
             for (int index = 0; index < parameters.size(); index++) {
                 this.statement.setObject(index + 1, parameters.get(index));
@@ -251,12 +409,51 @@ public final class JdbcProviderSession implements ProviderSession {
         private final Statement owner;
         private final ResultSet results;
         private final List<ResultColumn> columns;
+        private final RowsEnd end;
         private boolean exhausted;
+        private java.util.ArrayDeque<List<Object>> kept;
 
-        Rows(final Statement owner, final ResultSet results) throws SQLException {
+        Rows(final Statement owner, final ResultSet results, final RowsEnd end) throws SQLException {
             this.owner = owner;
             this.results = results;
+            this.end = end;
             this.columns = columns(results.getMetaData());
+        }
+
+        /** Reads the remaining rows into memory, before the implicit transaction that streams them commits. */
+        void keepTheRest() throws SQLException {
+            final java.util.ArrayDeque<List<Object>> rest = new java.util.ArrayDeque<>();
+            while (!this.exhausted) {
+                if (this.results.next()) {
+                    rest.add(row());
+                } else {
+                    this.exhausted = true;
+                }
+            }
+            this.kept = rest;
+        }
+
+        private java.util.Optional<List<Object>> next() throws SQLException {
+            if (this.kept != null) {
+                return java.util.Optional.ofNullable(this.kept.poll());
+            }
+            if (this.exhausted) {
+                return java.util.Optional.empty();
+            }
+            if (!this.results.next()) {
+                this.exhausted = true;
+                this.end.ended(this);
+                return java.util.Optional.empty();
+            }
+            return java.util.Optional.of(row());
+        }
+
+        private List<Object> row() throws SQLException {
+            final List<Object> row = new ArrayList<>(this.columns.size());
+            for (int column = 1; column <= this.columns.size(); column++) {
+                row.add(value(column));
+            }
+            return row;
         }
 
         @Override
@@ -264,20 +461,27 @@ public final class JdbcProviderSession implements ProviderSession {
             return this.columns;
         }
 
+        /** @return the column's value, a date or time as its {@code java.time} type, as every provider answers it */
+        private Object value(final int column) throws SQLException {
+            return switch (this.columns.get(column - 1).type()) {
+                case "DATE" -> this.results.getObject(column, LocalDate.class);
+                case "TIME" -> this.results.getObject(column, LocalTime.class);
+                case "TIMESTAMP" -> this.results.getObject(column, LocalDateTime.class);
+                case "TIMESTAMP_WITH_TIMEZONE" -> this.results.getObject(column, OffsetDateTime.class);
+                default -> this.results.getObject(column);
+            };
+        }
+
         @Override
         public List<List<Object>> fetch(final int maximum) throws ProviderException {
             final List<List<Object>> chunk = new ArrayList<>();
             try {
-                while (!this.exhausted && chunk.size() < maximum) {
-                    if (!this.results.next()) {
-                        this.exhausted = true;
+                while (chunk.size() < maximum) {
+                    final java.util.Optional<List<Object>> row = next();
+                    if (row.isEmpty()) {
                         break;
                     }
-                    final List<Object> row = new ArrayList<>(this.columns.size());
-                    for (int column = 1; column <= this.columns.size(); column++) {
-                        row.add(this.results.getObject(column));
-                    }
-                    chunk.add(row);
+                    chunk.add(row.get());
                 }
                 return chunk;
             } catch (final SQLException exception) {
@@ -292,6 +496,7 @@ public final class JdbcProviderSession implements ProviderSession {
                 if (this.owner != null) {
                     this.owner.close();
                 }
+                this.end.ended(this);
             } catch (final SQLException exception) {
                 throw refused(exception);
             }
@@ -307,11 +512,11 @@ public final class JdbcProviderSession implements ProviderSession {
             return List.copyOf(columns);
         }
 
-        private static JDBCType type(final int code) {
+        private static String type(final int code) {
             try {
-                return JDBCType.valueOf(code);
+                return JDBCType.valueOf(code).getName();
             } catch (final IllegalArgumentException _) {
-                return JDBCType.OTHER;
+                return JDBCType.OTHER.getName();
             }
         }
     }

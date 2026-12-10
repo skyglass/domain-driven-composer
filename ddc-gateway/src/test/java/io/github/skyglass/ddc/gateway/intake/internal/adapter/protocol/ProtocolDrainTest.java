@@ -34,7 +34,7 @@ class ProtocolDrainTest {
     // [utest -> dsn~postgresql-protocol-entry-point~1]
     void stopsAcceptingAndCallsBackOnTheConnectorsThreadOnceTheSessionsEnded() {
         when(this.connector.threads()).thenReturn(Runnable::run);
-        final SessionLease idle = this.keeper.lease();
+        final SessionLease idle = this.keeper.lease("postgresql");
         idle.end().thenRun(idle::close);
         this.drain.start();
         final CompletableFuture<Void> stopped = new CompletableFuture<>();
@@ -49,7 +49,7 @@ class ProtocolDrainTest {
         when(this.connector.threads()).thenReturn(task -> {
             throw new RejectedExecutionException("stopped");
         });
-        final SessionLease working = this.keeper.lease();
+        final SessionLease working = this.keeper.lease("postgresql");
         working.inTransaction(true);
         working.end().thenRun(working::close);
         final CompletableFuture<Void> stopped = new CompletableFuture<>();
@@ -60,7 +60,7 @@ class ProtocolDrainTest {
 
     @Test
     void waitsSynchronouslyWhenStoppedWithoutACallback() {
-        final SessionLease working = this.keeper.lease();
+        final SessionLease working = this.keeper.lease("postgresql");
         working.inTransaction(true);
         this.drain.stop();
         verify(this.connector).stopAccepting();
@@ -70,7 +70,7 @@ class ProtocolDrainTest {
 
     @Test
     void givesUpWaitingWhenInterrupted() {
-        final SessionLease working = this.keeper.lease();
+        final SessionLease working = this.keeper.lease("postgresql");
         working.inTransaction(true);
         this.keeper.drain();
         Thread.currentThread().interrupt();
