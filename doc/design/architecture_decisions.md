@@ -2698,7 +2698,8 @@ Covers:
 
 The workflows (maintainer, 2026-12-07, the same set as the reference path): `ci-build.yml` builds and
 tests on JDK 25 with Grype, the trace, copy-paste detection, and the coverage gate, builds on JDK 27, and lints the
-workflows with zizmor; it stays disabled. `daily-ci.yml` enables it and starts it on `main` once a day, with the
+workflows with zizmor; it stays disabled, and its only trigger is `workflow_dispatch`, so a push or merge to `main`
+starts no build even in the hours it is enabled (maintainer, 2026-12-10). `daily-ci.yml` enables it and starts it on `main` once a day, with the
 `Slow` tests; `daily-ci-result.yml` reports the result and disables it again. `release.yml` attaches the gateway jar to
 a release, started by hand only; `dependencies_check.yml` scans the dependencies weekly; `broken_links_checker.yml`
 checks the Markdown links weekly. The generated and release files are kept by `scripts/project-files.py` (ADR-3).
