@@ -49,6 +49,7 @@ Journal every committed transaction of a replicable schema on the reference and 
 
 ## Tasks
 
+- [ ] Run the applier's DDL with a `lock_timeout` and retry it, so that an open client result never stops the log (ADR-187).
 - [ ] Start the shared PostgreSQL container with `-c wal_level=logical`, which needs a restart and so cannot be set by
       a test; with the first test that changes the shared PostgreSQL's system settings (`ALTER SYSTEM`, a reload), add
       the Failsafe group `DatabaseSystemSettings`: its tests run last, in one JVM, on the same container, and restore

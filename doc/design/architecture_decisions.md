@@ -2015,6 +2015,23 @@ DATABASE`) runs again in autocommit; the next statement, transaction command, or
 open rows in memory, as autocommit would have, and commits. The client sees autocommit unchanged (quality goal review,
 goal 2, maintainer, 2026-12-10: "confirm all in OS-1").
 
+The transaction log is not affected: the applier of batches (ADR-142, ADR-149, ADR-180) and replay run their own
+explicit transactions, so the implicit one never starts there; a client's autocommit write is still one database
+transaction per statement, so a captured schema (ADR-160) sees the same transaction boundaries; and the session's
+routing reads the client's own autocommit, never the connection's. What changes is that an open result now holds a
+transaction open while the client reads (maintainer, 2026-12-11):
+
+* **DDL waits for it:** the read lock of an open result does not block inserts and updates, so a batch applies as
+  before, but `ALTER TABLE`, `DROP`, and `TRUNCATE` on that table wait until the result ends. The applier therefore
+  runs DDL with a `lock_timeout` and retries it, so that a slow reader delays one statement and never stops the log
+  (`replicate-a-replicable-schema-to-a-subscriber-database`, `buffer-asynchronous-writes-of-a-schema-in-the-gateway`).
+* **An idle cursor is bounded:** an implicit cursor that stays unread longer than a configured time reads the rest of
+  its result into memory, up to a configured number of bytes, and commits; above that, its session gets an error with
+  an error code and a mitigation (`connect-with-the-jdbc-driver`).
+* **The DBA's timeouts count it:** the session waits "idle in transaction" while the client reads, so
+  `idle_in_transaction_session_timeout` ends a client that pauses longer between chunks, and a long read holds back
+  VACUUM; the user guide says so (`connect-with-the-jdbc-driver`).
+
 Status: draft
 
 Covers:
