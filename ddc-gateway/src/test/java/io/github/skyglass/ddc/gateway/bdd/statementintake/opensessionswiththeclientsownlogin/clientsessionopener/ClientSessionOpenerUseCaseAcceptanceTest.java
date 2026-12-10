@@ -15,6 +15,7 @@ import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import io.github.skyglass.ddc.gateway.TestProtocolConnector;
 import io.github.skyglass.ddc.gateway.bdd.statementintake.TellerDatabase;
+import io.github.skyglass.ddc.gateway.bdd.statementintake.TellerSteps;
 import io.github.skyglass.ddc.gateway.intake.application.service.ClientSessionOpenerUseCase;
 
 /**
@@ -24,31 +25,21 @@ import io.github.skyglass.ddc.gateway.intake.application.service.ClientSessionOp
 public class ClientSessionOpenerUseCaseAcceptanceTest {
     private static final String REWIND_BANK = "rewind-bank";
 
-    private final TellerDatabase teller = new TellerDatabase();
+    private final TellerDatabase teller;
     private final ClientSessionOpenerUseCase opener;
     private Connection session;
     private SQLException refusal;
-    private boolean created;
 
-    ClientSessionOpenerUseCaseAcceptanceTest(final ClientSessionOpenerUseCase opener) {
+    ClientSessionOpenerUseCaseAcceptanceTest(final ClientSessionOpenerUseCase opener, final TellerSteps teller) {
         this.opener = opener;
+        this.teller = teller.teller();
     }
 
-    @After
-    public void dropTheTellersRole() throws SQLException {
+    @After(order = 1)
+    public void closeTheSession() throws SQLException {
         if (this.session != null) {
             this.session.close();
         }
-        if (this.created) {
-            this.teller.dropAll();
-        }
-    }
-
-    @Given("the DBA created role {string} with a password")
-    public void theDbaCreatedTheTellersRole(final String role) {
-        assertThat(role).isEqualTo(TellerDatabase.ROLE);
-        this.created = true;
-        this.teller.createRole();
     }
 
     @Given("reference {string} names a host that the database's certificate does not name")

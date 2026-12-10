@@ -33,6 +33,7 @@ import io.github.skyglass.ddc.database.spi.ClientSessionFacts;
 import io.github.skyglass.ddc.database.spi.GatewayAnswer;
 import io.github.skyglass.ddc.database.spi.ProtocolSession;
 import io.github.skyglass.ddc.database.spi.ReferenceEndpoint;
+import io.github.skyglass.ddc.database.spi.SessionLease;
 import io.github.skyglass.ddc.database.spi.TokenAdmission;
 import io.github.skyglass.ddc.identity.spi.AccessToken;
 
@@ -50,6 +51,7 @@ class PostgresqlWireProtocolServerTest {
     private final GatewayStatements gatewayStatements = new GatewayStatements();
     private TokenAdmission tokenAdmission = new TokenAdmission.Refused("E-SPI-1: no token logins");
     private final List<String> tokenLogins = new CopyOnWriteArrayList<>();
+    private SessionLease lease = SessionLease.unbounded();
 
     @BeforeEach
     void start() throws IOException {
@@ -221,6 +223,39 @@ class PostgresqlWireProtocolServerTest {
         assertThat(this.database.received()).contains("p bearer unmapped", "p 1");
         assertThat(this.tokenLogins).contains("refused");
         assertThat(sessionEnd).isCancelled();
+    }
+
+    // [utest -> dsn~postgresql-protocol-entry-point~1]
+    @Test
+    void refusesASessionTheGatewayDoesNotLeaseBeforeItConnectsToTheDatabase() throws IOException {
+        final RecordingLease refused = new RecordingLease(
+                Optional.of(new GatewayAnswer.Refused("53300", "E-GW-41: full")));
+        this.lease = refused;
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            assertThat(client.startupAnswer()).isEqualTo("E 53300 E-GW-41: full");
+        }
+        assertThat(this.database.received()).isEmpty();
+        assertThat(refused.closed).isDone();
+    }
+
+    // [utest -> dsn~postgresql-protocol-entry-point~1]
+    @Test
+    void tellsTheLeaseTheTransactionStatusAndEndsTheSessionWhenTheLeaseEndsIt() throws IOException {
+        final RecordingLease leased = new RecordingLease(Optional.empty());
+        this.lease = leased;
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            assertThat(client.login()).contains("Z");
+            client.query("BEGIN");
+            client.query("SELECT 1");
+            assertThat(leased.states).containsExactly(true);
+            client.query("COMMIT");
+            // the relay tells the lease right after the client has its ReadyForQuery
+            assertThat(leased.idle).succeedsWithin(Duration.ofSeconds(5));
+            assertThat(leased.states).containsExactly(true, false);
+            leased.end.complete(new GatewayAnswer.Refused("57P01", "E-GW-42: shutting down"));
+            assertThat(client.answersUntilEnd()).contains("E 57P01 E-GW-42: shutting down");
+        }
+        assertThat(leased.closed).succeedsWithin(Duration.ofSeconds(5));
     }
 
     // [utest -> dsn~database-certificate-at-the-gateway~1]
@@ -474,6 +509,42 @@ class PostgresqlWireProtocolServerTest {
         return body.toByteArray();
     }
 
+    /** A lease that records what the plugin tells it, and that the test ends. */
+    private static final class RecordingLease implements SessionLease {
+        private final Optional<GatewayAnswer.Refused> refusal;
+        private final CompletableFuture<GatewayAnswer.Refused> end = new CompletableFuture<>();
+        private final List<Boolean> states = new CopyOnWriteArrayList<>();
+        private final CompletableFuture<Void> closed = new CompletableFuture<>();
+        private final CompletableFuture<Void> idle = new CompletableFuture<>();
+
+        RecordingLease(final Optional<GatewayAnswer.Refused> refusal) {
+            this.refusal = refusal;
+        }
+
+        @Override
+        public Optional<GatewayAnswer.Refused> refusal() {
+            return this.refusal;
+        }
+
+        @Override
+        public CompletableFuture<GatewayAnswer.Refused> end() {
+            return this.end;
+        }
+
+        @Override
+        public void inTransaction(final boolean inTransaction) {
+            this.states.add(inTransaction);
+            if (!inTransaction) {
+                this.idle.complete(null);
+            }
+        }
+
+        @Override
+        public void close() {
+            this.closed.complete(null);
+        }
+    }
+
     /** The gateway's decisions in the tests: the reference {@code bank}, and refusals of writes to {@code transfers}. */
     private final class Session implements ProtocolSession {
         @Override
@@ -517,6 +588,11 @@ class PostgresqlWireProtocolServerTest {
         @Override
         public Optional<List<String>> describeGatewayStatement(final String statement) {
             return PostgresqlWireProtocolServerTest.this.gatewayStatements.describe(statement);
+        }
+
+        @Override
+        public SessionLease leaseSession() {
+            return PostgresqlWireProtocolServerTest.this.lease;
         }
 
         @Override

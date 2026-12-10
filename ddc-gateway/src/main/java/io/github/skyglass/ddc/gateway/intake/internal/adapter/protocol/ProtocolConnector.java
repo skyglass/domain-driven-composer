@@ -26,6 +26,7 @@ import io.github.skyglass.ddc.database.spi.ClientSessionAccess;
 import io.github.skyglass.ddc.database.spi.GatewayAnswer;
 import io.github.skyglass.ddc.database.spi.ProtocolSession;
 import io.github.skyglass.ddc.database.spi.ReferenceEndpoint;
+import io.github.skyglass.ddc.database.spi.SessionLease;
 import io.github.skyglass.ddc.database.spi.TokenAdmission;
 import io.github.skyglass.ddc.database.spi.TokenLogins;
 import io.github.skyglass.ddc.database.spi.WireProtocolServer;
@@ -34,6 +35,7 @@ import io.github.skyglass.ddc.gateway.SecretReference;
 import io.github.skyglass.ddc.gateway.SecretStore;
 import io.github.skyglass.ddc.gateway.intake.application.port.GatewayStatementParser;
 import io.github.skyglass.ddc.gateway.intake.application.service.ClientSessionOpenerUseCase;
+import io.github.skyglass.ddc.gateway.intake.application.service.ProtocolSessionKeeperUseCase;
 import io.github.skyglass.ddc.gateway.intake.application.service.SchemaDeclarerUseCase;
 import io.github.skyglass.ddc.gateway.intake.application.service.SchemaListerUseCase;
 import io.github.skyglass.ddc.gateway.intake.application.service.StatementForwarderUseCase;
@@ -45,42 +47,45 @@ import io.github.skyglass.ddc.gateway.intake.domain.ReferenceDatabase;
  * of the instance's Jetty server, beside its HTTP connector (ADR-57, ADR-75): the database's plugin reads each
  * connection's opening, the connector ends the client's TLS with the reference database's own certificate (ADR-161),
  * and the plugin serves the session with the gateway's decisions as its {@link ProtocolSession}. The sessions run on
- * the connector's own virtual threads, apart from Jetty's request limit. The connector exists when a key store is
- * configured; without one the instance serves only its HTTP API.
+ * the connector's own virtual threads, apart from Jetty's request limit, and the keeper leases each one up to the
+ * instance's session limit (ADR-181). The connector exists when a key store is configured; without one the instance
+ * serves only its HTTP API.
  */
 @PrimaryAdapter
 @Component
 @ConditionalOnProperty("ddc.gateway.protocol.keystore")
 class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
     static final String CONNECTOR = "ddc-protocol";
-    /** Two threads per session, one per direction, for up to 10,000 sessions, and the connector's own. */
-    static final int MAX_THREADS = 2 * 10_000 + 64;
+    /** The connector's own threads beside the two of each session: its acceptor, selector, and drain. */
+    static final int OWN_THREADS = 64;
 
     private final WireProtocolServer protocol;
     private final ClientSessionOpenerUseCase opener;
     private final StatementForwarderUseCase forwarder;
     private final ProtocolGatewayStatements gatewayStatements;
     private final TokenLogins tokenLogins;
+    private final ProtocolSessionKeeperUseCase keeper;
     private final SSLContext clientTls;
     private final SSLContext referenceTls;
     private final int configuredPort;
     private final Duration loginTimeout;
     private final Duration idleTimeout;
-    private final VirtualThreadPool threads = new VirtualThreadPool(MAX_THREADS);
+    private final VirtualThreadPool threads;
     private final AtomicReference<ServerConnector> serverConnector = new AtomicReference<>();
 
     @Autowired
     @SuppressWarnings("java:S107") // one setting each, as Spring injects them
     ProtocolConnector(final ClientSessionOpenerUseCase opener, final StatementForwarderUseCase forwarder,
             final GatewayStatementParser parser, final SchemaDeclarerUseCase declarer,
-            final SchemaListerUseCase lister, final TokenLogins tokenLogins, final SecretStore secrets, @Value("${ddc.gateway.database}") final String database,
+            final SchemaListerUseCase lister, final TokenLogins tokenLogins,
+            final ProtocolSessionKeeperUseCase keeper, final SecretStore secrets, @Value("${ddc.gateway.database}") final String database,
             @Value("${ddc.gateway.protocol.port:5432}") final int port,
             @Value("${ddc.gateway.protocol.keystore}") final String keystore,
             @Value("${ddc.gateway.protocol.keystore-password}") final String keystorePassword,
             @Value("${ddc.gateway.protocol.upstream-trust}") final String upstreamTrust,
             @Value("${ddc.gateway.protocol.login-timeout:10s}") final Duration loginTimeout,
             @Value("${ddc.gateway.protocol.idle-timeout:1h}") final Duration idleTimeout) {
-        this(opener, forwarder, new ProtocolGatewayStatements(parser, declarer, lister), tokenLogins, plugin(database, ServiceLoader.load(WireProtocolServer.class)),
+        this(opener, forwarder, new ProtocolGatewayStatements(parser, declarer, lister), tokenLogins, keeper, plugin(database, ServiceLoader.load(WireProtocolServer.class)),
                 ProtocolTls.server(secrets.read(SecretReference.parse(keystore)),
                         secrets.read(SecretReference.parse(keystorePassword))),
                 ProtocolTls.trusting(secrets.read(SecretReference.parse(upstreamTrust))), port,
@@ -90,12 +95,15 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
     @SuppressWarnings("java:S107")
     ProtocolConnector(final ClientSessionOpenerUseCase opener, final StatementForwarderUseCase forwarder,
             final ProtocolGatewayStatements gatewayStatements, final TokenLogins tokenLogins,
-            final WireProtocolServer protocol, final SSLContext clientTls, final SSLContext referenceTls,
+            final ProtocolSessionKeeperUseCase keeper, final WireProtocolServer protocol, final SSLContext clientTls, final SSLContext referenceTls,
             final int port, final Timeouts timeouts) {
         this.opener = opener;
         this.forwarder = forwarder;
         this.gatewayStatements = gatewayStatements;
         this.tokenLogins = tokenLogins;
+        this.keeper = keeper;
+        // two threads per session, one per direction
+        this.threads = new VirtualThreadPool(2 * keeper.rules().sessionLimit() + OWN_THREADS);
         this.protocol = protocol;
         this.clientTls = clientTls;
         this.referenceTls = referenceTls;
@@ -142,6 +150,17 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
         this.serverConnector.set(added);
     }
 
+    /**
+     * Stops accepting connections, while the open ones go on: Traefik's TCP health check then finds the port closed
+     * and sends new sessions to the other instances (ADR-133). Jetty opens the port again when it starts again.
+     */
+    void stopAccepting() {
+        final ServerConnector connector = this.serverConnector.get();
+        if (connector != null) {
+            connector.close();
+        }
+    }
+
     /** @return the port the connector listens on, also when it was configured as 0 */
     int port() {
         return this.serverConnector.get().getLocalPort();
@@ -186,6 +205,11 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
     public Optional<GatewayAnswer> gatewayStatement(final String statement, final String sessionSchema,
             final String reference, final ClientSessionAccess session) {
         return this.gatewayStatements.answer(statement, new ClientSession(reference, sessionSchema), session);
+    }
+
+    @Override
+    public SessionLease leaseSession() {
+        return this.keeper.lease();
     }
 
     @Override

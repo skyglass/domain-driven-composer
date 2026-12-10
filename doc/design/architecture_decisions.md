@@ -796,6 +796,18 @@ TLS. Traefik only picks an instance; the connector ends TLS itself (ADR-161). Ea
 `53300` and an error code; during the readiness drain it accepts no new connection, ends idle sessions at once with
 `57P01`, and gives a session in a transaction until `ddc.gateway.protocol.drain-timeout`.
 
+Settings, each with its default:
+
+* `ddc.gateway.protocol.max-sessions` 10,000 per instance; every session holds one database connection, so the DBA
+  sizes it with the database's `max_connections`, which refuses beyond its own limit with the same `53300`;
+* `ddc.gateway.protocol.drain-timeout` 20 s, so the 10 s readiness drain and the protocol drain, which run at the same
+  time, fit Kubernetes' default grace period of 30 s; a longer timeout needs a longer
+  `spring.lifecycle.timeout-per-shutdown-phase` and grace period.
+
+The plugin leases each session before it connects to the database (`SessionLease`), tells the lease whether the session
+is in a transaction from PostgreSQL's `ReadyForQuery`, and ends the session when the lease ends it. The rules are the
+domain class `ProtocolSessions` (`dom~protocol-sessions~1`).
+
 Rationale:
 
 The gateway must read each login and each statement, so TLS cannot end at Traefik, whose HTTP router also cannot carry
@@ -809,10 +821,12 @@ Considered alternatives:
    channel binding (ADR-161), and Traefik cannot read PostgreSQL's `SSLRequest`.
 2. A drain that waits for every session: a rolling restart would never finish with connection pools.
 
-Status: proposed
+Status: draft
 
 Covers:
 - `dsn~wire-protocol-through-plugin~1`
+
+Needs: impl, utest
 
 #### ADR-79: The PostgreSQL plugin targets PostgreSQL 18 and is pinned by study tests
 `dsn~postgresql-18-target~1`

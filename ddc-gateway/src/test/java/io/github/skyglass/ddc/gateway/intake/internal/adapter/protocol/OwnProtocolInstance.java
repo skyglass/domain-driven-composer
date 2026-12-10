@@ -1,0 +1,100 @@
+package io.github.skyglass.ddc.gateway.intake.internal.adapter.protocol;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.time.Duration;
+import java.util.Base64;
+import java.util.ServiceLoader;
+import java.util.concurrent.CompletableFuture;
+
+import javax.net.ssl.SSLContext;
+
+import org.eclipse.jetty.server.Server;
+import org.springframework.context.ApplicationContext;
+
+import io.github.skyglass.ddc.database.spi.TokenLogins;
+import io.github.skyglass.ddc.database.spi.WireProtocolServer;
+import io.github.skyglass.ddc.gateway.Secret;
+import io.github.skyglass.ddc.gateway.intake.application.port.GatewayStatementParser;
+import io.github.skyglass.ddc.gateway.intake.application.service.ClientSessionOpenerUseCase;
+import io.github.skyglass.ddc.gateway.intake.application.service.ProtocolSessionKeeperUseCase;
+import io.github.skyglass.ddc.gateway.intake.application.service.SchemaDeclarerUseCase;
+import io.github.skyglass.ddc.gateway.intake.application.service.SchemaListerUseCase;
+import io.github.skyglass.ddc.gateway.intake.application.service.StatementForwarderUseCase;
+import io.github.skyglass.ddc.testsupport.TestCertificateAuthority;
+
+/**
+ * A protocol instance of a scenario's own, on a free port beside the shared application: the real connector, the
+ * PostgreSQL plugin, and the application's use cases, with a keeper of the scenario's session limit and drain timeout,
+ * so that a scenario can fill it and drain it without touching the shared connector.
+ */
+public final class OwnProtocolInstance implements AutoCloseable {
+    private static final TestCertificateAuthority AUTHORITY = TestCertificateAuthority.shared();
+
+    private final Server server = new Server();
+    private final ProtocolConnector connector;
+    private final ProtocolDrain drain;
+    private final int port;
+
+    /**
+     * @param application the shared application, whose use cases the instance uses
+     * @param keeper      the instance's own keeper
+     */
+    public OwnProtocolInstance(final ApplicationContext application, final ProtocolSessionKeeperUseCase keeper) {
+        final SSLContext clientTls = ProtocolTls.server(Secret.of(base64Keystore()),
+                Secret.of(AUTHORITY.keystorePassword()));
+        final SSLContext referenceTls = ProtocolTls.trusting(Secret.of(caCertificate()));
+        this.connector = new ProtocolConnector(application.getBean(ClientSessionOpenerUseCase.class),
+                application.getBean(StatementForwarderUseCase.class),
+                new ProtocolGatewayStatements(application.getBean(GatewayStatementParser.class),
+                        application.getBean(SchemaDeclarerUseCase.class),
+                        application.getBean(SchemaListerUseCase.class)),
+                application.getBean(TokenLogins.class), keeper,
+                ProtocolConnector.plugin("postgresql", ServiceLoader.load(WireProtocolServer.class)), clientTls,
+                referenceTls, 0, new ProtocolConnector.Timeouts(Duration.ofSeconds(10), Duration.ofMinutes(5)));
+        this.connector.customize(this.server);
+        this.drain = new ProtocolDrain(this.connector, keeper);
+        try {
+            this.server.start();
+        } catch (final Exception exception) {
+            throw new IllegalStateException("The scenario's own protocol instance did not start.", exception);
+        }
+        this.drain.start();
+        // Jetty forgets the port when the drain closes it
+        this.port = this.connector.port();
+    }
+
+    /** @return the port the instance started on, also after the drain closed it */
+    public int port() {
+        return this.port;
+    }
+
+    /** @return completes when the drain that this starts is done, as Spring's shutdown would wait for it */
+    public CompletableFuture<Void> drain() {
+        final CompletableFuture<Void> done = new CompletableFuture<>();
+        this.drain.stop(() -> done.complete(null));
+        return done;
+    }
+
+    @Override
+    public void close() throws Exception {
+        this.server.stop();
+    }
+
+    private static String base64Keystore() {
+        try {
+            return Base64.getMimeEncoder().encodeToString(Files.readAllBytes(AUTHORITY.serverKeystore()));
+        } catch (final IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+
+    private static String caCertificate() {
+        try {
+            return Files.readString(AUTHORITY.caCertificate());
+        } catch (final IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+}

@@ -114,6 +114,17 @@ public final class TellerDatabase {
     }
 
     /**
+     * @param port     the port of a protocol instance of the scenario's own
+     * @param database the database the login names, a reference's name
+     * @return the teller's connection through that instance
+     * @throws SQLException if the instance or the database refuses the login
+     */
+    public Connection throughPort(final int port, final String database) throws SQLException {
+        return DriverManager.getConnection(TestProtocolConnector.jdbcUrl(port, database, ""), login(ROLE,
+                this.password));
+    }
+
+    /**
      * Runs a statement through the gateway as the DBA, the shared container's superuser, such as a gateway statement
      * that declares a schema the DBA owns.
      *

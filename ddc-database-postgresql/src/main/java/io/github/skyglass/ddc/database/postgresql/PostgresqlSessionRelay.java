@@ -17,6 +17,7 @@ import io.github.skyglass.ddc.database.spi.ClientSessionFacts;
 import io.github.skyglass.ddc.database.spi.GatewayAnswer;
 import io.github.skyglass.ddc.database.spi.ProtocolSession;
 import io.github.skyglass.ddc.database.spi.ProtocolStreams;
+import io.github.skyglass.ddc.database.spi.SessionLease;
 import io.github.skyglass.ddc.errors.ErrorMessage;
 
 /**
@@ -50,6 +51,9 @@ final class PostgresqlSessionRelay {
     private final ProtocolStreams database;
     private final ProtocolSession session;
     private final String reference;
+    private final SessionLease lease;
+    /** Whether the lease was last told the session is idle; the two directions race, so this is a hint only. */
+    private volatile boolean reportedIdle = true;
     private final ConcurrentLinkedDeque<Expected> expected = new ConcurrentLinkedDeque<>();
     private volatile String schema;
     private volatile boolean closed;
@@ -99,7 +103,8 @@ final class PostgresqlSessionRelay {
     }
 
     PostgresqlSessionRelay(final ProtocolStreams client, final ProtocolStreams database, final ProtocolSession session,
-            final String reference, final String schema) {
+            final String reference, final String schema, final SessionLease lease) {
+        this.lease = lease;
         this.client = client;
         this.database = database;
         this.session = session;
@@ -132,6 +137,7 @@ final class PostgresqlSessionRelay {
     private void relayRequests() throws IOException {
         while (true) {
             final PostgresqlMessage message = PostgresqlMessage.read(this.client.input());
+            working();
             switch (message.type()) {
                 case 'Q' -> query(message);
                 case 'P' -> parse(message);
@@ -494,6 +500,28 @@ final class PostgresqlSessionRelay {
             this.heldReady = message;
         } else {
             message.write(this.client.output());
+            idleIfDone();
+        }
+    }
+
+    /** Tells the lease that the session works, from the client's request on. */
+    private void working() {
+        if (this.reportedIdle) {
+            this.reportedIdle = false;
+            this.lease.inTransaction(true);
+        }
+    }
+
+    /**
+     * Tells the lease that the session is idle once the client has its {@code ReadyForQuery} outside a transaction
+     * and nothing else is pending. A statement the client sends at that very moment may still be ended by a drain,
+     * as PostgreSQL's own fast shutdown ends it.
+     */
+    private void idleIfDone() {
+        if (this.transactionStatus == IDLE && this.expected.isEmpty() && this.heldReady == null
+                && !this.reportedIdle) {
+            this.reportedIdle = true;
+            this.lease.inTransaction(false);
         }
     }
 
@@ -509,6 +537,7 @@ final class PostgresqlSessionRelay {
                 this.transactionStatus = message.transactionStatus();
                 query.completion.complete(query);
                 query.done.complete(query);
+                idleIfDone();
             }
             default -> message.write(this.client.output());
         }

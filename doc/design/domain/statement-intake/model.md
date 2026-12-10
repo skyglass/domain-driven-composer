@@ -38,9 +38,9 @@ See the [glossary](glossary.md) for every term and the [entity model](entity_mod
 | GatewayAnswer | `io.github.skyglass.ddc.database.spi.GatewayAnswer` | IMPLEMENTED | completed, rows, refused |
 | ClientSessionAccess | `io.github.skyglass.ddc.database.spi.ClientSessionAccess` | IMPLEMENTED | facts, create schema |
 | SchemaMode | `io.github.skyglass.ddc.gateway.intake.domain.SchemaMode` | IMPLEMENTED | PASS_THROUGH, BUFFERED, REPLICABLE |
-| ProtocolSessions | `io.github.skyglass.ddc.gateway.intake.domain.ProtocolSessions` | PLANNED | session limit, open sessions, drain deadline |
-| ProtocolSessionKeeper | `io.github.skyglass.ddc.gateway.intake.application.service.ProtocolSessionKeeperUseCase` | PLANNED | admit, drain |
-| SessionLease | `io.github.skyglass.ddc.database.spi.SessionLease` | PLANNED | end, in transaction, close |
+| ProtocolSessions | `io.github.skyglass.ddc.gateway.intake.domain.ProtocolSessions` | IMPLEMENTED | open sessions and drain start, held by the keeper |
+| ProtocolSessionKeeper | `io.github.skyglass.ddc.gateway.intake.application.service.ProtocolSessionKeeperUseCase` | IMPLEMENTED | lease, drain, end due, resume |
+| SessionLease | `io.github.skyglass.ddc.database.spi.SessionLease` | IMPLEMENTED | refusal, end, in transaction, close |
 | Route | `io.github.skyglass.ddc.gateway.intake.domain.Route` | IMPLEMENTED | PASS_THROUGH, BUFFER, REPLICATE, REFUSE |
 | RouteDecision | `io.github.skyglass.ddc.gateway.intake.domain.RouteDecision` | IMPLEMENTED | route, reference, refusal |
 | StatementRouteResolver | `io.github.skyglass.ddc.gateway.intake.application.service.StatementRouteResolverUseCase` | IMPLEMENTED | resolve |

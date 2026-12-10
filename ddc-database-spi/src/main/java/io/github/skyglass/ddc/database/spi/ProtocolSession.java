@@ -73,4 +73,13 @@ public interface ProtocolSession {
                 .mitigation("Log in with the role's database password, or ask the operator to configure the identity provider.")
                 .toString());
     }
+
+    /**
+     * Leases the session before the plugin connects to the database (ADR-181).
+     *
+     * @return the session's lease, refused when the instance takes no more sessions
+     */
+    default SessionLease leaseSession() {
+        return SessionLease.unbounded();
+    }
 }

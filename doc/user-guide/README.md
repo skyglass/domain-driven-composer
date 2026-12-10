@@ -135,6 +135,24 @@ name its host (`E-PG-2`), or that it cannot reach (`E-PG-3`).
 | `ddc.gateway.protocol.login-timeout` | `10s` | how long connecting to a reference database and its login may take |
 | `ddc.gateway.protocol.idle-timeout` | `1h` | how long a session may stay idle before the gateway closes it; keep a connection pool's maximum lifetime below it |
 | `ddc.gateway.references.<name>.url` | none | where reference `<name>` is: `postgresql://<host>:<port>/<database>` |
+| `ddc.gateway.protocol.max-sessions` | `10000` | the most protocol sessions one instance takes; each holds one database connection, so size it with the database's `max_connections` |
+| `ddc.gateway.protocol.drain-timeout` | `20s` | how long a session in a transaction may still run when its instance shuts down; above 20s, raise `spring.lifecycle.timeout-per-shutdown-phase` and the pod's grace period with it |
+
+### When an instance is full or shuts down
+
+A full instance refuses one more session the way PostgreSQL refuses one connection too many, so your connection pool
+tries again, ideally through another instance. An instance that shuts down stops taking sessions, ends the idle ones at
+once, and lets a transaction commit within the drain timeout; your pool sees PostgreSQL's own answer to a shutdown and
+reconnects to a running instance:
+
+```text
+FATAL: E-GW-42: This gateway instance is shutting down. Reconnect: the new connection goes to a running gateway instance.
+```
+
+| What happened | SQLSTATE | Error code |
+|---|---|---|
+| the instance already serves `ddc.gateway.protocol.max-sessions` sessions: run more instances or raise the limit | `53300` | `E-GW-41` |
+| the instance shuts down: reconnect | `57P01` | `E-GW-42` |
 
 A client can also log in with an OpenID access token of the identity provider as its password: the DBA's setup, the
 gateway's settings, and the refusals are on the page [Log in with an OpenID token](log-in-with-an-openid-token.md).

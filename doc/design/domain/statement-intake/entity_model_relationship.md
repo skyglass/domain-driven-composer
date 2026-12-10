@@ -56,8 +56,7 @@ erDiagram
     }
     PROTOCOLSESSIONS {
         int sessionLimit
-        int openSessions
-        timestamp drainDeadline
+        duration drainTimeout
     }
     PROTOCOLSESSIONS ||--o{ CLIENTSESSION : "bounds and drains"
     WIREPROTOCOLSERVER ||--o{ CLIENTSESSION : "serves, with the client's own login"

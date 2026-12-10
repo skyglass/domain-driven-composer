@@ -13,6 +13,7 @@ import java.net.InetAddress;
 import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
@@ -44,6 +45,8 @@ import io.github.skyglass.ddc.gateway.Secret;
 import io.github.skyglass.ddc.gateway.SecretStore;
 import io.github.skyglass.ddc.gateway.intake.application.port.GatewayStatementParser;
 import io.github.skyglass.ddc.gateway.intake.application.service.ClientSessionOpenerUseCase;
+import io.github.skyglass.ddc.gateway.intake.application.service.ProtocolSessionKeeperUseCase;
+import io.github.skyglass.ddc.gateway.intake.domain.ProtocolSessions;
 import io.github.skyglass.ddc.gateway.intake.application.service.SchemaDeclarerUseCase;
 import io.github.skyglass.ddc.gateway.intake.application.service.SchemaListerUseCase;
 import io.github.skyglass.ddc.gateway.intake.application.service.StatementForwarderUseCase;
@@ -66,6 +69,8 @@ class ProtocolConnectorTest {
     private final SchemaDeclarerUseCase declarer = mock(SchemaDeclarerUseCase.class);
     private final SchemaListerUseCase lister = mock(SchemaListerUseCase.class);
     private final TokenLogins tokenLogins = mock(TokenLogins.class);
+    private final ProtocolSessionKeeperUseCase keeper = new ProtocolSessionKeeperUseCase(
+            new ProtocolSessions(2, Duration.ofSeconds(1)), Clock.systemUTC());
     private Server server;
     private ProtocolConnector connector;
 
@@ -126,7 +131,7 @@ class ProtocolConnectorTest {
         final SSLContext tls = ProtocolTls.server(Secret.of(Base64.getMimeEncoder().encodeToString(
                 Files.readAllBytes(AUTHORITY.serverKeystore()))), Secret.of(AUTHORITY.keystorePassword()));
         this.connector = new ProtocolConnector(this.opener, this.forwarder,
-                new ProtocolGatewayStatements(this.parser, this.declarer, this.lister), this.tokenLogins,
+                new ProtocolGatewayStatements(this.parser, this.declarer, this.lister), this.tokenLogins, this.keeper,
                 new TwoByteProtocol(), tls, tls, 0,
                 new ProtocolConnector.Timeouts(Duration.ofSeconds(3), Duration.ofSeconds(30)));
         this.server = new Server();
@@ -255,7 +260,7 @@ class ProtocolConnectorTest {
                 Secret.of(Base64.getMimeEncoder().encodeToString(Files.readAllBytes(AUTHORITY.serverKeystore()))),
                 Secret.of(AUTHORITY.keystorePassword()), Secret.of(Files.readString(AUTHORITY.caCertificate())));
         final ProtocolConnector configured = new ProtocolConnector(this.opener, this.forwarder, this.parser,
-                this.declarer, this.lister, this.tokenLogins, secrets, "postgresql",
+                this.declarer, this.lister, this.tokenLogins, this.keeper, secrets, "postgresql",
                 0, "env:KEYSTORE", "env:KEYSTORE_PASSWORD", "env:UPSTREAM_TRUST", Duration.ofSeconds(4),
                 Duration.ofMinutes(5));
         assertThat(configured.loginTimeout()).isEqualTo(Duration.ofSeconds(4));
