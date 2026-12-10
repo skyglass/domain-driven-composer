@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 
 import io.github.skyglass.ddc.database.spi.GatewayAnswer;
 import io.github.skyglass.ddc.database.spi.SessionLease;
+import io.github.skyglass.ddc.gateway.intake.application.port.ProtocolSessionCounter;
 import io.github.skyglass.ddc.gateway.intake.domain.ProtocolSessions;
 
 /** The keeper's bookkeeping of leases on a clock the test moves; the rules are the domain class's scenarios. */
@@ -108,7 +109,44 @@ class ProtocolSessionKeeperUseCaseTest {
 
     @Test
     void readsItsLimitAndTimeoutFromTheConfiguration() {
-        final ProtocolSessionKeeperUseCase configured = new ProtocolSessionKeeperUseCase(7, Duration.ofSeconds(3));
+        final ProtocolSessionKeeperUseCase configured = new ProtocolSessionKeeperUseCase(7, Duration.ofSeconds(3),
+                "postgresql", org.mockito.Mockito.mock(ProtocolSessionCounter.class));
         assertThat(configured.rules()).isEqualTo(new ProtocolSessions(7, Duration.ofSeconds(3)));
+    }
+
+    @Test
+    void countsTheOpenSessionsTheRefusalsByReasonAndTheLoginsByKind() {
+        final java.util.List<String> counted = new java.util.ArrayList<>();
+        final java.util.concurrent.atomic.AtomicReference<java.util.function.IntSupplier> open =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        final ProtocolSessionCounter recording = new ProtocolSessionCounter() {
+            @Override
+            public void watchOpen(final java.util.function.IntSupplier openSessions) {
+                open.set(openSessions);
+            }
+
+            @Override
+            public void refused(final String reason) {
+                counted.add("refused " + reason);
+            }
+
+            @Override
+            public void login(final String kind, final boolean accepted) {
+                counted.add(kind + " " + accepted);
+            }
+        };
+        final ProtocolSessionKeeperUseCase counting = new ProtocolSessionKeeperUseCase(
+                new ProtocolSessions(1, Duration.ofSeconds(20)), this.clock, recording, true);
+        counting.lease();
+        counting.lease();
+        assertThat(open.get().getAsInt()).isEqualTo(1);
+        counting.drain();
+        counting.lease();
+        counting.loginEnded(io.github.skyglass.ddc.database.spi.LoginKind.TOKEN, true);
+        counting.loginEnded(io.github.skyglass.ddc.database.spi.LoginKind.PASSWORD, false);
+        new ProtocolSessionKeeperUseCase(new ProtocolSessions(1, Duration.ZERO), this.clock, recording, false)
+                .loginEnded(io.github.skyglass.ddc.database.spi.LoginKind.TOKEN, false);
+        assertThat(counted).containsExactly("refused limit", "refused drain", "client-secret true", "password false",
+                "token false");
     }
 }

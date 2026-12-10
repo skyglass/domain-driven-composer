@@ -24,6 +24,7 @@ import org.springframework.stereotype.Component;
 
 import io.github.skyglass.ddc.database.spi.ClientSessionAccess;
 import io.github.skyglass.ddc.database.spi.GatewayAnswer;
+import io.github.skyglass.ddc.database.spi.LoginKind;
 import io.github.skyglass.ddc.database.spi.ProtocolSession;
 import io.github.skyglass.ddc.database.spi.ReferenceEndpoint;
 import io.github.skyglass.ddc.database.spi.SessionLease;
@@ -210,6 +211,11 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
     @Override
     public SessionLease leaseSession() {
         return this.keeper.lease();
+    }
+
+    @Override
+    public void loginEnded(final LoginKind kind, final boolean accepted) {
+        this.keeper.loginEnded(kind, accepted);
     }
 
     @Override

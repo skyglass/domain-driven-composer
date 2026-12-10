@@ -154,6 +154,22 @@ FATAL: E-GW-42: This gateway instance is shutting down. Reconnect: the new conne
 | the instance already serves `ddc.gateway.protocol.max-sessions` sessions: run more instances or raise the limit | `53300` | `E-GW-41` |
 | the instance shuts down: reconnect | `57P01` | `E-GW-42` |
 
+Each instance counts its protocol sessions, so you see when to add instances or why logins fail:
+
+| Meter | Tags | What it shows |
+|---|---|---|
+| `ddc.gateway.protocol.sessions.open` | none | the open sessions of the instance, against `ddc.gateway.protocol.max-sessions` |
+| `ddc.gateway.protocol.sessions.refused` | `reason`: `limit` or `drain` | the sessions the instance refused |
+| `ddc.gateway.protocol.logins` | `kind`: `password`, `token`, or `client-secret`; `outcome`: `accepted` or `refused` | the logins, with their outcome |
+
+The meters are in the instance's Micrometer registry. The actuator does not publish them by default; to read them over
+HTTP, add `metrics` to `management.endpoints.web.exposure.include` on the internal network only:
+
+```shell
+curl http://gateway:8080/actuator/metrics/ddc.gateway.protocol.sessions.open
+{"name":"ddc.gateway.protocol.sessions.open","measurements":[{"statistic":"VALUE","value":42.0}],...}
+```
+
 A client can also log in with an OpenID access token of the identity provider as its password: the DBA's setup, the
 gateway's settings, and the refusals are on the page [Log in with an OpenID token](log-in-with-an-openid-token.md).
 

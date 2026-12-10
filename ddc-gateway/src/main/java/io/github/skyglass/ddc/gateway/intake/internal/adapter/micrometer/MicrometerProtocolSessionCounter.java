@@ -1,0 +1,44 @@
+package io.github.skyglass.ddc.gateway.intake.internal.adapter.micrometer;
+
+import java.util.function.IntSupplier;
+
+import org.jmolecules.architecture.hexagonal.SecondaryAdapter;
+import org.springframework.stereotype.Component;
+
+import io.github.skyglass.ddc.gateway.intake.application.port.ProtocolSessionCounter;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+
+/** Counts the protocol sessions in Micrometer, whose actuator and Prometheus endpoints the operator reads. */
+@SecondaryAdapter
+@Component
+class MicrometerProtocolSessionCounter implements ProtocolSessionCounter {
+    static final String OPEN = "ddc.gateway.protocol.sessions.open";
+    static final String REFUSED = "ddc.gateway.protocol.sessions.refused";
+    static final String LOGINS = "ddc.gateway.protocol.logins";
+
+    private final MeterRegistry registry;
+
+    MicrometerProtocolSessionCounter(final MeterRegistry registry) {
+        this.registry = registry;
+    }
+
+    @Override
+    public void watchOpen(final IntSupplier openSessions) {
+        Gauge.builder(OPEN, openSessions, IntSupplier::getAsInt).description("Open protocol sessions of the instance")
+                .register(this.registry);
+    }
+
+    @Override
+    public void refused(final String reason) {
+        Counter.builder(REFUSED).description("Protocol sessions the instance refused").tag("reason", reason)
+                .register(this.registry).increment();
+    }
+
+    @Override
+    public void login(final String kind, final boolean accepted) {
+        Counter.builder(LOGINS).description("Protocol logins").tag("kind", kind)
+                .tag("outcome", accepted ? "accepted" : "refused").register(this.registry).increment();
+    }
+}

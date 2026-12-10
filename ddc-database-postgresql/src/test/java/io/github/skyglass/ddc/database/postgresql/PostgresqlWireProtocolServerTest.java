@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import io.github.skyglass.ddc.database.spi.ClientSessionAccess;
 import io.github.skyglass.ddc.database.spi.ClientSessionFacts;
 import io.github.skyglass.ddc.database.spi.GatewayAnswer;
+import io.github.skyglass.ddc.database.spi.LoginKind;
 import io.github.skyglass.ddc.database.spi.ProtocolSession;
 import io.github.skyglass.ddc.database.spi.ReferenceEndpoint;
 import io.github.skyglass.ddc.database.spi.SessionLease;
@@ -52,6 +53,7 @@ class PostgresqlWireProtocolServerTest {
     private TokenAdmission tokenAdmission = new TokenAdmission.Refused("E-SPI-1: no token logins");
     private final List<String> tokenLogins = new CopyOnWriteArrayList<>();
     private SessionLease lease = SessionLease.unbounded();
+    private final List<String> loginsEnded = new CopyOnWriteArrayList<>();
 
     @BeforeEach
     void start() throws IOException {
@@ -97,6 +99,7 @@ class PostgresqlWireProtocolServerTest {
         assertThat(this.database.received()).containsSubsequence("p first", "p final",
                 "Q " + PostgresqlSessionRelay.CURRENT_SCHEMA, "Q SELECT 42");
         assertThat(this.routed).contains("SELECT 42 @ public on bank");
+        assertLoginsEnded("PASSWORD true");
     }
 
     // [utest -> dsn~wire-protocol-through-plugin~1]
@@ -196,6 +199,7 @@ class PostgresqlWireProtocolServerTest {
             assertThat(client.answersUntilEnd()).contains("E 08006 E-GW-35: The access token of role teller expired");
         }
         assertThat(this.tokenLogins).containsExactly("teller the-clients-token");
+        assertLoginsEnded("TOKEN true");
         assertThat(this.database.received()).contains("p bearer valid");
     }
 
@@ -208,6 +212,7 @@ class PostgresqlWireProtocolServerTest {
             assertThat(client.login()).contains("E 28000 E-GW-34: refused");
         }
         assertThat(this.database.received()).noneMatch(message -> message.startsWith("p bearer"));
+        assertLoginsEnded("TOKEN false");
     }
 
     // [utest -> dsn~forwarded-client-login~1]
@@ -223,6 +228,7 @@ class PostgresqlWireProtocolServerTest {
         assertThat(this.database.received()).contains("p bearer unmapped", "p 1");
         assertThat(this.tokenLogins).contains("refused");
         assertThat(sessionEnd).isCancelled();
+        assertLoginsEnded("TOKEN false");
     }
 
     // [utest -> dsn~postgresql-protocol-entry-point~1]
@@ -509,6 +515,15 @@ class PostgresqlWireProtocolServerTest {
         return body.toByteArray();
     }
 
+    /** Waits briefly for the plugin's report, which follows the answer the client already read. */
+    private void assertLoginsEnded(final String... expected) {
+        final long until = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (this.loginsEnded.size() < expected.length && System.nanoTime() < until) {
+            Thread.onSpinWait();
+        }
+        assertThat(this.loginsEnded).containsExactly(expected);
+    }
+
     /** A lease that records what the plugin tells it, and that the test ends. */
     private static final class RecordingLease implements SessionLease {
         private final Optional<GatewayAnswer.Refused> refusal;
@@ -588,6 +603,11 @@ class PostgresqlWireProtocolServerTest {
         @Override
         public Optional<List<String>> describeGatewayStatement(final String statement) {
             return PostgresqlWireProtocolServerTest.this.gatewayStatements.describe(statement);
+        }
+
+        @Override
+        public void loginEnded(final LoginKind kind, final boolean accepted) {
+            PostgresqlWireProtocolServerTest.this.loginsEnded.add(kind + " " + accepted);
         }
 
         @Override

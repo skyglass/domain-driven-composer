@@ -143,6 +143,7 @@ public final class PostgresqlWireProtocolServer implements WireProtocolServer {
             side.output().write(startupMessage(protocol, startup));
             side.output().flush();
             final ForwardedLogin login = this.logins.forward(client, side, startup.getOrDefault("user", ""), session);
+            session.loginEnded(login.kind(), login.accepted());
             if (!login.accepted()) {
                 return;
             }

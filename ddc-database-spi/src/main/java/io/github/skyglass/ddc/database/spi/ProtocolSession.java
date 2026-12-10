@@ -82,4 +82,14 @@ public interface ProtocolSession {
     default SessionLease leaseSession() {
         return SessionLease.unbounded();
     }
+
+    /**
+     * Learns how a login ended, for the gateway's counters.
+     *
+     * @param kind     how the client logged in
+     * @param accepted whether the login was accepted
+     */
+    default void loginEnded(final LoginKind kind, final boolean accepted) {
+        // a gateway without counters learns nothing
+    }
 }
