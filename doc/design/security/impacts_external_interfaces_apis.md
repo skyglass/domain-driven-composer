@@ -16,6 +16,18 @@ Covers:
 
 Needs: dsn
 
+`thrt~a-web-page-opens-the-gateways-websocket~1`
+
+A web page that a user of the internal network visits opens the gateway's WebSocket protocol from the user's browser
+(cross-site WebSocket hijacking) and tries logins or floods sessions from inside the network. Threat model: row T5.
+
+Status: proposed
+
+Covers:
+- `req~open-sessions-with-the-clients-own-login~1`
+
+Needs: dsn
+
 ## Required Controls
 
 * a password client changes only the host, the trusted CA, and `channel_binding=disable`, because the gateway presents a
@@ -29,6 +41,7 @@ Needs: dsn
 | Threat | Decisions |
 |---|---|
 | `thrt~channel-binding-is-downgraded~1` | ADR-161 `dsn~database-certificate-at-the-gateway~1` |
+| `thrt~a-web-page-opens-the-gateways-websocket~1` | ADR-185 `dsn~websocket-handshake-refuses-browser-origins~1` (proposed; promoted by `serve-the-gateways-database-neutral-protocol-over-websocket`) |
 
 ## Residual Risk and Open Threats
 

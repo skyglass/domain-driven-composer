@@ -1970,6 +1970,21 @@ Covers:
 - `thrt~a-compromised-gateway-takes-the-secrets-it-holds~1`
 - `thrt~a-compromised-gateway-misuses-live-sessions~1`
 
+#### ADR-185: The gateway's WebSocket handshake refuses browser origins
+`dsn~websocket-handshake-refuses-browser-origins~1`
+
+Database drivers send no `Origin` header, but a browser always does, so a web page a user visits could open the
+gateway's WebSocket protocol from inside the user's network. The handshake of `/ws/v1` refuses any request that carries
+an `Origin` header unless that origin is listed in `ddc.gateway.ws.allowed-origins` (empty by default); `login` must be
+the session's first message, and a message above `ddc.gateway.ws.max-message-size` ends the session. Every refusal
+carries an error code and a mitigation (gap review of `serve-the-gateways-database-neutral-protocol-over-websocket`,
+maintainer, 2026-12-10).
+
+Status: proposed
+
+Covers:
+- `thrt~a-web-page-opens-the-gateways-websocket~1`
+
 ## Statement Intake
 
 #### ADR-66: An ANTLR grammar recognises the extension statements, everything else passes through
