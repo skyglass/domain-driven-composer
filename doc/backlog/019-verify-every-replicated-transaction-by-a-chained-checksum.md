@@ -31,7 +31,7 @@ Make the replicated event log tamper-evident: every journal entry carries a chec
 - [ ] Write the canonical form, the checksum, and the verification.
 - [ ] Promote ADR-80 to `draft`.
 - [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 

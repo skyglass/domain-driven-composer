@@ -64,7 +64,7 @@ Journal every committed transaction of a replicable schema on the reference and 
       `measure-the-service-levels-of-every-data-product`).
 - [ ] Promote ADR-160, ADR-156 (its proprietary format), ADR-63, and ADR-64 to `draft`.
 - [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 

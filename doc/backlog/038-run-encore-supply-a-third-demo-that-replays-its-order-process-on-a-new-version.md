@@ -104,7 +104,7 @@ checkpoints used and written, the count of orders left in v1 falling to zero, an
 - [ ] Write the release with both versions, the Compose file, and the end-to-end test.
 - [ ] Write the user guide's ten-minute path.
 - [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 

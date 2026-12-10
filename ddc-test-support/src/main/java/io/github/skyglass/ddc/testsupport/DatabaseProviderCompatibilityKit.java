@@ -120,6 +120,19 @@ public abstract class DatabaseProviderCompatibilityKit {
         }
     }
 
+    // [itest -> dsn~autocommit-results-stream-with-a-cursor~1]
+    @Test
+    void keepsAnOpenAutocommitResultReadableAndCommitsTheNextStatement() throws ProviderException {
+        final ProviderSession session = open();
+        update(session, INSERT_INTO + this.table + " VALUES (1, 'a'), (2, 'b'), (3, 'c')");
+        try (ResultRows result = rows(session, "SELECT id FROM " + this.table + " ORDER BY id")) {
+            assertThat(result.fetch(1)).containsExactly(List.of(1));
+            update(session, INSERT_INTO + this.table + " VALUES (4, 'd')");
+            assertThat(result.fetch(10)).containsExactly(List.of(2), List.of(3));
+        }
+        assertThat(single(open(), COUNT_FROM + this.table)).as("autocommit committed the insert").isEqualTo(4L);
+    }
+
     @Test
     void runsABatchOfStatements() throws ProviderException {
         assertThat(open().executeBatch(List.of(INSERT_INTO + this.table + " VALUES (1, 'a')",

@@ -38,7 +38,7 @@ Let clients that do not use the generated repositories send event-sourcing messa
 - [ ] Add `ChannelAdapterArchitectureTest`: every client channel is a thin inbound adapter that calls use cases and
       holds no domain logic (ADR-21) (from `adopt-the-spring-platform-and-the-general-architecture-tests`).
 - [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 

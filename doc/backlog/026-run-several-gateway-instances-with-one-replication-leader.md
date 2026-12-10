@@ -23,7 +23,7 @@ Run two or more gateway instances on one configuration database, with the gatewa
 - [ ] Write the lease and leader-only jobs.
 - [ ] Write the multi-instance tests.
 - [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 

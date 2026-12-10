@@ -33,7 +33,7 @@ The bank's administrator actions are audited.
 - [ ] Write the endpoints, use cases, and the handler.
 - [ ] Promote ADR-16, ADR-21, ADR-25 to `draft`.
 - [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 

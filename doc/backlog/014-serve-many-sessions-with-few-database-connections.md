@@ -36,7 +36,7 @@ Many `bank-app` sessions share a few connections of role `bank_app`.
       connections a session no longer holds a database connection of its own, so the limit is sized by the pools, not
       by `max_connections` (P3, maintainer, 2026-12-10).
 - [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 

@@ -195,7 +195,7 @@ operator's dashboard shows each objective, its error budget, and the deliberate 
 - [ ] Update the user guide and `doc/design/quality_requirements.md`.
 - [ ] Keep the security assessment current (`maintain-security-requirements`).
 - [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 

@@ -93,7 +93,7 @@ and waits for Ada; one waits in `cancelling` for a failed compensation; one is c
 - [ ] Generate the model, write the rules and compensations, and extend the two stand-ins.
 - [ ] Write the end-to-end test and the user guide's cancellation.
 - [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 

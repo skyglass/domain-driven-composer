@@ -42,7 +42,7 @@ The gateway that serves Rewind Bank keeps its settings as events.
       domain model, never CRUD on tables, ADR-19, ADR-20).
 - [ ] Remove `failIfNoTests = false` from `DomainClassCucumberTest` with the first `@domain` scenario (ADR-7).
 - [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 
