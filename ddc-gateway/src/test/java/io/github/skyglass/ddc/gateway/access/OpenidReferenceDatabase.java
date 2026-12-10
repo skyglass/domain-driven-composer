@@ -19,7 +19,7 @@ import io.github.skyglass.ddc.testsupport.TestNetwork;
  * on the test network beside the shared Keycloak. {@code pg_hba.conf} lets {@code ben} log in with his password and every
  * other role with a token of the realm that carries the scope {@code ddc-database}; {@code pg_ident.conf} maps the
  * subjects of the clients {@code bank-app} and {@code payments_feed} to their roles; {@code bank_app} may read
- * {@code granted}, not {@code withheld}. One container per test JVM, started on first use; the shared database stays as
+ * {@code granted}, not {@code withheld}, and each of {@code bank_app} and {@code ben} has a schema of its own for the compatibility kit's tables. One container per test JVM, started on first use; the shared database stays as
  * it is.
  */
 public final class OpenidReferenceDatabase {
@@ -78,6 +78,8 @@ public final class OpenidReferenceDatabase {
                             create table granted (amount int);
                             create table withheld (amount int);
                             grant select on granted to bank_app, payments_feed, ben;
+                            create schema bank_app authorization bank_app;
+                            create schema ben authorization ben;
                             """.formatted(BEN_PASSWORD));
             if (setup.getExitCode() != 0) {
                 throw new IllegalStateException("The DBA's setup failed: " + setup.getStderr());
@@ -101,7 +103,7 @@ public final class OpenidReferenceDatabase {
                 """.formatted(KeycloakFixture.issuer(), DATABASE_SCOPE);
     }
 
-    private static final class Holder {
-        private static final PostgreSQLContainer DATABASE = start();
+    static final class Holder {
+        static final PostgreSQLContainer DATABASE = start();
     }
 }

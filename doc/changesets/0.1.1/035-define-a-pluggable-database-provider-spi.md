@@ -1,4 +1,4 @@
-# Define a Pluggable Database Provider SPI
+# GH-35 Define a Pluggable Database Provider SPI
 
 **Milestone:** OS-1
 
@@ -41,6 +41,31 @@ talks to (`constr~database-neutral-core~1`, maintainer 2026-12-07).
 * `LoginCredentials` holds a token as the redacting `AccessToken` of `ddc-identity-spi` and a password in a
   redacting type, never as a plain `String` (ADR-136, P5, maintainer, 2026-12-10).
 
+**As implemented (2026-12-10):**
+
+* **Token logins through a login shim (DB-8, maintainer's choice "JDBC + login shim"):** PostgreSQL's JDBC driver
+  42.7.x cannot log in with OAUTHBEARER, so `PostgresqlLoginShim` gives it a socket (`socketFactory`) that is
+  `ReferenceConnector`'s TLS connection to PostgreSQL with `verify-full`; while the login runs, the shim answers
+  OAUTHBEARER with the client's token and passes the rest on, all on the driver's own thread (ADR-55). A password login
+  passes through and the driver runs SCRAM; a cancel goes the same way. `DatabaseLoginTimeoutArchitectureTest` lets the
+  connector's nested `ShimSocket` construct a socket, since the driver needs a `Socket` it connects itself.
+* `ProviderEndpoint` carries the reference, the verifying TLS, and the login timeout; `JdbcProviderSession` maps any
+  JDBC connection onto `ProviderSession`.
+* `DatabaseProvider.sharesConnectionsBetweenTransactions()` is how a provider says so (N4); the kit's reference
+  provider, `SharingReferenceProvider`, shares one session of a login and is proven on PostgreSQL.
+* `GuardedProviderSession` turns a provider's unchecked exception into `E-SPI-2` and ends only that session (N5); the
+  gateway opens provider sessions through it from `serve-the-gateways-database-neutral-protocol-over-websocket` on.
+* `ReferenceDatabase` keeps its provider, the scheme of its address; `DatabaseProviderCatalog`
+  (`dom~database-provider-catalog~1`) decides the start with `E-GW-47`, `E-GW-48`, and `E-GW-49`, and readiness lists
+  the providers under `databaseProviders`.
+* **Fresh Failsafe summaries (maintainer, 2026-12-10, after the reference project, which hit the same defect):**
+  Failsafe adds each run to the summary files it finds, so a summary of an earlier run failed `verify` although the
+  tests of the run passed (three times while implementing this issue). The parent POM's
+  `drop-earlier-failsafe-summaries` deletes `target/failsafe-reports/failsafe-summary*.xml` at `pre-integration-test`,
+  for every group and the Cucumber suites.
+* The gateway still reaches the wire protocol, grammar, and dialect through their own `ServiceLoader` entries; a
+  provider offers them as optional parts, and the issue that opens provider sessions moves those lookups onto it.
+
 ## Dependencies
 
 * `adopt-the-spring-platform-and-the-general-architecture-tests`
@@ -62,22 +87,26 @@ The demo's gateway lists its providers in readiness: `postgresql`.
 * `DatabaseNeutralityArchitectureTest` also covers the provider SPI's new packages and `ddc-jdbc`: nothing outside a
   provider imports a database's driver, such as `org.postgresql` (N3).
 * ADR-151 is `draft` with `Needs` and a test traced to it.
+* Every integration-test run starts without an earlier run's Failsafe summaries, so `verify` fails only for the
+  tests of the run.
 * The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks
 
-- [ ] Specify `req~plug-in-database-providers~1` and its scenarios (`@pending` first).
-- [ ] Write the SPI, the PostgreSQL provider, and the compatibility kit.
-- [ ] Write the user guide's page on writing a provider.
-- [ ] Promote ADR-151 to `draft`.
-- [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
+- [x] Specify `req~plug-in-database-providers~1` and its scenarios (`@pending` first).
+- [x] Write the SPI, the PostgreSQL provider, and the compatibility kit.
+- [x] Write the user guide's page on writing a provider.
+- [x] Promote ADR-151 to `draft`.
+- [x] Start every integration-test run without the Failsafe summaries of an earlier run.
+- [x] Run the product discovery review before committing a visible change.
+- [x] Run `scripts/local-ci.sh --affected --sonar`; record the acceptance evidence.
 
 ## Trace Targets
 
 * req~plug-in-database-providers~1
 * dsn~pluggable-database-providers~1
 * dsn~database-plugins-behind-spi~1
+* dom~database-provider-catalog~1
 
 ## Planning Audit
 
@@ -104,3 +133,18 @@ reference project's backlog (its database plugins are not implemented yet).
 
 Product review: PASS - a Java developer's JDBC driver (013.1) gets a database-neutral session to run statements in,
 and an operator sees which providers an instance has; signal: the providers in readiness and the compatibility kit.
+
+## Acceptance Evidence
+
+| Acceptance criterion | Evidence | Result |
+|---|---|---|
+| The PostgreSQL provider passes the compatibility kit, also with a forwarded Keycloak token | `PostgresqlProviderCompatibilityIT` (`Keycloak`, `Slow`): the kit's 11 tests with Ben's password, with Rewind Bank's app token, and shared, on PostgreSQL 18 with its OpenID validator: 33 run, 0 failed, 2 skipped (sharing, which the PostgreSQL provider does not claim) | Verified |
+| A test provider in a separate jar is found and used without a change of the gateway | `InstalledProviders` writes the test provider into a jar of its own, loaded from that jar; `ServiceLoaderDatabaseProvidersTest.findsAProviderInAJarOfItsOwnAndShowsItInReadiness` and the readiness scenario | Verified |
+| The scenarios of `req~plug-in-database-providers~1` pass | the 4 scenarios of `database-provider-finder` in `GatewayCucumberIT` and the 4 of `dom~database-provider-catalog~1` in `DomainClassCucumberTest`, none `@pending` | Verified |
+| The kit proves shared connections where the provider says so, and that a provider's unchecked exception ends only its own session, with an error code | `sharesOneConnectionBetweenTransactionsWhereItSaysSo` (`SharingSessionsOfOneLogin`), `endsOnlyItsOwnSessionWhenTheProviderFails` (all three), `GuardedProviderSessionTest` | Verified |
+| `DatabaseNeutralityArchitectureTest` also covers the provider SPI's new packages and `ddc-jdbc` | `checksTheProviderSpiAndTheJdbcDriver` asserts the imported classes include the SPI, `ddc-jdbc`, and the provider finder, and `onlyThePluginDependsOnPostgresql` checks them | Verified |
+| ADR-151 is `draft` with `Needs` and a test traced to it | ADR-151 `Status: draft`, `Needs: impl, utest, itest`; `[impl ->]` on the provider, the finder, and the catalog, `[utest ->]` and `[itest ->]` on their tests | Verified |
+| The demo slice's documents or generated artifacts exist and are traced | the demo's gateway lists `postgresql` in readiness: `GatewayApplicationIT.answersReadinessOverCleartextHttp2`; the user guide's page "Write a database provider" | Verified |
+| Every integration-test run starts without an earlier run's Failsafe summaries | planted `failsafe-summary-keycloak.xml` and `-cucumber.xml` with 44 errors, then `GatewayApplicationIT`: `drop-earlier-failsafe-summaries` deleted them, 5 tests run, BUILD SUCCESS | Verified |
+
+The scoped pre-merge check: `scripts/local-ci.sh --affected --sonar`: project files, workflows, secrets, JDK 27 build, verify, Grype (no vulnerabilities), and coverage passed; its 4 architecture findings and 13 Sonar issues were fixed in one round, then the guide's recheck: 255 + 270 unit tests and `GatewayApplicationIT` green, unit coverage of the 26 changed classes 92.2% (minimum 90%), Grype clean, Sonar 0 issues and 0 hotspots, maintainability at its baseline; the kit on PostgreSQL rerun after the fixes: 33 run, 0 failed.

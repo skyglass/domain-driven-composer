@@ -105,6 +105,8 @@ class GatewayApplicationIT {
             assertThat(response.statusCode()).isEqualTo(200);
             assertThat(response.version()).isEqualTo(HttpClient.Version.HTTP_2);
             assertThat(response.body()).contains("UP");
+            // the demo's gateway lists its providers in readiness (ADR-151)
+            assertThat(response.body()).contains("\"databaseProviders\"", "\"providers\":[\"postgresql\"]");
         }
     }
 }

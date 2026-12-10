@@ -36,7 +36,7 @@ import io.github.skyglass.ddc.errors.ErrorMessage;
 public final class PostgresqlWireProtocolServer implements WireProtocolServer {
     private static final String FATAL = "FATAL";
     /** The SQLSTATE of a session whose token expired: its connection ends, as {@code connection_failure}. */
-    private static final String CONNECTION_FAILURE = "08006";
+    static final String CONNECTION_FAILURE = "08006";
     private static final String TOKEN_EXPIRED = CONNECTION_FAILURE;
 
     static final int PROTOCOL_3 = 196_608;

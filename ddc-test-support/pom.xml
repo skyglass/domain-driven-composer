@@ -14,6 +14,14 @@
     <description>One shared database container per build, reused by every test JVM, and the shared test network (ADR-35)</description>
     <dependencies>
         <dependency>
+            <groupId>io.github.skyglass.ddc</groupId>
+            <artifactId>ddc-database-spi</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.skyglass.ddc</groupId>
+            <artifactId>ddc-identity-spi</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers</artifactId>
         </dependency>
@@ -54,8 +62,7 @@
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
-            <artifactId>junit-jupiter</artifactId>
-            <scope>test</scope>
+            <artifactId>junit-jupiter-api</artifactId>
         </dependency>
         <dependency>
             <groupId>org.assertj</groupId>

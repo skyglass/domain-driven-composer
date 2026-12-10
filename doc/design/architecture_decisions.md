@@ -1970,6 +1970,21 @@ Covers:
 - `thrt~a-compromised-gateway-takes-the-secrets-it-holds~1`
 - `thrt~a-compromised-gateway-misuses-live-sessions~1`
 
+#### ADR-185: The gateway's WebSocket handshake refuses browser origins
+`dsn~websocket-handshake-refuses-browser-origins~1`
+
+Database drivers send no `Origin` header, but a browser always does, so a web page a user visits could open the
+gateway's WebSocket protocol from inside the user's network. The handshake of `/ws/v1` refuses any request that carries
+an `Origin` header unless that origin is listed in `ddc.gateway.ws.allowed-origins` (empty by default); `login` must be
+the session's first message, and a message above `ddc.gateway.ws.max-message-size` ends the session. Every refusal
+carries an error code and a mitigation (gap review of `serve-the-gateways-database-neutral-protocol-over-websocket`,
+maintainer, 2026-12-10).
+
+Status: proposed
+
+Covers:
+- `thrt~a-web-page-opens-the-gateways-websocket~1`
+
 ## Statement Intake
 
 #### ADR-66: An ANTLR grammar recognises the extension statements, everything else passes through
@@ -2045,10 +2060,20 @@ a replicable schema must implement `NativeTransactionLogReader` (ADR-160). Anyon
 Iceberg installation keeps the transaction log of an exclusive replicable virtual schema whose PostgreSQL databases
 follow it (ADR-154, `create-an-exclusive-replicable-virtual-schema-based-on-iceberg`).
 
-Status: proposed
+The gateway finds the providers with `ServiceLoader`; a reference's address names its provider by its scheme
+(`postgresql://db:5432/bank`), and an instance refuses to start when a provider cannot be loaded, two share a name, or
+a reference names one that is not installed (`req~plug-in-database-providers~1`). A provider decides how sessions map
+onto connections and says whether sessions of one login share one between their transactions, which the kit then
+proves. The gateway opens every provider session through `GuardedProviderSession`, so a provider's unchecked exception
+ends only that session, with an error code. The PostgreSQL provider runs on PostgreSQL's own JDBC driver, which cannot
+log in with a token, through an in-memory login shim that answers OAUTHBEARER with the client's token (DB-8).
+
+Status: draft
 
 Covers:
 - `constr~database-neutral-core~1`
+
+Needs: impl, utest, itest
 
 #### ADR-152: The gateway serves a database-neutral protocol over WebSocket
 `dsn~database-neutral-protocol-over-websocket~1`

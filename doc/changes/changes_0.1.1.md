@@ -16,6 +16,9 @@
 * A DBA or a schema's owner declares, lists, and ends a schema's configuration with plain SQL through the gateway
   (`CREATE GATEWAY SCHEMA`, `SHOW GATEWAY SCHEMAS`, `DROP GATEWAY SCHEMA`) from any PostgreSQL client, and each
   refusal says why and what to do next.
+* A database plugin is a jar on the gateway's class path: the gateway finds every installed provider at start, shows
+  them in readiness, and refuses to start with a clear error when one is missing, fails, or is installed twice; the
+  user guide shows how to write one and check it with the compatibility kit.
 
 ## Documentation
 
@@ -31,6 +34,7 @@
 * GH-29: Declare Gateway Schemas with SQL
 * GH-31: Log In with an OpenID Token Through the PostgreSQL Protocol
 * GH-33: Serve the PostgreSQL Protocol Through Traefik and Drain It
+* GH-35: Define a Pluggable Database Provider SPI
 
 ## Refactorings
 

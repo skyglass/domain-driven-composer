@@ -10,6 +10,8 @@ The user guide grows with each issue and gets a ten-minute path per persona with
 * **Analysts:** connect any PostgreSQL tool to the gateway's host. Read `<aggregate>_event` and `<aggregate>_state`,
   and use `WHERE valid @> timestamptz '...'` for the state as of a time.
 * **Administrators:** the admin REST API, health, and the audit.
+* **Provider authors:** support another database with a provider of your own:
+  [Write a database provider](write-a-database-provider.md).
 
 ## Describing aggregates with annotations
 
@@ -134,7 +136,7 @@ name its host (`E-PG-2`), or that it cannot reach (`E-PG-3`).
 | `ddc.gateway.protocol.upstream-trust` | none | a secret reference to the PEM certificates of the CA that signed the reference databases' certificates |
 | `ddc.gateway.protocol.login-timeout` | `10s` | how long connecting to a reference database and its login may take |
 | `ddc.gateway.protocol.idle-timeout` | `1h` | how long a session may stay idle before the gateway closes it; keep a connection pool's maximum lifetime below it |
-| `ddc.gateway.references.<name>.url` | none | where reference `<name>` is: `postgresql://<host>:<port>/<database>` |
+| `ddc.gateway.references.<name>.url` | none | where reference `<name>` is: `<provider>://<host>:<port>/<database>`, such as `postgresql://db:5432/bank`; the scheme names its [database provider](write-a-database-provider.md), which must be installed, or the instance refuses to start with `E-GW-49` |
 | `ddc.gateway.protocol.max-sessions` | `10000` | the most protocol sessions one instance takes; each holds one database connection, so size it with the database's `max_connections` |
 | `ddc.gateway.protocol.drain-timeout` | `20s` | how long a session in a transaction may still run when its instance shuts down; above 20s, raise `spring.lifecycle.timeout-per-shutdown-phase` and the pod's grace period with it |
 
@@ -291,6 +293,9 @@ first, so Traefik stops sending it new work and no request is lost.
 curl --http2-prior-knowledge http://gateway:8080/actuator/health/readiness
 {"status":"UP"}
 ```
+
+Readiness also lists the [database providers](write-a-database-provider.md) the instance found, under
+`databaseProviders`, such as `{"providers":["postgresql"]}`.
 
 Settings, with their defaults:
 

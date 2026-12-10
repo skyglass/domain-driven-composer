@@ -16,14 +16,17 @@ class SettingsReferenceDatabasesTest {
     void readsEveryReferenceFromItsUrl() {
         final SettingsReferenceDatabases references = new SettingsReferenceDatabases(new MockEnvironment()
                 .withProperty("ddc.gateway.references.rewind-bank.url", "postgresql://db.bank:6432/bank")
-                .withProperty("ddc.gateway.references.reference.url", "postgresql://db.bank/postgres"));
+                .withProperty("ddc.gateway.references.reference.url", "postgresql://db.bank/postgres")
+                .withProperty("ddc.gateway.references.lake.url", "Iceberg://catalog.bank/lake"));
 
         assertThat(references.find("rewind-bank")).contains(new ReferenceDatabase("rewind-bank", "db.bank", 6432,
-                "bank"));
+                "bank", "postgresql"));
         assertThat(references.find("reference")).contains(new ReferenceDatabase("reference", "db.bank", 5432,
-                "postgres"));
+                "postgres", "postgresql"));
         assertThat(references.find("archive")).isEmpty();
-        assertThat(references.all()).extracting(ReferenceDatabase::name).containsExactly("reference", "rewind-bank");
+        assertThat(references.find("lake")).map(ReferenceDatabase::provider).contains("iceberg");
+        assertThat(references.all()).extracting(ReferenceDatabase::name).containsExactly("lake", "reference",
+                "rewind-bank");
     }
 
     @Test
@@ -36,5 +39,9 @@ class SettingsReferenceDatabasesTest {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new SettingsReferenceDatabases(Map.of("bank", new SettingsReferenceDatabases.Setting(null))))
                 .withMessageStartingWith("E-GW-24:");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new SettingsReferenceDatabases(
+                        Map.of("bank", new SettingsReferenceDatabases.Setting("db.bank:5432/bank"))))
+                .withMessageContaining("no provider");
     }
 }
