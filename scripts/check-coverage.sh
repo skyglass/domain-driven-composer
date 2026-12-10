@@ -47,6 +47,18 @@ root = ET.parse(report).getroot()
 import os
 # The Spring Boot start class runs only as a whole application; GatewayApplicationIT covers it (maintainer, 2026-12-07).
 NOT_UNIT_TESTABLE = {"io/github/skyglass/ddc/gateway/GatewayApplication.java"} if label == "Unit test" else set()
+# Code that ANTLR generates from the statement grammars (ADR-178, the gateway statements) is not ours to cover: its rules are tested through
+# PostgresqlStatementAnalyzerTest and the scenarios, and Sonar excludes generated sources too (maintainer, 2026-12-10).
+GENERATED_PACKAGES = {"io/github/skyglass/ddc/database/postgresql/grammar",
+                      "io/github/skyglass/ddc/gateway/intake/internal/adapter/antlr/grammar"}
+for package in list(root.iter("package")):
+    if package.get("name") in GENERATED_PACKAGES:
+        for counter in package.findall("counter"):
+            package.remove(counter)
+        for source in package.findall("sourcefile"):
+            package.remove(source)
+for counter in root.findall("counter"):
+    root.remove(counter)
 selected = [name for name in os.environ.get("COVERAGE_CLASSES", "").split(",") if name and name not in NOT_UNIT_TESTABLE]
 if os.environ.get("COVERAGE_CLASSES") and not selected:
     print(f"== {label} coverage: no changed class to gate ==")
@@ -67,7 +79,16 @@ if selected:
         if minimum > 0 and part < minimum:
             print(f"{package.get('name')}/{source.get('name')}: {label.upper()} COVERAGE {part:.1f}% ({missing} uncovered)")
     sys.exit(0 if value >= minimum else 1)
-overall, uncovered = coverage(root)
+covered = total = 0
+for package in root.iter("package"):
+    for source in package.findall("sourcefile"):
+        if f"{package.get('name')}/{source.get('name')}" in NOT_UNIT_TESTABLE:
+            continue
+        for counter in source.findall("counter"):
+            if counter.get("type") in ("LINE", "BRANCH"):
+                covered += int(counter.get("covered"))
+                total += int(counter.get("covered")) + int(counter.get("missed"))
+overall, uncovered = (100.0 * covered / total if total else 100.0), total - covered
 limit = f"minimum {minimum:g}%" if minimum > 0 else "reported only"
 print(f"== {label} coverage: {overall:.1f}% ({limit}), {uncovered} uncovered line(s) and branch(es) ==")
 for package in root.iter("package"):
