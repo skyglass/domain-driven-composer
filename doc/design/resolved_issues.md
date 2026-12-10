@@ -294,3 +294,29 @@ documentation and system-architecture article. Not read, because their hosts ref
   Considered and rejected for the write log: SlateDB, AutoMQ, Kafka with diskless topics, Apache Fluss (ADR-156).
 * Not pursued: persisting within seconds as small files (the hot window keeps running processes on PostgreSQL), and
   deduplicating at query time (the unique key on stream and version refuses duplicates when they are written).
+
+## Synchronized: the reference project's work of 2026-12-09 and 2026-12-10
+
+The reference project completed one write path for every channel, refusals at intake of what cannot be replicated,
+pinned non-deterministic values, identities, session values, and routes, a password forwarded unopened, and a drop-in
+JDBC driver, and planned its driver's benchmark and two driver slices (maintainer, 2026-12-10: "update the backlog
+based on the work done").
+
+* **Adopted:**
+  * `connect-with-the-jdbc-driver`: a Java 17 client with only the JDK's WebSocket client and Jackson; the drop-in
+    driver after PostgreSQL's on a test class path; metadata values recorded from PostgreSQL's driver; every `java.sql`
+    method implemented or declared unsupported; differences as `DB-` entries.
+  * Failover, reconnect, renewal, and drain moved to the new `log-in-with-ddc-jdbc-through-traefik-and-keycloak-and-reconnect`,
+    and the database tools to the new `use-dbeaver-and-cloudbeaver-with-ddc-jdbc`, both after the benchmark.
+  * `benchmark-ddc-jdbc-against-postgresqls-driver-with-rewind-bank-data`: psycopg and pgx too, a small default
+    volume, and the full one behind a switch.
+  * `pin-non-deterministic-values-and-refuse-what-cannot-be-replicated`: session values and routes in the log, and a
+    preview of a write's rewrite.
+  * `create-an-exclusive-replicable-virtual-schema-based-on-a-postgresql-schema`: the snapshot copy resumes, reports
+    progress, and gives way to a lagging apply.
+  * The new `compact-the-transaction-log-into-day-objects`: day objects and the index rebuilt from storage.
+* **Already covered:** one write path for every channel and one commit per apply batch
+  (`commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`, `buffer-asynchronous-writes-of-a-schema-in-the-gateway`);
+  the refusals at intake (`pin-non-deterministic-values-and-refuse-what-cannot-be-replicated`); no reusable secret at
+  the gateway (`hold-no-reusable-secret-at-the-gateway`).
+* **Not adopted:** its database's own URL, login key, and protocol versions, which PostgreSQL does not have.
