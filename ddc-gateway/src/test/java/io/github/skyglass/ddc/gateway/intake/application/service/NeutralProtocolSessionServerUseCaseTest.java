@@ -3,6 +3,7 @@ package io.github.skyglass.ddc.gateway.intake.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -166,6 +167,27 @@ class NeutralProtocolSessionServerUseCaseTest {
         assertThat(refused.sqlState()).isEqualTo("28P01");
         assertThat(reported).isTrue();
         verify(this.lease).close();
+    }
+
+    @Test
+    void namesTheClientsApplicationInTheDatabaseSessionOrClosesItWhenRefused() throws ProviderException {
+        final ProviderSession named = mock(ProviderSession.class);
+        when(this.provider.open(any(), any())).thenReturn(named);
+        this.server.logIn(login(new NeutralLogin.DatabasePassword("teller", Secret.of("pw"))), this.lease);
+        verify(named).setApplicationName("teller-desk");
+        final ProviderSession unnamed = mock(ProviderSession.class);
+        when(this.provider.open(any(), any())).thenReturn(unnamed);
+        this.server.logIn(new NeutralLogin(1, "rewind-bank", new NeutralLogin.DatabasePassword("teller",
+                Secret.of("pw")), new NeutralLogin.ClientDetails(NeutralLogin.ClientDetails.UNKNOWN, "1", "x")),
+                this.lease);
+        verify(unnamed, never()).setApplicationName(any());
+        final ProviderSession refusing = mock(ProviderSession.class);
+        doThrow(new ProviderException("08006", "connection lost", null)).when(refusing)
+                .setApplicationName("teller-desk");
+        when(this.provider.open(any(), any())).thenReturn(refusing);
+        assertThat(refusal(this.server.logIn(login(new NeutralLogin.DatabasePassword("teller", Secret.of("pw"))),
+                this.lease)).sqlState()).isEqualTo("08006");
+        verify(refusing).close();
     }
 
     private static NeutralLogin login(final NeutralLogin.Credentials credentials) {

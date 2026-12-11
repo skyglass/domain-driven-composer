@@ -50,6 +50,9 @@ public final class WebSocketSession implements Session.Listener {
     private final AtomicReference<NeutralSession> loggedIn = new AtomicReference<>();
     private volatile boolean loginSent;
     private final AtomicReference<Session> connection = new AtomicReference<>();
+    private final WebSocketConnector.Settings settings;
+    private volatile java.time.Instant lastAnswered = java.time.Instant.now();
+    private volatile boolean closed;
 
     /**
      * @param server         logs the client in and admits its first message
@@ -64,6 +67,7 @@ public final class WebSocketSession implements Session.Listener {
         this.keeper = keeper;
         this.maxMessageSize = settings.maxMessageSize();
         this.maxWaitingSize = settings.maxWaitingSize();
+        this.settings = settings;
     }
 
     @Override
@@ -164,6 +168,7 @@ public final class WebSocketSession implements Session.Listener {
             try {
                 run(command, message);
             } finally {
+                this.lastAnswered = java.time.Instant.now();
                 answered(bytes);
             }
         })) {
@@ -269,7 +274,8 @@ public final class WebSocketSession implements Session.Listener {
             }
             case GET_ATTRIBUTES -> NeutralMessages.ok(NeutralMessages.attributes(session.attributes()));
             case SET_ATTRIBUTES -> {
-                session.setAttributes(NeutralMessages.autocommit(message), NeutralMessages.currentSchema(message));
+                session.setAttributes(NeutralMessages.autocommit(message), NeutralMessages.currentSchema(message),
+                        NeutralMessages.readOnly(message));
                 yield NeutralMessages.ok(NeutralMessages.attributes(session.attributes()));
             }
             case COMMIT -> {
@@ -328,7 +334,42 @@ public final class WebSocketSession implements Session.Listener {
         }
     }
 
+    /**
+     * Releases what an open result holds in the database when the client sent no command for the installation's idle
+     * cursor timeout (ADR-187), in order with the session's commands; a database failure while it does ends the
+     * session.
+     *
+     * @param now the time to measure the idleness at
+     */
+    // [impl -> dsn~autocommit-results-stream-with-a-cursor~1]
+    void releaseIdleResult(final java.time.Instant now) {
+        if (this.loggedIn.get() == null || !idleAt(now)) {
+            return;
+        }
+        this.commands.offer(() -> {
+            final NeutralSession session = this.loggedIn.get();
+            if (session == null || !idleAt(now)) {
+                return;
+            }
+            try {
+                this.keeper.idleResultReleased(session.releaseIdleResult(this.settings.idleCursorMaxBytes()));
+            } catch (final ProviderException failed) {
+                end(failed.sqlState(), failed.getMessage(), StatusCode.SERVER_ERROR);
+            }
+        });
+    }
+
+    private boolean idleAt(final java.time.Instant now) {
+        return !this.lastAnswered.plus(this.settings.idleCursorTimeout()).isAfter(now);
+    }
+
+    /** @return whether the session ended, so that the connector forgets it */
+    boolean closed() {
+        return this.closed;
+    }
+
     private void closeSession() {
+        this.closed = true;
         final NeutralSession session = this.loggedIn.getAndSet(null);
         if (session != null) {
             session.close();

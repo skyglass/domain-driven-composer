@@ -70,6 +70,7 @@ outside that a rewind could not take back.
 
 ## Dependencies
 
+* `use-dbeaver-and-cloudbeaver-with-ddc-jdbc`
 * `evolve-business-processes-without-breaking-running-instances`
 * `coordinate-aggregates-with-process-managers-that-are-safe-to-replay`
 * `run-the-first-orientation-scenario-with-rewind-bank`
@@ -82,6 +83,8 @@ checkpoints used and written, the count of orders left in v1 falling to zero, an
 
 ## Acceptance Criteria
 
+* The demo's closing queries show their results in CloudBeaver through `ddc-jdbc`, proven by the reusable
+  CloudBeaver check of `use-dbeaver-and-cloudbeaver-with-ddc-jdbc` (C4, maintainer, 2026-12-11).
 * (`Slow`) The end-to-end scenario of Encore Supply passes on Compose, and its steps are in
   `doc/end_to_end_testing_scenarios.md`.
 * Each of the six orders moves back to the checkpoint its preview showed, by an appended `ProcessRewound`, and as of now

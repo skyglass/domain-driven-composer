@@ -23,6 +23,9 @@ class MicrometerProtocolSessionCounterTest {
         this.counter.refused("postgresql", "drain");
         this.counter.login("websocket", "token", true);
         this.counter.login("websocket", "password", false);
+        this.counter.idleCursor("released");
+        this.counter.idleCursor("closed");
+        this.counter.idleCursor("closed");
         open.set(4);
         assertThat(this.registry.get("ddc.gateway.protocol.sessions.open").tag("protocol", "postgresql").gauge()
                 .value()).isEqualTo(4);
@@ -34,5 +37,9 @@ class MicrometerProtocolSessionCounterTest {
                 .counter().count()).isEqualTo(1);
         assertThat(this.registry.get("ddc.gateway.protocol.logins").tags("kind", "password", "outcome", "refused")
                 .counter().count()).isEqualTo(1);
+        assertThat(this.registry.get("ddc.gateway.ws.idle-cursors").tag("outcome", "released").counter().count())
+                .isEqualTo(1);
+        assertThat(this.registry.get("ddc.gateway.ws.idle-cursors").tag("outcome", "closed").counter().count())
+                .isEqualTo(2);
     }
 }

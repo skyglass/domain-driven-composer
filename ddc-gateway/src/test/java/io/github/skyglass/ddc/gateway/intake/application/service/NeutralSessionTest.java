@@ -53,6 +53,21 @@ class NeutralSessionTest {
         verify(rows).close();
     }
 
+    // [utest -> dsn~autocommit-results-stream-with-a-cursor~1]
+    @Test
+    void releasesAnIdleResultOnlyInAutocommitAndOnlyWhileOneIsOpen() throws ProviderException {
+        assertThat(this.session.releaseIdleResult(100)).isEqualTo(ProviderSession.IdleRelease.NOTHING_HELD);
+        verify(this.provider, never()).releaseIdleResult(100);
+        final ResultRows rows = rows(List.of(List.of(1), List.of(2)), List.of(List.of(3)));
+        when(this.provider.execute("SELECT id")).thenReturn(new StatementResult.Rows(rows));
+        this.session.execute("SELECT id", 2);
+        when(this.provider.releaseIdleResult(100)).thenReturn(ProviderSession.IdleRelease.CLOSED);
+        assertThat(this.session.releaseIdleResult(100)).isEqualTo(ProviderSession.IdleRelease.CLOSED);
+        this.session.setAttributes(Optional.of(false), Optional.empty(), Optional.empty());
+        this.session.releaseIdleResult(200);
+        verify(this.provider, never()).releaseIdleResult(200);
+    }
+
     @Test
     void keepsALongResultUnderAHandleUntilItsLastChunk() throws ProviderException {
         final ResultRows rows = rows(List.of(List.of(1), List.of(2)), List.of(List.of(3)));
@@ -100,13 +115,13 @@ class NeutralSessionTest {
         when(this.provider.executeBatch(List.of("INSERT 1"))).thenReturn(new long[] { 1 });
         this.session.executeBatch(List.of("INSERT 1"));
         verify(this.lease, never()).inTransaction(true);
-        this.session.setAttributes(Optional.of(false), Optional.empty());
+        this.session.setAttributes(Optional.of(false), Optional.empty(), Optional.empty());
         assertThat(this.session.executeBatch(List.of("INSERT 1"))).isEqualTo(new NeutralResult.RowCounts(
                 List.of(1L)));
         verify(this.lease).inTransaction(true);
         this.session.commit();
         this.session.rollback();
-        this.session.setAttributes(Optional.of(true), Optional.empty());
+        this.session.setAttributes(Optional.of(true), Optional.empty(), Optional.empty());
         verify(this.lease, times(3)).inTransaction(false);
     }
 
@@ -120,12 +135,27 @@ class NeutralSessionTest {
     @Test
     void setsTheSchemaBeforeTheAutocommitSoThatARollbackKeepsIt() throws ProviderException {
         when(this.provider.currentSchema()).thenReturn("accounts");
-        this.session.setAttributes(Optional.of(false), Optional.of("accounts"));
+        this.session.setAttributes(Optional.of(false), Optional.of("accounts"), Optional.empty());
         final InOrder order = inOrder(this.provider);
         order.verify(this.provider).setCurrentSchema("accounts");
         order.verify(this.provider).setAutocommit(false);
         assertThat(this.session.attributes()).containsExactly(org.assertj.core.api.Assertions.entry("autocommit",
-                false), org.assertj.core.api.Assertions.entry("currentSchema", "accounts"));
+                false), org.assertj.core.api.Assertions.entry("currentSchema", "accounts"),
+                org.assertj.core.api.Assertions.entry("readOnly", false));
+    }
+
+    @Test
+    void makesTheSessionsTransactionsReadOnlyBeforeTheAutocommitChanges() throws ProviderException {
+        this.session.setAttributes(Optional.of(false), Optional.empty(), Optional.of(true));
+        final InOrder order = inOrder(this.provider);
+        order.verify(this.provider).setReadOnly(true);
+        order.verify(this.provider).setAutocommit(false);
+        assertThat(this.session.attributes()).containsEntry("readOnly", true);
+        doThrow(new ProviderException("0A000", "E-SPI-5: no read-only sessions", null)).when(this.provider)
+                .setReadOnly(false);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> this.session.setAttributes(Optional.empty(),
+                Optional.empty(), Optional.of(false))).hasMessageStartingWith("E-SPI-5");
+        assertThat(this.session.attributes()).containsEntry("readOnly", true);
     }
 
     @Test

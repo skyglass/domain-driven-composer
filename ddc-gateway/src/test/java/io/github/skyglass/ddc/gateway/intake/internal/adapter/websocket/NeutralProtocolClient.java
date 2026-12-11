@@ -157,6 +157,15 @@ public final class NeutralProtocolClient implements AutoCloseable {
         return upgrade(port, path, "", TestCertificateAuthority.shared().caCertificate());
     }
 
+    /**
+     * @param port the connector's port
+     * @param host the host the request names, which need not be a name of the gateway's certificate
+     * @return the gateway's answer to the handshake
+     */
+    public static Handshake handshakeNaming(final int port, final String host) {
+        return upgrade(port, WebSocketConnector.PATH, "", host, TestCertificateAuthority.shared().caCertificate());
+    }
+
     /** @return a fresh handshake key: 16 random bytes in base64, as RFC 6455 asks of every client */
     private static String handshakeKey() {
         final byte[] nonce = new byte[16];
@@ -166,11 +175,16 @@ public final class NeutralProtocolClient implements AutoCloseable {
 
     private static Handshake upgrade(final int port, final String path, final String originHeader,
             final Path caCertificate) {
+        return upgrade(port, path, originHeader, "localhost", caCertificate);
+    }
+
+    private static Handshake upgrade(final int port, final String path, final String originHeader, final String host,
+            final Path caCertificate) {
         try (SSLSocket socket = (SSLSocket) trusting(caCertificate).getSocketFactory().createSocket("localhost",
                 port)) {
             socket.setSoTimeout((int) ANSWER.toMillis());
             final OutputStream out = socket.getOutputStream();
-            out.write(("GET " + path + " HTTP/1.1\r\nHost: localhost:" + port
+            out.write(("GET " + path + " HTTP/1.1\r\nHost: " + host + ":" + port
                     + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: " + handshakeKey() + "\r\n"
                     + "Sec-WebSocket-Version: 13\r\n" + originHeader + "\r\n").getBytes(StandardCharsets.US_ASCII));
             out.flush();

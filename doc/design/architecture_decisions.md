@@ -2004,6 +2004,23 @@ Covers:
 
 Needs: impl, utest
 
+#### ADR-192: The WebSocket connector serves any host name, and the client verifies the certificate
+`dsn~websocket-connector-serves-any-host-name~1`
+
+The connector of `/ws/v1` accepts a handshake whatever host its TLS server name and its `Host` header name: Jetty's SNI
+host check is off there. A client reaches the gateway under its own name for it, an IP address, or an alias behind a
+proxy, and trusts it as with PostgreSQL: `ddc-jdbc` checks the certificate and its host by default
+(`sslmode=verify-full`), or pins its fingerprint. The gateway serves one certificate and routes nothing by host, so a
+host name outside the certificate reaches nothing it would not reach under the certificate's name (maintainer,
+2026-12-11).
+
+Status: draft
+
+Covers:
+- `thrt~a-client-names-a-host-outside-the-gateways-certificate~1`
+
+Needs: impl, utest
+
 #### ADR-187: An autocommit result is read with a cursor in an implicit transaction
 `dsn~autocommit-results-stream-with-a-cursor~1`
 
@@ -2014,6 +2031,23 @@ statement rolls it back; a statement that only runs outside a transaction block 
 DATABASE`) runs again in autocommit; the next statement, transaction command, or schema change first keeps the rest of
 open rows in memory, as autocommit would have, and commits. The client sees autocommit unchanged (quality goal review,
 goal 2, maintainer, 2026-12-10: "confirm all in OS-1").
+
+The transaction log is not affected: the applier of batches (ADR-142, ADR-149, ADR-180) and replay run their own
+explicit transactions, so the implicit one never starts there; a client's autocommit write is still one database
+transaction per statement, so a captured schema (ADR-160) sees the same transaction boundaries; and the session's
+routing reads the client's own autocommit, never the connection's. What changes is that an open result now holds a
+transaction open while the client reads (maintainer, 2026-12-11):
+
+* **DDL waits for it:** the read lock of an open result does not block inserts and updates, so a batch applies as
+  before, but `ALTER TABLE`, `DROP`, and `TRUNCATE` on that table wait until the result ends. The applier therefore
+  runs DDL with a `lock_timeout` and retries it, so that a slow reader delays one statement and never stops the log
+  (`replicate-a-replicable-schema-to-a-subscriber-database`, `buffer-asynchronous-writes-of-a-schema-in-the-gateway`).
+* **An idle cursor is bounded:** an implicit cursor that stays unread longer than a configured time reads the rest of
+  its result into memory, up to a configured number of bytes, and commits; above that, its session gets an error with
+  an error code and a mitigation (`connect-with-the-jdbc-driver`).
+* **The DBA's timeouts count it:** the session waits "idle in transaction" while the client reads, so
+  `idle_in_transaction_session_timeout` ends a client that pauses longer between chunks, and a long read holds back
+  VACUUM; the user guide says so (`connect-with-the-jdbc-driver`).
 
 Status: draft
 
@@ -2080,6 +2114,21 @@ Status: proposed
 
 Covers:
 - `constr~horizontal-scalability~1`
+
+#### ADR-193: A client is benchmarked against its direct baseline on the same data, warmed up and repeated
+`dsn~benchmark-a-client-against-its-direct-baseline~1`
+
+A benchmark of a client path runs the same data and workload directly on the database and through the gateway, with
+the gateway in a process of its own so that its CPU and memory are its own. Every measurement is warmed up and repeated;
+it reports the median and the spread, with the versions, hardware, and settings of the run. A gap is a finding when the
+gateway adds more than 2 ms to the median latency of a statement, or the throughput falls below 70% of the baseline
+(maintainer, 2026-12-11). A one-off number is not evidence; the reliable-benchmark constraint of
+`define-and-prove-the-products-quality-goals-on-load-profiles` builds on this method.
+
+Status: proposed
+
+Covers:
+- `req~connect-with-the-jdbc-driver~1`
 
 ## Statement Intake
 
@@ -2193,16 +2242,20 @@ Needs: impl, utest, itest
 `dsn~jdbc-driver-over-the-gateway-protocol~1`
 
 `ddc-jdbc` implements `java.sql` over the protocol of ADR-152, with failover, reconnect, and a Keycloak login (client ID
-and secret, or a renewed token); types, metadata, and errors are the provider's. A provider may ship a drop-in artifact
-that registers its database's own URL prefix (`ddc-jdbc-postgresql` registers `jdbc:postgresql:`), so an application
-only replaces a jar. A conformance corpus compares it with the database's own driver used directly. It supersedes
-ADR-107: delegating to each database's own driver would need a native wire protocol, which a store such as Iceberg does
-not have (maintainer, 2026-12-07).
+and secret, or a renewed token); types, metadata, and errors are the provider's. It is built for Java 17, depends only
+on the JDK, Jackson, and `ddc-errors`, and ships as a self-contained jar with Jackson relocated, so that tools such as
+CloudBeaver load it alone. It registers only `jdbc:ddc:` and ships no drop-in artifact under a database's own URL
+prefix or class names: an application that wants only the database's own behaviour keeps the database's own driver
+and points it at the gateway (maintainer, 2026-12-11). A conformance corpus compares it with the database's own driver
+used directly. It supersedes ADR-107: delegating to each database's own driver would need a native wire protocol, which
+a store such as Iceberg does not have (maintainer, 2026-12-07).
 
-Status: proposed
+Status: draft
 
 Covers:
 - `constr~database-neutral-core~1`
+
+Needs: impl, utest, itest
 
 #### ADR-154: An exclusive replicable virtual schema has its own transaction log, written only through the gateway
 `dsn~exclusive-replicable-virtual-schemas~1`

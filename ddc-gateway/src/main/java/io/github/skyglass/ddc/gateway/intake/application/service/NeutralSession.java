@@ -30,6 +30,8 @@ public final class NeutralSession implements AutoCloseable {
     public static final String AUTOCOMMIT = "autocommit";
     /** The attribute that names the schema of unqualified names. */
     public static final String CURRENT_SCHEMA = "currentSchema";
+    /** The attribute that makes the session's transactions read-only. */
+    public static final String READ_ONLY = "readOnly";
     private static final String UNKNOWN_HANDLE = "E-GW-55";
 
     private final ProviderSession session;
@@ -42,6 +44,7 @@ public final class NeutralSession implements AutoCloseable {
     private final Map<Integer, ProviderSession.PreparedStatement> statements = new ConcurrentHashMap<>();
     private final AtomicInteger handles = new AtomicInteger();
     private boolean autocommitOn = true;
+    private boolean readOnly;
 
     /**
      * @param session  the provider's session of the client's own login
@@ -156,25 +159,32 @@ public final class NeutralSession implements AutoCloseable {
     }
 
     /**
-     * @return the session's attributes: whether each statement commits on its own, and the current schema
+     * @return the session's attributes: whether each statement commits on its own, the current schema, and whether
+     *         its transactions are read-only
      * @throws ProviderException when the database refuses
      */
     public Map<String, Object> attributes() throws ProviderException {
         final Map<String, Object> attributes = new LinkedHashMap<>();
         attributes.put(AUTOCOMMIT, this.autocommitOn);
         attributes.put(CURRENT_SCHEMA, this.session.currentSchema());
+        attributes.put(READ_ONLY, this.readOnly);
         return attributes;
     }
 
     /**
      * @param autocommit    whether each statement commits on its own, unchanged when empty
      * @param currentSchema the schema of unqualified names, unchanged when empty
+     * @param readOnly      whether the session's transactions are read-only, unchanged when empty
      * @throws ProviderException when the database refuses
      */
-    public void setAttributes(final Optional<Boolean> autocommit, final Optional<String> currentSchema)
-            throws ProviderException {
+    public void setAttributes(final Optional<Boolean> autocommit, final Optional<String> currentSchema,
+            final Optional<Boolean> readOnly) throws ProviderException {
         if (currentSchema.isPresent()) {
             this.session.setCurrentSchema(currentSchema.get());
+        }
+        if (readOnly.isPresent()) {
+            this.session.setReadOnly(readOnly.get());
+            this.readOnly = readOnly.get();
         }
         if (autocommit.isPresent()) {
             this.session.setAutocommit(autocommit.get());
@@ -201,6 +211,21 @@ public final class NeutralSession implements AutoCloseable {
         } finally {
             this.lease.inTransaction(false);
         }
+    }
+
+    /**
+     * Releases what an open result of an autocommit session holds in the database, after the client stopped reading it
+     * (ADR-187); in the client's own transaction the result stays as it is.
+     *
+     * @param maxBytes the most bytes of the result's rest the gateway keeps in memory
+     * @return what the release did
+     * @throws ProviderException when the database fails while the rest is read or the transaction ends
+     */
+    public ProviderSession.IdleRelease releaseIdleResult(final long maxBytes) throws ProviderException {
+        if (this.autocommitOn && !this.results.isEmpty()) {
+            return this.session.releaseIdleResult(maxBytes);
+        }
+        return ProviderSession.IdleRelease.NOTHING_HELD;
     }
 
     /** Asks the database to cancel the statement that runs now, from any thread. */

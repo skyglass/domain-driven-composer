@@ -21,6 +21,8 @@ class GuardedProviderSessionTest {
             assertThat(insert.execute(List.of(2))).isEqualTo(new StatementResult.UpdateCount(1));
             assertThat(insert.executeBatch(List.of(List.of(3)))).containsExactly(1);
         }
+        session.setReadOnly(false);
+        session.setApplicationName("bank-app");
         session.setCurrentSchema("PUBLIC");
         assertThat(session.currentSchema()).isEqualTo("PUBLIC");
         session.setAutocommit(false);
@@ -56,9 +58,20 @@ class GuardedProviderSessionTest {
         assertThat(session.ended()).isTrue();
         for (final ThrowingCall call : List.<ThrowingCall>of(() -> prepared.executeBatch(List.of()), prepared::close,
                 () -> session.executeBatch(List.of()), () -> session.metadata(new MetadataQuery.Types()),
-                () -> session.setAutocommit(true), session::rollback)) {
+                () -> session.setAutocommit(true), session::rollback, () -> session.releaseIdleResult(1))) {
             assertThat(catchThrowableOfType(ProviderException.class, call::call).sqlState()).isEqualTo("08006");
         }
+    }
+
+    @Test
+    void hasNoReadOnlySessionsOrApplicationNameUnlessTheProviderOffersThem() throws ProviderException {
+        final ProviderSession plain = new Failing();
+        plain.setReadOnly(false);
+        plain.setApplicationName("bank-app");
+        assertThat(plain.releaseIdleResult(1)).isEqualTo(ProviderSession.IdleRelease.NOTHING_HELD);
+        final ProviderException refusal = catchThrowableOfType(ProviderException.class, () -> plain.setReadOnly(true));
+        assertThat(refusal.sqlState()).isEqualTo("0A000");
+        assertThat(refusal.getMessage()).startsWith("E-SPI-5");
     }
 
     @FunctionalInterface

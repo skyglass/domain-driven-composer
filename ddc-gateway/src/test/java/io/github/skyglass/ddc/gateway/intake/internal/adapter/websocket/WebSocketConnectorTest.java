@@ -4,8 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -126,6 +129,13 @@ class WebSocketConnectorTest {
         }
     }
 
+    /** Trust is the client's to decide (sslmode, a pinned fingerprint), as with PostgreSQL, not the requested host's. */
+    @Test
+    // [utest -> dsn~websocket-connector-serves-any-host-name~1]
+    void admitsAHandshakeThatNamesAHostOutsideTheCertificate() {
+        assertThat(NeutralProtocolClient.handshakeNaming(this.connector.port(), "gateway-alias.example").status()).isEqualTo(101);
+    }
+
     @Test
     void runsStatementsBatchesAndPreparedStatements() throws ProviderException {
         final ResultRows rows = rows(List.of(List.of(1)));
@@ -240,6 +250,30 @@ class WebSocketConnectorTest {
         this.keeper.drain();
         assertThat(ended(idle)).startsWith("E-GW-42");
         assertThat(idle.closed(AT_ONCE).status()).isEqualTo(1001);
+    }
+
+    // [utest -> dsn~autocommit-results-stream-with-a-cursor~1]
+    @Test
+    void releasesTheOpenResultOfASessionThatSentNothingForTheIdleCursorTimeout() throws ProviderException {
+        final ResultRows rows = rows(List.of(List.of(1)));
+        when(this.providerSession.execute("SELECT id")).thenReturn(new StatementResult.Rows(rows));
+        final NeutralProtocolClient client = loggedIn();
+        assertThat(data(client.request(Map.of("command", "execute", "sqlText", "SELECT id", "fetchSize", 1)))
+                .path("resultSet").path("resultSetHandle").asInt()).isPositive();
+        assertThat(this.connector.idleCursorCheck()).isEqualTo(Duration.ofSeconds(10));
+        when(this.providerSession.releaseIdleResult(anyLong())).thenReturn(ProviderSession.IdleRelease.RELEASED);
+        this.connector.releaseIdleResults(java.time.Instant.now());
+        this.connector.releaseIdleResults(java.time.Instant.now().plusSeconds(31));
+        await().atMost(AT_ONCE).untilAsserted(() -> verify(this.providerSession).releaseIdleResult(16L * 1024 * 1024));
+        verify(this.providerSession, times(1)).releaseIdleResult(anyLong());
+
+        doThrow(new ProviderException("08006", "the connection broke", null))
+                .when(this.providerSession).releaseIdleResult(anyLong());
+        this.connector.releaseIdleResults(java.time.Instant.now().plusSeconds(31));
+        assertThat(ended(client)).isEqualTo("the connection broke");
+        await().atMost(AT_ONCE).untilAsserted(() -> verify(this.providerSession).close());
+        this.connector.releaseIdleResults(java.time.Instant.now().plusSeconds(31));
+        verify(this.providerSession, times(2)).releaseIdleResult(anyLong());
     }
 
     @Test

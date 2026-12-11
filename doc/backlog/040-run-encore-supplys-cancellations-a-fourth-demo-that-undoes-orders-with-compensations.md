@@ -62,6 +62,7 @@ handling belongs to the business process.
 
 ## Dependencies
 
+* `use-dbeaver-and-cloudbeaver-with-ddc-jdbc`
 * `run-encore-supply-a-third-demo-that-replays-its-order-process-on-a-new-version`
 * `retry-failed-events-and-route-them-to-dead-letter-channels`
 
@@ -73,6 +74,8 @@ and waits for Ada; one waits in `cancelling` for a failed compensation; one is c
 
 ## Acceptance Criteria
 
+* The demo's closing queries show their results in CloudBeaver through `ddc-jdbc`, proven by the reusable
+  CloudBeaver check of `use-dbeaver-and-cloudbeaver-with-ddc-jdbc` (C4, maintainer, 2026-12-11).
 * (`Slow`) The end-to-end scenario of the cancellations passes on Compose, and its steps are in
   `doc/end_to_end_testing_scenarios.md`.
 * A cancelling error before the pivot runs every completed compensatable step's compensation once, in reverse order, and

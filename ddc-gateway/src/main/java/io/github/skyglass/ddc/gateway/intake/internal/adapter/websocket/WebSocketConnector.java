@@ -13,6 +13,7 @@ import org.eclipse.jetty.server.HttpConfiguration;
 import org.eclipse.jetty.server.HttpConnectionFactory;
 import org.eclipse.jetty.server.Request;
 import org.eclipse.jetty.server.Response;
+import org.eclipse.jetty.server.SecureRequestCustomizer;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.SslConnectionFactory;
@@ -60,6 +61,7 @@ class WebSocketConnector implements JettyServerCustomizer, SmartLifecycle {
     private final VirtualThreadPool threads;
     private final AtomicReference<ServerConnector> serverConnector = new AtomicReference<>();
     private final AtomicBoolean running = new AtomicBoolean();
+    private final java.util.Set<WebSocketSession> sessions = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     @Autowired
     @SuppressWarnings("java:S107") // one setting each, as Spring injects them
@@ -69,10 +71,13 @@ class WebSocketConnector implements JettyServerCustomizer, SmartLifecycle {
             @Value("${ddc.gateway.ws.port:8765}") final int port,
             @Value("${ddc.gateway.ws.max-message-size:1048576}") final long maxMessageSize,
             @Value("${ddc.gateway.ws.max-waiting-size:4194304}") final long maxWaitingSize,
-            @Value("${ddc.gateway.ws.idle-timeout:1h}") final Duration idleTimeout) {
+            @Value("${ddc.gateway.ws.idle-timeout:1h}") final Duration idleTimeout,
+            @Value("${ddc.gateway.ws.idle-cursor-timeout:30s}") final Duration idleCursorTimeout,
+            @Value("${ddc.gateway.ws.idle-cursor-max-bytes:16777216}") final long idleCursorMaxBytes) {
         this(server, keeper, ProtocolTls.server(secrets.read(SecretReference.parse(keystore)),
                 secrets.read(SecretReference.parse(keystorePassword))),
-                new Settings(port, maxMessageSize, maxWaitingSize, idleTimeout));
+                new Settings(port, maxMessageSize, maxWaitingSize, idleTimeout, idleCursorTimeout,
+                        idleCursorMaxBytes));
     }
 
     /**
@@ -97,17 +102,34 @@ class WebSocketConnector implements JettyServerCustomizer, SmartLifecycle {
      * @param maxWaitingSize the most bytes of a session's messages that may wait for their answers; above it the
      *                       connector stops reading the session's messages until answers went out
      * @param idleTimeout    how long a session may stay idle before the connector closes it
+     * @param idleCursorTimeout  how long a session may send nothing before an open result of its autocommit gives up
+     *                           its transaction (ADR-187)
+     * @param idleCursorMaxBytes the most bytes of such a result's rest the gateway keeps in memory; above it the
+     *                           result is closed
      */
-    record Settings(int port, long maxMessageSize, long maxWaitingSize, Duration idleTimeout) {
+    record Settings(int port, long maxMessageSize, long maxWaitingSize, Duration idleTimeout,
+            Duration idleCursorTimeout, long idleCursorMaxBytes) {
+        /**
+         * @param port           the port, 0 for a free one
+         * @param maxMessageSize the largest message a client may send, in bytes
+         * @param maxWaitingSize the most bytes of a session's messages that may wait for their answers
+         * @param idleTimeout    how long a session may stay idle before the connector closes it
+         */
+        Settings(final int port, final long maxMessageSize, final long maxWaitingSize, final Duration idleTimeout) {
+            this(port, maxMessageSize, maxWaitingSize, idleTimeout, Duration.ofSeconds(30), 16L * 1024 * 1024);
+        }
     }
 
     /** Adds the protocol's connector and serves {@code /ws/v1} on it alone; the other connectors keep their handler. */
     @Override
     // [impl -> dsn~database-neutral-protocol-over-websocket~1]
+    // [impl -> dsn~websocket-connector-serves-any-host-name~1]
     public void customize(final Server jetty) {
         final SslContextFactory.Server serverTls = new SslContextFactory.Server();
         serverTls.setSslContext(this.tls);
-        final HttpConnectionFactory http = new HttpConnectionFactory(new HttpConfiguration());
+        final HttpConfiguration configuration = new HttpConfiguration();
+        configuration.addCustomizer(new SecureRequestCustomizer(false));
+        final HttpConnectionFactory http = new HttpConnectionFactory(configuration);
         final ServerConnector added = new ServerConnector(jetty, this.threads, null, null, -1, -1,
                 new SslConnectionFactory(serverTls, http.getProtocol()), http);
         added.setName(CONNECTOR);
@@ -132,7 +154,26 @@ class WebSocketConnector implements JettyServerCustomizer, SmartLifecycle {
             Response.writeError(request, response, callback, HttpStatus.FORBIDDEN_403, refusal.get().message());
             return null;
         }
-        return new WebSocketSession(this.server, this.keeper, this.settings, this.threads);
+        final WebSocketSession session = new WebSocketSession(this.server, this.keeper, this.settings, this.threads);
+        this.sessions.add(session);
+        return session;
+    }
+
+    /**
+     * Releases the open results of the sessions that sent nothing for the idle cursor timeout (ADR-187), and forgets
+     * the sessions that ended.
+     *
+     * @param now the time to measure the idleness at
+     */
+    void releaseIdleResults(final java.time.Instant now) {
+        this.sessions.removeIf(WebSocketSession::closed);
+        this.sessions.forEach(session -> session.releaseIdleResult(now));
+    }
+
+    /** @return how often the sessions are checked: a third of the idle cursor timeout, at least once a second */
+    Duration idleCursorCheck() {
+        final Duration third = this.settings.idleCursorTimeout().dividedBy(3);
+        return third.compareTo(Duration.ofSeconds(1)) < 0 ? Duration.ofSeconds(1) : third;
     }
 
     /** @return the port the connector listens on, also when it was configured as 0 */

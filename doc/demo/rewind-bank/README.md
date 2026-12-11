@@ -64,9 +64,9 @@ Rewind Bank shows how an application built with the annotations scales out.
   locking the event table (ADR-104). A save that spans accounts locks in hash-key order (ADR-105).
 * **The gateway.** Sessions run in parallel on one instance in OS-1 and on several from OS-2 (`run-several-gateway-instances-with-one-replication-leader`). Connections are pooled per login, reads go to the replica, and writes go
   to the reference (ADR-84 to ADR-86).
-* **The driver.** `bank-app`, `payments-feed`, and CloudBeaver connect with `jdbc:ddc://gw-1:5432/bank`, and from OS-2 with
-  `jdbc:ddc://gw-1:5432,gw-2:5432/bank`. The driver fails over between gateway instances, logs in with a token, and delegates the database's protocol to the
-  plugin's driver (ADR-107).
+* **The driver.** `bank-app`, `payments-feed`, and CloudBeaver connect with `jdbc:ddc://gw-1:8765/bank`, and from OS-2 with
+  `jdbc:ddc://gw-1:8765,gw-2:8765/bank`. The driver speaks the gateway's own protocol over WebSocket, logs in with a token or the client's
+  secret, and fails over between gateway instances (ADR-153).
 
 ## Layout
 

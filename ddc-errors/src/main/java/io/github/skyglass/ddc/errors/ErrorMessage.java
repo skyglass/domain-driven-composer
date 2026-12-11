@@ -82,7 +82,7 @@ public final class ErrorMessage {
     @Override
     public String toString() {
         if (this.mitigations.size() == 1) {
-            return this.code + ": " + this.message + " " + this.mitigations.getFirst();
+            return this.code + ": " + this.message + " " + this.mitigations.get(0);
         }
         final StringBuilder text = new StringBuilder(this.code).append(": ").append(this.message)
                 .append("\nKnown mitigations:");

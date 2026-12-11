@@ -39,6 +39,7 @@
 * GH-33: Serve the PostgreSQL Protocol Through Traefik and Drain It
 * GH-35: Define a Pluggable Database Provider SPI
 * GH-37: Serve the Gateway's Database-Neutral Protocol over WebSocket
+* GH-39: Connect with the JDBC Driver
 
 ## Refactorings
 

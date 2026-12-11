@@ -33,7 +33,8 @@ Domain-Driven Composer turns an annotated Java domain model into event-sourced p
   and an exclusive replicable virtual schema is written only through the gateway (ADR-80, ADR-160).
 * **Self-hosting.** The gateway keeps its own state event-sourced with the composer (ADR-77).
 * **A JDBC driver of the gateway.** `ddc-jdbc`, the main supported client of OS-1, is a thin driver over the
-  gateway's database-neutral protocol on WebSocket, with Keycloak login; a provider's drop-in artifact keeps the database's own URLs (ADR-152, ADR-153).
+  gateway's database-neutral protocol on WebSocket, with Keycloak login; an application that wants only the database's own behaviour keeps the database's own driver
+  and points it at the gateway (ADR-152, ADR-153).
 * **The database authorizes.** PostgreSQL checks each client's own login and its role's grants decide; Keycloak issues
   tokens and admits clients; the gateway acts for no one (ADR-58, ADR-61, ADR-145).
 * **Database neutrality.** Every database interaction is a pluggable provider: PostgreSQL first, Apache Iceberg next

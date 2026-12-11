@@ -393,4 +393,32 @@
             </plugin>
         </plugins>
     </build>
+    <profiles>
+        <profile>
+            <!-- A scoped check's selection of use-case features (scripts/local-ci.sh): only the Cucumber suites get it, as
+                 a system property of their own execution, so the unit tests' DomainClassCucumberTest keeps its own
+                 domain features; a -Dcucumber.features on the command line would reach the unit tests too. -->
+            <id>selected-cucumber-features</id>
+            <activation>
+                <property><name>cucumber.it.features</name></property>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <artifactId>maven-failsafe-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>run-cucumber-suites</id>
+                                <configuration>
+                                    <systemPropertyVariables>
+                                        <cucumber.features>${cucumber.it.features}</cucumber.features>
+                                    </systemPropertyVariables>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

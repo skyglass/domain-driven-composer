@@ -15,6 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
+import io.github.skyglass.ddc.errors.ErrorMessage;
+
 /**
  * A provider session on a database's own JDBC driver: statements, results, metadata, and errors as the driver gives
  * them, mapped onto the provider-neutral types of the SPI and nothing else (ADR-151). A provider that has a JDBC driver
@@ -31,6 +33,7 @@ public final class JdbcProviderSession implements ProviderSession {
     private final Runnable afterClose;
     private final AtomicReference<Statement> running = new AtomicReference<>();
     private boolean implicit;
+    private boolean readOnly;
     private Rows streaming;
 
     /** @param connection the session's connection, opened with the client's own login */
@@ -206,9 +209,72 @@ public final class JdbcProviderSession implements ProviderSession {
         try {
             endImplicit();
             this.connection.setAutoCommit(autocommit);
+            final boolean wanted = !autocommit && this.readOnly;
+            if (this.connection.isReadOnly() != wanted) {
+                this.connection.setReadOnly(wanted);
+            }
         } catch (final SQLException exception) {
             throw refused(exception);
         }
+    }
+
+    /**
+     * Read-only reaches the connection only while the client's own autocommit is off, so that the implicit transaction
+     * of an autocommit statement stays writable, as the statement would be on the database's own driver (ADR-187).
+     */
+    // [impl -> dsn~autocommit-results-stream-with-a-cursor~1]
+    @Override
+    public void setReadOnly(final boolean readOnly) throws ProviderException {
+        try {
+            endImplicit();
+            if (!this.connection.getAutoCommit()) {
+                this.connection.setReadOnly(readOnly);
+            }
+            this.readOnly = readOnly;
+        } catch (final SQLException exception) {
+            throw refused(exception);
+        }
+    }
+
+    /** A database whose driver has no application name of its sessions shows nothing, as the default does. */
+    @Override
+    public void setApplicationName(final String name) throws ProviderException {
+        try {
+            if (!this.connection.isClosed()) {
+                this.connection.setClientInfo("ApplicationName", name);
+            }
+        } catch (final java.sql.SQLClientInfoException _) {
+            // the database's driver has no application name: nothing to show
+        } catch (final SQLException exception) {
+            throw refused(exception);
+        }
+    }
+
+    /**
+     * Keeps the rest of the rows of an autocommit result that the client stopped reading in memory and commits its
+     * implicit transaction; when they pass the limit, closes the result instead, and its next fetch is refused.
+     */
+    @Override
+    // [impl -> dsn~autocommit-results-stream-with-a-cursor~1]
+    public IdleRelease releaseIdleResult(final long maxBytes) throws ProviderException {
+        return attempt(() -> {
+            if (!this.implicit) {
+                return IdleRelease.NOTHING_HELD;
+            }
+            final Rows open = this.streaming;
+            this.streaming = null;
+            final IdleRelease release = open == null || open.keepTheRest(maxBytes) ? IdleRelease.RELEASED
+                    : IdleRelease.CLOSED;
+            if (release == IdleRelease.CLOSED) {
+                open.refuse(new ProviderException("54000", ErrorMessage.error("E-SPI-6")
+                        .message("The client stopped reading a result whose rest is larger than {{limit}} bytes, so "
+                                + "the gateway closed it to end the transaction that held it.", maxBytes)
+                        .mitigation("Read a result to its end without long pauses, or read it with autocommit off; "
+                                + "the operator can raise ddc.gateway.ws.idle-cursor-max-bytes.").toString(), null));
+            }
+            finishImplicit(true);
+            return release;
+        });
     }
 
     @Override
@@ -412,6 +478,7 @@ public final class JdbcProviderSession implements ProviderSession {
         private final RowsEnd end;
         private boolean exhausted;
         private java.util.ArrayDeque<List<Object>> kept;
+        private ProviderException refusal;
 
         Rows(final Statement owner, final ResultSet results, final RowsEnd end) throws SQLException {
             this.owner = owner;
@@ -422,15 +489,58 @@ public final class JdbcProviderSession implements ProviderSession {
 
         /** Reads the remaining rows into memory, before the implicit transaction that streams them commits. */
         void keepTheRest() throws SQLException {
+            keepTheRest(Long.MAX_VALUE);
+        }
+
+        /**
+         * @param maxBytes the most bytes of rows to keep
+         * @return whether the rest fit; when it does not, nothing is kept
+         */
+        boolean keepTheRest(final long maxBytes) throws SQLException {
             final java.util.ArrayDeque<List<Object>> rest = new java.util.ArrayDeque<>();
+            long bytes = 0;
             while (!this.exhausted) {
                 if (this.results.next()) {
-                    rest.add(row());
+                    final List<Object> row = row();
+                    bytes += bytes(row);
+                    if (bytes > maxBytes) {
+                        return false;
+                    }
+                    rest.add(row);
                 } else {
                     this.exhausted = true;
                 }
             }
             this.kept = rest;
+            return true;
+        }
+
+        /** @return about how many bytes the row's values take in memory */
+        private static long bytes(final List<Object> row) {
+            long bytes = 16L * row.size();
+            for (final Object value : row) {
+                bytes += switch (value) {
+                    case null -> 0;
+                    case byte[] binary -> binary.length;
+                    case String text -> 2L * text.length();
+                    default -> 2L * value.toString().length();
+                };
+            }
+            return bytes;
+        }
+
+        /** Closes the rows, whose next fetch gets the refusal. */
+        void refuse(final ProviderException refusal) {
+            this.refusal = refusal;
+            this.exhausted = true;
+            try {
+                this.results.close();
+                if (this.owner != null) {
+                    this.owner.close();
+                }
+            } catch (final SQLException _) {
+                // the transaction that held them ends next, which closes them as well
+            }
         }
 
         private java.util.Optional<List<Object>> next() throws SQLException {
@@ -474,6 +584,9 @@ public final class JdbcProviderSession implements ProviderSession {
 
         @Override
         public List<List<Object>> fetch(final int maximum) throws ProviderException {
+            if (this.refusal != null) {
+                throw this.refusal;
+            }
             final List<List<Object>> chunk = new ArrayList<>();
             try {
                 while (chunk.size() < maximum) {

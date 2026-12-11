@@ -28,6 +28,19 @@ Covers:
 
 Needs: dsn
 
+`thrt~a-client-names-a-host-outside-the-gateways-certificate~1`
+
+A client opens the gateway's WebSocket protocol under a host name its certificate does not name (an IP address, an
+alias, or a name a proxy forwards), so a server that checked the name would refuse it, and a client that skipped its
+own check could be sent to another server unnoticed. Threat model: row T13.
+
+Status: proposed
+
+Covers:
+- `req~open-sessions-with-the-clients-own-login~1`
+
+Needs: dsn
+
 ## Required Controls
 
 * a password client changes only the host, the trusted CA, and `channel_binding=disable`, because the gateway presents a
@@ -42,6 +55,7 @@ Needs: dsn
 |---|---|
 | `thrt~channel-binding-is-downgraded~1` | ADR-161 `dsn~database-certificate-at-the-gateway~1` |
 | `thrt~a-web-page-opens-the-gateways-websocket~1` | ADR-185 `dsn~websocket-handshake-refuses-browser-origins~1` |
+| `thrt~a-client-names-a-host-outside-the-gateways-certificate~1` | ADR-192 `dsn~websocket-connector-serves-any-host-name~1` |
 
 ## Residual Risk and Open Threats
 

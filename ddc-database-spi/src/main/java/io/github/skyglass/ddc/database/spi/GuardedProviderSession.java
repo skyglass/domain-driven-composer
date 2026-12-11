@@ -86,6 +86,27 @@ public final class GuardedProviderSession implements ProviderSession {
     }
 
     @Override
+    public void setReadOnly(final boolean readOnly) throws ProviderException {
+        guard(() -> {
+            this.session.setReadOnly(readOnly);
+            return null;
+        });
+    }
+
+    @Override
+    public void setApplicationName(final String name) throws ProviderException {
+        guard(() -> {
+            this.session.setApplicationName(name);
+            return null;
+        });
+    }
+
+    @Override
+    public IdleRelease releaseIdleResult(final long maxBytes) throws ProviderException {
+        return guard(() -> this.session.releaseIdleResult(maxBytes));
+    }
+
+    @Override
     public void commit() throws ProviderException {
         guard(() -> {
             this.session.commit();
