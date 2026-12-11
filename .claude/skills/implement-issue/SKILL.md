@@ -50,7 +50,8 @@ design questions from its implementation before asking the maintainer.
    first), and one row per gate (`acceptance-criteria-traced`,
    `trace-targets-exist`, `dependencies-done`, `open-questions-resolved`
    are REQUIRED; `scope-stays-in-bounds`, `failure-paths-tested`, `events-stay-the-source-of-truth`,
-   `built-as-the-gateways-own-client`, and, for an OS-1 issue, `scales-without-architecture-change` are FLAG; for an
+   `built-as-the-gateways-own-client`, `contract-derived-before-code`, and, for an OS-1 issue,
+   `scales-without-architecture-change` are FLAG; for an
    OS-2 issue also `quality-goals-reachable`, from `question-the-architecture-against-the-quality-goals`).
    Reuse what the Socratic review of `merge-current-pr` step 4 already
    recorded. Before publishing the verdict, check each finding against the
@@ -128,6 +129,23 @@ design questions from its implementation before asking the maintainer.
 > it, proven by `<DomainClass>DomainAcceptanceTest` in the class's own test package, on domain objects, without Spring;
 > follow `specify-domain-classes`. A rule a client sees through a use case keeps its use-case scenario too, and unit tests
 > stay for technical details.
+
+## Derive the code from its contract
+
+Reason first, then generate (maintainer, 2026-12-11, after Dijkstra's *A Discipline of Programming*). Before writing a
+handler, use case, or lifecycle, write its contract into the changeset's design, and derive the code and the tests from
+it, never the other way round:
+
+1. **Contract:** the precondition and the postcondition, in the domain's words.
+2. **Invariants:** what holds before and after every step; the domain class's `dom` item names them (ADR-41).
+3. **Transitions:** the permitted state transitions, and the refused ones with their error codes.
+4. **Interruption:** for each point where the execution can stop (before sending, after sending, after the commit but
+   before the answer), the states the world can be in, and what a restart does. A lost answer does not mean the work
+   did not happen; a disconnected process is not necessarily a stopped one; a retry is not a recovery; a restart is
+   allowed only when the previous execution can no longer act, and otherwise is refused (ADR-201).
+
+A passing test shows one example; the contract is what the tests sample. Each invariant and each interruption point gets
+a test, and the planning audit's gate `contract-derived-before-code` checks the contract before any code.
 
 ## Build as a client of the gateway (ADR-77, ADR-95)
 

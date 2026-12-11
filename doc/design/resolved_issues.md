@@ -318,6 +318,54 @@ Then, while implementing (maintainer, 2026-12-11, "confirm your suggestions"):
   the driver does not retry the same address. The second instance of the test runs in a JVM of its own
   (`GatewayProcess`, moved out of the benchmark's process).
 
+## Reviewed: deriving a program from its postcondition (2026-12-11)
+
+The maintainer asked to adopt the useful ideas of a post on Dijkstra's *A Discipline of Programming* for coding agents:
+derive the program from its required postcondition, and reason about interrupted executions before writing code
+(maintainer, 2026-12-11). Adopted:
+
+* The contract comes before the code: precondition, postcondition, invariants, permitted transitions, and what happens
+  at each point of interruption, in `implement-issue` ("Derive the code from its contract") and the planning audit's
+  gate `contract-derived-before-code` (documented in the developer guide, not enforced on completed changesets).
+* A restart only when the previous execution can no longer act, by epochs that the database checks: ADR-201
+  (proposed), in `run-one-raft-group-over-the-gateways-instances`, `host-the-gateways-own-lifecycles-as-actors`,
+  `run-several-gateway-instances-with-one-replication-leader`, and `run-scheduled-jobs-on-the-leader-only`.
+* A passing test is not a proof: generated aggregates check their invariants after every event, and property tests run
+  random command sequences, in `save-and-load-an-aggregate-with-a-generated-repository`.
+
+Already covered: a lost answer does not mean the work did not happen (ADR-195: the driver never sends a statement
+again, and reports `08006` with a mitigation to check its effect); a retry is not a recovery (ADR-117: every effect
+outside the database takes an idempotency key, and ADR-116 parks what cannot be retried safely).
+
+## Reviewed: the patterns of public and permissioned ledgers (2026-12-11)
+
+The maintainer asked to study Ethereum, java-tron, and Corda, which make the execution of contract code replayable,
+and to borrow their useful patterns, for a product that is no blockchain but must keep any number of replicable
+databases, in any zone, 100% identical through its checksummed transaction log (maintainer, 2026-12-11: "please add
+your report to the correspondent backlog"). Adopted, each with its owner:
+
+* H1 a receipt per command, refusals included; H3 trace one command; H4 and C1 code versions activated at a log
+  position, refused below it, and kept; H8 simulate a command: `replay-the-applications-code-against-its-recorded-histories`;
+  the receipt's fields reserved in `record-the-source-of-every-event`.
+* C2 reference reads: `save-and-load-an-aggregate-with-a-generated-repository`.
+* H2 the hash of the state an event produces, chained per stream: `detect-state-changes-by-a-hashdiff-of-each-state-row`.
+* H5 a budget per command, and C3 a validity window: `coordinate-aggregates-with-process-managers-that-are-safe-to-replay`.
+* C4 missing code as a dead letter's cause: `retry-failed-events-and-route-them-to-dead-letter-channels`.
+* H7 sealed periods: `correct-an-event-by-rewinding-and-replaying`.
+* R1 comparing the state by a tree of hashes, and R2 one canonical form for every engine:
+  `verify-every-replicated-transaction-by-a-chained-checksum`.
+* C5 only committed positions announced, H6 and R3 the log's identity, R4 a new database from a verified snapshot:
+  `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`.
+* C6 history not kept here: `keep-each-aggregates-event-history-in-s3-compatible-object-storage`.
+* H9 a proof of one entry, only when an outside auditor asks: `keep-an-append-only-audit-ledger-schema`.
+
+Not adopted: consensus between parties that do not trust each other, a notary, and the chain of earlier transactions,
+because one organization's transaction and the expected version already make a write unique and Raft orders it; voting
+on changes, of which only the activation at a position is taken; fees, gas markets, and tokens; signed commands, because
+the database authorizes; a contract upgrade signed by every party; a deterministic JVM, which the architecture rule of
+ADR-102 replaces; draining old flows, which ADR-174 rejected; serialized stack checkpoints, which event-sourced process
+state replaces; and an undo stack, because one SQL transaction makes a save atomic.
+
 ## Reviewed: the patterns of a durable-execution engine (2026-12-11)
 
 The maintainer asked to study Temporal's documentation and adopt its useful patterns (maintainer, 2026-12-11: "confirm

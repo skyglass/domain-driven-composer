@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>io.github.skyglass.ddc</groupId>
+        <artifactId>ddc-cloudbeaver-generated-parent</artifactId>
+        <version>${revision}</version>
+        <relativePath>ddc_generated_parent.pom</relativePath>
+    </parent>
+    <artifactId>ddc-cloudbeaver</artifactId>
+    <name>CloudBeaver plugin</name>
+    <description>A plugin that adds ddc-jdbc to CloudBeaver Community Edition, and a Dockerfile of CloudBeaver CE with it (ADR-199)</description>
+    <build>
+        <resources>
+            <resource>
+                <!-- The manifest names the plugin's version, which is the product's. -->
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+            </resource>
+        </resources>
+        <plugins>
+            <plugin>
+                <!-- The plugin has no Java code, so the copy-paste check has nothing to compare. -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-pmd-plugin</artifactId>
+                <configuration>
+                    <skip>true</skip>
+                </configuration>
+            </plugin>
+            <plugin>
+                <!-- CloudBeaver's OSGi runtime reads the plugin's own manifest, not one that Maven writes. -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <archive>
+                        <manifestFile>${project.build.outputDirectory}/META-INF/MANIFEST.MF</manifestFile>
+                    </archive>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

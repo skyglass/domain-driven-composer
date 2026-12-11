@@ -7,6 +7,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.net.http.WebSocketHandshakeException;
+import java.nio.channels.UnresolvedAddressException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
@@ -99,7 +100,15 @@ final class WebSocketTransport implements Transport {
         if (cause instanceof WebSocketHandshakeException refused) {
             return "the gateway answered the handshake with HTTP status " + refused.getResponse().statusCode();
         }
-        return String.valueOf(cause.getMessage());
+        for (Throwable next = cause; next != null; next = next.getCause()) {
+            if (next instanceof UnresolvedAddressException) {
+                return "the host name cannot be resolved";
+            }
+            if (next.getMessage() != null) {
+                return next.getMessage();
+            }
+        }
+        return cause.getClass().getSimpleName();
     }
 
     /**

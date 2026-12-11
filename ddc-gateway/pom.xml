@@ -280,6 +280,12 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <!-- Only so that the reactor builds the plugin before CloudBeaverWithDdcJdbcIT builds its image (ADR-199). -->
+            <groupId>io.github.skyglass.ddc</groupId>
+            <artifactId>ddc-cloudbeaver</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
             <scope>test</scope>

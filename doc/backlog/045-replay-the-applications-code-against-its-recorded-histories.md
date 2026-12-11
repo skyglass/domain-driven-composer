@@ -48,6 +48,17 @@ process managers (`coordinate-aggregates-with-process-managers-that-are-safe-to-
   of the repository, replayed by the local check, so a pull request sees a changed decision at once (T8).
 * **Interceptors:** the framework's interceptors fill the handler, the code version, and the trace context (ADR-200,
   T10).
+* **A receipt per command, refusals included (H1):** each command records its outcome (the IDs of its events, or the
+  error code of its refusal) and its code version, so the replay check also shows what a new version would accept that
+  the old one refused.
+* **Trace one command (H3):** `trace(commandId)` runs one recorded command again on the state just before it, from the
+  nearest snapshot (ADR-110), and the interceptors (ADR-200) report the state it read and the rule that decided.
+* **Code versions are activated at a log position, and kept (H4, C1):** activating a code version is a committed event
+  (ADR-196) at a position, every instance switches there, and an instance below the activated version refuses commands
+  with an error code; each version's artifacts stay retrievable by version and build signature, so an audit runs a
+  January command with January's rules (amend ADR-174).
+* **Simulate a command (H8):** `simulate(command)` returns the receipt and the events without committing; the replay
+  check and the teller's preview are built on it.
 
 ## Dependencies
 

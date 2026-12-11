@@ -12,6 +12,15 @@ Make the replicated event log tamper-evident: every journal entry carries a chec
 * The subscriber computes the checksum in the apply transaction and stops at the first difference, with the entry and the differing rows; the reference and its clients are not affected.
 * An unreachable subscriber does not delay saves; it catches up in order.
 * **Phase 2 of the build order** (maintainer, 2026-12-09): no dependency on `detect-state-changes-by-a-hashdiff-of-each-state-row`, which come with event sourcing in phase 3; the checksum covers each transaction of the log and the rows it changed, without the state rows of event sourcing.
+* **Any number of databases, in any zone, identical (maintainer, 2026-12-11):** the chained checksum proves that every
+  database applied every transaction the same; two more checks prove the data itself is the same:
+  * **The same canonical form for every engine (R2):** the canonical text of a value is defined by the domain type,
+    not by the dialect, so a PostgreSQL reference and an object-storage subscriber compute the same checksum (amend
+    ADR-80, whose canonical text is now the dialect's).
+  * **Comparing the state, not only the transactions (R1):** each database computes a tree of hashes over its
+    canonical rows by key range at a log position, and comparing the roots with the reference's finds a difference,
+    such as a write that bypassed the log, in a few rounds without copying the data; a database that differs stops
+    serving reads and is rebuilt.
 
 ## Dependencies
 

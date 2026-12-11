@@ -10,6 +10,9 @@ Correct a wrong event without changing history, by rewinding to it and replaying
 
 * A generated `EventCorrected(stream, version, payload)` event per aggregate; `correct(id, version, payload)` appends it and rebuilds the state from the corrected version with `replay` (`keep-events-as-the-only-source-of-truth`), in one transaction (ADR-74).
 * The correction replicates like any transaction (`replicate-a-replicable-schema-to-a-subscriber-database`).
+* **Sealed periods (H7):** a history is committed, then replicated, then sealed (a period end, such as a month-end
+  close); a correction before the seal rewinds, and a correction of a sealed period is a new compensating event in the
+  open period (amend ADR-74).
 
 ## Dependencies
 

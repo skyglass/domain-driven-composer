@@ -2388,6 +2388,27 @@ Status: proposed
 Covers:
 - `constr~event-sourcing-integrity~1`
 
+#### ADR-199: CloudBeaver Community Edition gets ddc-jdbc through a plugin of our own
+`dsn~cloudbeaver-plugin-of-ddc-jdbc~1`
+
+CloudBeaver Community Edition adds no driver at run time: its GraphQL API has no operation that creates a driver or
+uploads a driver's jar, and it shows only the drivers that a plugin declares under `io.cloudbeaver.driver` and whose
+jars are present. So the product ships a plugin of its own, the module `ddc-cloudbeaver`
+(`io.github.skyglass.ddc.cloudbeaver`): its `plugin.xml` declares ddc-jdbc as a driver of DBeaver's generic provider,
+`ddc:ddc_jdbc`, with the driver class, the URL template, and the default port 443, and enables it; a Dockerfile adds the
+plugin and the self-contained jar to a pinned CloudBeaver CE image (maintainer, 2026-12-11, option a). DBeaver
+desktop adds the driver in its own driver manager, by the user guide's template.
+
+Considered and rejected: a commercial edition of CloudBeaver, whose driver management uploads jars at run time but
+needs a licence; dropping CloudBeaver from OS-1, which leaves the demo without its browser.
+
+Status: draft
+
+Covers:
+- `dsn~jdbc-driver-over-the-gateway-protocol~1`
+
+Needs: itest
+
 #### ADR-200: Handlers run through interceptors that the framework and the application can add
 `dsn~handler-interceptors~1`
 
@@ -2401,6 +2422,23 @@ Status: proposed
 
 Covers:
 - `constr~event-sourcing-integrity~1`
+
+#### ADR-201: A restart waits until the previous execution can no longer act
+`dsn~restart-only-when-the-previous-execution-cannot-act~1`
+
+Only one execution may act for an operation at a time: a Raft leader (ADR-196), the owner of a command segment and its
+actors (ADR-106, ADR-111), the replication leader, and a leader-only job (ADR-29). Its successor starts only when the
+previous one can no longer act, not when it stops answering: every grant carries an epoch, a number that grows with
+each new holder (the Raft term, or the lease's generation), and every write it makes carries that epoch, which the
+database checks in the same transaction and refuses when a later epoch exists. So a holder that was only disconnected,
+paused, or slow cannot act after its successor started, and when no epoch can fence it, the restart is refused instead
+of risking two executions (maintainer, 2026-12-11, after Dijkstra's *A Discipline of Programming*: "a disconnected
+process is not necessarily a dead process").
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
 
 #### ADR-154: An exclusive replicable virtual schema has its own transaction log, written only through the gateway
 `dsn~exclusive-replicable-virtual-schemas~1`

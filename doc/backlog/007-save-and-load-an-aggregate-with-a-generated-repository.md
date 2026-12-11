@@ -20,6 +20,13 @@ Generate a domain repository per aggregate that saves new events, the state, and
 * A declared terminal event ends the stream, and every later save to it is refused (ADR-198, E3).
 * `load(id)` reads the stream in version order and replays it into a new root through its event-sourcing handlers; absent when there are no events.
 * `AggregateTransactionIT` joins the smoke set of `scripts/affected-tests.py`.
+* **Reference reads (C2):** a command may declare the versions of other aggregates it read (`@ReadsAggregate`); the save
+  checks them in the same transaction, without a lock, and refuses when one changed, as with the expected version
+  (ADR-70); for example, interest credited with a rate whose version changed since it was read.
+* **Invariants checked, not only sampled:** the generated aggregate checks its declared invariants after every event it
+  applies, in the save and in every replay, and refuses an event that breaks one; a property test runs random sequences
+  of commands against each aggregate and checks the invariants and the permitted transitions after each step
+  (`contract-derived-before-code`).
 
 ## Dependencies
 

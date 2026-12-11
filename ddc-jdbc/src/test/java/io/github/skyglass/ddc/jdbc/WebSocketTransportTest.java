@@ -234,6 +234,15 @@ class WebSocketTransportTest {
         assertThat(closed.expect()).isCompletedExceptionally();
     }
 
+    @Test
+    void namesAnUnknownHostInsteadOfAnEmptyCause() throws SQLException {
+        final ConnectionSettings settings = ConnectionSettings.parse(
+                "jdbc:ddc://nowhere.invalid:443/bank?login=token", login());
+        assertThatThrownBy(() -> WebSocketTransport.connect(settings, settings.first()))
+                .hasMessageStartingWith("E-JDBC-4").hasMessageContaining("nowhere.invalid:443: the host name cannot be "
+                        + "resolved.");
+    }
+
     /** A socket that only takes the listener's requests for the next message. */
     private static final class IdleSocket implements java.net.http.WebSocket {
         @Override
