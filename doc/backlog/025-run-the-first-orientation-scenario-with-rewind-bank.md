@@ -16,6 +16,7 @@ Run the whole OS-1 story of Rewind Bank, grown slice by slice since `prove-rewin
 
 ## Dependencies
 
+* `use-dbeaver-and-cloudbeaver-with-ddc-jdbc`
 * `measure-the-gateways-throughput-against-direct-connections`
 * `park-events-that-a-correction-cannot-replay`
 * `schedule-durable-deadlines`
@@ -37,6 +38,8 @@ E2E-1: the whole story on Docker Compose, with step 14: the analyst finds the da
 
 ## Acceptance Criteria
 
+* The demo's closing queries show their results in CloudBeaver through `ddc-jdbc`, proven by the reusable
+  CloudBeaver check of `use-dbeaver-and-cloudbeaver-with-ddc-jdbc` (C4, maintainer, 2026-12-11).
 * E2E-1 passes on the Compose environment.
 * Every OS-1 requirement is `draft` with green scenarios.
 * `bank-app`'s model is generated from `doc/demo/rewind-bank/` by `regenerate-the-domain-model`: annotated aggregates,

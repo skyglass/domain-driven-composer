@@ -57,6 +57,7 @@ left out, because Rewind Bank already shows transfers and their compensation.
 
 ## Dependencies
 
+* `use-dbeaver-and-cloudbeaver-with-ddc-jdbc`
 * `run-the-first-orientation-scenario-with-rewind-bank`
 * `create-an-exclusive-replicable-virtual-schema-based-on-a-postgresql-schema`
 * `route-reads-and-run-the-exclusive-replicable-virtual-schema-demo`
@@ -68,6 +69,8 @@ broker, change-data capture, or stream processor runs.
 
 ## Acceptance Criteria
 
+* The demo's closing queries show their results in CloudBeaver through `ddc-jdbc`, proven by the reusable
+  CloudBeaver check of `use-dbeaver-and-cloudbeaver-with-ddc-jdbc` (C4, maintainer, 2026-12-11).
 * (`Slow`) The end-to-end scenario of Tidal Market passes on Compose, and its steps are in
   `doc/end_to_end_testing_scenarios.md`.
 * The price formula, the flash sale, and the alert are `dom~` items with their scenarios, proven on domain objects.
