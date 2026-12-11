@@ -10,6 +10,7 @@
 | `ddc-model` | annotations, `AggregateLifecycle`, domain schema, event envelope, REST model | |
 | `ddc-composer` | annotation processor: model from specification, domain schema, repositories, DDL | `ddc-model`, `ddc-database-spi` |
 | `ddc-jdbc` | JDBC driver `jdbc:ddc://`: a thin driver over the gateway's WebSocket protocol, failover, Keycloak login, messages (ADR-153) | `ddc-errors` |
+| `ddc-cloudbeaver` | A CloudBeaver Community Edition plugin that declares and enables `ddc-jdbc`, and a Dockerfile of CloudBeaver with it (ADR-199) | none; the image takes `ddc-jdbc`'s self-contained jar |
 | `ddc-client` | `CommandGateway`, `EventProcessor`, `ChannelConsumer`, admin client | `ddc-model` |
 | `ddc-gateway` | `intake`, `access`, `operations`, `replication` (Spring Modulith) | SPIs, plugins at runtime, composer at build time |
 | `ddc-test-support` | the shared PostgreSQL container | |

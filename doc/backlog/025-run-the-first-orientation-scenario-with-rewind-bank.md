@@ -40,6 +40,10 @@ E2E-1: the whole story on Docker Compose, with step 14: the analyst finds the da
 
 * The demo's closing queries show their results in CloudBeaver through `ddc-jdbc`, proven by the reusable
   CloudBeaver check of `use-dbeaver-and-cloudbeaver-with-ddc-jdbc` (C4, maintainer, 2026-12-11).
+* Before the demo, the maintainer uses CloudBeaver's web interface by hand, started by the Compose file, with the user
+  guide's template: logs in with a password and with a pasted token, browses Rewind Bank's accounts in the navigator,
+  runs a query, edits a row in the grid, and sees a wrong password's refusal with what to check; the result is recorded
+  in this changeset (maintainer, 2026-12-11: the automated check drives CloudBeaver's API, not its screens).
 * E2E-1 passes on the Compose environment.
 * Every OS-1 requirement is `draft` with green scenarios.
 * `bank-app`'s model is generated from `doc/demo/rewind-bank/` by `regenerate-the-domain-model`: annotated aggregates,
@@ -56,6 +60,8 @@ E2E-1: the whole story on Docker Compose, with step 14: the analyst finds the da
       schema, and tables from the demo's domain model (`regenerate-the-domain-model`), replacing the hand-annotated
       `Account` of GH-19.
 - [ ] Write the user guide's ten-minute paths.
+- [ ] Before the demo, use CloudBeaver's web interface by hand with the template (a password, a pasted token, the
+  navigator, a query, a grid edit, a wrong password), and record the result.
 - [ ] Add `ActorProcessUseCaseArchitectureTest` and `EndToEndScenarioArchitectureTest`; promote ADR-10 and ADR-31 to `draft`.
 - [ ] Add `ProcessGraphArchitectureTest` (every process diagram is a sound flow: one start, reachable ends, no dead
       step) and `ProcessStepArchitectureTest` (every step is of a known kind and sits in its lane) (ADR-33) (from

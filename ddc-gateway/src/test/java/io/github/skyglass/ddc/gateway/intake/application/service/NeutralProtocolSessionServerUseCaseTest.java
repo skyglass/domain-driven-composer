@@ -171,6 +171,17 @@ class NeutralProtocolSessionServerUseCaseTest {
     }
 
     @Test
+    void refusesARefusedPasswordWithWhatToCheckAndWithoutThePassword() throws ProviderException {
+        when(this.provider.open(any(), any())).thenThrow(new ProviderException("28P01",
+                "password authentication failed for user \"teller\"", null));
+        final var refused = refusal(this.server.logIn(login(new NeutralLogin.DatabasePassword("teller",
+                Secret.of("pw-wrong"))), this.lease));
+        assertThat(refused.sqlState()).isEqualTo("28P01");
+        assertThat(refused.message()).startsWith("E-GW-58").contains("teller", "password").doesNotContain("pw-wrong");
+        verify(this.lease).close();
+    }
+
+    @Test
     void passesOnAFailureOfTheDatabaseWithATokenThatIsNoRefusalOfTheToken() throws ProviderException {
         when(this.tokenLogins.admitAccessToken("bank_app", "eyJ")).thenReturn(new TokenAdmission.Admitted(
                 AccessToken.of("eyJ"), new CompletableFuture<>(), () -> { }));

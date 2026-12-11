@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.2"?>
+<!-- Adds ddc-jdbc to CloudBeaver Community Edition as a driver of DBeaver's generic provider, and enables it (ADR-199).
+     The driver's self-contained jar lies in the server's drivers folder, under drivers/ddc-jdbc. -->
+<plugin>
+    <extension point="org.jkiss.dbeaver.dataSourceProvider">
+        <datasource
+                class="org.jkiss.dbeaver.ext.generic.GenericDataSourceProviderBasic"
+                description="Domain-Driven Composer gateway"
+                id="ddc"
+                parent="generic"
+                label="Domain-Driven Composer"
+                dialect="generic">
+            <drivers managable="true">
+                <driver
+                        id="ddc_jdbc"
+                        label="Domain-Driven Composer (ddc-jdbc)"
+                        class="io.github.skyglass.ddc.jdbc.DdcDriver"
+                        sampleURL="jdbc:ddc://{host}:{port}/{database}"
+                        defaultPort="443"
+                        description="The JDBC driver of the Domain-Driven Composer gateway"
+                        webURL="https://github.com/skyglass/domain-driven-composer"
+                        supportedConfigurationTypes="MANUAL,URL"
+                        categories="sql">
+                    <file type="jar" path="drivers/ddc-jdbc" bundle="drivers.ddc-jdbc"/>
+                </driver>
+            </drivers>
+        </datasource>
+    </extension>
+    <extension point="org.jkiss.dbeaver.resources">
+        <resource name="drivers/ddc-jdbc"/>
+    </extension>
+    <extension point="org.jkiss.dbeaver.product.bundles">
+        <bundle id="drivers.ddc-jdbc" label="ddc-jdbc"/>
+    </extension>
+    <extension point="io.cloudbeaver.driver">
+        <driver id="ddc:ddc_jdbc"/>
+    </extension>
+</plugin>

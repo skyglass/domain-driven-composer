@@ -13,6 +13,7 @@ Let the event processors of a client application handle events in global order f
 * `ddc-client` gets the `CommandGateway`: it loads the target aggregate, runs its command handler, and saves it with
   its repository (ADR-81; moved from `save-and-load-an-aggregate-with-a-generated-repository`, maintainer, 2026-12-09).
 * Work is split into segments by stream hash, claimed with an expiring claim in the database, so several application instances process in parallel (ADR-87).
+* One position sequence per schema orders all its event tables, and the processor reads them merged in that order (ADR-104, E4); its position moves up to the visibility horizon also when no event matched its handlers (ADR-87, E5).
 
 ## Dependencies
 
@@ -28,12 +29,14 @@ Let the event processors of a client application handle events in global order f
 * The scenarios of `event-processor-replayer` pass.
 * A command sent through the `CommandGateway` loads its aggregate, runs its handler, and saves its events once, also
   when it is sent twice with the same idempotency key.
+* A processor that handles Account and Transfer events sees them in one order, the same on every replay (E4).
+* A processor whose handlers match a rare event restarts from its position, without rescanning the events it skipped (E5).
 * The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks
 
 - [ ] Write the processor, the `CommandGateway`, and their tests.
-- [ ] Promote ADR-81 to `draft`.
+- [ ] Promote ADR-81, ADR-87, and ADR-104 to `draft`.
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 

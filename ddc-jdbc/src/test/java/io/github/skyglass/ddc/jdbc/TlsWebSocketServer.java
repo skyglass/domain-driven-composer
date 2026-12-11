@@ -16,6 +16,7 @@ import java.util.function.BiConsumer;
 
 import org.eclipse.jetty.server.HttpConfiguration;
 import org.eclipse.jetty.server.HttpConnectionFactory;
+import org.eclipse.jetty.server.Response;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.SslConnectionFactory;
 import org.eclipse.jetty.server.ServerConnector;
@@ -37,6 +38,14 @@ final class TlsWebSocketServer implements AutoCloseable {
     private final X509Certificate certificate;
     private final List<JsonNode> received = new CopyOnWriteArrayList<>();
 
+    /** The HTTP status that refuses every handshake from now on, or 0 to accept them. */
+    private volatile int refusedStatus;
+
+    /** @param status the HTTP status that answers every later handshake instead of an upgrade */
+    void refuseHandshakesWith(final int status) {
+        this.refusedStatus = status;
+    }
+
     /** @param script called with each message and the session to answer on */
     TlsWebSocketServer(final BiConsumer<JsonNode, Session> script) throws Exception {
         final Keys keys = Keys.shared();
@@ -54,7 +63,13 @@ final class TlsWebSocketServer implements AutoCloseable {
         this.server.addConnector(connector);
         this.server.setHandler(WebSocketUpgradeHandler.from(this.server, container -> {
             container.setIdleTimeout(Duration.ofSeconds(30));
-            container.addMapping(WebSocketTransport.PATH, (request, response, callback) -> new Endpoint(script));
+            container.addMapping(WebSocketTransport.PATH, (request, response, callback) -> {
+                if (this.refusedStatus != 0) {
+                    Response.writeError(request, response, callback, this.refusedStatus);
+                    return null;
+                }
+                return new Endpoint(script);
+            });
         }));
         this.server.start();
     }

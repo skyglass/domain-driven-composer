@@ -9,6 +9,8 @@ Offer finance and compliance teams a tamper-evident, append-only schema: rows ca
 ## Design (proposed, to be confirmed with the maintainer)
 
 * A schema mode of ADR-173 that refuses `UPDATE` and `DELETE`, chains every row into the log's checksum (ADR-80), and offers a verification statement.
+* **Proving one entry (H9, only when an outside auditor asks):** a hash tree per period proves one entry without handing
+  over the ledger.
 
 ## Dependencies
 

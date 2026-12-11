@@ -10,6 +10,10 @@ Keep snapshots of long streams small and current across several gateway and appl
 
 * Retention per aggregate (`ddc.snapshots.<aggregate>.keep`), pruning by a leader-only job (ADR-29), and snapshots of `@ProcessManager` instances; `verify` checks snapshots against replays.
 * State checkpoints (ADR-110) of a partition are retained and pruned by its owner's policy.
+* Snapshots stay off by default (ADR-110, E8); the user guide first shows how to keep a stream short (a period that
+  closes, such as a statement month, starting a new stream), and snapshots only for a stream that cannot be.
+* A metric of events per stream with a warning threshold, and a period end that closes a long stream with a terminal
+  event and starts a new one carrying the balance forward, before snapshots (ADR-110, ADR-198, T6).
 
 ## Dependencies
 

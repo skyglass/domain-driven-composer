@@ -289,6 +289,9 @@ final class GatewaySession {
             return transactionLost(cause);
         }
         this.transactionOpen = false;
+        if (COMMIT.equals(name)) {
+            return commitUnknown(cause);
+        }
         if (!STATEMENTS.contains(name)) {
             return WebSocketTransport.lost(cause);
         }
@@ -298,6 +301,16 @@ final class GatewaySession {
                 .mitigation("Check whether the statement took effect before you run it again; the driver never sends "
                         + "it again, and the next statement connects again.")
                 .toString(), LOST, cause);
+    }
+
+    /** A commit whose answer was lost may have committed: its outcome is unknown, SQLSTATE 08007. */
+    private static SQLException commitUnknown(final Throwable cause) {
+        return new SQLNonTransientConnectionException(ErrorMessage.error("E-JDBC-33")
+                .message("The connection to the gateway was lost after the commit was sent, so whether the "
+                        + "transaction was committed is unknown: {{cause|uq}}.", String.valueOf(cause.getMessage()))
+                .mitigation("Check whether the transaction's changes are in the database before you run it again; "
+                        + "the driver never sends the commit again, and the next statement connects again.")
+                .toString(), "08007", cause);
     }
 
     private static SQLException transactionLost(final Throwable cause) {

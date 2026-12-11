@@ -540,6 +540,8 @@ Covers:
 
 Partition maintenance, state verification, and replication run as jobs whose configuration is in the configuration database.
 
+A recurring job declares what happens when a run overlaps the previous one (skip, the default, or queue), how far back it catches up runs it missed while no instance ran (a catch-up window, so a two-day outage runs month-end interest once), and it can be paused and backfilled for a past period (maintainer, 2026-12-11, T9).
+
 Status: proposed
 
 Covers:
@@ -855,7 +857,7 @@ Covers:
 #### ADR-69: A save answers with the stream's new version and the recorded time
 `dsn~save-answer~1`
 
-A generated repository's `save` returns the new version, the global position of the last event, and the recorded time; a conflict is a `ConcurrencyConflictException` with both versions.
+A generated repository's `save` returns the new version, the global position of the last event, and the recorded time; a conflict is a `ConcurrencyConflictException` with both versions. The expected version is one of four: an exact version, `NO_STREAM` (the stream must not exist yet), `STREAM_EXISTS` (it must exist, at any version), or `ANY` (no check); the gateway's event-sourcing messages take the same four (maintainer, 2026-12-11, E2).
 
 Status: proposed
 
@@ -1019,7 +1021,7 @@ Covers:
 #### ADR-87: Event processors split their work into segments claimed in the database
 `dsn~segmented-event-processors~1`
 
-An event processor divides streams into segments by a hash of the stream identity; each application instance claims segments with an expiring claim in the database and processes them in parallel, in global order within a stream, so adding instances adds throughput.
+An event processor divides streams into segments by a hash of the stream identity; each application instance claims segments with an expiring claim in the database and processes them in parallel, in global order within a stream, so adding instances adds throughput. A segment's stored position moves up to the visibility horizon (ADR-104) also when no event in between matched its handlers, so a restart never rescans events it filtered out (maintainer, 2026-12-11, E5).
 
 Status: proposed
 
@@ -1049,7 +1051,7 @@ Covers:
 #### ADR-90: Every event names its record source
 `dsn~event-record-source~1`
 
-The event metadata holds the client (the token's client or the role), the login role (`session_user`), and the path (`repository` or `message`); the repository and the gateway's message translation fill it, never the client's payload.
+The event metadata holds the client (the token's client or the role), the login role (`session_user`), and the path (`repository` or `message`); the repository and the gateway's message translation fill it, never the client's payload. It also holds the correlation ID (the business operation the event belongs to, carried unchanged from command to event to the next command) and the causation ID (the command or event that caused it); every generated save, `CommandGateway` command, and process-manager step fills both, and both are indexed, so one query returns every event of one operation across aggregates (maintainer, 2026-12-11, E6).
 
 Status: proposed
 
@@ -1101,6 +1103,8 @@ Covers:
 
 `@ProcessManager` classes get a generated stream per instance (`<process>_event`, `<process>_state`) keyed by the hash key of the association value (ADR-88); `@ProcessEventHandler(associationProperty = "transferId")` routes an event to the instance with that value, `@StartsProcess` creates it, `@EndsProcess` closes it. Handling an event, recording the process's own event, and sending its commands happen in one transaction through the outbox (ADR-78), so any application instance continues the process and a replay rebuilds it; the gateway's own multi-step lifecycles (promotion, a subscriber's catch-up) use the same pattern (ADR-95).
 
+A second start of an instance that runs is no change, and a start after `@EndsProcess` is declared: `@StartsProcess(reuse = REFUSE)`, the default, refuses it, and `ALLOW` starts a new instance with the same association value (maintainer, 2026-12-11, T5).
+
 Status: proposed
 
 Covers:
@@ -1110,6 +1114,8 @@ Covers:
 `dsn~side-effects-skipped-on-replay~1`
 
 `@SkipOnReplay` on an `@EventHandler` or `@ProcessEventHandler` keeps it out of a reset, rebuild, correction replay, or dead-letter retry; the processor tells a replay from live delivery by its stored position. A process manager's commands are not resent on replay: its rebuilt state already holds them. Every unmarked handler must be idempotent, which the replay tests of ADR-99 check.
+
+The framework gives every handler its time, random values, and new identifiers (`now()`, `random()`, `newId()`) and records them with the step, so a replay gets the same values; a handler never reads the JVM's clock or random source itself, checked by an architecture test (maintainer, 2026-12-11, T1, after a workflow engine's deterministic APIs).
 
 Status: proposed
 
@@ -1129,7 +1135,7 @@ Covers:
 #### ADR-104: Writers take no table or global lock; readers use a visibility horizon
 `dsn~no-table-locks-visibility-horizon~1`
 
-A save inserts into the event table under the primary key `(hash_key, version)` and upserts its state row: only row locks of its own stream, and the expected version refuses a concurrent save of the same stream. Global order for processors comes from a position assigned at insert plus the transaction ID (`pg_current_xact_id()` in the PostgreSQL plugin); a processor reads only positions of transactions older than the visibility horizon (`pg_snapshot_xmin(pg_current_snapshot())`), so a late commit is never skipped and no writer is serialized by a table lock or an advisory lock on the table. The dialect supplies the horizon (`SqlDialect.visibilityHorizon`).
+A save inserts into the event table under the primary key `(hash_key, version)` and upserts its state row: only row locks of its own stream, and the expected version refuses a concurrent save of the same stream. Global order for processors comes from one position sequence per schema, shared by all its event tables and assigned at insert, plus the transaction ID, so a processor reads several aggregate types merged in one order (maintainer, 2026-12-11, E4); the order is that position (`pg_current_xact_id()` in the PostgreSQL plugin); a processor reads only positions of transactions older than the visibility horizon (`pg_snapshot_xmin(pg_current_snapshot())`), so a late commit is never skipped and no writer is serialized by a table lock or an advisory lock on the table. The dialect supplies the horizon (`SqlDialect.visibilityHorizon`).
 
 Status: proposed
 
@@ -1179,13 +1185,15 @@ Covers:
 #### ADR-110: Snapshots are configured per aggregate, derived, and used by every replay
 `dsn~configurable-derived-snapshots~1`
 
-`@Aggregate(snapshotEvery = 100)` and `@SnapshotRevision("1")`, overridden by `ddc.snapshots.<aggregate>.every-events`, `.at-points` (for example `daily`, aligned with point-in-time tables), and `.mode` (`inline` in the save's transaction, or `background` by a consumer group, the default). `<aggregate>_snapshot(hash_key, version, recorded_at, revision, state)` is derived. The glossary calls it a **state
+Snapshots are off by default, a last resort for a stream that cannot be kept short (maintainer, 2026-12-11, E8); `@Aggregate(snapshotEvery = 100)` and `@SnapshotRevision("1")` turn them on, overridden by `ddc.snapshots.<aggregate>.every-events`, `.at-points` (for example `daily`, aligned with point-in-time tables), and `.mode` (`inline` in the save's transaction, or `background` by a consumer group, the default). `<aggregate>_snapshot(hash_key, version, recorded_at, revision, state)` is derived. The glossary calls it a **state
 checkpoint**, set apart from Iceberg's table snapshots; the IDs and slugs that say "snapshot" stay stable. Background
 checkpoints are written by the gateway instance that owns the aggregate's partition (ADR-138), not by a central job, so
 they scale with the partitions; each records the event position (and, on Iceberg, the table snapshot) it covers, is
 committed like any other write of its store, and after a crash the partition's next owner continues from the last committed one.
 Current state is read from the state tables and needs no checkpoint; as-of reads, point-in-time tables (ADR-92), rebuilds,
 and new subscribers start from the nearest checkpoint; load, `replay(id, upTo)`, and a correction's replay start from the latest snapshot at or before their version and time with the current revision; a correction drops the snapshots after the corrected version and rebuilds them. The property tests of ADR-99 compare every replay with and without snapshots.
+
+Each aggregate type has a metric of events per stream with a warning threshold; a stream that grows without end is closed by a period end, a terminal event (ADR-198) and a new stream that carries the balance forward, before snapshots are turned on (maintainer, 2026-12-11, T6).
 
 Status: proposed
 
@@ -1196,6 +1204,8 @@ Covers:
 `dsn~aggregates-as-sharded-event-sourced-actors~1`
 
 `ddc-client` hosts each aggregate and process-manager instance as an actor on the node that claims its command segment (ADR-106): one bounded mailbox, one message at a time, in-memory state recovered from its snapshot and later events (ADR-110), passivated after `ddc.actors.<aggregate>.passivate-after`. The in-memory state is a derived cache (ADR-52, ADR-100): the save's expected version fences a stale owner after a rebalance, so correctness never rests on the claim alone. `@Aggregate` classes need no change to run as actors.
+
+An instance recovered in the same code version is checked: the steps its code would take now must be the ones its stream recorded; a step that differs parks the instance as a dead letter (ADR-116) instead of letting it fork its history (maintainer, 2026-12-11, T2).
 
 Status: proposed
 
@@ -1234,6 +1244,10 @@ Considered alternatives:
 1. A BPMN engine, or an interpreter of BPMN XML: a second runtime with its own state beside the event-sourced one, and
    processes that are no longer plain, debuggable Java.
 2. Random idempotency keys per send: a resend after a crash would be a new command, and a step could take effect twice.
+
+* **Give up in time:** a step has an overall budget across all its attempts (`give-up-after`), after which it is a dead
+  letter or, before the pivot, a cancelling error (ADR-175); a long step records `StepProgressed(checkpoint)` and its
+  next attempt resumes from that checkpoint (maintainer, 2026-12-11, T4).
 
 Status: proposed
 
@@ -1352,6 +1366,9 @@ Considered alternatives:
    enough for one undo, but no rule for the order of undoing, the point of no return, or which error cancels.
 2. A saga library with its own vocabulary and storage: its state would not be events of the process, and its terms
    would differ from the domain model's.
+
+* **Abort:** an operator's `AbortProcess(reason)` ends a process at once, without compensations, recorded and audited,
+  for a process that cannot be compensated any more (maintainer, 2026-12-11, T11).
 
 Status: proposed
 
@@ -1629,6 +1646,8 @@ Needs: impl, utest, itest
 
 `AggregateLifecycle.scheduleDeadline(name, at, payload)` and `cancelDeadline(name)` record `DeadlineScheduled` and `DeadlineCancelled`; a consumer group (ADR-103) sends due deadlines to the owning actor, which calls its `@DeadlineHandler(name)` and records `DeadlineFired`; the deadline ID makes a repeated delivery harmless, so a deadline fires once in effect even across node loss.
 
+Tests advance a controllable clock (`advanceTime(P31D)`) that fires the deadlines then due through the same consumer group, so month-end work is tested in milliseconds (maintainer, 2026-12-11, T7).
+
 Status: proposed
 
 Covers:
@@ -1682,7 +1701,7 @@ Covers:
 #### ADR-116: Decisions on dead letters are repeatable, idempotent commands
 `dsn~repeatable-dead-letter-decisions~1`
 
-`RetryDeadLetter`, `SkipDeadLetter(reason)`, and `RouteDeadLetter(handler)` carry a decision ID and the deciding person or rule; the dead letter applies a decision ID once and may receive any number of decisions over its life (a retry that fails returns it to parked with the new attempts). Rules can decide automatically (`ddc.consumer-groups.<group>.dead-letter.auto-retry-after`).
+`RetryDeadLetter`, `SkipDeadLetter(reason)`, `RouteDeadLetter(handler)`, and `RetryDeadLetters(group, upTo)`, which retries a group's parked dead letters up to a time in stream order, one decision per dead letter (maintainer, 2026-12-11, E7), carry a decision ID and the deciding person or rule; the dead letter applies a decision ID once and may receive any number of decisions over its life (a retry that fails returns it to parked with the new attempts). Rules can decide automatically (`ddc.consumer-groups.<group>.dead-letter.auto-retry-after`).
 
 Status: proposed
 
@@ -2346,6 +2365,75 @@ From OS-2 on, the 64 partitions of ADR-138 are grouped four to a **partition gro
 Considered and rejected: one Raft group for all partitions, whose single leader limits throughput; one Raft group per
 partition, 64 groups whose heartbeats and logs cost more than they spread; re-hashing partitions onto instances, which
 breaks the order of a partition while it moves.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-198: An aggregate ends with a terminal event, and its stream then refuses every append
+`dsn~ended-streams-refuse-appends~1`
+
+An aggregate's lifecycle can end with a terminal event that its model declares (`@TerminalEvent`, such as
+`AccountClosed`); the save that appends it marks the stream ended in `<aggregate>_stream`, and every later save or
+event-sourcing message to that stream is refused with an error code and a mitigation, whatever its expected version.
+Nothing is deleted: the events stay, the stream can be read and replayed as of any time, and a correction (ADR-74) can
+still rewind the terminal event (maintainer, 2026-12-11, E3, after the event stores' tombstones).
+
+Considered and rejected: deleting a stream or truncating it, which removes the source of truth (ADR-76); a flag in the
+state row only, which a concurrent save could pass.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-199: CloudBeaver Community Edition gets ddc-jdbc through a plugin of our own
+`dsn~cloudbeaver-plugin-of-ddc-jdbc~1`
+
+CloudBeaver Community Edition adds no driver at run time: its GraphQL API has no operation that creates a driver or
+uploads a driver's jar, and it shows only the drivers that a plugin declares under `io.cloudbeaver.driver` and whose
+jars are present. So the product ships a plugin of its own, the module `ddc-cloudbeaver`
+(`io.github.skyglass.ddc.cloudbeaver`): its `plugin.xml` declares ddc-jdbc as a driver of DBeaver's generic provider,
+`ddc:ddc_jdbc`, with the driver class, the URL template, and the default port 443, and enables it; a Dockerfile adds the
+plugin and the self-contained jar to a pinned CloudBeaver CE image (maintainer, 2026-12-11, option a). DBeaver
+desktop adds the driver in its own driver manager, by the user guide's template.
+
+Considered and rejected: a commercial edition of CloudBeaver, whose driver management uploads jars at run time but
+needs a licence; dropping CloudBeaver from OS-1, which leaves the demo without its browser.
+
+Status: draft
+
+Covers:
+- `dsn~jdbc-driver-over-the-gateway-protocol~1`
+
+Needs: itest
+
+#### ADR-200: Handlers run through interceptors that the framework and the application can add
+`dsn~handler-interceptors~1`
+
+`ddc-client` calls every command handler, event handler, and process step through a chain of interceptors, inbound
+(around a handler) and outbound (around the commands and events it sends): the framework's own interceptors fill each
+event's handler and code version (`replay-the-applications-code-against-its-recorded-histories`) and the trace
+context, and an application adds its own for logging or checks, declared and ordered, never changing what a replay
+decides (maintainer, 2026-12-11, T10, after a workflow engine's interceptors).
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-201: A restart waits until the previous execution can no longer act
+`dsn~restart-only-when-the-previous-execution-cannot-act~1`
+
+Only one execution may act for an operation at a time: a Raft leader (ADR-196), the owner of a command segment and its
+actors (ADR-106, ADR-111), the replication leader, and a leader-only job (ADR-29). Its successor starts only when the
+previous one can no longer act, not when it stops answering: every grant carries an epoch, a number that grows with
+each new holder (the Raft term, or the lease's generation), and every write it makes carries that epoch, which the
+database checks in the same transaction and refuses when a later epoch exists. So a holder that was only disconnected,
+paused, or slow cannot act after its successor started, and when no epoch can fence it, the restart is refused instead
+of risking two executions (maintainer, 2026-12-11, after Dijkstra's *A Discipline of Programming*: "a disconnected
+process is not necessarily a dead process").
 
 Status: proposed
 

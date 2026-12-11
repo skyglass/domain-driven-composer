@@ -1,0 +1,7 @@
+Manifest-Version: 1.0
+Bundle-ManifestVersion: 2
+Bundle-Name: ddc-jdbc for CloudBeaver
+Bundle-SymbolicName: io.github.skyglass.ddc.cloudbeaver;singleton:=true
+Bundle-Version: ${revision}
+Bundle-Vendor: Domain-Driven Composer
+Require-Bundle: org.jkiss.dbeaver.model,org.jkiss.dbeaver.ext.generic

@@ -62,6 +62,7 @@ Sources read: AGENTS.md, doc/design/domain/composition/model.md, ...
 | scales-without-architecture-change | FLAG | PASS | | |
 | events-stay-the-source-of-truth | FLAG | PASS | | |
 | built-as-the-gateways-own-client | FLAG | PASS | | |
+| contract-derived-before-code | FLAG | PASS | | |
 ```
 
 * `scales-without-architecture-change` asks whether several instances can run the issue without changing the
@@ -72,6 +73,13 @@ Sources read: AGENTS.md, doc/design/domain/composition/model.md, ...
 * `quality-goals-reachable` (OS-2 issues) asks whether the current architecture can reach every quality goal the
   issue touches on its load profile, with a measurement, a documented limit, or a written estimate, and names the
   alternatives for a goal at risk (`question-the-architecture-against-the-quality-goals`).
+* `contract-derived-before-code` asks whether the changeset states, before any code, the contract of each handler,
+  use case, and lifecycle it adds or changes, and whether the code and its tests follow from it:
+  * the precondition and the postcondition, and the invariants that hold before and after;
+  * the permitted state transitions, and the ones that are refused;
+  * what happens when the execution stops at each point: a lost answer does not mean the work did not happen, a
+    disconnected process is not necessarily a stopped one, a retry is not a recovery, and a restart is allowed only
+    when the previous execution can no longer act (ADR-201).
 * `events-stay-the-source-of-truth` asks whether every state the issue adds can be rebuilt by replaying events, and
   whether no event is ever changed (`constr~event-sourcing-integrity~1`).
 * `built-as-the-gateways-own-client` asks whether the issue builds the gateway the way a client application would

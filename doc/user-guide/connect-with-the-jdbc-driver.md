@@ -70,6 +70,40 @@ connection properties; the properties win, and names are case-insensitive:
 
 A secret never appears in a log or an error: the driver prints it as `***`.
 
+## Connect DBeaver or CloudBeaver
+
+Both tools load `ddc-jdbc` as a driver and then show the gateway's schemas, tables, and columns, run queries, and edit
+rows in their grid, with your own login.
+
+**CloudBeaver** (Community Edition): use the image of the module `ddc-cloudbeaver`, which adds the driver with a
+plugin, because CloudBeaver Community Edition adds no driver at run time. Build it from a folder that holds
+`ddc-cloudbeaver/src/main/docker/Dockerfile`, the plugin jar as `ddc-cloudbeaver.jar`, and the self-contained jar
+`ddc-jdbc-<version>-all.jar` as `ddc-jdbc.jar`. Then choose **Domain-Driven Composer (ddc-jdbc)** in the new
+connection's driver list.
+
+**DBeaver**: in **Database > Driver Manager**, choose **New**, then:
+
+| Field | Value |
+|---|---|
+| Driver name | `Domain-Driven Composer (ddc-jdbc)` |
+| Driver type | Generic |
+| Class name | `io.github.skyglass.ddc.jdbc.DdcDriver` |
+| URL template | `jdbc:ddc://{host}:{port}/{database}` |
+| Default port | `443` |
+| Libraries | the self-contained jar, `ddc-jdbc-<version>-all.jar` |
+
+**The template**, the same in both tools: the URL
+`jdbc:ddc://gateway.example.com:443/bank?provider=postgresql`, and one of two logins:
+
+* **A PostgreSQL password:** your role as the user name and its password. A wrong password shows
+  `E-GW-58: The database refused the password of role 'ben'.` with what to check.
+* **A pasted token:** add `&login=token` to the URL, your role as the user name, and the access token as the
+  password. The template keeps no secret unless you let the tool save it. When the token expires, the gateway ends the
+  session with `E-JDBC-31`; paste a fresh token and connect again.
+
+When the gateway's certificate comes from your own certificate authority, add `&sslrootcert=<path to its
+certificate>` to the URL.
+
 ## When a connection drops
 
 Name several instances in the URL, `jdbc:ddc://gw-1.bank.example,gw-2.bank.example/rewind-bank`, or one address with
@@ -85,7 +119,7 @@ The driver never sends a statement twice, because the database may already have 
 | nothing, between statements | no error | nothing |
 | a statement in autocommit | `E-JDBC-29`, SQLSTATE `08006` | check whether it took effect, such as whether the transfer was booked, before running it again |
 | a transaction | `E-JDBC-30`, SQLSTATE `08006`, once | run the transaction again: the database rolled it back |
-| a commit | `E-JDBC-29`, SQLSTATE `08006` | check whether the transaction was committed |
+| a commit | `E-JDBC-33`, SQLSTATE `08007` (the transaction's outcome is unknown) | check whether the transaction was committed |
 | an open result or a prepared statement of the old connection | `E-JDBC-32` for the result; a prepared statement is prepared again | run the statement again |
 
 A token login connects again with a fresh token from `ddc.tokenSupplier`. A token given as `accessToken` cannot be

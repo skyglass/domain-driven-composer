@@ -12,6 +12,7 @@ C4Container
         Container(gateway, "ddc-gateway", "Spring Boot on Jetty", "intake, access, operations, replication; WebSocket protocol, REST API, wire protocol")
         Container(client, "ddc-client", "Library", "CommandGateway, actor host, consumer groups")
         Container(jdbc, "ddc-jdbc", "JDBC driver", "Thin driver over the gateway protocol: failover, Keycloak login, messages")
+        Container(cloudbeaver, "ddc-cloudbeaver", "CloudBeaver plugin", "Adds ddc-jdbc to CloudBeaver Community Edition, and its image")
         Container(demo, "ddc-demo", "Spring Boot", "Rewind Bank")
     }
     System_Boundary(plugins, "Plugins and support") {
@@ -35,6 +36,7 @@ C4Container
     Rel(postgresql, dbspi, "Implements")
     Rel(keycloak, idspi, "Implements")
     Rel(jdbc, gateway, "Gateway protocol over WebSocket")
+    Rel(cloudbeaver, jdbc, "Loads")
     Rel(dbspi, errors, "Uses")
 ```
 

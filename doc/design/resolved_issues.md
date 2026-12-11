@@ -318,6 +318,124 @@ Then, while implementing (maintainer, 2026-12-11, "confirm your suggestions"):
   the driver does not retry the same address. The second instance of the test runs in a JVM of its own
   (`GatewayProcess`, moved out of the benchmark's process).
 
+## Reviewed: deriving a program from its postcondition (2026-12-11)
+
+The maintainer asked to adopt the useful ideas of a post on Dijkstra's *A Discipline of Programming* for coding agents:
+derive the program from its required postcondition, and reason about interrupted executions before writing code
+(maintainer, 2026-12-11). Adopted:
+
+* The contract comes before the code: precondition, postcondition, invariants, permitted transitions, and what happens
+  at each point of interruption, in `implement-issue` ("Derive the code from its contract") and the planning audit's
+  gate `contract-derived-before-code` (documented in the developer guide, not enforced on completed changesets).
+* A restart only when the previous execution can no longer act, by epochs that the database checks: ADR-201
+  (proposed), in `run-one-raft-group-over-the-gateways-instances`, `host-the-gateways-own-lifecycles-as-actors`,
+  `run-several-gateway-instances-with-one-replication-leader`, and `run-scheduled-jobs-on-the-leader-only`.
+* A passing test is not a proof: generated aggregates check their invariants after every event, and property tests run
+  random command sequences, in `save-and-load-an-aggregate-with-a-generated-repository`.
+
+Already covered: a lost answer does not mean the work did not happen (ADR-195: the driver never sends a statement
+again, and reports `08006` with a mitigation to check its effect); a retry is not a recovery (ADR-117: every effect
+outside the database takes an idempotency key, and ADR-116 parks what cannot be retried safely).
+
+## Reviewed: the patterns of public and permissioned ledgers (2026-12-11)
+
+The maintainer asked to study Ethereum, java-tron, and Corda, which make the execution of contract code replayable,
+and to borrow their useful patterns, for a product that is no blockchain but must keep any number of replicable
+databases, in any zone, 100% identical through its checksummed transaction log (maintainer, 2026-12-11: "please add
+your report to the correspondent backlog"). Adopted, each with its owner:
+
+* H1 a receipt per command, refusals included; H3 trace one command; H4 and C1 code versions activated at a log
+  position, refused below it, and kept; H8 simulate a command: `replay-the-applications-code-against-its-recorded-histories`;
+  the receipt's fields reserved in `record-the-source-of-every-event`.
+* C2 reference reads: `save-and-load-an-aggregate-with-a-generated-repository`.
+* H2 the hash of the state an event produces, chained per stream: `detect-state-changes-by-a-hashdiff-of-each-state-row`.
+* H5 a budget per command, and C3 a validity window: `coordinate-aggregates-with-process-managers-that-are-safe-to-replay`.
+* C4 missing code as a dead letter's cause: `retry-failed-events-and-route-them-to-dead-letter-channels`.
+* H7 sealed periods: `correct-an-event-by-rewinding-and-replaying`.
+* R1 comparing the state by a tree of hashes, and R2 one canonical form for every engine:
+  `verify-every-replicated-transaction-by-a-chained-checksum`.
+* C5 only committed positions announced, H6 and R3 the log's identity, R4 a new database from a verified snapshot:
+  `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`.
+* C6 history not kept here: `keep-each-aggregates-event-history-in-s3-compatible-object-storage`.
+* H9 a proof of one entry, only when an outside auditor asks: `keep-an-append-only-audit-ledger-schema`.
+
+Not adopted: consensus between parties that do not trust each other, a notary, and the chain of earlier transactions,
+because one organization's transaction and the expected version already make a write unique and Raft orders it; voting
+on changes, of which only the activation at a position is taken; fees, gas markets, and tokens; signed commands, because
+the database authorizes; a contract upgrade signed by every party; a deterministic JVM, which the architecture rule of
+ADR-102 replaces; draining old flows, which ADR-174 rejected; serialized stack checkpoints, which event-sourced process
+state replaces; and an undo stack, because one SQL transaction makes a save atomic.
+
+## Reviewed: the patterns of a durable-execution engine (2026-12-11)
+
+The maintainer asked to study Temporal's documentation and adopt its useful patterns (maintainer, 2026-12-11: "confirm
+all"). Adopted, each with its owner:
+
+* T1: time, random values, and identifiers from the framework, recorded with the step, and an architecture rule
+  (ADR-102), in `coordinate-aggregates-with-process-managers-that-are-safe-to-replay` (phase 3, earlier than the replay
+  issue).
+* T2: a recovered instance whose code would take other steps is parked as a dead letter (ADR-111), and T8: recorded
+  histories replayed in every check from phase 3 on, and T10: interceptors (ADR-200, proposed), in
+  `replay-the-applications-code-against-its-recorded-histories`.
+* T3: a version marker, `VersionChosen`, for instances that already took an outside effect, in
+  `compensate-the-effects-of-a-process-update`.
+* T4: an overall budget across a step's attempts and a progress checkpoint (ADR-162), in `schedule-durable-deadlines` and
+  `retry-failed-events-and-route-them-to-dead-letter-channels`.
+* T5: a second start changes nothing, and reuse after the end is declared (ADR-101), in
+  `coordinate-aggregates-with-process-managers-that-are-safe-to-replay`.
+* T6: a metric of events per stream and a period end that carries the balance forward (ADR-110), in
+  `snapshot-long-streams`.
+* T7: a controllable clock for tests (ADR-112), and T9: overlap, catch-up, pause, and backfill of recurring jobs
+  (ADR-29), in `schedule-durable-deadlines`.
+* T11: an operator's abort without compensations (ADR-175), in
+  `run-encore-supplys-cancellations-a-fourth-demo-that-undoes-orders-with-compensations`.
+
+Already covered: deterministic replay of state, outside effects skipped on replay, retry policies, idempotent steps,
+durable timers, signals as routed events, updates as commands that refuse, queries in SQL, sub-processes, sagas, reset by
+rewind and replay, archival, task queues, and encryption of personal data.
+
+Not adopted: a separate workflow server, because events stay in the application's database; versions pinned until old
+instances drain, which ADR-174 rejected; multi-cluster namespaces, which Raft settles; encryption of whole payloads,
+because state stays queryable in SQL; a sandbox, which an architecture rule replaces; and the engine's fixed message
+limits, which backpressure replaces (ADR-143).
+
+## Reviewed: the patterns of a dedicated event store (2026-12-11)
+
+The maintainer asked to study a dedicated event store's patterns (EventStoreDB, now KurrentDB) and adopt the useful
+ones (maintainer, 2026-12-11: "confirm all"). Adopted, each with its owner:
+
+* E1: every event has an `event_id`, the key of ADR-117's processed marks; ADR-70 and the dialect's event table gain
+  it in `save-and-load-an-aggregate-with-a-generated-repository`, which implements it (ADR-70 is draft).
+* E2: four expected-version modes, an exact version, `NO_STREAM`, `STREAM_EXISTS`, and `ANY` (ADR-69), in
+  `save-and-load-an-aggregate-with-a-generated-repository` and `publish-domain-schemas-and-translate-event-sourcing-messages`.
+* E3: a terminal event ends a stream, which then refuses every append, without deleting anything (ADR-198, proposed),
+  in the same two issues.
+* E4: one position sequence per schema across its event tables, read merged (ADR-104), and E5: a processor's position
+  moves up to the visibility horizon even when nothing matched (ADR-87), in `replay-events-into-event-handlers`.
+* E6: correlation and causation IDs in every event's metadata, indexed (ADR-90), in `record-the-source-of-every-event`.
+* E7: `RetryDeadLetters(group, upTo)` retries parked dead letters in bulk, in stream order (ADR-116), in
+  `retry-failed-events-and-route-them-to-dead-letter-channels`.
+* E8: snapshots off by default, a short stream first (ADR-110), in `snapshot-long-streams`.
+* The idea of replaying the application's code, not only its data, became
+  `replay-the-applications-code-against-its-recorded-histories` (OS-2). The ideas of the maintainer's post on
+  replayable execution (2026-12-11) each have their owner: rewinding and replaying any state as of any time
+  (`correct-an-event-by-rewinding-and-replaying`, `rewind-and-replay-from-configured-snapshots`,
+  `answer-as-of-queries-across-aggregates-from-point-in-time-tables`); changing the past by deploying a new process
+  version (`evolve-business-processes-without-breaking-running-instances`); rebuilding projections with new logic
+  (`replay-events-into-event-handlers`); and, in the replay issue, testing a new version on recorded histories before a
+  release, events that name their command, handler, and code version, recorded time, random values, and identifiers,
+  and investigating an outcome.
+
+Already covered: optimistic concurrency, idempotent appends (ADR-117, ADR-159), category and event-type streams as
+tables and typed views (ADR-70, ADR-109), consumer groups with segments that keep each stream's order (ADR-87,
+ADR-103), dead letters (ADR-115, ADR-116), atomic appends across streams (ADR-105), connectors as outbox channels
+(ADR-78), archiving to object storage (ADR-179), and leader-follower clustering with majority writes (ADR-196, ADR-197).
+
+Not adopted: retention by age or count and scavenging of aggregate streams, which delete the source of truth (ADR-76),
+while personal data is forgotten by its keys (ADR-131); link events, which views and indexes replace without the extra
+writes; projections that run on the leader only; consumer strategies that give up a stream's order; gossip
+membership, which Raft settles; and access rules in the store's metadata, because the database authorizes (ADR-145).
+
 ## Decided: Raft coordinates the gateway's instances (2026-12-11)
 
 The maintainer asked to adopt the reference project's planned and established use of Raft, so that the gateway scales

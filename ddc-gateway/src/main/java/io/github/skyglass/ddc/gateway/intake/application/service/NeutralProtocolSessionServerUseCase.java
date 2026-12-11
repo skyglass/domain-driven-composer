@@ -168,8 +168,8 @@ public class NeutralProtocolSessionServerUseCase {
     }
 
     /**
-     * A database that refuses a token says only that the authentication failed, so the client learns what to check, as
-     * on the PostgreSQL protocol (E-PG-8); another refusal comes through unchanged.
+     * A database that refuses a token or a password says only that the authentication failed, so the client learns
+     * what to check, as on the PostgreSQL protocol (E-PG-8); another refusal comes through unchanged.
      */
     private static Refusal refusal(final LoginCredentials credentials, final ProviderException exception) {
         if (credentials instanceof LoginCredentials.Token token && exception.sqlState() != null
@@ -178,6 +178,14 @@ public class NeutralProtocolSessionServerUseCase {
                     .message("The database refused the token of role {{role}}.", token.user())
                     .mitigation("Check that the token carries the scope ddc-database and has not expired, and that "
                             + "the DBA mapped its subject to the role in pg_ident.conf.")
+                    .toString());
+        }
+        if (credentials instanceof LoginCredentials.Password password && exception.sqlState() != null
+                && exception.sqlState().startsWith("28")) {
+            return new Refusal(exception.sqlState(), ErrorMessage.error("E-GW-58")
+                    .message("The database refused the password of role {{role}}.", password.user())
+                    .mitigation("Check the user name and the password, and that the DBA lets the role log in with a "
+                            + "password.")
                     .toString());
         }
         return new Refusal(exception.sqlState(), exception.getMessage());

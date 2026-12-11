@@ -23,10 +23,10 @@ error-tags:
     highest-index: 0
   JDBC:
     packages: [io.github.skyglass.ddc.jdbc]
-    highest-index: 32
+    highest-index: 33
   GW:
     packages: [io.github.skyglass.ddc.gateway]
-    highest-index: 57
+    highest-index: 58
   DEMO:
     packages: [io.github.skyglass.ddc.demo]
     highest-index: 0

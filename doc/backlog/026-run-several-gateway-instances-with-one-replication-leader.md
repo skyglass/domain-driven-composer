@@ -11,6 +11,7 @@ Run two or more gateway instances on one configuration database, with the gatewa
 * The one Raft group of OS-1 (ADR-196) becomes 16 partition groups of four partitions each (ADR-197); the leader of a partition group orders and applies its partitions, and the replication leader of a reference is the leader of its partition group, which replaces the lease (ADR-63).
 * Leaders are balanced over the instances; adding an instance moves leaders to it, and a partition group moves by a Raft membership change, never by re-hashing.
 * Jobs run on their actor's owner (ADR-29, ADR-121); the placement scenario of `gateway-actor-host` passes; integration tests start three instances as child JVMs.
+* The replication lease's generation fences the former leader's applies (ADR-201).
 
 ## Dependencies
 

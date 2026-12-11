@@ -12,6 +12,8 @@ Let clients that do not use the generated repositories send event-sourcing messa
 * A message arrives as a JSON statement text through the protocol (a statement that starts with `{` and names `aggregate`) or through `POST /v1/aggregates/{aggregate}/{id}:append`; the gateway runs the dialect's statements of the generated repository in one transaction on the reference (ADR-72).
 * The gateway runs the same generated statement set that a Java client's repository runs, so both paths write the same
   SQL (ADR-172).
+* A message names its expected version in the same four modes as a repository's save: an exact version, `NO_STREAM`,
+  `STREAM_EXISTS`, or `ANY` (ADR-69, E2), and a message to an ended stream is refused (ADR-198, E3).
 * Every other statement still passes through unparsed.
 
 ## Dependencies
