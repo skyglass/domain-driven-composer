@@ -70,6 +70,28 @@ connection properties; the properties win, and names are case-insensitive:
 
 A secret never appears in a log or an error: the driver prints it as `***`.
 
+## When a connection drops
+
+Name several instances in the URL, `jdbc:ddc://gw-1.bank.example,gw-2.bank.example/rewind-bank`, or one address with
+Traefik in front of them. The driver connects to the first instance that answers. When its connection drops, or when an
+instance drains (`E-GW-42`), is full (`E-GW-41`), or ends a session whose token expired, the driver connects again
+before the next statement: to the next instance of the URL, or to the same address, where Traefik picks a running
+instance. The application sees no error, and the session's schema, read-only setting, and autocommit come along.
+
+The driver never sends a statement twice, because the database may already have applied it:
+
+| What was under way | What the application gets | What to do |
+|---|---|---|
+| nothing, between statements | no error | nothing |
+| a statement in autocommit | `E-JDBC-29`, SQLSTATE `08006` | check whether it took effect, such as whether the transfer was booked, before running it again |
+| a transaction | `E-JDBC-30`, SQLSTATE `08006`, once | run the transaction again: the database rolled it back |
+| a commit | `E-JDBC-29`, SQLSTATE `08006` | check whether the transaction was committed |
+| an open result or a prepared statement of the old connection | `E-JDBC-32` for the result; a prepared statement is prepared again | run the statement again |
+
+A token login connects again with a fresh token from `ddc.tokenSupplier`. A token given as `accessToken` cannot be
+renewed: after it expired, the next statement fails with `E-JDBC-31`, SQLSTATE `28000`; give the driver a token supplier,
+or log in with `login=client-secret`, whose tokens the gateway renews.
+
 ## What a statement does
 
 * Statements, prepared statements with `?` parameters, batches, transactions with `commit` and `rollback`,

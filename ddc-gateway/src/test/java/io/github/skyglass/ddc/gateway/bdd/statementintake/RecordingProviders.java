@@ -1,6 +1,8 @@
 package io.github.skyglass.ddc.gateway.bdd.statementintake;
 
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Optional;
@@ -14,6 +16,7 @@ import io.github.skyglass.ddc.database.spi.ProviderCapability;
 import io.github.skyglass.ddc.database.spi.ProviderEndpoint;
 import io.github.skyglass.ddc.database.spi.ProviderException;
 import io.github.skyglass.ddc.database.spi.ProviderSession;
+import io.github.skyglass.ddc.database.spi.StatementResult;
 import io.github.skyglass.ddc.gateway.intake.application.port.DatabaseProviderLoader;
 import io.github.skyglass.ddc.gateway.intake.domain.ProviderDiscovery;
 
@@ -58,6 +61,13 @@ public final class RecordingProviders implements DatabaseProviderLoader {
         return this.installed.provider(name).map(Recording::new);
     }
 
+    /** @return a session of the stand-in, which answers every statement with no rows changed */
+    private static ProviderSession standInSession() throws ProviderException {
+        final ProviderSession session = mock(ProviderSession.class);
+        when(session.execute(anyString())).thenReturn(new StatementResult.UpdateCount(0));
+        return session;
+    }
+
     /** A provider that records its logins and closed sessions, and opens them on the stand-in when told to. */
     private final class Recording implements DatabaseProvider {
         private final DatabaseProvider provider;
@@ -80,7 +90,7 @@ public final class RecordingProviders implements DatabaseProviderLoader {
         public ProviderSession open(final ProviderEndpoint endpoint, final LoginCredentials login)
                 throws ProviderException {
             RecordingProviders.this.logins.add(login);
-            final ProviderSession session = RecordingProviders.this.standIn ? mock(ProviderSession.class)
+            final ProviderSession session = RecordingProviders.this.standIn ? standInSession()
                     : this.provider.open(endpoint, login);
             return new ClosingRecorded(session);
         }

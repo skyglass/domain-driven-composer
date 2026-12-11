@@ -11,6 +11,8 @@ The ubiquitous language of the statement intake bounded context (naming: ADR-23)
 | Neutral protocol | The gateway's own protocol: JSON messages over a WebSocket, the same for every database provider (ADR-152). |
 | JDBC driver | The product's driver `ddc-jdbc` for `jdbc:ddc://` URLs: it speaks the neutral protocol, so the database's own driver is not needed on the client; an application that wants only the database's own behaviour keeps the database's own driver instead (ADR-153). |
 | Conformance corpus | The statements and calls that run through the database's own driver on the database and through the JDBC driver on the gateway, whose answers must be the same. |
+| Reconnect | The JDBC driver's new connection after its connection dropped or the gateway ended its session: only between statements and outside a transaction, to the next host of its URL or to the same address in front of the instances; a statement already sent is never sent again (ADR-195). |
+| Token supplier | What an application gives the JDBC driver instead of a fixed access token: the driver asks it for a fresh token at every login, so it can reconnect after a token expired. |
 | Protocol version | The version of the neutral protocol a client names at its login; the gateway serves the versions it lists. |
 | Browser origin | The `Origin` header a browser sends with a web page's handshake; database drivers send none (ADR-185). |
 | Result-set handle | The number by which a client of the neutral protocol fetches the rest of a result in chunks and closes it. |

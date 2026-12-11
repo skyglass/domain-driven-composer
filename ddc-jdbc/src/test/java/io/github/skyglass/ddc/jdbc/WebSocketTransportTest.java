@@ -88,8 +88,9 @@ class WebSocketTransportTest {
                 TlsWebSocketServer.send(session, "{\"status\":\"ok\",\"responseData\":{\"n\":2}}");
             }
         })) {
-            final WebSocketTransport transport = WebSocketTransport.connect(ConnectionSettings.parse(
-                    "jdbc:ddc://localhost:" + gateway.port() + "/bank?sslrootcert=" + gateway.rootCert(), login()));
+            final ConnectionSettings settings = ConnectionSettings.parse("jdbc:ddc://localhost:" + gateway.port()
+                    + "/bank?sslrootcert=" + gateway.rootCert(), login());
+            final WebSocketTransport transport = WebSocketTransport.connect(settings, settings.first());
             final CompletableFuture<JsonNode> first = transport.send(Json.command("getAttributes"));
             final CompletableFuture<JsonNode> second = transport.send(Json.command("getAttributes"));
             assertThat(first.get(5, TimeUnit.SECONDS).path("responseData").path("n").asInt()).isEqualTo(1);
@@ -98,7 +99,7 @@ class WebSocketTransportTest {
             transport.close();
             assertThat(transport.isOpen()).isFalse();
             assertThatThrownBy(() -> transport.send(Json.command("getAttributes")).get(5, TimeUnit.SECONDS))
-                    .isInstanceOf(ExecutionException.class);
+                    .isInstanceOf(ExecutionException.class).hasCauseInstanceOf(Transport.NotSent.class);
         }
     }
 
@@ -114,7 +115,7 @@ class WebSocketTransportTest {
             final Connection connection = DriverManager.getConnection("jdbc:ddc://localhost:" + gateway.port()
                     + "/bank?sslrootcert=" + gateway.rootCert(), login());
             final Statement statement = connection.createStatement();
-            assertThatThrownBy(() -> statement.execute("SELECT 1")).hasMessageStartingWith("E-JDBC-5")
+            assertThatThrownBy(() -> statement.execute("SELECT 1")).hasMessageStartingWith("E-JDBC-29")
                     .hasMessageContaining("1001").extracting("SQLState").isEqualTo("08006");
             assertThat(connection.isValid(1)).isFalse();
             connection.close();
@@ -127,12 +128,28 @@ class WebSocketTransportTest {
             TlsWebSocketServer.send(session, LOGGED_IN);
             TlsWebSocketServer.send(session, "{\"event\":\"sessionEnded\",\"exception\":{\"text\":\"shutting down\"}}");
         })) {
-            final WebSocketTransport transport = WebSocketTransport.connect(ConnectionSettings.parse(
-                    "jdbc:ddc://localhost:" + gateway.port() + "/bank?sslrootcert=" + gateway.rootCert(), login()));
+            final ConnectionSettings settings = ConnectionSettings.parse("jdbc:ddc://localhost:" + gateway.port()
+                    + "/bank?sslrootcert=" + gateway.rootCert(), login());
+            final WebSocketTransport transport = WebSocketTransport.connect(settings, settings.first());
             transport.send(Json.command("login")).get(5, TimeUnit.SECONDS);
             org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(5)).until(() -> !transport.isOpen());
             assertThatThrownBy(() -> transport.send(Json.command("getAttributes")).get(5, TimeUnit.SECONDS))
                     .hasRootCauseMessage("shutting down");
+            transport.close();
+        }
+    }
+
+    // [utest -> dsn~jdbc-driver-reconnects-only-between-statements~1]
+    @Test
+    void failsAWaitingCommandWhenTheGatewayEndsTheSessionInsteadOfAnsweringIt() throws Exception {
+        try (TlsWebSocketServer gateway = new TlsWebSocketServer((message, session) -> TlsWebSocketServer.send(
+                session, "{\"status\":\"error\",\"event\":\"sessionEnded\",\"exception\":{\"text\":\"expired\"}}"))) {
+            final ConnectionSettings settings = ConnectionSettings.parse("jdbc:ddc://localhost:" + gateway.port()
+                    + "/bank?sslrootcert=" + gateway.rootCert(), login());
+            final WebSocketTransport transport = WebSocketTransport.connect(settings, settings.first());
+            assertThatThrownBy(() -> transport.send(Json.command("execute")).get(5, TimeUnit.SECONDS))
+                    .isInstanceOf(ExecutionException.class).hasRootCauseMessage("expired");
+            assertThat(transport.isOpen()).isFalse();
             transport.close();
         }
     }

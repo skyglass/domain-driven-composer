@@ -60,13 +60,14 @@ final class WebSocketTransport implements Transport {
 
     /**
      * @param settings the connection settings
-     * @return the open connection to the first gateway instance of the URL
+     * @param address  the gateway instance, one of the URL's hosts
+     * @return the open connection to it
      * @throws SQLException when the gateway cannot be reached or its certificate is not trusted
      */
-    static WebSocketTransport connect(final ConnectionSettings settings) throws SQLException {
+    static WebSocketTransport connect(final ConnectionSettings settings, final ConnectionSettings.Address address)
+            throws SQLException {
         final Answers answers = new Answers();
         final Duration timeout = Duration.ofSeconds(Math.max(1, settings.loginTimeoutSeconds()));
-        final ConnectionSettings.Address address = settings.first();
         try {
             final HttpClient client = HttpClient.newBuilder().sslContext(tls(settings.tls())).connectTimeout(timeout)
                     .build();
@@ -151,8 +152,10 @@ final class WebSocketTransport implements Transport {
                     this.socket.sendText(text, true).get();
                 } catch (final InterruptedException exception) {
                     Thread.currentThread().interrupt();
+                    answer.completeExceptionally(new NotSent(exception));
                     this.answers.lose(exception);
                 } catch (final ExecutionException | RuntimeException exception) {
+                    answer.completeExceptionally(new NotSent(exception));
                     this.answers.lose(exception);
                 }
             }
@@ -194,7 +197,7 @@ final class WebSocketTransport implements Transport {
         synchronized CompletableFuture<JsonNode> expect() {
             final CompletableFuture<JsonNode> answer = new CompletableFuture<>();
             if (this.closed != null) {
-                answer.completeExceptionally(this.closed);
+                answer.completeExceptionally(new NotSent(this.closed));
             } else {
                 this.waiting.add(answer);
             }
@@ -241,11 +244,14 @@ final class WebSocketTransport implements Transport {
                 lose(exception);
                 return;
             }
+            if ("sessionEnded".equals(answer.path("event").asString(""))) {
+                lose(new SessionEnded(answer.path("exception").path("sqlState").asString("08006"),
+                        answer.path("exception").path("text").asString("The gateway ended the session.")));
+                return;
+            }
             final CompletableFuture<JsonNode> next = this.waiting.poll();
             if (next != null) {
                 next.complete(answer);
-            } else if ("sessionEnded".equals(answer.path("event").asString(""))) {
-                lose(new IOException(answer.path("exception").path("text").asString("The gateway ended the session.")));
             }
         }
 

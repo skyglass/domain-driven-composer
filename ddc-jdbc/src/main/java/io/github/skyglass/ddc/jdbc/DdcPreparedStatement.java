@@ -42,7 +42,8 @@ final class DdcPreparedStatement extends DdcStatement implements UnsupportedPrep
     private static final String STATEMENT_HANDLE = "statementHandle";
     private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
     private final String sql;
-    private final int handle;
+    private int handle;
+    private int generation;
     private final int count;
     private final List<JsonNode[]> batch = new ArrayList<>();
     private JsonNode[] parameters;
@@ -50,13 +51,33 @@ final class DdcPreparedStatement extends DdcStatement implements UnsupportedPrep
     DdcPreparedStatement(final DdcConnection connection, final String sql) throws SQLException {
         super(connection);
         this.sql = sql;
-        this.handle = this.session.answer(Json.command("createPreparedStatement").put("sqlText", sql))
-                .path(STATEMENT_HANDLE).asInt();
+        prepare();
         this.count = Placeholders.count(sql);
         this.parameters = new JsonNode[this.count];
     }
 
-    private ObjectNode command(final List<JsonNode[]> runs) {
+    private void prepare() throws SQLException {
+        this.session.connect();
+        this.generation = this.session.generation();
+        this.handle = this.session.answer(Json.command("createPreparedStatement").put("sqlText", this.sql),
+                this.generation, null, null).path(STATEMENT_HANDLE).asInt();
+    }
+
+    /** Prepares the statement again on a new connection, after the driver connected again (ADR-195). */
+    private void prepareOnTheCurrentConnection() throws SQLException {
+        this.session.connect();
+        if (this.session.generation() != this.generation) {
+            prepare();
+        }
+    }
+
+    @Override
+    protected int generation() {
+        return this.generation;
+    }
+
+    private ObjectNode command(final List<JsonNode[]> runs) throws SQLException {
+        prepareOnTheCurrentConnection();
         final ObjectNode command = Json.command("executePreparedStatement").put(STATEMENT_HANDLE, this.handle);
         final ArrayNode sets = command.putArray("parameters");
         for (final JsonNode[] run : runs) {
@@ -177,7 +198,7 @@ final class DdcPreparedStatement extends DdcStatement implements UnsupportedPrep
     public void close() throws SQLException {
         if (!isClosed()) {
             super.close();
-            if (this.session.isOpen()) {
+            if (this.session.isOpen() && this.session.generation() == this.generation) {
                 this.session.answer(Json.command("closePreparedStatement").put(STATEMENT_HANDLE, this.handle));
             }
         }

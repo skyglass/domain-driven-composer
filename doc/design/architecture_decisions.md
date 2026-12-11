@@ -2295,10 +2295,12 @@ fresh token from its token supplier; a fixed access token cannot be renewed, and
 mitigation to use a token supplier or a client-secret login, whose tokens the gateway renews (ADR-61) (maintainer,
 2026-12-11, gap review of `log-in-with-ddc-jdbc-through-traefik-and-keycloak-and-reconnect`).
 
-Status: proposed
+Status: draft
 
 Covers:
 - `dsn~jdbc-driver-over-the-gateway-protocol~1`
+
+Needs: impl, utest
 
 #### ADR-154: An exclusive replicable virtual schema has its own transaction log, written only through the gateway
 `dsn~exclusive-replicable-virtual-schemas~1`

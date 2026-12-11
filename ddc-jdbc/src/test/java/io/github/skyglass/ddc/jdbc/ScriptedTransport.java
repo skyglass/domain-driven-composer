@@ -1,5 +1,6 @@
 package io.github.skyglass.ddc.jdbc;
 
+import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -11,6 +12,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 /** A stand-in of the gateway: it answers each command with the next scripted answer and records what it got. */
 final class ScriptedTransport implements Transport {
+    private static final JsonNode LOST = Json.MAPPER.createObjectNode().put("scripted", "lost");
+    private static final JsonNode NOT_SENT = Json.MAPPER.createObjectNode().put("scripted", "notSent");
     private final Deque<JsonNode> answers = new ArrayDeque<>();
     private final List<JsonNode> sent = new ArrayList<>();
     private boolean open = true;
@@ -40,6 +43,29 @@ final class ScriptedTransport implements Transport {
         return this;
     }
 
+    /** @return this, with the connection lost after the next command was sent */
+    ScriptedTransport lost() {
+        this.answers.add(LOST);
+        return this;
+    }
+
+    /**
+     * @param sqlState the gateway's SQLSTATE
+     * @param text     the gateway's message
+     * @return this, with the gateway ending the session instead of answering the next command
+     */
+    ScriptedTransport ended(final String sqlState, final String text) {
+        this.answers.add(Json.MAPPER.createObjectNode().put("scripted", "ended").put("sqlState", sqlState)
+                .put("text", text));
+        return this;
+    }
+
+    /** @return this, with the connection lost before the next command could leave */
+    ScriptedTransport notSent() {
+        this.answers.add(NOT_SENT);
+        return this;
+    }
+
     List<JsonNode> sent() {
         return this.sent;
     }
@@ -52,9 +78,19 @@ final class ScriptedTransport implements Transport {
     public synchronized CompletableFuture<JsonNode> send(final ObjectNode command) {
         this.sent.add(command.deepCopy());
         if (!this.open) {
-            return CompletableFuture.failedFuture(new IllegalStateException("closed"));
+            return CompletableFuture.failedFuture(new Transport.NotSent(new IllegalStateException("closed")));
         }
         final JsonNode answer = this.answers.poll();
+        if (answer != null && "ended".equals(answer.path("scripted").asString(""))) {
+            this.open = false;
+            return CompletableFuture.failedFuture(new Transport.SessionEnded(answer.path("sqlState").asString(),
+                    answer.path("text").asString()));
+        }
+        if (answer == LOST || answer == NOT_SENT) {
+            this.open = false;
+            final IOException dropped = new IOException("dropped");
+            return CompletableFuture.failedFuture(answer == LOST ? dropped : new Transport.NotSent(dropped));
+        }
         return answer == null ? CompletableFuture.failedFuture(new IllegalStateException("no answer scripted for "
                 + command)) : CompletableFuture.completedFuture(answer);
     }
