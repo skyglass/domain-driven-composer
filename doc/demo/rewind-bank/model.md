@@ -161,4 +161,4 @@ adds a snapshot at the end of each day, so a rewind to any time starts at most a
 | `ddc.consumer-groups.<group>.segments` | see the README | fixed per group; the most nodes that can share the group |
 | `ddc.consumer-groups.<group>.threads` | 2 | threads per node for the group's claimed segments |
 | `ddc.commands.segments` | 64 | command segments for routing by account (ADR-106) |
-| `spring.datasource.url` | `jdbc:ddc://gw-1:5432/bank?login=token` | the gateway through the product's JDBC driver; from OS-2 it lists several |
+| `spring.datasource.url` | `jdbc:ddc://gw-1:8765/bank?login=token` | the gateway through the product's JDBC driver; from OS-2 it lists several |

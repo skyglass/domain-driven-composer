@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2054 # -Dtest.excludeTags is one Maven property, whose value holds a comma
-# shellcheck disable=SC2153 # SCOPE, UNIT_TESTS, IT_TESTS, JAVA_CHANGED, and CHANGED_CLASSES come from scripts/affected-tests.py
+# shellcheck disable=SC2153 # SCOPE, UNIT_TESTS, IT_TESTS, JAVA_CHANGED, CHANGED_CLASSES, and CUCUMBER_FEATURES come from scripts/affected-tests.py
 # The check of every change (ADR-34): what the Daily CI build runs, on this machine, against the shared database container. It stops at the
 # first failure and lists the warnings of each step, which must be fixed, or explained in the pull request. Tests tagged Slow
 # run only in the daily CI build, or here when the user asks for them.
@@ -114,14 +114,20 @@ verify_affected() {
     elif [[ -n "$IT_TESTS" ]]; then
         # -Dit.test overrides the includes and excludes of every failsafe execution, so it never names the Cucumber
         # suites, which run only in run-cucumber-suites (their own property); elsewhere they would find no scenario.
-        local cucumber=NONE others=() pattern
+        local cucumber=NONE others=() pattern features=()
         IFS=, read -ra patterns <<< "$IT_TESTS"
         for pattern in "${patterns[@]}"; do
             if [[ "$pattern" == *CucumberIT ]]; then cucumber='**/*CucumberIT.java'; else others+=("$pattern"); fi
         done
+        if [[ "$cucumber" != NONE && -n "${CUCUMBER_FEATURES:-}" ]]; then
+            # Only the features of the changed glue, through the gateway's use-case suite (paths from its module).
+            cucumber='**/GatewayCucumberIT.java'
+            # Its own property: -Dcucumber.features would also replace the unit tests' DomainClassCucumberTest selection.
+            features=(-Dcucumber.it.features="../${CUCUMBER_FEATURES//,/,../}")
+        fi
         [[ ${#others[@]} -eq 0 ]] && others=(NoOtherIntegrationTestIT)
         integration=(-Dit.test="$(IFS=,; echo "${others[*]}"),!**/*CucumberIT*" -Dcucumber.it.test="$cucumber"
-            -Dfailsafe.failIfNoSpecifiedTests=false)
+            "${features[@]}" -Dfailsafe.failIfNoSpecifiedTests=false)
     fi
     "${MAVEN[@]}" clean verify -DtrimStackTrace=false \
         -Dtest.excludeTags=pending,Slow,Benchmark -Dtest="$UNIT_TESTS" -Dsurefire.failIfNoSpecifiedTests=false \

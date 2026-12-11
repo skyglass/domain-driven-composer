@@ -120,8 +120,15 @@ public final class OwnProtocolInstance implements AutoCloseable {
     }
 
     @Override
-    public void close() throws Exception {
-        this.server.stop();
+    public void close() {
+        try {
+            this.server.stop();
+        } catch (final InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(exception);
+        } catch (final Exception exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 
     private static String base64Keystore(final TestCertificateAuthority authority) {

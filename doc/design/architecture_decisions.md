@@ -2004,6 +2004,23 @@ Covers:
 
 Needs: impl, utest
 
+#### ADR-192: The WebSocket connector serves any host name, and the client verifies the certificate
+`dsn~websocket-connector-serves-any-host-name~1`
+
+The connector of `/ws/v1` accepts a handshake whatever host its TLS server name and its `Host` header name: Jetty's SNI
+host check is off there. A client reaches the gateway under its own name for it, an IP address, or an alias behind a
+proxy, and trusts it as with PostgreSQL: `ddc-jdbc` checks the certificate and its host by default
+(`sslmode=verify-full`), or pins its fingerprint. The gateway serves one certificate and routes nothing by host, so a
+host name outside the certificate reaches nothing it would not reach under the certificate's name (maintainer,
+2026-12-11).
+
+Status: draft
+
+Covers:
+- `thrt~a-client-names-a-host-outside-the-gateways-certificate~1`
+
+Needs: impl, utest
+
 #### ADR-187: An autocommit result is read with a cursor in an implicit transaction
 `dsn~autocommit-results-stream-with-a-cursor~1`
 
@@ -2223,7 +2240,7 @@ Status: draft
 Covers:
 - `constr~database-neutral-core~1`
 
-Needs: impl, utest
+Needs: impl, utest, itest
 
 #### ADR-154: An exclusive replicable virtual schema has its own transaction log, written only through the gateway
 `dsn~exclusive-replicable-virtual-schemas~1`

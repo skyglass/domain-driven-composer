@@ -246,7 +246,10 @@ Each type of acceptance test proves a different thing:
 A use case keeps its glue and fixture in the test package of its scenarios (ADR-50). Pending scenarios
 (`@pending`) are left out by `test.excludeTags`. The Cucumber suites run in their own Failsafe execution,
 `run-cucumber-suites`, in one JVM with one Spring context; `scripts/local-ci.sh` selects them with
-`-Dcucumber.it.test`, because `-Dit.test` selects the other executions' tests (ADR-7).
+`-Dcucumber.it.test`, because `-Dit.test` selects the other executions' tests (ADR-7). When only glue or scenarios
+changed, it runs only their features with `-Dcucumber.it.features`, a property that reaches the Cucumber suites alone,
+so `DomainClassCucumberTest` keeps its own features: a use case's glue selects its feature, a shared glue class the
+features of the glue that uses it, and a class at the root of `bdd` every feature.
 
 ## Tests and CI
 

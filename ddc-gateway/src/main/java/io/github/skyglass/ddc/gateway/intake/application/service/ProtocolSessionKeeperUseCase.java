@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service;
 
 import io.github.skyglass.ddc.database.spi.GatewayAnswer;
 import io.github.skyglass.ddc.database.spi.LoginKind;
+import io.github.skyglass.ddc.database.spi.ProviderSession;
 import io.github.skyglass.ddc.database.spi.SessionLease;
 import io.github.skyglass.ddc.ddd.ApplicationService;
 import io.github.skyglass.ddc.gateway.intake.application.port.ProtocolSessionCounter;
@@ -49,6 +50,11 @@ public class ProtocolSessionKeeperUseCase {
 
         @Override
         public void login(final String protocol, final String kind, final boolean accepted) {
+            // nothing to count
+        }
+
+        @Override
+        public void idleCursor(final String outcome) {
             // nothing to count
         }
     };
@@ -144,6 +150,17 @@ public class ProtocolSessionKeeperUseCase {
      */
     public void loginEnded(final String protocol, final String kind, final boolean accepted) {
         this.counter.login(protocol, kind, accepted);
+    }
+
+    /**
+     * Counts an open result that the gateway released or closed after its client stopped reading it (ADR-187).
+     *
+     * @param release what the release did; nothing is counted when no result held anything
+     */
+    public void idleResultReleased(final ProviderSession.IdleRelease release) {
+        if (release == ProviderSession.IdleRelease.RELEASED || release == ProviderSession.IdleRelease.CLOSED) {
+            this.counter.idleCursor(release.name().toLowerCase(java.util.Locale.ROOT));
+        }
     }
 
     /** @return the sessions open now, of every protocol */

@@ -94,6 +94,15 @@ public final class OwnWebSocketInstance implements AutoCloseable {
         return this.keeper.drained();
     }
 
+    /**
+     * Runs the instance's idle cursor job once, as its scheduler would (ADR-187).
+     *
+     * @param now the time to measure the sessions' idleness at
+     */
+    public void releaseIdleResults(final java.time.Instant now) {
+        this.connector.releaseIdleResults(now);
+    }
+
     /** @return what the instance told the operator, recorded instead of printed */
     public List<String> operatorLog() {
         return List.copyOf(this.operatorLog);

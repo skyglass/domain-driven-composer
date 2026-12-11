@@ -32,6 +32,9 @@ import tools.jackson.databind.JsonNode;
  * @param nullable  whether the column may hold {@code NULL}
  */
 record Column(String name, JDBCType type, String typeName, int precision, int scale, boolean nullable) {
+    private static final java.util.regex.Pattern TRAILING_ZEROS = java.util.regex.Pattern.compile(
+            "(\\.\\d*?[1-9])0+(?!\\d)|\\.0+(?!\\d)");
+
     /**
      * @param column a column of the protocol's {@code columns}
      * @return the column
@@ -63,6 +66,7 @@ record Column(String name, JDBCType type, String typeName, int precision, int sc
         case TIME, TIME_WITH_TIMEZONE -> Time.class.getName();
         case TIMESTAMP, TIMESTAMP_WITH_TIMEZONE -> Timestamp.class.getName();
         case BINARY, VARBINARY, LONGVARBINARY, BLOB -> byte[].class.getName();
+        case ARRAY -> java.sql.Array.class.getName();
         default -> uuid() ? UUID.class.getName() : String.class.getName();
         };
     }
@@ -99,6 +103,7 @@ record Column(String name, JDBCType type, String typeName, int precision, int sc
         case TIME, TIME_WITH_TIMEZONE -> time(value);
         case TIMESTAMP, TIMESTAMP_WITH_TIMEZONE -> timestamp(value);
         case BINARY, VARBINARY, LONGVARBINARY, BLOB -> bytes(value);
+        case ARRAY -> array(value, string(value));
         default -> uuid() ? UUID.fromString(value.asString()) : string(value);
         };
     }
@@ -118,6 +123,9 @@ record Column(String name, JDBCType type, String typeName, int precision, int sc
         if (value.isArray()) {
             return array(value);
         }
+        if (binary()) {
+            return hex(value);
+        }
         if (value.isBoolean()) {
             return value.asBoolean() ? "t" : "f";
         }
@@ -128,9 +136,26 @@ record Column(String name, JDBCType type, String typeName, int precision, int sc
             };
         }
         return switch (this.type) {
-        case TIMESTAMP, TIMESTAMP_WITH_TIMEZONE, TIME, TIME_WITH_TIMEZONE -> value.asString().replace('T', ' ');
+        case TIMESTAMP, TIMESTAMP_WITH_TIMEZONE, TIME, TIME_WITH_TIMEZONE -> TRAILING_ZEROS.matcher(
+                value.asString().replace('T', ' ')).replaceFirst("$1");
         default -> value.asString();
         };
+    }
+
+    /**
+     * @param value a value of an array column
+     * @param text  its text
+     * @return the array {@code getArray} returns
+     * @throws SQLException when the value is not an array
+     */
+    java.sql.Array array(final JsonNode value, final String text) throws SQLException {
+        if (absent(value)) {
+            return null;
+        }
+        if (!value.isArray()) {
+            throw conversion(value, "Array");
+        }
+        return new DdcArray(this.typeName, value, text);
     }
 
     /** As the database's own driver writes an array: {@code {1,2,3}}, with text in quotes where it needs them. */
@@ -234,6 +259,15 @@ record Column(String name, JDBCType type, String typeName, int precision, int sc
                 .message("The value {{value}} of column {{column}} cannot be read as {{target|uq}}.",
                         value.asString(value.toString()), this.name, target)
                 .mitigation("Read the column as its type " + this.typeName + " or as text.").toString(), "22003");
+    }
+
+    /** As the database writes bytes: {@code \\x} and two hex digits a byte, or the value itself when it is no base64. */
+    private static String hex(final JsonNode value) {
+        try {
+            return "\\x" + java.util.HexFormat.of().formatHex(Base64.getDecoder().decode(value.asString()));
+        } catch (final IllegalArgumentException exception) {
+            return value.asString();
+        }
     }
 
     private boolean binary() {

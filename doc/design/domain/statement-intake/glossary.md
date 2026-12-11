@@ -9,6 +9,8 @@ The ubiquitous language of the statement intake bounded context (naming: ADR-23)
 | Pass-through | Forwarding a statement unchanged to the reference database and its answer unchanged to the client. |
 | Wire protocol | The network protocol of a database, served by the gateway through the database plugin. |
 | Neutral protocol | The gateway's own protocol: JSON messages over a WebSocket, the same for every database provider (ADR-152). |
+| JDBC driver | The product's driver `ddc-jdbc` for `jdbc:ddc://` URLs: it speaks the neutral protocol, so the database's own driver is not needed on the client; an application that wants only the database's own behaviour keeps the database's own driver instead (ADR-153). |
+| Conformance corpus | The statements and calls that run through the database's own driver on the database and through the JDBC driver on the gateway, whose answers must be the same. |
 | Protocol version | The version of the neutral protocol a client names at its login; the gateway serves the versions it lists. |
 | Browser origin | The `Origin` header a browser sends with a web page's handshake; database drivers send none (ADR-185). |
 | Result-set handle | The number by which a client of the neutral protocol fetches the rest of a result in chunks and closes it. |

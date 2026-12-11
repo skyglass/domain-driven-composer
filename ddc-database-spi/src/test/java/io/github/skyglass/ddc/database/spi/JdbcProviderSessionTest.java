@@ -180,7 +180,7 @@ class JdbcProviderSessionTest {
             readOnly.execute("CREATE TABLE t (id INTEGER)");
             readOnly.setReadOnly(true);
             assertThat(recorded.connection().isReadOnly()).isFalse();
-            try (ResultRows rows = ((StatementResult.Rows) readOnly.execute("SELECT 1")).rows()) {
+            try (ResultRows _ = ((StatementResult.Rows) readOnly.execute("SELECT 1")).rows()) {
                 assertThat(readOnly.execute("INSERT INTO t VALUES (1)")).isEqualTo(new StatementResult.UpdateCount(1));
             }
             readOnly.setAutocommit(false);
@@ -189,8 +189,38 @@ class JdbcProviderSessionTest {
             assertThat(recorded.connection().isReadOnly()).isFalse();
             readOnly.setReadOnly(true);
             assertThat(recorded.connection().isReadOnly()).isTrue();
+            readOnly.execute("SELECT 1");
             readOnly.setAutocommit(true);
             assertThat(recorded.connection().isReadOnly()).isFalse();
+        }
+    }
+
+    // [utest -> dsn~autocommit-results-stream-with-a-cursor~1]
+    @Test
+    void releasesTheTransactionOfAResultItsClientStoppedReadingAndKeepsItsRestUpToTheLimit() throws Exception {
+        final Recorded recorded = new Recorded(DriverManager.getConnection("jdbc:h2:mem:" + UUID.randomUUID()));
+        try (JdbcProviderSession idle = new JdbcProviderSession(recorded.connection(), () -> { })) {
+            assertThat(idle.releaseIdleResult(0)).isEqualTo(ProviderSession.IdleRelease.NOTHING_HELD);
+            idle.execute("CREATE TABLE t (id INTEGER, note VARCHAR(20))");
+            idle.execute("INSERT INTO t VALUES (1, 'aaaa'), (2, 'bbbb'), (3, 'cccc')");
+            final ResultRows kept = ((StatementResult.Rows) idle.execute("SELECT id, note FROM t ORDER BY id")).rows();
+            assertThat(kept.fetch(1)).containsExactly(List.of(1, "aaaa"));
+            assertThat(recorded.connection().getAutoCommit()).isFalse();
+            assertThat(idle.releaseIdleResult(1_000)).isEqualTo(ProviderSession.IdleRelease.RELEASED);
+            assertThat(recorded.connection().getAutoCommit()).isTrue();
+            assertThat(kept.fetch(5)).containsExactly(List.of(2, "bbbb"), List.of(3, "cccc"));
+            kept.close();
+            idle.releaseIdleResult(0);
+
+            final ResultRows refused = ((StatementResult.Rows) idle.execute("SELECT id, note FROM t ORDER BY id")).rows();
+            assertThat(refused.fetch(1)).hasSize(1);
+            assertThat(idle.releaseIdleResult(50)).isEqualTo(ProviderSession.IdleRelease.CLOSED);
+            assertThat(recorded.connection().getAutoCommit()).isTrue();
+            final ProviderException tooLarge = catchThrowableOfType(ProviderException.class, () -> refused.fetch(5));
+            assertThat(tooLarge.sqlState()).isEqualTo("54000");
+            assertThat(tooLarge).hasMessageContaining("E-SPI-6").hasMessageContaining("50 bytes");
+            refused.close();
+            assertThat(idle.execute("SELECT COUNT(*) FROM t")).isInstanceOf(StatementResult.Rows.class);
         }
     }
 

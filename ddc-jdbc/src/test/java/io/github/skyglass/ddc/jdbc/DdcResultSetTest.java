@@ -40,7 +40,7 @@ class DdcResultSetTest {
             + "{\"name\":\"small\",\"type\":\"SMALLINT\",\"typeName\":\"int2\",\"precision\":5},"
             + "{\"name\":\"real\",\"type\":\"REAL\",\"typeName\":\"float4\",\"precision\":8},"
             + "{\"name\":\"odd\",\"type\":\"NO_SUCH_TYPE\",\"typeName\":\"money\"}]";
-    private static final String ROW = "[42,9000000000,250.50,1.5,true,\"Anna\",\"2026-12-08\",\"2026-12-08T09:59:30\","
+    private static final String ROW = "[42,9000000000,250.50,1.5,true,\"Anna\",\"2026-12-08\",\"2026-12-08T09:59:30.250\","
             + "\"2026-12-08T09:59:30+01:00\",\"09:59:30\",\"AQID\",\"6f1c2b0e-0000-4000-8000-000000000001\","
             + "[\"a\",\"b c\",null],7,2.5,\"$1.00\"]";
     private static final String NULLS = "[null,null,null,null,null,\"x\",null,null,null,null,null,null,null,null,null,"
@@ -69,15 +69,33 @@ class DdcResultSetTest {
         assertThat(rows.getBoolean("open")).isTrue();
         assertThat(rows.getObject("owner")).isEqualTo("Anna");
         assertThat(rows.getObject("opened")).isEqualTo(Date.valueOf("2026-12-08"));
-        assertThat(rows.getObject("at")).isEqualTo(Timestamp.valueOf("2026-12-08 09:59:30"));
-        assertThat(rows.getString("at")).isEqualTo("2026-12-08 09:59:30");
+        assertThat(rows.getObject("at")).isEqualTo(Timestamp.valueOf("2026-12-08 09:59:30.25"));
+        assertThat(rows.getString("at")).isEqualTo("2026-12-08 09:59:30.25");
         assertThat(rows.getTimestamp("atz").toInstant()).isEqualTo(OffsetDateTime.parse("2026-12-08T09:59:30+01:00")
                 .toInstant());
         assertThat(rows.getObject("clock")).isEqualTo(Time.valueOf("09:59:30"));
         assertThat(rows.getBytes("photo")).containsExactly(1, 2, 3);
+        assertThat(rows.getString("photo")).isEqualTo("\\x010203");
         assertThat(rows.getBinaryStream("photo").readAllBytes()).containsExactly(1, 2, 3);
         assertThat(rows.getObject("key")).isEqualTo(UUID.fromString("6f1c2b0e-0000-4000-8000-000000000001"));
         assertThat(rows.getString("tags")).isEqualTo("{a,\"b c\",NULL}");
+        assertThat(rows.getObject("tags")).isInstanceOf(java.sql.Array.class).hasToString("{a,\"b c\",NULL}");
+        final java.sql.Array tags = rows.getArray("tags");
+        assertThat(tags.getBaseTypeName()).isEqualTo("text");
+        assertThat(tags.getBaseType()).isEqualTo(Types.VARCHAR);
+        assertThat((String[]) tags.getArray()).containsExactly("a", "b c", null);
+        assertThat((String[]) tags.getArray(2, 1)).containsExactly("b c");
+        assertThat((String[]) tags.getArray(Map.of())).hasSize(3);
+        assertThat((String[]) tags.getArray(1, 2, Map.of())).containsExactly("a", "b c");
+        assertThatThrownBy(() -> tags.getArray(3, 2)).isInstanceOf(SQLException.class)
+                .hasMessageContaining("E-JDBC-28").extracting(failure -> ((SQLException) failure).getSQLState())
+                .isEqualTo("2202E");
+        assertThatThrownBy(tags::getResultSet).isInstanceOf(SQLFeatureNotSupportedException.class);
+        assertThatThrownBy(() -> tags.getResultSet(Map.of())).isInstanceOf(SQLFeatureNotSupportedException.class);
+        assertThatThrownBy(() -> tags.getResultSet(1, 1)).isInstanceOf(SQLFeatureNotSupportedException.class);
+        assertThatThrownBy(() -> tags.getResultSet(1, 1, Map.of()))
+                .isInstanceOf(SQLFeatureNotSupportedException.class);
+        tags.free();
         assertThat(rows.getObject("small")).isEqualTo(7);
         assertThat(rows.getObject("real")).isEqualTo(2.5f);
         assertThat(rows.getObject("odd")).isEqualTo("$1.00");
@@ -98,11 +116,10 @@ class DdcResultSetTest {
         assertThat(rows.getDouble("amount")).isEqualTo(250.5);
         assertThat(rows.getFloat("rate")).isEqualTo(1.5f);
         assertThat(rows.getBigDecimal("id")).isEqualByComparingTo("42");
-        assertThat(rows.getBigDecimal("amount", 1)).isEqualByComparingTo("250.5");
         assertThat(rows.getInt("open")).isEqualTo(1);
-        assertThat(rows.getDate("at")).isEqualTo(new Date(Timestamp.valueOf("2026-12-08 09:59:30").getTime()));
+        assertThat(rows.getDate("at")).isEqualTo(new Date(Timestamp.valueOf("2026-12-08 09:59:30.25").getTime()));
         assertThat(rows.getTimestamp("opened")).isEqualTo(Timestamp.valueOf("2026-12-08 00:00:00"));
-        assertThat(rows.getTime("at")).isEqualTo(new Time(Timestamp.valueOf("2026-12-08 09:59:30").getTime()));
+        assertThat(rows.getTime("at")).isEqualTo(new Time(Timestamp.valueOf("2026-12-08 09:59:30.25").getTime()));
         assertThat(rows.getObject("id", Long.class)).isEqualTo(42L);
         assertThat(rows.getObject("id", Integer.class)).isEqualTo(42);
         assertThat(rows.getObject("id", Short.class)).isEqualTo((short) 42);
@@ -116,8 +133,8 @@ class DdcResultSetTest {
         assertThat(rows.getObject("opened", LocalDate.class)).isEqualTo(LocalDate.of(2026, 12, 8));
         assertThat(rows.getObject("clock", Time.class)).isEqualTo(Time.valueOf("09:59:30"));
         assertThat(rows.getObject("clock", LocalTime.class)).isEqualTo(LocalTime.of(9, 59, 30));
-        assertThat(rows.getObject("at", Timestamp.class)).isEqualTo(Timestamp.valueOf("2026-12-08 09:59:30"));
-        assertThat(rows.getObject("at", LocalDateTime.class)).isEqualTo(LocalDateTime.of(2026, 12, 8, 9, 59, 30));
+        assertThat(rows.getObject("at", Timestamp.class)).isEqualTo(Timestamp.valueOf("2026-12-08 09:59:30.25"));
+        assertThat(rows.getObject("at", LocalDateTime.class)).isEqualTo(LocalDateTime.of(2026, 12, 8, 9, 59, 30, 250_000_000));
         assertThat(rows.getObject("atz", OffsetDateTime.class).toInstant())
                 .isEqualTo(OffsetDateTime.parse("2026-12-08T09:59:30+01:00").toInstant());
         assertThat(rows.getObject("key", UUID.class)).isNotNull();
@@ -126,6 +143,15 @@ class DdcResultSetTest {
         assertThat(rows.getObject("id", Map.of())).isEqualTo(42);
         assertThatThrownBy(() -> rows.getObject("id", StringBuilder.class))
                 .isInstanceOf(SQLFeatureNotSupportedException.class);
+    }
+
+    /** JDBC's deprecated getter with a scale still answers, as PostgreSQL's driver does. */
+    @Deprecated
+    @Test
+    void readsADecimalWithAScaleThroughTheDeprecatedGetter() throws SQLException {
+        final ResultSet rows = result("[" + ROW + "]");
+        rows.next();
+        assertThat(rows.getBigDecimal("amount", 1)).isEqualByComparingTo("250.5");
     }
 
     @Test

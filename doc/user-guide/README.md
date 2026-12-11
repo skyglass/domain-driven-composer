@@ -7,7 +7,8 @@ The user guide grows with each issue and gets a ten-minute path per persona with
   `-Addc.database=postgresql`, and use the generated repositories.
 * **DBAs:** the setup SQL of roles, grants, and subject mappings for the gateway and its clients; token logins in
   [Log in with an OpenID token](log-in-with-an-openid-token.md).
-* **Analysts:** connect any PostgreSQL tool to the gateway's host. Read `<aggregate>_event` and `<aggregate>_state`,
+* **Analysts:** connect any PostgreSQL tool to the gateway's host, or a JDBC tool with the gateway's own driver
+  ([Connect with the JDBC driver](connect-with-the-jdbc-driver.md)). Read `<aggregate>_event` and `<aggregate>_state`,
   and use `WHERE valid @> timestamptz '...'` for the state as of a time.
 * **Administrators:** the admin REST API, health, and the audit.
 * **Provider authors:** support another database with a provider of your own:
@@ -180,6 +181,7 @@ Each instance counts its protocol sessions, so you see when to add instances or 
 | `ddc.gateway.protocol.sessions.open` | `protocol`: `postgresql` or `websocket` | the open sessions of the instance; both protocols together count against `ddc.gateway.protocol.max-sessions` |
 | `ddc.gateway.protocol.sessions.refused` | `protocol`; `reason`: `limit` or `drain` | the sessions the instance refused |
 | `ddc.gateway.protocol.logins` | `protocol`; `kind`: `password`, `token`, or `client-secret`; `outcome`: `accepted` or `refused` | the logins, with their outcome |
+| `ddc.gateway.ws.idle-cursors` | `outcome`: `released` or `closed` | the WebSocket results whose clients stopped reading them: `released` kept their rest in memory, `closed` were above `ddc.gateway.ws.idle-cursor-max-bytes`; many `closed` mean the limit is too small for your readers |
 
 The meters are in the instance's Micrometer registry. The actuator does not publish them by default; to read them over
 HTTP, add `metrics` to `management.endpoints.web.exposure.include` on the internal network only:
@@ -202,7 +204,8 @@ prepared statements, and transactions; large results come in chunks:
 ```
 
 Its sessions share the instance's session limit and drain with PostgreSQL's protocol. Every command and answer is in
-[the protocol document](../api/websocket-protocol-v1.md).
+[the protocol document](../api/websocket-protocol-v1.md). A Java application or a JDBC tool connects with the gateway's own JDBC
+driver: [Connect with the JDBC driver](connect-with-the-jdbc-driver.md).
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -210,6 +213,8 @@ Its sessions share the instance's session limit and drain with PostgreSQL's prot
 | `ddc.gateway.ws.max-message-size` | `1048576` | the largest message a client may send, in bytes; a larger one ends the session with `E-GW-53` |
 | `ddc.gateway.ws.max-waiting-size` | `4194304` | the most bytes of a session's messages that may wait for their answers; above it, or at 1024 waiting messages, the gateway stops reading the session's messages until answers went out, so a fast client is slowed down instead of cut off |
 | `ddc.gateway.ws.idle-timeout` | `1h` | how long a session may stay silent before the gateway closes it |
+| `ddc.gateway.ws.idle-cursor-timeout` | `30s` | how long a client may leave an autocommit result unread before the gateway keeps its rest in memory and ends the transaction that held it |
+| `ddc.gateway.ws.idle-cursor-max-bytes` | `16777216` | the most bytes of such a rest the gateway keeps; above it, the result is closed, and the client's next fetch gets SQLSTATE `54000` and `E-SPI-6` |
 | `ddc.gateway.ws.allowed-origins` | empty | the web pages (`https://host`) whose browsers may open the protocol; a handshake from any other page is refused with HTTP 403 and `E-GW-50`, and drivers send no origin |
 
 A client can also log in with an OpenID access token of the identity provider as its password: the DBA's setup, the

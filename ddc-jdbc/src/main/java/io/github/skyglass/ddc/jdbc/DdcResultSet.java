@@ -207,6 +207,17 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
     }
 
     @Override
+    public java.sql.Array getArray(final int column) throws SQLException {
+        final JsonNode value = value(column);
+        return this.lastNull ? null : column(column).array(value, column(column).string(value));
+    }
+
+    @Override
+    public java.sql.Array getArray(final String label) throws SQLException {
+        return getArray(findColumn(label));
+    }
+
+    @Override
     public Object getObject(final int column, final Map<String, Class<?>> map) throws SQLException {
         return getObject(column);
     }

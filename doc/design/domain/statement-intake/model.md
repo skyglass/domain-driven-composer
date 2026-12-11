@@ -48,6 +48,7 @@ See the [glossary](glossary.md) for every term and the [entity model](entity_mod
 | ProtocolSessionKeeper | `io.github.skyglass.ddc.gateway.intake.application.service.ProtocolSessionKeeperUseCase` | IMPLEMENTED | lease, drain, end due, resume |
 | NeutralProtocolAdmission | `io.github.skyglass.ddc.gateway.intake.domain.NeutralProtocolAdmission` | IMPLEMENTED | allowed origins and served protocol versions |
 | NeutralProtocolSessionServer | `io.github.skyglass.ddc.gateway.intake.application.service.NeutralProtocolSessionServerUseCase` | IMPLEMENTED | log in, then the session's commands on the provider |
+| JdbcDriver | `io.github.skyglass.ddc.jdbc.DdcDriver` | IMPLEMENTED | connect by URL; the connection, statements, results, and metadata over the neutral protocol, on the client |
 | SessionLease | `io.github.skyglass.ddc.database.spi.SessionLease` | IMPLEMENTED | refusal, end, in transaction, close |
 | Route | `io.github.skyglass.ddc.gateway.intake.domain.Route` | IMPLEMENTED | PASS_THROUGH, BUFFER, REPLICATE, REFUSE |
 | RouteDecision | `io.github.skyglass.ddc.gateway.intake.domain.RouteDecision` | IMPLEMENTED | route, reference, refusal |

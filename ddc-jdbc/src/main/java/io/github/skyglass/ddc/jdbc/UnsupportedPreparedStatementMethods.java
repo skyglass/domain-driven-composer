@@ -275,6 +275,7 @@ interface UnsupportedPreparedStatementMethods extends UnsupportedStatementMethod
         throw Unsupported.feature("PreparedStatement.setURL");
     }
 
+    @Deprecated
     @Override
     default void setUnicodeStream(final int p0, final java.io.InputStream p1, final int p2) throws java.sql.SQLException {
         throw Unsupported.feature("PreparedStatement.setUnicodeStream");

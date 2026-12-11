@@ -70,6 +70,7 @@ interface UnsupportedResultSetMethods extends java.sql.ResultSet {
         throw Unsupported.feature("ResultSet.getAsciiStream");
     }
 
+    @Deprecated
     @Override
     default java.math.BigDecimal getBigDecimal(final java.lang.String p0, final int p1) throws java.sql.SQLException {
         throw Unsupported.feature("ResultSet.getBigDecimal");
@@ -80,6 +81,7 @@ interface UnsupportedResultSetMethods extends java.sql.ResultSet {
         throw Unsupported.feature("ResultSet.getBigDecimal");
     }
 
+    @Deprecated
     @Override
     default java.math.BigDecimal getBigDecimal(final int p0, final int p1) throws java.sql.SQLException {
         throw Unsupported.feature("ResultSet.getBigDecimal");
@@ -425,11 +427,13 @@ interface UnsupportedResultSetMethods extends java.sql.ResultSet {
         throw Unsupported.feature("ResultSet.getURL");
     }
 
+    @Deprecated
     @Override
     default java.io.InputStream getUnicodeStream(final java.lang.String p0) throws java.sql.SQLException {
         throw Unsupported.feature("ResultSet.getUnicodeStream");
     }
 
+    @Deprecated
     @Override
     default java.io.InputStream getUnicodeStream(final int p0) throws java.sql.SQLException {
         throw Unsupported.feature("ResultSet.getUnicodeStream");

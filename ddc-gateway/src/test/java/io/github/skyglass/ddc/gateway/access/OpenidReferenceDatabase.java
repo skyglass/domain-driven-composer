@@ -44,6 +44,27 @@ public final class OpenidReferenceDatabase {
         registry.add("ddc.gateway.identity.realm-url", () -> KeycloakFixture.shared().realm());
     }
 
+    /**
+     * @param sql a query, run by the DBA directly on the database
+     * @return its rows, one line each, with {@code |} between the columns
+     */
+    public static String queryAsDba(final String sql) {
+        final PostgreSQLContainer database = Holder.DATABASE;
+        try {
+            final var answer = database.execInContainer("psql", "-v", "ON_ERROR_STOP=1", "-At", "-U",
+                    database.getUsername(), "-d", database.getDatabaseName(), "-c", sql);
+            if (answer.getExitCode() != 0) {
+                throw new IllegalStateException("The DBA's query failed: " + answer.getStderr());
+            }
+            return answer.getStdout().strip();
+        } catch (final IOException exception) {
+            throw new UncheckedIOException(exception);
+        } catch (final InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(exception);
+        }
+    }
+
     @SuppressWarnings("resource") // one container per test JVM, removed by Testcontainers when the JVM ends
     private static PostgreSQLContainer start() {
         final KeycloakFixture keycloak = KeycloakFixture.shared();

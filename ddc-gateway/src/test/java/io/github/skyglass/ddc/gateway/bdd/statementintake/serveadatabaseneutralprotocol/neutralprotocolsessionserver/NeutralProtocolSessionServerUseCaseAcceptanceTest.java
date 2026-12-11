@@ -32,6 +32,8 @@ import io.github.skyglass.ddc.gateway.access.ScenarioLoginTimer;
 import io.github.skyglass.ddc.gateway.access.StandInIdentityProvider;
 import io.github.skyglass.ddc.gateway.access.application.service.TokenLoginAdmitterUseCase;
 import io.github.skyglass.ddc.gateway.access.domain.PasswordLogins;
+import io.github.skyglass.ddc.gateway.bdd.statementintake.RecordingProviders;
+import io.github.skyglass.ddc.gateway.bdd.statementintake.StandInTokenLogins;
 import io.github.skyglass.ddc.gateway.bdd.statementintake.TellerDatabase;
 import io.github.skyglass.ddc.gateway.bdd.statementintake.TellerSteps;
 import io.github.skyglass.ddc.gateway.intake.application.port.DatabaseProviderLoader;
@@ -612,25 +614,5 @@ public class NeutralProtocolSessionServerUseCaseAcceptanceTest {
     private static String errorText(final JsonNode answer) {
         assertThat(answer.path("status").asString()).as(answer.toString()).isEqualTo("error");
         return answer.path("exception").path("text").asString();
-    }
-
-    /** The realm's admission of token logins, as the gateway's own adapter passes it to a protocol. */
-    private record StandInTokenLogins(TokenLoginAdmitterUseCase admitter) implements TokenLogins {
-        @Override
-        public io.github.skyglass.ddc.database.spi.TokenAdmission admit(final String user, final String password) {
-            return this.admitter.admit(user, password);
-        }
-
-        @Override
-        public io.github.skyglass.ddc.database.spi.TokenAdmission admitAccessToken(final String user,
-                final String accessToken) {
-            return this.admitter.admitAccessToken(user, accessToken);
-        }
-
-        @Override
-        public io.github.skyglass.ddc.database.spi.TokenAdmission admitClientSecret(final String clientId,
-                final String clientSecret) {
-            return this.admitter.admitClientSecret(clientId, clientSecret);
-        }
     }
 }

@@ -136,6 +136,11 @@ class ProtocolSessionKeeperUseCaseTest {
             public void login(final String protocol, final String kind, final boolean accepted) {
                 counted.add(protocol + " " + kind + " " + accepted);
             }
+
+            @Override
+            public void idleCursor(final String outcome) {
+                counted.add("idle cursor " + outcome);
+            }
         };
         final ProtocolSessionKeeperUseCase counting = new ProtocolSessionKeeperUseCase(
                 new ProtocolSessions(1, Duration.ofSeconds(20)), this.clock, recording, true);
@@ -148,8 +153,15 @@ class ProtocolSessionKeeperUseCaseTest {
         counting.loginEnded(PROTOCOL, io.github.skyglass.ddc.database.spi.LoginKind.PASSWORD, false);
         new ProtocolSessionKeeperUseCase(new ProtocolSessions(1, Duration.ZERO), this.clock, recording, false)
                 .loginEnded(PROTOCOL, io.github.skyglass.ddc.database.spi.LoginKind.TOKEN, false);
+        counting.idleResultReleased(io.github.skyglass.ddc.database.spi.ProviderSession.IdleRelease.RELEASED);
+        counting.idleResultReleased(io.github.skyglass.ddc.database.spi.ProviderSession.IdleRelease.CLOSED);
+        counting.idleResultReleased(io.github.skyglass.ddc.database.spi.ProviderSession.IdleRelease.NOTHING_HELD);
+        counting.idleResultReleased(null);
+        new ProtocolSessionKeeperUseCase(new ProtocolSessions(1, Duration.ZERO), this.clock)
+                .idleResultReleased(io.github.skyglass.ddc.database.spi.ProviderSession.IdleRelease.RELEASED);
         assertThat(counted).containsExactly("watch postgresql", "postgresql refused limit", "postgresql refused drain",
-                "postgresql client-secret true", "postgresql password false", "postgresql token false");
+                "postgresql client-secret true", "postgresql password false", "postgresql token false",
+                "idle cursor released", "idle cursor closed");
     }
 
     @Test

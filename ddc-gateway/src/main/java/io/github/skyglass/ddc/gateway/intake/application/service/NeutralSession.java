@@ -213,6 +213,21 @@ public final class NeutralSession implements AutoCloseable {
         }
     }
 
+    /**
+     * Releases what an open result of an autocommit session holds in the database, after the client stopped reading it
+     * (ADR-187); in the client's own transaction the result stays as it is.
+     *
+     * @param maxBytes the most bytes of the result's rest the gateway keeps in memory
+     * @return what the release did
+     * @throws ProviderException when the database fails while the rest is read or the transaction ends
+     */
+    public ProviderSession.IdleRelease releaseIdleResult(final long maxBytes) throws ProviderException {
+        if (this.autocommitOn && !this.results.isEmpty()) {
+            return this.session.releaseIdleResult(maxBytes);
+        }
+        return ProviderSession.IdleRelease.NOTHING_HELD;
+    }
+
     /** Asks the database to cancel the statement that runs now, from any thread. */
     public void cancel() {
         this.session.cancel();

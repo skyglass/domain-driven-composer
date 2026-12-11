@@ -58,7 +58,7 @@ class GuardedProviderSessionTest {
         assertThat(session.ended()).isTrue();
         for (final ThrowingCall call : List.<ThrowingCall>of(() -> prepared.executeBatch(List.of()), prepared::close,
                 () -> session.executeBatch(List.of()), () -> session.metadata(new MetadataQuery.Types()),
-                () -> session.setAutocommit(true), session::rollback)) {
+                () -> session.setAutocommit(true), session::rollback, () -> session.releaseIdleResult(1))) {
             assertThat(catchThrowableOfType(ProviderException.class, call::call).sqlState()).isEqualTo("08006");
         }
     }
@@ -68,6 +68,7 @@ class GuardedProviderSessionTest {
         final ProviderSession plain = new Failing();
         plain.setReadOnly(false);
         plain.setApplicationName("bank-app");
+        assertThat(plain.releaseIdleResult(1)).isEqualTo(ProviderSession.IdleRelease.NOTHING_HELD);
         final ProviderException refusal = catchThrowableOfType(ProviderException.class, () -> plain.setReadOnly(true));
         assertThat(refusal.sqlState()).isEqualTo("0A000");
         assertThat(refusal.getMessage()).startsWith("E-SPI-5");

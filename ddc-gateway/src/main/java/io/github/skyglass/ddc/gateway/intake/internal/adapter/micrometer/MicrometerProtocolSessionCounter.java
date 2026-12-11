@@ -17,6 +17,7 @@ class MicrometerProtocolSessionCounter implements ProtocolSessionCounter {
     static final String OPEN = "ddc.gateway.protocol.sessions.open";
     static final String REFUSED = "ddc.gateway.protocol.sessions.refused";
     static final String LOGINS = "ddc.gateway.protocol.logins";
+    static final String IDLE_CURSORS = "ddc.gateway.ws.idle-cursors";
     static final String PROTOCOL = "protocol";
 
     private final MeterRegistry registry;
@@ -42,5 +43,11 @@ class MicrometerProtocolSessionCounter implements ProtocolSessionCounter {
     public void login(final String protocol, final String kind, final boolean accepted) {
         Counter.builder(LOGINS).description("Protocol logins").tag(PROTOCOL, protocol).tag("kind", kind)
                 .tag("outcome", accepted ? "accepted" : "refused").register(this.registry).increment();
+    }
+
+    @Override
+    public void idleCursor(final String outcome) {
+        Counter.builder(IDLE_CURSORS).description("Open results released or closed after their clients stopped "
+                + "reading them").tag("outcome", outcome).register(this.registry).increment();
     }
 }

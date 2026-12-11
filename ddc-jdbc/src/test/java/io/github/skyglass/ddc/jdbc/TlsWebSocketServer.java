@@ -123,8 +123,15 @@ final class TlsWebSocketServer implements AutoCloseable {
     }
 
     @Override
-    public void close() throws Exception {
-        this.server.stop();
+    public void close() {
+        try {
+            this.server.stop();
+        } catch (final InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(exception);
+        } catch (final Exception exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 
     @WebSocket

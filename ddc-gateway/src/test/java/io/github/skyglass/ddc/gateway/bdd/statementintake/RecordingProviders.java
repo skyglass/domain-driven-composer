@@ -1,4 +1,4 @@
-package io.github.skyglass.ddc.gateway.bdd.statementintake.serveadatabaseneutralprotocol.neutralprotocolsessionserver;
+package io.github.skyglass.ddc.gateway.bdd.statementintake;
 
 import static org.mockito.Mockito.mock;
 
@@ -22,28 +22,29 @@ import io.github.skyglass.ddc.gateway.intake.domain.ProviderDiscovery;
  * token logins, a stand-in of the provider opens a session without a database, since the shared PostgreSQL takes no
  * tokens; the real provider's token login is proven by {@code PostgresqlProviderCompatibilityIT}.
  */
-final class RecordingProviders implements DatabaseProviderLoader {
+public final class RecordingProviders implements DatabaseProviderLoader {
     private final DatabaseProviderLoader installed;
     private final List<LoginCredentials> logins = new CopyOnWriteArrayList<>();
     private final AtomicInteger closed = new AtomicInteger();
     private volatile boolean standIn;
 
-    RecordingProviders(final DatabaseProviderLoader installed) {
+    /** @param installed the gateway's installed providers */
+    public RecordingProviders(final DatabaseProviderLoader installed) {
         this.installed = installed;
     }
 
     /** Opens the next sessions on the stand-in, without a database. */
-    void standIn() {
+    public void standIn() {
         this.standIn = true;
     }
 
     /** @return every login a provider was asked to open, in order */
-    List<LoginCredentials> logins() {
+    public List<LoginCredentials> logins() {
         return List.copyOf(this.logins);
     }
 
     /** @return how many of the opened sessions were closed */
-    int closed() {
+    public int closed() {
         return this.closed.get();
     }
 
@@ -118,6 +119,21 @@ final class RecordingProviders implements DatabaseProviderLoader {
         @Override
         public void setAutocommit(final boolean autocommit) throws ProviderException {
             this.session.setAutocommit(autocommit);
+        }
+
+        @Override
+        public void setReadOnly(final boolean readOnly) throws ProviderException {
+            this.session.setReadOnly(readOnly);
+        }
+
+        @Override
+        public void setApplicationName(final String name) throws ProviderException {
+            this.session.setApplicationName(name);
+        }
+
+        @Override
+        public IdleRelease releaseIdleResult(final long maxBytes) throws ProviderException {
+            return this.session.releaseIdleResult(maxBytes);
         }
 
         @Override

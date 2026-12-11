@@ -102,6 +102,11 @@ public final class GuardedProviderSession implements ProviderSession {
     }
 
     @Override
+    public IdleRelease releaseIdleResult(final long maxBytes) throws ProviderException {
+        return guard(() -> this.session.releaseIdleResult(maxBytes));
+    }
+
+    @Override
     public void commit() throws ProviderException {
         guard(() -> {
             this.session.commit();

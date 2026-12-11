@@ -6,7 +6,7 @@ Feature: open-the-bank-in-a-jdbc-tool
   @id:scn~rewind-bank.opens-the-bank-in-a-jdbc-tool~1
   # Covers: req~rewind-bank.open-the-bank-in-a-jdbc-tool~1
   Scenario: Opens the Bank in a Jdbc Tool
-    Given CloudBeaver has the product's JDBC driver and the URL "jdbc:ddc://gw-1:5432/bank"
+    Given CloudBeaver has the product's JDBC driver and the URL "jdbc:ddc://gw-1:8765/bank"
     When the analyst connects with a Keycloak token
     Then the tool shows "account_event", "account_state", "transfer_account_link", "account_pit", and the dead letters
 

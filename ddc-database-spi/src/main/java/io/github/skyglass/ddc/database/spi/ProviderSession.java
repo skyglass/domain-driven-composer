@@ -86,6 +86,30 @@ public interface ProviderSession extends AutoCloseable {
         // A database without an application name of its sessions has nothing to show.
     }
 
+    /**
+     * Releases what an open result holds in the database after its client stopped reading it (ADR-187): a provider
+     * that reads an autocommit result in a transaction of its own keeps the rest of the rows in memory, up to the
+     * limit, and ends that transaction; above the limit it closes the result, whose next fetch is refused. A provider
+     * whose open results hold nothing in the database does nothing.
+     *
+     * @param maxBytes the most bytes of rows the gateway keeps in memory for the result
+     * @return what the release did
+     * @throws ProviderException when the database fails while the rows are read or the transaction ends
+     */
+    default IdleRelease releaseIdleResult(final long maxBytes) throws ProviderException {
+        return IdleRelease.NOTHING_HELD;
+    }
+
+    /** What releasing an idle result did. */
+    enum IdleRelease {
+        /** No open result held anything in the database. */
+        NOTHING_HELD,
+        /** The rest of the result is kept in memory, and its transaction ended. */
+        RELEASED,
+        /** The rest was above the limit: the result is closed, and its transaction ended. */
+        CLOSED
+    }
+
     private static ProviderException noCurrentSchema() {
         return new ProviderException("0A000", ErrorMessage.error("E-SPI-4")
                 .message("This database provider has no current schema of a session.")

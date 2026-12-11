@@ -7,7 +7,8 @@ import org.jmolecules.architecture.hexagonal.Port;
 /**
  * Counts one instance's protocol sessions (ADR-181): the open ones ({@code ddc.gateway.protocol.sessions.open}), the
  * refused ones by reason ({@code ddc.gateway.protocol.sessions.refused}), and the logins by kind and outcome
- * ({@code ddc.gateway.protocol.logins}).
+ * ({@code ddc.gateway.protocol.logins}), and the open results the gateway released or closed after their clients
+ * stopped reading them ({@code ddc.gateway.ws.idle-cursors}, ADR-187).
  */
 @Port
 public interface ProtocolSessionCounter {
@@ -30,4 +31,10 @@ public interface ProtocolSessionCounter {
      * @param accepted whether the login was accepted
      */
     void login(String protocol, String kind, boolean accepted);
+
+    /**
+     * @param outcome what happened to the open result: {@code released}, its rest kept in memory, or {@code closed},
+     *                its rest above the limit
+     */
+    void idleCursor(String outcome);
 }
