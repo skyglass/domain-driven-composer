@@ -1,5 +1,7 @@
 package io.github.skyglass.ddc.gateway;
 
+import static org.awaitility.Awaitility.await;
+
 import java.io.IOException;
 import java.math.BigInteger;
 import java.net.CookieManager;
@@ -20,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
@@ -199,27 +202,15 @@ public final class CloudBeaver implements AutoCloseable {
     }
 
     private void finish(final String task) {
-        final long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
-        JsonNode info;
-        do {
-            info = query("mutation task($id: String!) { asyncTaskInfo(id: $id, removeOnFinish: false) { running "
-                    + "error { message } } }", Map.of("id", task)).path("asyncTaskInfo");
-            if (System.nanoTime() > deadline) {
-                throw new IllegalStateException("CloudBeaver's task " + task + " did not finish in 60 s");
-            }
-        } while (info.path("running").asBoolean() && pause());
-        if (!info.path("error").isNull() && !info.path("error").isMissingNode()) {
-            throw new IllegalStateException("CloudBeaver's task failed: " + info.path("error").path("message"));
-        }
-    }
-
-    private static boolean pause() {
-        try {
-            Thread.sleep(100);
-            return true;
-        } catch (final InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(exception);
+        final AtomicReference<JsonNode> info = new AtomicReference<>();
+        await().atMost(Duration.ofSeconds(60)).pollInterval(Duration.ofMillis(100)).until(() -> {
+            info.set(query("mutation task($id: String!) { asyncTaskInfo(id: $id, removeOnFinish: false) { running "
+                    + "error { message } } }", Map.of("id", task)).path("asyncTaskInfo"));
+            return !info.get().path("running").asBoolean();
+        });
+        final JsonNode error = info.get().path("error");
+        if (!error.isNull() && !error.isMissingNode()) {
+            throw new IllegalStateException("CloudBeaver's task failed: " + error.path("message"));
         }
     }
 

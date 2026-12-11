@@ -42,6 +42,7 @@
 * GH-39: Connect with the JDBC Driver
 * GH-41: Benchmark ddc-jdbc Against PostgreSQL's Driver with Rewind Bank Data
 * GH-43: Log In with ddc-jdbc Through Traefik and Keycloak, and Reconnect
+* GH-45: Use DBeaver and CloudBeaver with ddc-jdbc
 
 ## Refactorings
 

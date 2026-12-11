@@ -14,6 +14,7 @@ import tools.jackson.databind.node.ObjectNode;
 final class ScriptedTransport implements Transport {
     private static final JsonNode LOST = Json.MAPPER.createObjectNode().put("scripted", "lost");
     private static final JsonNode NOT_SENT = Json.MAPPER.createObjectNode().put("scripted", "notSent");
+    private static final JsonNode SILENT = Json.MAPPER.createObjectNode().put("scripted", "silent");
     private final Deque<JsonNode> answers = new ArrayDeque<>();
     private final List<JsonNode> sent = new ArrayList<>();
     private boolean open = true;
@@ -60,6 +61,12 @@ final class ScriptedTransport implements Transport {
         return this;
     }
 
+    /** @return this, with no answer ever to the next command */
+    ScriptedTransport silent() {
+        this.answers.add(SILENT);
+        return this;
+    }
+
     /** @return this, with the connection lost before the next command could leave */
     ScriptedTransport notSent() {
         this.answers.add(NOT_SENT);
@@ -85,6 +92,9 @@ final class ScriptedTransport implements Transport {
             this.open = false;
             return CompletableFuture.failedFuture(new SessionEnded(answer.path("sqlState").asString(),
                     answer.path("text").asString()));
+        }
+        if (answer == SILENT) {
+            return new CompletableFuture<>();
         }
         if (answer == LOST || answer == NOT_SENT) {
             this.open = false;

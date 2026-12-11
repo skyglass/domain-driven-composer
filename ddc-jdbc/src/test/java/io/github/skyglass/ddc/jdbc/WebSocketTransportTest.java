@@ -69,6 +69,29 @@ class WebSocketTransportTest {
     }
 
     @Test
+    void namesTheHttpStatusOfARefusedHandshake() throws Exception {
+        try (TlsWebSocketServer gateway = new TlsWebSocketServer(WebSocketTransportTest::answerLoginAndOk)) {
+            gateway.refuseHandshakesWith(403);
+            assertThatThrownBy(() -> DriverManager.getConnection("jdbc:ddc://localhost:" + gateway.port()
+                    + "/bank?sslrootcert=" + gateway.rootCert(), login())).hasMessageStartingWith("E-JDBC-4")
+                    .hasMessageContaining("the gateway answered the handshake with HTTP status 403")
+                    .extracting("SQLState").isEqualTo("08001");
+        }
+    }
+
+    @Test
+    void stopsConnectingWhenTheThreadIsInterruptedAndKeepsTheInterrupt() throws Exception {
+        try (TlsWebSocketServer gateway = new TlsWebSocketServer(WebSocketTransportTest::answerLoginAndOk)) {
+            final ConnectionSettings settings = ConnectionSettings.parse("jdbc:ddc://localhost:" + gateway.port()
+                    + "/bank?sslrootcert=" + gateway.rootCert(), login());
+            Thread.currentThread().interrupt();
+            assertThatThrownBy(() -> WebSocketTransport.connect(settings, settings.first()))
+                    .hasMessageStartingWith("E-JDBC-4");
+            assertThat(Thread.interrupted()).isTrue();
+        }
+    }
+
+    @Test
     void refusesAGatewayThatIsNotThere() throws Exception {
         final int port;
         try (TlsWebSocketServer gateway = new TlsWebSocketServer(WebSocketTransportTest::answerLoginAndOk)) {
@@ -243,8 +266,34 @@ class WebSocketTransportTest {
                         + "resolved.");
     }
 
+    @Test
+    void failsACommandThatCouldNotBeSentAsNotSent() {
+        final WebSocketTransport failing = new WebSocketTransport(new IdleSocket() {
+            @Override
+            public CompletableFuture<java.net.http.WebSocket> sendText(final CharSequence data, final boolean last) {
+                return CompletableFuture.failedFuture(new java.io.IOException("Output closed"));
+            }
+        }, new WebSocketTransport.Answers());
+        assertThatThrownBy(() -> failing.send(Json.command("execute")).join()).hasCauseInstanceOf(NotSent.class)
+                .hasRootCauseMessage("Output closed");
+    }
+
+    @Test
+    void failsACommandWhoseSendingWasInterruptedAsNotSent() {
+        final WebSocketTransport waiting = new WebSocketTransport(new IdleSocket() {
+            @Override
+            public CompletableFuture<java.net.http.WebSocket> sendText(final CharSequence data, final boolean last) {
+                return new CompletableFuture<>();
+            }
+        }, new WebSocketTransport.Answers());
+        Thread.currentThread().interrupt();
+        final CompletableFuture<JsonNode> answer = waiting.send(Json.command("execute"));
+        assertThat(Thread.interrupted()).isTrue();
+        assertThatThrownBy(answer::join).hasCauseInstanceOf(NotSent.class);
+    }
+
     /** A socket that only takes the listener's requests for the next message. */
-    private static final class IdleSocket implements java.net.http.WebSocket {
+    private static class IdleSocket implements java.net.http.WebSocket {
         @Override
         public CompletableFuture<java.net.http.WebSocket> sendText(final CharSequence data, final boolean last) {
             return CompletableFuture.completedFuture(this);

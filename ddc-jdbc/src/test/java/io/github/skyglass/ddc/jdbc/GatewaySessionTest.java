@@ -130,6 +130,26 @@ class GatewaySessionTest {
     }
 
     @Test
+    void stopsWaitingForAnAnswerWhenTheThreadIsInterruptedAndKeepsTheInterrupt() throws SQLException {
+        final ScriptedTransport first = new ScriptedTransport().loggedIn().silent();
+        final GatewaySession session = GatewaySession.logIn(settings("jdbc:ddc://gw/bank", login("bank-app", "s")),
+                hosts(Map.of("gw", List.of(first))));
+        Thread.currentThread().interrupt();
+        assertThatThrownBy(() -> session.answer(execute())).isInstanceOf(SQLException.class);
+        assertThat(Thread.interrupted()).isTrue();
+    }
+
+    @Test
+    void stopsWaitingForTheLoginWhenTheThreadIsInterruptedAndKeepsTheInterrupt() throws SQLException {
+        final ScriptedTransport first = new ScriptedTransport().silent();
+        final ConnectionSettings settings = settings("jdbc:ddc://gw/bank", login("bank-app", "s"));
+        Thread.currentThread().interrupt();
+        assertThatThrownBy(() -> GatewaySession.logIn(settings, hosts(Map.of("gw", List.of(first)))))
+                .isInstanceOf(SQLException.class);
+        assertThat(Thread.interrupted()).isTrue();
+    }
+
+    @Test
     void reportsACommitLostOnTheWayAsOneWhoseEffectIsUnknown() throws SQLException {
         final ScriptedTransport first = new ScriptedTransport().loggedIn().ok(null).ok(null).lost();
         final GatewaySession session = GatewaySession.logIn(settings("jdbc:ddc://gw/bank", login("bank-app", "s")),

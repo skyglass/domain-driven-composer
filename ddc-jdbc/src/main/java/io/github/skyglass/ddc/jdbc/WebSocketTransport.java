@@ -54,7 +54,7 @@ final class WebSocketTransport implements Transport {
     private final WebSocket socket;
     private final Answers answers;
 
-    private WebSocketTransport(final WebSocket socket, final Answers answers) {
+    WebSocketTransport(final WebSocket socket, final Answers answers) {
         this.socket = socket;
         this.answers = answers;
     }
@@ -108,7 +108,7 @@ final class WebSocketTransport implements Transport {
                 return next.getMessage();
             }
         }
-        return cause.getClass().getSimpleName();
+        return cause == null ? "no cause given" : cause.getClass().getSimpleName();
     }
 
     /**
