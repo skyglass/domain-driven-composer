@@ -5,7 +5,7 @@ error-tags:
     highest-index: 0
   SPI:
     packages: [io.github.skyglass.ddc.database.spi]
-    highest-index: 4
+    highest-index: 5
   PG:
     packages: [io.github.skyglass.ddc.database.postgresql]
     highest-index: 9
@@ -23,7 +23,7 @@ error-tags:
     highest-index: 0
   JDBC:
     packages: [io.github.skyglass.ddc.jdbc]
-    highest-index: 0
+    highest-index: 27
   GW:
     packages: [io.github.skyglass.ddc.gateway]
     highest-index: 56

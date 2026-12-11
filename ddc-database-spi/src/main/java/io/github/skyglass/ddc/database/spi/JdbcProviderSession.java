@@ -31,6 +31,7 @@ public final class JdbcProviderSession implements ProviderSession {
     private final Runnable afterClose;
     private final AtomicReference<Statement> running = new AtomicReference<>();
     private boolean implicit;
+    private boolean readOnly;
     private Rows streaming;
 
     /** @param connection the session's connection, opened with the client's own login */
@@ -205,7 +206,45 @@ public final class JdbcProviderSession implements ProviderSession {
     public void setAutocommit(final boolean autocommit) throws ProviderException {
         try {
             endImplicit();
+            if (autocommit) {
+                this.connection.setReadOnly(false);
+            }
             this.connection.setAutoCommit(autocommit);
+            if (!autocommit) {
+                this.connection.setReadOnly(this.readOnly);
+            }
+        } catch (final SQLException exception) {
+            throw refused(exception);
+        }
+    }
+
+    /**
+     * Read-only reaches the connection only while the client's own autocommit is off, so that the implicit transaction
+     * of an autocommit statement stays writable, as the statement would be on the database's own driver (ADR-187).
+     */
+    // [impl -> dsn~autocommit-results-stream-with-a-cursor~1]
+    @Override
+    public void setReadOnly(final boolean readOnly) throws ProviderException {
+        try {
+            endImplicit();
+            if (!this.connection.getAutoCommit()) {
+                this.connection.setReadOnly(readOnly);
+            }
+            this.readOnly = readOnly;
+        } catch (final SQLException exception) {
+            throw refused(exception);
+        }
+    }
+
+    /** A database whose driver has no application name of its sessions shows nothing, as the default does. */
+    @Override
+    public void setApplicationName(final String name) throws ProviderException {
+        try {
+            if (!this.connection.isClosed()) {
+                this.connection.setClientInfo("ApplicationName", name);
+            }
+        } catch (final java.sql.SQLClientInfoException _) {
+            // the database's driver has no application name: nothing to show
         } catch (final SQLException exception) {
             throw refused(exception);
         }

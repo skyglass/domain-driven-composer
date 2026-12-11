@@ -3,14 +3,6 @@ Feature: jdbc-driver
   A Java application or a JDBC tool connects to the gateway with the product's JDBC driver, logs in with its own
   Keycloak token, client secret, or database password, and gets the same answers as from the database's own driver.
 
-  @id:scn~statement-intake.jdbc-driver-connects-with-only-the-driver-jar-replaced~1
-  # Covers: req~connect-with-the-jdbc-driver~1
-  # Covers: uc~statement-intake.jdbc-driver~1
-  Scenario: Connect with only the driver jar replaced
-    Given "bank-app" connects with "jdbc:postgresql://gateway/bank" and its database password through PostgreSQL's driver
-    When it replaces PostgreSQL's driver jar with "ddc-jdbc-postgresql" and points the URL's host at the gateway's WebSocket port
-    Then it logs in as its own role and runs its statements unchanged
-
   @id:scn~statement-intake.jdbc-driver-connects-a-jdbc-tool-to-the-gateway~1
   # Covers: req~connect-with-the-jdbc-driver~1
   # Covers: uc~statement-intake.jdbc-driver~1

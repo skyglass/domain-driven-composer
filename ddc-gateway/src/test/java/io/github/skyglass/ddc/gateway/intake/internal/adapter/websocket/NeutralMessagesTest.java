@@ -124,6 +124,32 @@ class NeutralMessagesTest {
     }
 
     @Test
+    void readsTypedParametersAsTheValuesTheDatabasesDriverBinds() throws Exception {
+        final List<Object> values = NeutralMessages.parameters(NeutralMessages.request("{\"command\":\"x\","
+                + "\"parameters\":[[{\"type\":\"DATE\",\"value\":\"2026-12-08\"},"
+                + "{\"type\":\"TIME\",\"value\":\"09:59:30\"},"
+                + "{\"type\":\"TIMESTAMP\",\"value\":\"2026-12-08T09:59:30\"},"
+                + "{\"type\":\"TIMESTAMP_WITH_TIMEZONE\",\"value\":\"2026-12-08T09:59:30+01:00\"},"
+                + "{\"type\":\"BINARY\",\"value\":\"AQID\"},"
+                + "{\"type\":\"UUID\",\"value\":\"6f1c2b0e-0000-4000-8000-000000000001\"},"
+                + "{\"type\":\"DOUBLE\",\"value\":\"NaN\"},{\"type\":\"REAL\",\"value\":\"Infinity\"},"
+                + "{\"type\":\"DATE\",\"value\":\"not a date\"},{\"type\":\"MONEY\",\"value\":\"1.00\"},"
+                + "{\"type\":\"UUID\",\"value\":\"no\"},{\"other\":1}]]}")).get(0);
+        assertThat(values.subList(0, 4)).containsExactly(java.time.LocalDate.of(2026, 12, 8),
+                java.time.LocalTime.of(9, 59, 30), java.time.LocalDateTime.of(2026, 12, 8, 9, 59, 30),
+                java.time.OffsetDateTime.parse("2026-12-08T09:59:30+01:00"));
+        assertThat((byte[]) values.get(4)).containsExactly(1, 2, 3);
+        assertThat(values.subList(5, 11)).containsExactly(
+                java.util.UUID.fromString("6f1c2b0e-0000-4000-8000-000000000001"), Double.NaN,
+                Float.POSITIVE_INFINITY, "not a date", "1.00", "no");
+        assertThat(values.get(11)).isEqualTo("{\"other\":1}");
+        final var attributes = NeutralMessages.request("{\"command\":\"setAttributes\",\"attributes\":"
+                + "{\"readOnly\":true}}");
+        assertThat(NeutralMessages.readOnly(attributes)).contains(true);
+        assertThat(NeutralMessages.readOnly(NeutralMessages.request("{\"command\":\"x\"}"))).isEmpty();
+    }
+
+    @Test
     void writesResultsAndValuesAsJson() {
         final NeutralResult.ResultSet rows = new NeutralResult.ResultSet(3, List.of(new ResultColumn("balance",
                 "NUMERIC", "numeric", 10, 2, true)), List.of(Arrays.asList(new BigDecimal("250.00")),

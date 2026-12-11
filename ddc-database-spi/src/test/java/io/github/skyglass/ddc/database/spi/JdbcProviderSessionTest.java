@@ -171,4 +171,86 @@ class JdbcProviderSessionTest {
     private ResultRows rows(final String query) throws ProviderException {
         return ((StatementResult.Rows) this.session.execute(query)).rows();
     }
+
+    // [utest -> dsn~autocommit-results-stream-with-a-cursor~1]
+    @Test
+    void keepsTheImplicitTransactionWritableAndMakesTheClientsOwnTransactionsReadOnly() throws Exception {
+        final Recorded recorded = new Recorded(DriverManager.getConnection("jdbc:h2:mem:" + UUID.randomUUID()));
+        try (JdbcProviderSession readOnly = new JdbcProviderSession(recorded.connection(), () -> { })) {
+            readOnly.execute("CREATE TABLE t (id INTEGER)");
+            readOnly.setReadOnly(true);
+            assertThat(recorded.connection().isReadOnly()).isFalse();
+            try (ResultRows rows = ((StatementResult.Rows) readOnly.execute("SELECT 1")).rows()) {
+                assertThat(readOnly.execute("INSERT INTO t VALUES (1)")).isEqualTo(new StatementResult.UpdateCount(1));
+            }
+            readOnly.setAutocommit(false);
+            assertThat(recorded.connection().isReadOnly()).isTrue();
+            readOnly.setReadOnly(false);
+            assertThat(recorded.connection().isReadOnly()).isFalse();
+            readOnly.setReadOnly(true);
+            assertThat(recorded.connection().isReadOnly()).isTrue();
+            readOnly.setAutocommit(true);
+            assertThat(recorded.connection().isReadOnly()).isFalse();
+        }
+    }
+
+    @Test
+    void namesTheApplicationInTheDatabaseSession() throws Exception {
+        final Recorded recorded = new Recorded(DriverManager.getConnection("jdbc:h2:mem:" + UUID.randomUUID()));
+        try (JdbcProviderSession named = new JdbcProviderSession(recorded.connection(), () -> { })) {
+            named.setApplicationName("bank-app");
+            assertThat(recorded.clientInfo).containsEntry("ApplicationName", "bank-app");
+        }
+        final JdbcProviderSession closed = new JdbcProviderSession(recorded.connection(), () -> { });
+        closed.close();
+        closed.setApplicationName("x");
+        assertThat(catchThrowableOfType(ProviderException.class, () -> closed.setReadOnly(true))).isNotNull();
+    }
+
+    /** A connection that keeps its client info and read-only flag itself, as PostgreSQL's driver does. */
+    private static final class Recorded implements java.lang.reflect.InvocationHandler {
+        private final java.sql.Connection target;
+        private final java.util.Map<String, String> clientInfo = new java.util.HashMap<>();
+        private boolean readOnly;
+        private final java.sql.Connection proxy;
+
+        Recorded(final java.sql.Connection target) {
+            this.target = target;
+            this.proxy = (java.sql.Connection) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                    new Class<?>[] { java.sql.Connection.class }, this);
+        }
+
+        java.sql.Connection connection() {
+            return this.proxy;
+        }
+
+        @Override
+        public Object invoke(final Object self, final java.lang.reflect.Method method, final Object[] arguments)
+                throws Throwable {
+            if (this.target.isClosed() && !"isClosed".equals(method.getName())
+                    && !"close".equals(method.getName())) {
+                throw new java.sql.SQLClientInfoException("closed", "08003", 0, java.util.Map.of());
+            }
+            switch (method.getName()) {
+            case "setClientInfo" -> {
+                this.clientInfo.put((String) arguments[0], (String) arguments[1]);
+                return null;
+            }
+            case "setReadOnly" -> {
+                this.readOnly = (Boolean) arguments[0];
+                return null;
+            }
+            case "isReadOnly" -> {
+                return this.readOnly;
+            }
+            default -> {
+                try {
+                    return method.invoke(this.target, arguments);
+                } catch (final java.lang.reflect.InvocationTargetException exception) {
+                    throw exception.getCause();
+                }
+            }
+            }
+        }
+    }
 }

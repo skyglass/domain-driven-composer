@@ -49,7 +49,8 @@ are ISO 8601 text, bytes are base64 text. `resultSetHandle` is `0` when no rows 
 `{"command": "login", "protocolVersion": 1, "database": "rewind-bank", "user": "teller", "password": "..."}`, with
 `accessToken` instead of `password` for a Keycloak token, or `clientId` and `clientSecret` instead of `user` and
 `password` for a client's secret, which the gateway exchanges for the client's token. `clientName`, `clientVersion`,
-and `driverName` are optional; the gateway's log names them for the operator. A `database` that is not a configured
+and `driverName` are optional; the gateway's log names them for the operator, and `clientName` becomes the database
+session's application name (PostgreSQL's `pg_stat_activity.application_name`), as with the database's own driver. A `database` that is not a configured
 reference uses the default reference. Answers `{"protocolVersion": 1, "provider": "postgresql", "sessionId": "..."}`.
 An unknown `protocolVersion` is refused with `E-GW-51`, a refused token with `E-GW-34`.
 
@@ -71,6 +72,10 @@ An unknown `protocolVersion` is refused with `E-GW-51`, a refused token with `E-
 
 `{"command": "executePreparedStatement", "statementHandle": 1, "parameters": [[75, 10]], "fetchSize": 1000}`: one list
 of parameters runs once and answers as `execute` does; several run as a batch and answer `{"rowCounts": [...]}`.
+A value that JSON cannot carry with its type is an object of `type` and `value` text, bound as the database's driver
+binds that type: `{"type": "DATE", "value": "2026-12-08"}`, with `TIME`, `TIMESTAMP`, `TIMESTAMP_WITH_TIMEZONE`
+(ISO 8601), `BINARY` (base64), `UUID`, and `DOUBLE` or `REAL` for `NaN` and `Infinity`; an unknown type or a value
+that does not parse is passed on as text.
 
 ### `closePreparedStatement`
 
@@ -92,12 +97,15 @@ database's error, such as SQLSTATE `57014`.
 
 ### `getAttributes`
 
-`{"command": "getAttributes"}`. Answers `{"attributes": {"autocommit": true, "currentSchema": "public"}}`.
+`{"command": "getAttributes"}`. Answers `{"attributes": {"autocommit": true, "currentSchema": "public",
+"readOnly": false}}`.
 
 ### `setAttributes`
 
-`{"command": "setAttributes", "attributes": {"autocommit": false, "currentSchema": "accounts"}}`; either attribute may
-be left out. The current schema is set first, so that a rollback of the transaction that follows keeps it. Answers
+`{"command": "setAttributes", "attributes": {"autocommit": false, "currentSchema": "accounts", "readOnly": true}}`;
+each attribute may be left out. The current schema is set first, so that a rollback of the transaction that follows
+keeps it. `readOnly` makes the client's own transactions read-only, as PostgreSQL's driver does; a statement in
+autocommit stays writable (ADR-187), and a provider without read-only sessions refuses `true` with `E-SPI-5`. Answers
 the attributes as `getAttributes` does.
 
 ### `commit`

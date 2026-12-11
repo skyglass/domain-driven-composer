@@ -92,6 +92,9 @@ public record NeutralLogin(int protocolVersion, String database, Credentials cre
      * @param driver  the name of its driver
      */
     public record ClientDetails(String name, String version, String driver) {
+        /** The value of a detail the client did not send. */
+        public static final String UNKNOWN = "unknown";
+
         /** Keeps a missing detail as {@code unknown}. */
         public ClientDetails {
             name = known(name);
@@ -100,7 +103,7 @@ public record NeutralLogin(int protocolVersion, String database, Credentials cre
         }
 
         private static String known(final String detail) {
-            return detail == null || detail.isBlank() ? "unknown" : detail;
+            return detail == null || detail.isBlank() ? UNKNOWN : detail;
         }
     }
 }

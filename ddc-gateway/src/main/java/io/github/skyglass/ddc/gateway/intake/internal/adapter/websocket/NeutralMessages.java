@@ -4,6 +4,11 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.sql.Array;
 import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.time.temporal.TemporalAccessor;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -11,6 +16,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 import io.github.skyglass.ddc.database.spi.MetadataQuery;
 import io.github.skyglass.ddc.database.spi.ResultColumn;
@@ -245,6 +251,15 @@ final class NeutralMessages {
 
     /**
      * @param message the attributes to set
+     * @return whether the session's transactions are read-only, if given
+     */
+    static Optional<Boolean> readOnly(final JsonNode message) {
+        final JsonNode value = message.path(ATTRIBUTES).path("readOnly");
+        return value.isBoolean() ? Optional.of(value.booleanValue()) : Optional.empty();
+    }
+
+    /**
+     * @param message the attributes to set
      * @return the current schema, if given
      */
     static Optional<String> currentSchema(final JsonNode message) {
@@ -441,7 +456,32 @@ final class NeutralMessages {
         if (value.isNumber()) {
             return value.decimalValue();
         }
+        if (value.isObject() && value.path("type").isString() && value.path("value").isString()) {
+            return typed(value.path("type").asString(), value.path("value").asString());
+        }
         return value.isString() ? value.asString() : value.toString();
+    }
+
+    /**
+     * A parameter that JSON cannot carry with its type, {@code {"type": "DATE", "value": "2026-12-08"}}, becomes the
+     * Java value the database's driver binds with that type; an unknown type stays text.
+     */
+    private static Object typed(final String type, final String value) {
+        try {
+            return switch (type) {
+                case "DATE" -> LocalDate.parse(value);
+                case "TIME" -> LocalTime.parse(value);
+                case "TIMESTAMP" -> LocalDateTime.parse(value);
+                case "TIMESTAMP_WITH_TIMEZONE" -> OffsetDateTime.parse(value);
+                case "BINARY" -> Base64.getDecoder().decode(value);
+                case "UUID" -> UUID.fromString(value);
+                case "DOUBLE" -> Double.valueOf(value);
+                case "REAL" -> Float.valueOf(value);
+                default -> value;
+            };
+        } catch (final DateTimeParseException | IllegalArgumentException exception) {
+            return value;
+        }
     }
 
     private static String text(final JsonNode message, final String field) {

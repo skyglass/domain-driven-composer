@@ -1,0 +1,243 @@
+package io.github.skyglass.ddc.jdbc;
+
+import java.math.BigDecimal;
+import java.sql.Date;
+import java.sql.JDBCType;
+import java.sql.SQLDataException;
+import java.sql.SQLException;
+import java.sql.Time;
+import java.sql.Timestamp;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.OffsetTime;
+import java.time.format.DateTimeParseException;
+import java.util.Base64;
+import java.util.Locale;
+import java.util.UUID;
+
+import io.github.skyglass.ddc.errors.ErrorMessage;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * One column of a result, as the gateway's protocol describes it, and its values as the database's own driver gives
+ * them: numbers, text, and booleans are JSON values, times ISO 8601 text, and bytes base64 text.
+ *
+ * @param name      the column's label
+ * @param type      the JDBC type's name, such as {@code NUMERIC}
+ * @param typeName  the database's type name, such as {@code numeric}
+ * @param precision the precision, or the length of a text
+ * @param scale     the scale
+ * @param nullable  whether the column may hold {@code NULL}
+ */
+record Column(String name, JDBCType type, String typeName, int precision, int scale, boolean nullable) {
+    /**
+     * @param column a column of the protocol's {@code columns}
+     * @return the column
+     */
+    static Column of(final JsonNode column) {
+        return new Column(column.path("name").asString(""), jdbcType(column.path("type").asString("")),
+                column.path("typeName").asString(""), column.path("precision").asInt(0),
+                column.path("scale").asInt(0), column.path("nullable").asBoolean(true));
+    }
+
+    private static JDBCType jdbcType(final String name) {
+        try {
+            return JDBCType.valueOf(name);
+        } catch (final IllegalArgumentException exception) {
+            return JDBCType.OTHER;
+        }
+    }
+
+    /** @return the Java class {@link #object} returns, as {@code ResultSetMetaData.getColumnClassName} names it */
+    String className() {
+        return switch (this.type) {
+        case INTEGER, SMALLINT, TINYINT -> Integer.class.getName();
+        case BIGINT -> Long.class.getName();
+        case NUMERIC, DECIMAL -> BigDecimal.class.getName();
+        case REAL -> Float.class.getName();
+        case FLOAT, DOUBLE -> Double.class.getName();
+        case BIT, BOOLEAN -> Boolean.class.getName();
+        case DATE -> Date.class.getName();
+        case TIME, TIME_WITH_TIMEZONE -> Time.class.getName();
+        case TIMESTAMP, TIMESTAMP_WITH_TIMEZONE -> Timestamp.class.getName();
+        case BINARY, VARBINARY, LONGVARBINARY, BLOB -> byte[].class.getName();
+        default -> uuid() ? UUID.class.getName() : String.class.getName();
+        };
+    }
+
+    private boolean uuid() {
+        return "uuid".equals(this.typeName.toLowerCase(Locale.ROOT));
+    }
+
+    /** @return whether the column holds signed numbers */
+    boolean signed() {
+        return switch (this.type) {
+        case INTEGER, SMALLINT, TINYINT, BIGINT, NUMERIC, DECIMAL, REAL, FLOAT, DOUBLE -> true;
+        default -> false;
+        };
+    }
+
+    /**
+     * @param value a value of this column
+     * @return the value {@code getObject} returns
+     * @throws SQLException when the value does not fit the column's type
+     */
+    Object object(final JsonNode value) throws SQLException {
+        if (absent(value)) {
+            return null;
+        }
+        return switch (this.type) {
+        case INTEGER, SMALLINT, TINYINT -> decimal(value, "int").intValueExact();
+        case BIGINT -> decimal(value, "long").longValueExact();
+        case NUMERIC, DECIMAL -> decimal(value, "BigDecimal");
+        case REAL -> (float) value.asDouble();
+        case FLOAT, DOUBLE -> value.asDouble();
+        case BIT, BOOLEAN -> value.asBoolean();
+        case DATE -> date(value);
+        case TIME, TIME_WITH_TIMEZONE -> time(value);
+        case TIMESTAMP, TIMESTAMP_WITH_TIMEZONE -> timestamp(value);
+        case BINARY, VARBINARY, LONGVARBINARY, BLOB -> bytes(value);
+        default -> uuid() ? UUID.fromString(value.asString()) : string(value);
+        };
+    }
+
+    static boolean absent(final JsonNode value) {
+        return value == null || value.isNull() || value.isMissingNode();
+    }
+
+    /**
+     * @param value a value of this column
+     * @return the value {@code getString} returns
+     */
+    String string(final JsonNode value) {
+        if (absent(value)) {
+            return null;
+        }
+        if (value.isArray()) {
+            return array(value);
+        }
+        if (value.isBoolean()) {
+            return value.asBoolean() ? "t" : "f";
+        }
+        if (value.isNumber()) {
+            return switch (this.type) {
+            case REAL, FLOAT, DOUBLE -> String.valueOf(value.asDouble());
+            default -> value.isBigDecimal() ? value.decimalValue().toPlainString() : value.asString();
+            };
+        }
+        return switch (this.type) {
+        case TIMESTAMP, TIMESTAMP_WITH_TIMEZONE, TIME, TIME_WITH_TIMEZONE -> value.asString().replace('T', ' ');
+        default -> value.asString();
+        };
+    }
+
+    /** As the database's own driver writes an array: {@code {1,2,3}}, with text in quotes where it needs them. */
+    private String array(final JsonNode values) {
+        final StringBuilder text = new StringBuilder("{");
+        for (final JsonNode value : values) {
+            if (text.length() > 1) {
+                text.append(',');
+            }
+            if (absent(value)) {
+                text.append("NULL");
+            } else if (value.isArray()) {
+                text.append(array(value));
+            } else if (value.isString()) {
+                final String element = value.asString();
+                final boolean quoted = element.isEmpty() || element.matches(".*[\\s,{}\"\\\\].*")
+                        || "NULL".equalsIgnoreCase(element);
+                text.append(quoted ? '"' + element.replace("\\", "\\\\").replace("\"", "\\\"") + '"' : element);
+            } else {
+                text.append(string(value));
+            }
+        }
+        return text.append('}').toString();
+    }
+
+    BigDecimal decimal(final JsonNode value, final String target) throws SQLException {
+        try {
+            if (value.isNumber()) {
+                return value.decimalValue();
+            }
+            if (value.isBoolean()) {
+                return value.asBoolean() ? BigDecimal.ONE : BigDecimal.ZERO;
+            }
+            return new BigDecimal(value.asString().trim());
+        } catch (final NumberFormatException exception) {
+            throw conversion(value, target);
+        }
+    }
+
+    Date date(final JsonNode value) throws SQLException {
+        try {
+            final String text = value.asString();
+            return text.length() > 10 ? new Date(timestamp(value).getTime()) : Date.valueOf(LocalDate.parse(text));
+        } catch (final DateTimeParseException exception) {
+            throw conversion(value, "Date");
+        }
+    }
+
+    Time time(final JsonNode value) throws SQLException {
+        try {
+            final String text = value.asString();
+            if (text.length() > 8 && text.charAt(2) == ':' && hasOffset(text.substring(8))) {
+                return Time.valueOf(OffsetTime.parse(text).toLocalTime());
+            }
+            if (text.length() > 10 && text.charAt(10) == 'T') {
+                return new Time(timestamp(value).getTime());
+            }
+            return Time.valueOf(LocalTime.parse(text));
+        } catch (final DateTimeParseException exception) {
+            throw conversion(value, "Time");
+        }
+    }
+
+    Timestamp timestamp(final JsonNode value) throws SQLException {
+        try {
+            final String text = value.asString();
+            if (text.length() == 10) {
+                return Timestamp.valueOf(LocalDate.parse(text).atStartOfDay());
+            }
+            if (text.length() > 19 && hasOffset(text.substring(19))) {
+                return Timestamp.from(OffsetDateTime.parse(text).toInstant());
+            }
+            return Timestamp.valueOf(LocalDateTime.parse(text));
+        } catch (final DateTimeParseException exception) {
+            throw conversion(value, "Timestamp");
+        }
+    }
+
+    private static boolean hasOffset(final String tail) {
+        return tail.indexOf('+') >= 0 || tail.indexOf('-') >= 0 || tail.indexOf('Z') >= 0;
+    }
+
+    byte[] bytes(final JsonNode value) throws SQLException {
+        if (!binary()) {
+            return string(value).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        }
+        try {
+            return Base64.getDecoder().decode(value.asString());
+        } catch (final IllegalArgumentException exception) {
+            throw conversion(value, "byte[]");
+        }
+    }
+
+    /**
+     * @param value  the value
+     * @param target the Java type asked for
+     * @return the refusal of a conversion the type does not allow, with SQLSTATE {@code 22003}
+     */
+    SQLException conversion(final JsonNode value, final String target) {
+        return new SQLDataException(ErrorMessage.error("E-JDBC-11")
+                .message("The value {{value}} of column {{column}} cannot be read as {{target|uq}}.",
+                        value.asString(value.toString()), this.name, target)
+                .mitigation("Read the column as its type " + this.typeName + " or as text.").toString(), "22003");
+    }
+
+    private boolean binary() {
+        return this.type == JDBCType.BINARY || this.type == JDBCType.VARBINARY || this.type == JDBCType.LONGVARBINARY
+                || this.type == JDBCType.BLOB;
+    }
+}

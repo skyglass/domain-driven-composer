@@ -59,6 +59,33 @@ public interface ProviderSession extends AutoCloseable {
         throw noCurrentSchema();
     }
 
+    /**
+     * Makes the session's explicit transactions read-only, as the database's own driver does: a statement in autocommit
+     * stays as it is.
+     *
+     * @param readOnly whether the session's transactions are read-only
+     * @throws ProviderException when the database refuses, or when the provider has no read-only sessions
+     */
+    default void setReadOnly(final boolean readOnly) throws ProviderException {
+        if (readOnly) {
+            throw new ProviderException("0A000", ErrorMessage.error("E-SPI-5")
+                    .message("This database provider has no read-only sessions.")
+                    .mitigation("Connect without readOnly, and grant the role only what it may write.").toString(),
+                    null);
+        }
+    }
+
+    /**
+     * Names the client's application in the database session, where the database shows it, such as PostgreSQL's
+     * {@code pg_stat_activity.application_name}; a provider without such a name ignores it.
+     *
+     * @param name the application's name
+     * @throws ProviderException when the database refuses it
+     */
+    default void setApplicationName(final String name) throws ProviderException {
+        // A database without an application name of its sessions has nothing to show.
+    }
+
     private static ProviderException noCurrentSchema() {
         return new ProviderException("0A000", ErrorMessage.error("E-SPI-4")
                 .message("This database provider has no current schema of a session.")

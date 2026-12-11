@@ -13,6 +13,7 @@ import org.eclipse.jetty.server.HttpConfiguration;
 import org.eclipse.jetty.server.HttpConnectionFactory;
 import org.eclipse.jetty.server.Request;
 import org.eclipse.jetty.server.Response;
+import org.eclipse.jetty.server.SecureRequestCustomizer;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.SslConnectionFactory;
@@ -107,7 +108,9 @@ class WebSocketConnector implements JettyServerCustomizer, SmartLifecycle {
     public void customize(final Server jetty) {
         final SslContextFactory.Server serverTls = new SslContextFactory.Server();
         serverTls.setSslContext(this.tls);
-        final HttpConnectionFactory http = new HttpConnectionFactory(new HttpConfiguration());
+        final HttpConfiguration configuration = new HttpConfiguration();
+        configuration.addCustomizer(new SecureRequestCustomizer(false));
+        final HttpConnectionFactory http = new HttpConnectionFactory(configuration);
         final ServerConnector added = new ServerConnector(jetty, this.threads, null, null, -1, -1,
                 new SslConnectionFactory(serverTls, http.getProtocol()), http);
         added.setName(CONNECTOR);

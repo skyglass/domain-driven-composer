@@ -168,6 +168,27 @@ class NeutralProtocolSessionServerUseCaseTest {
         verify(this.lease).close();
     }
 
+    @Test
+    void namesTheClientsApplicationInTheDatabaseSessionOrClosesItWhenRefused() throws ProviderException {
+        final ProviderSession named = mock(ProviderSession.class);
+        when(this.provider.open(any(), any())).thenReturn(named);
+        this.server.logIn(login(new NeutralLogin.DatabasePassword("teller", Secret.of("pw"))), this.lease);
+        verify(named).setApplicationName("teller-desk");
+        final ProviderSession unnamed = mock(ProviderSession.class);
+        when(this.provider.open(any(), any())).thenReturn(unnamed);
+        this.server.logIn(new NeutralLogin(1, "rewind-bank", new NeutralLogin.DatabasePassword("teller",
+                Secret.of("pw")), new NeutralLogin.ClientDetails(NeutralLogin.ClientDetails.UNKNOWN, "1", "x")),
+                this.lease);
+        verify(unnamed, never()).setApplicationName(any());
+        final ProviderSession refusing = mock(ProviderSession.class);
+        org.mockito.Mockito.doThrow(new ProviderException("08006", "connection lost", null)).when(refusing)
+                .setApplicationName("teller-desk");
+        when(this.provider.open(any(), any())).thenReturn(refusing);
+        assertThat(refusal(this.server.logIn(login(new NeutralLogin.DatabasePassword("teller", Secret.of("pw"))),
+                this.lease)).sqlState()).isEqualTo("08006");
+        verify(refusing).close();
+    }
+
     private static NeutralLogin login(final NeutralLogin.Credentials credentials) {
         return new NeutralLogin(1, "rewind-bank", credentials, CLIENT);
     }

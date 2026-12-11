@@ -152,6 +152,9 @@ public class NeutralProtocolSessionServerUseCase {
         try {
             final ProviderSession opened = provider.open(this.endpoints.endpoint(reference.get()),
                     granted.credentials());
+            if (!NeutralLogin.ClientDetails.UNKNOWN.equals(login.client().name())) {
+                nameTheApplication(opened, login.client().name());
+            }
             this.log.log(Level.INFO, "A WebSocket session of role {0} logged in to {1} with protocol version {2}: "
                     + "client {3} {4}, driver {5}", login.credentials().role(), reference.get().name(),
                     login.protocolVersion(), login.client().name(), login.client().version(),
@@ -161,6 +164,17 @@ public class NeutralProtocolSessionServerUseCase {
         } catch (final ProviderException exception) {
             granted.refusedByDatabase().run();
             return new LoginOutcome.Refused(new Refusal(exception.sqlState(), exception.getMessage()));
+        }
+    }
+
+    /** The database session shows the client's application, as with the database's own driver (J1). */
+    private static void nameTheApplication(final ProviderSession opened, final String name)
+            throws ProviderException {
+        try {
+            opened.setApplicationName(name);
+        } catch (final ProviderException exception) {
+            opened.close();
+            throw exception;
         }
     }
 

@@ -1,5 +1,6 @@
 package io.github.skyglass.ddc.gateway.architecture;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -40,5 +41,15 @@ class DatabaseNeutralityArchitectureTest {
                 .contains("io.github.skyglass.ddc.database.spi", "io.github.skyglass.ddc.jdbc",
                         "io.github.skyglass.ddc.gateway.intake.internal.adapter.plugin");
         assertThat(PRODUCT.contain(DatabaseProvider.class)).isTrue();
+    }
+
+    /** The driver stays small for the applications that load it: the JDK, Jackson, and the error codes, nothing else. */
+    // [utest -> dsn~jdbc-driver-over-the-gateway-protocol~1]
+    @Test
+    void theJdbcDriverDependsOnlyOnTheJdkJacksonAndTheErrorCodes() {
+        classes().that().resideInAPackage("io.github.skyglass.ddc.jdbc..").should().onlyDependOnClassesThat()
+                .resideInAnyPackage("java..", "javax..", "tools.jackson..", "io.github.skyglass.ddc.jdbc..",
+                        "io.github.skyglass.ddc.errors..")
+                .check(PRODUCT);
     }
 }

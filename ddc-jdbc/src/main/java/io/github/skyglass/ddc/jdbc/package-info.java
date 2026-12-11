@@ -1,5 +1,6 @@
 /**
- * The JDBC driver of the gateway ({@code jdbc:ddc://host1,host2/database}): it adds failover between gateway instances,
- * token login, and event-sourcing messages, and delegates the database's protocol to the driver of the database plugin.
+ * The gateway's JDBC driver ({@code jdbc:ddc://host[:port]/database?provider=postgresql}): a thin driver over the
+ * gateway's database-neutral WebSocket protocol, with the client's own login; types, metadata, and errors are the
+ * database's (ADR-153). It runs on Java 17 and depends on nothing but the JDK, Jackson, and the error codes.
  */
 package io.github.skyglass.ddc.jdbc;

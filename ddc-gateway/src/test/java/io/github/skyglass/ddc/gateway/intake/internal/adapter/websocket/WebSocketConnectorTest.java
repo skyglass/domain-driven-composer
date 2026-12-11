@@ -126,6 +126,12 @@ class WebSocketConnectorTest {
         }
     }
 
+    /** Trust is the client's to decide (sslmode, a pinned fingerprint), as with PostgreSQL, not the requested host's. */
+    @Test
+    void admitsAHandshakeThatNamesAHostOutsideTheCertificate() {
+        assertThat(NeutralProtocolClient.handshakeNaming(this.connector.port(), "gateway-alias.example").status()).isEqualTo(101);
+    }
+
     @Test
     void runsStatementsBatchesAndPreparedStatements() throws ProviderException {
         final ResultRows rows = rows(List.of(List.of(1)));

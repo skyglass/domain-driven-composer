@@ -2210,16 +2210,20 @@ Needs: impl, utest, itest
 `dsn~jdbc-driver-over-the-gateway-protocol~1`
 
 `ddc-jdbc` implements `java.sql` over the protocol of ADR-152, with failover, reconnect, and a Keycloak login (client ID
-and secret, or a renewed token); types, metadata, and errors are the provider's. A provider may ship a drop-in artifact
-that registers its database's own URL prefix (`ddc-jdbc-postgresql` registers `jdbc:postgresql:`), so an application
-only replaces a jar. A conformance corpus compares it with the database's own driver used directly. It supersedes
-ADR-107: delegating to each database's own driver would need a native wire protocol, which a store such as Iceberg does
-not have (maintainer, 2026-12-07).
+and secret, or a renewed token); types, metadata, and errors are the provider's. It is built for Java 17, depends only
+on the JDK, Jackson, and `ddc-errors`, and ships as a self-contained jar with Jackson relocated, so that tools such as
+CloudBeaver load it alone. It registers only `jdbc:ddc:` and ships no drop-in artifact under a database's own URL
+prefix or class names: an application that wants only the database's own behaviour keeps the database's own driver
+and points it at the gateway (maintainer, 2026-12-11). A conformance corpus compares it with the database's own driver
+used directly. It supersedes ADR-107: delegating to each database's own driver would need a native wire protocol, which
+a store such as Iceberg does not have (maintainer, 2026-12-07).
 
-Status: proposed
+Status: draft
 
 Covers:
 - `constr~database-neutral-core~1`
+
+Needs: impl, utest
 
 #### ADR-154: An exclusive replicable virtual schema has its own transaction log, written only through the gateway
 `dsn~exclusive-replicable-virtual-schemas~1`
