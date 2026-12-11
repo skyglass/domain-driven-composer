@@ -10,7 +10,8 @@ Keep throughput high and steady when many clients write at once, on the ordered 
 * each partition applies its transactions in joined batches whose size follows the measured throughput;
 * a failed transaction leaves its batch as a dead letter, and the rest is applied again without it;
 * clients are slowed down by backpressure instead of latency growing;
-* partitions move between gateway instances without losing their order.
+* partition groups move between gateway instances by a Raft membership change, never by re-hashing, without losing
+  their order (ADR-197).
 
 ## Design (proposed, to be confirmed with the maintainer)
 

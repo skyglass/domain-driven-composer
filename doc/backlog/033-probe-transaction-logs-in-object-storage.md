@@ -17,8 +17,9 @@ Polaris as the customer's installation, on SeaweedFS (ADR-155).
 
 * The storage port of ADR-155, its implementations, `SeaweedFsFixture`, and the contract test come from
   `keep-objects-in-s3-compatible-storage-behind-one-port`; this issue adds a `PolarisFixture` to the testing framework.
-* The proprietary format: write and read batches of 1 to 1,000 entries; latency per batch; two writers racing for one
-  position.
+* The proprietary format: write and read batches of 1 to 1,000 entries; latency per batch, measured end to end with
+  the batch's header committed in the Raft group of `run-one-raft-group-over-the-gateways-instances` (ADR-196) on one
+  and on three peers; two writers racing for one position.
 * Reading a Polaris namespace as of one snapshot through Iceberg's Java REST client, with a token of our Keycloak realm.
 * Results to `doc/experiments/transaction-logs.md` and `doc/design/database_issues.md`. A failed result stops the work
   for the maintainer's decision.
@@ -27,6 +28,7 @@ Polaris as the customer's installation, on SeaweedFS (ADR-155).
 
 * `connect-with-the-jdbc-driver`
 * `keep-objects-in-s3-compatible-storage-behind-one-port`
+* `run-one-raft-group-over-the-gateways-instances`
 
 ## Demo Slice (Rewind Bank)
 
