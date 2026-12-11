@@ -491,3 +491,32 @@ based on the work done").
   the refusals at intake (`pin-non-deterministic-values-and-refuse-what-cannot-be-replicated`); no reusable secret at
   the gateway (`hold-no-reusable-secret-at-the-gateway`).
 * **Not adopted:** its database's own URL, login key, and protocol versions, which PostgreSQL does not have.
+
+## Synchronized: the reference project's work of 2026-12-11
+
+The reference project merged its drop-in JDBC driver, planned an object-storage port with a contract test, and sent
+what it decided and learned (maintainer, 2026-12-12: "please adopt any useful parts").
+
+* **Adopted:**
+  * One canonical text per logical type, the same for every engine, for every checksum and stream identity: ADR-80 and
+    ADR-88 amended (both proposed).
+  * Every transaction log carries its identity, and a foreign entry, segment, or position is refused: ADR-202
+    (proposed), in `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`.
+  * One guarantee per kind of command after a dropped connection, at most once and never silently twice: ADR-195's
+    table, as `ddc-jdbc` already behaves.
+  * Refuse, never cut a value silently: `save-and-load-an-aggregate-with-a-generated-repository`.
+  * An explicit error for history older than the retention: `rewind-and-replay-from-configured-snapshots`.
+  * Property tests of the apply state machine: `replicate-a-replicable-schema-to-a-subscriber-database`.
+  * A refusal's record names its rule and the gateway's version:
+    `pin-non-deterministic-values-and-refuse-what-cannot-be-replicated`.
+  * The build offers itself to the host's OOM killer before the test database, and warns below about 6 GiB of free
+    memory: `scripts/local-ci.sh`.
+  * A merge review fixes only the pull request's own work; plan corrections go into the backlog in one documentation
+    commit: `merge-current-pr`.
+* **Already covered:** key-range checksum trees (`verify-every-replicated-transaction-by-a-chained-checksum`); code
+  versions activated at a log position (`replay-the-applications-code-against-its-recorded-histories`); only
+  majority-committed positions take effect (ADR-196); a conformance corpus against the database's own driver
+  (`connect-with-the-jdbc-driver`); the coverage gate already reads `ddc-jdbc`'s classes.
+* **Not pursued:** a catalog of differences for a drop-in driver (no drop-in driver, ADR-153); repeating a read after
+  reconnecting (the gateway does not classify statements in OS-1); a formatter check, class-name aliases, and the
+  lane qualifier of a drop-in driver (none exists here); sealed periods (after OS-1).

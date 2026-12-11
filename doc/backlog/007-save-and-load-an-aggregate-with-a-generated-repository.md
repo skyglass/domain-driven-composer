@@ -27,6 +27,9 @@ Generate a domain repository per aggregate that saves new events, the state, and
   applies, in the save and in every replay, and refuses an event that breaks one; a property test runs random sequences
   of commands against each aggregate and checks the invariants and the permitted transitions after each step
   (`contract-derived-before-code`).
+* **Refuse, never cut silently:** a value that a column cannot hold without loss (a fraction of a second, a scale, a
+  time zone, a text the collation changes) is refused with its error, or a test proves the database keeps it; the
+  generated save never rounds or truncates silently.
 
 ## Dependencies
 

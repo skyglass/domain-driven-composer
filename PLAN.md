@@ -38,7 +38,7 @@ the foundation, and then build on top of it"):
    audit are done) and `move-the-gateways-configuration-onto-composer-aggregates`; the composer's annotations,
    generated repositories, generated SQL, time-series schemas, and the demos, which close OS-1.
 
-Synchronized with the reference project's implemented issues on 2026-12-10 (`follow-the-reference-project`).
+Synchronized with the reference project's implemented issues on 2026-12-12 (`follow-the-reference-project`).
 
 **The JDBC driver first (maintainer, 2026-12-10):** `ddc-jdbc` is the main client, needed as soon as possible so that
 its defects are found early and real data is benchmarked before the demo; its chain (provider SPI, WebSocket protocol,
