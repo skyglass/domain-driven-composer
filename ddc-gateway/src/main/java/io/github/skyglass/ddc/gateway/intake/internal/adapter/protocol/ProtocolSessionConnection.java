@@ -74,6 +74,11 @@ final class ProtocolSessionConnection extends AbstractConnection implements Conn
         }
 
         @Override
+        public int available() {
+            return ProtocolSessionConnection.this.buffer.remaining();
+        }
+
+        @Override
         public int read(final byte[] bytes, final int offset, final int length) throws IOException {
             if (length == 0) {
                 return 0;

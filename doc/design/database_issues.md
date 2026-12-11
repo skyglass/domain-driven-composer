@@ -106,3 +106,19 @@ versions and steps to reproduce (`document-database-issue`). Entries are `DB-<n>
   unchanged; password logins pass through the shim, and the driver runs SCRAM itself (maintainer, 2026-12-10).
 * **Depends on it:** ADR-145, ADR-151, `define-a-pluggable-database-provider-spi`,
   `serve-the-gateways-database-neutral-protocol-over-websocket`, `connect-with-the-jdbc-driver`.
+
+### DB-9 PostgreSQL's JDBC driver reports `timestamptz` as `TIMESTAMP` and refuses it as `LocalDateTime` (SURPRISE)
+
+* **Versions:** pgjdbc 42.7.14 against PostgreSQL 18.7 (`postgres:18`); 2026-12-11.
+* **What happens:** `ResultSetMetaData.getColumnType` answers `Types.TIMESTAMP` (93) for a `timestamptz` column and
+  `Types.TIME` (92) for `timetz`, not `TIMESTAMP_WITH_TIMEZONE` or `TIME_WITH_TIMEZONE`; only the type name tells them
+  apart. `getObject(column, LocalDateTime.class)` on such a column is refused: `Cannot convert the column of type
+  TIMESTAMPTZ to requested type java.time.LocalDateTime.` We assumed the JDBC type tells a time zone apart.
+* **Reproduce:** `SELECT TIMESTAMPTZ '2026-12-08 09:59:30+01'` through PostgreSQL's driver, then
+  `getMetaData().getColumnType(1)` and `getObject(1, LocalDateTime.class)`; found by `DdcJdbcBenchmarkIT` on a
+  transfer's `booked_at`, now in the conformance corpus.
+* **Workaround:** the PostgreSQL provider names `timestamptz` and `timetz` as zoned type names, which the provider
+  session reads as `OffsetDateTime` and `OffsetTime`, while it still announces PostgreSQL's driver's types (93 and 92),
+  so that `ddc-jdbc` answers as that driver does.
+* **Depends on it:** `JdbcProviderSession`, `PostgresqlDatabaseProvider`, ADR-153, the conformance corpus of
+  `connect-with-the-jdbc-driver`.

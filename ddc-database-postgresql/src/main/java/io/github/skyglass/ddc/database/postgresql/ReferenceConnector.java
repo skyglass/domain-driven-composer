@@ -43,6 +43,7 @@ final class ReferenceConnector {
         final Socket plain = new Socket();
         try {
             plain.connect(new InetSocketAddress(reference.host(), reference.port()), (int) timeout.toMillis());
+            plain.setTcpNoDelay(true);
             plain.setSoTimeout((int) timeout.toMillis());
             plain.getOutputStream().write(ByteBuffer.allocate(8).putInt(8).putInt(SSL_REQUEST).array());
             plain.getOutputStream().flush();

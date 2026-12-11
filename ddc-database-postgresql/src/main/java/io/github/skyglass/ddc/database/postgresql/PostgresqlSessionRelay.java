@@ -49,6 +49,7 @@ final class PostgresqlSessionRelay {
 
     private final ProtocolStreams client;
     private final ProtocolStreams database;
+    private final CoalescingOutput toDatabase;
     private final ProtocolSession session;
     private final String reference;
     private final SessionLease lease;
@@ -105,8 +106,10 @@ final class PostgresqlSessionRelay {
     PostgresqlSessionRelay(final ProtocolStreams client, final ProtocolStreams database, final ProtocolSession session,
             final String reference, final String schema, final SessionLease lease) {
         this.lease = lease;
-        this.client = client;
-        this.database = database;
+        this.client = new ProtocolStreams(client.input(),
+                new CoalescingOutput(client.output(), () -> CoalescingOutput.waiting(database.input())));
+        this.toDatabase = new CoalescingOutput(database.output(), () -> CoalescingOutput.waiting(client.input()));
+        this.database = new ProtocolStreams(database.input(), this.toDatabase);
         this.session = session;
         this.reference = reference;
         this.schema = schema;
@@ -404,6 +407,7 @@ final class PostgresqlSessionRelay {
         });
         this.expected.add(Expected.internal(query));
         message.write(this.database.output());
+        this.toDatabase.send();
         try {
             return query.done.get();
         } catch (final InterruptedException interrupted) {

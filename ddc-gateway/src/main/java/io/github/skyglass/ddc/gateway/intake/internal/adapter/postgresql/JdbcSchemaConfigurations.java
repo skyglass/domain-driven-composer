@@ -1,5 +1,6 @@
 package io.github.skyglass.ddc.gateway.intake.internal.adapter.postgresql;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -7,6 +8,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.jmolecules.architecture.hexagonal.SecondaryAdapter;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -63,15 +65,25 @@ class JdbcSchemaConfigurations implements SchemaConfigurations {
     private static final String REFERENCE = "reference";
 
     private final JdbcClient jdbc;
+    private final SchemaConfigurationSnapshot snapshot;
 
-    JdbcSchemaConfigurations(final JdbcClient jdbc) {
+    /**
+     * @param jdbc            the configuration database
+     * @param refreshInterval how long routing uses one read of every schema's configuration
+     */
+    JdbcSchemaConfigurations(final JdbcClient jdbc,
+            @Value("${ddc.gateway.schema-configurations.refresh-interval:5s}") final Duration refreshInterval) {
         this.jdbc = jdbc;
+        this.snapshot = new SchemaConfigurationSnapshot(this::readAll, refreshInterval, System::nanoTime);
     }
 
     @Override
     public Map<String, SchemaConfiguration> find(final Set<String> schemas) {
-        return this.jdbc.sql("SELECT schema_name, mode, reference FROM ddc.ddc_gateway_schema WHERE schema_name IN (:schemas)")
-                .param("schemas", schemas)
+        return this.snapshot.find(schemas);
+    }
+
+    private Map<String, SchemaConfiguration> readAll() {
+        return this.jdbc.sql("SELECT schema_name, mode, reference FROM ddc.ddc_gateway_schema")
                 .query((row, number) -> new SchemaConfiguration(row.getString("schema_name"),
                         SchemaMode.valueOf(row.getString(MODE)), row.getString(REFERENCE)))
                 .list().stream().collect(Collectors.toMap(SchemaConfiguration::schema, Function.identity()));
@@ -79,20 +91,32 @@ class JdbcSchemaConfigurations implements SchemaConfigurations {
 
     @Override
     public void save(final SchemaConfiguration configuration, final String changedBy) {
-        this.jdbc.sql(SAVE).param(SCHEMA, configuration.schema()).param(MODE, configuration.mode().name())
-                .param(REFERENCE, configuration.reference()).param("changedBy", changedBy).update();
+        try {
+            this.jdbc.sql(SAVE).param(SCHEMA, configuration.schema()).param(MODE, configuration.mode().name())
+                    .param(REFERENCE, configuration.reference()).param("changedBy", changedBy).update();
+        } finally {
+            this.snapshot.changed();
+        }
     }
 
     @Override
     public boolean declare(final SchemaConfiguration configuration, final String declaredBy) {
-        return this.jdbc.sql(DECLARE).param(SCHEMA, configuration.schema())
-                .param(MODE, configuration.mode().name()).param(REFERENCE, configuration.reference())
-                .param("declaredBy", declaredBy).update() == 1;
+        try {
+            return this.jdbc.sql(DECLARE).param(SCHEMA, configuration.schema())
+                    .param(MODE, configuration.mode().name()).param(REFERENCE, configuration.reference())
+                    .param("declaredBy", declaredBy).update() == 1;
+        } finally {
+            this.snapshot.changed();
+        }
     }
 
     @Override
     public boolean end(final String schema, final String endedBy) {
-        return this.jdbc.sql(END).param(SCHEMA, schema).param("endedBy", endedBy).update() == 1;
+        try {
+            return this.jdbc.sql(END).param(SCHEMA, schema).param("endedBy", endedBy).update() == 1;
+        } finally {
+            this.snapshot.changed();
+        }
     }
 
     @Override

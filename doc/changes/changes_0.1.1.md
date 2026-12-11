@@ -40,6 +40,7 @@
 * GH-35: Define a Pluggable Database Provider SPI
 * GH-37: Serve the Gateway's Database-Neutral Protocol over WebSocket
 * GH-39: Connect with the JDBC Driver
+* GH-41: Benchmark ddc-jdbc Against PostgreSQL's Driver with Rewind Bank Data
 
 ## Refactorings
 

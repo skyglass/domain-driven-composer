@@ -23,6 +23,9 @@ Transfers and balance reads of Rewind Bank are the benchmark's load.
 ## Acceptance Criteria
 
 * A committed report shows where the gateway adds or saves time per stage.
+* Transactions per second are measured with several connections in parallel against the direct baseline, with the
+  threshold of ADR-193; one connection's transactions per second follow from its latency and are not judged
+  (`benchmark-ddc-jdbc-against-postgresqls-driver-with-rewind-bank-data`, maintainer, 2026-12-11).
 * The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks

@@ -135,10 +135,38 @@ record Column(String name, JDBCType type, String typeName, int precision, int sc
             };
         }
         return switch (this.type) {
-        case TIMESTAMP, TIMESTAMP_WITH_TIMEZONE, TIME, TIME_WITH_TIMEZONE -> withoutTrailingZeros(
-                value.asString().replace('T', ' '));
+        case TIMESTAMP, TIMESTAMP_WITH_TIMEZONE, TIME, TIME_WITH_TIMEZONE -> timeText(value.asString());
         default -> value.asString();
         };
+    }
+
+    /**
+     * @param text a time or timestamp as the gateway sends it
+     * @return its text as PostgreSQL's driver gives it: a space before the time, no trailing zeros, a timestamp with
+     *         a time zone in this JVM's zone, and an offset of whole hours as {@code +01}
+     */
+    static String timeText(final String text) {
+        final boolean timestamp = text.length() > 10 && text.charAt(10) == 'T';
+        if (timestamp && text.length() > 16 && hasOffset(text.substring(16))) {
+            final java.time.ZonedDateTime local = java.time.OffsetDateTime.parse(text)
+                    .atZoneSameInstant(ApplicationZone.zone());
+            return withoutTrailingZeros(local.toLocalDateTime().toString().replace('T', ' ')
+                    + (local.getSecond() == 0 && local.getNano() == 0 ? ":00" : "")) + offset(local.getOffset());
+        }
+        if (!timestamp && text.length() > 5 && hasOffset(text.substring(5))) {
+            final java.time.OffsetTime time = java.time.OffsetTime.parse(text);
+            return withoutTrailingZeros(time.toLocalTime().toString()
+                    + (time.getSecond() == 0 && time.getNano() == 0 ? ":00" : "")) + offset(time.getOffset());
+        }
+        return withoutTrailingZeros(text.replace('T', ' '));
+    }
+
+    private static String offset(final java.time.ZoneOffset offset) {
+        final int seconds = offset.getTotalSeconds();
+        final int hours = Math.abs(seconds) / 3600;
+        final int minutes = Math.abs(seconds) / 60 % 60;
+        return (seconds < 0 ? "-" : "+") + String.format(java.util.Locale.ROOT, "%02d", hours)
+                + (minutes == 0 ? "" : String.format(java.util.Locale.ROOT, ":%02d", minutes));
     }
 
     /**
@@ -206,7 +234,7 @@ record Column(String name, JDBCType type, String typeName, int precision, int sc
     Time time(final JsonNode value) throws SQLException {
         try {
             final String text = value.asString();
-            if (text.length() > 8 && text.charAt(2) == ':' && hasOffset(text.substring(8))) {
+            if (text.length() > 5 && text.charAt(2) == ':' && hasOffset(text.substring(5))) {
                 return Time.valueOf(OffsetTime.parse(text).toLocalTime());
             }
             if (text.length() > 10 && text.charAt(10) == 'T') {
@@ -224,7 +252,7 @@ record Column(String name, JDBCType type, String typeName, int precision, int sc
             if (text.length() == 10) {
                 return Timestamp.valueOf(LocalDate.parse(text).atStartOfDay());
             }
-            if (text.length() > 19 && hasOffset(text.substring(19))) {
+            if (text.length() > 16 && hasOffset(text.substring(16))) {
                 return Timestamp.from(OffsetDateTime.parse(text).toInstant());
             }
             return Timestamp.valueOf(LocalDateTime.parse(text));
