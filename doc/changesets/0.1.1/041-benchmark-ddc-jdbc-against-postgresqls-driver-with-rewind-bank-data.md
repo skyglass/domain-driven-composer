@@ -1,4 +1,4 @@
-# Benchmark ddc-jdbc Against PostgreSQL's Driver with Rewind Bank Data
+# GH-41 Benchmark ddc-jdbc Against PostgreSQL's Driver with Rewind Bank Data
 
 **Milestone:** OS-1
 
@@ -58,17 +58,18 @@ Rewind Bank's transfers and card feed run through all three paths, and the demo 
 ## Tasks
 
 - [x] Confirm the data volume, the workload, and the threshold with the maintainer.
-- [ ] Promote ADR-193 to `draft` with `Needs: itest` on the `Benchmark` test.
-- [ ] Write the benchmark for the three paths, with Rewind Bank's data.
-- [ ] Run it, record the results, and analyze each gap.
-- [ ] Fix the defects it finds, or hand them to confirmed backlog issues.
-- [ ] Add the cost to the driver's user-guide page.
-- [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
+- [x] Promote ADR-193 to `draft` with `Needs: itest` on the `Benchmark` test.
+- [x] Write the benchmark for the three paths, with Rewind Bank's data.
+- [x] Run it, record the results, and analyze each gap.
+- [x] Fix the defects it finds, or hand them to confirmed backlog issues.
+- [x] Add the cost to the driver's user-guide page.
+- [x] Run the product discovery review before committing a visible change.
+- [x] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 
 * `dsn~benchmark-a-client-against-its-direct-baseline~1` (ADR-193)
+* `dsn~route-by-a-snapshot-of-the-schema-configurations~1` (ADR-194, decided while implementing, maintainer 2026-12-11)
 
 ## Planning Audit
 
@@ -91,3 +92,12 @@ Sources read: `AGENTS.md`, `PLAN.md`, `doc/developer_guide.md` ("Workflow handof
 | scales-without-architecture-change | FLAG | PASS | the benchmark measures one instance; nothing in it keeps state in one instance | |
 | events-stay-the-source-of-truth | FLAG | PASS | no state is added | |
 | built-as-the-gateways-own-client | FLAG | PASS | phase 1: no aggregate state; the benchmark is a client of the gateway | |
+
+## Acceptance Evidence
+
+| Acceptance criterion | Evidence | Status |
+|---|---|---|
+| A benchmark run measures the three Java paths, and psycopg and pgx directly and through the gateway, on the same Rewind Bank data and workload, at the default and the full volume, with results, versions, hardware, and settings recorded | `DdcJdbcBenchmarkIT` (`Benchmark`, `ReverseProxy`, `[itest -> dsn~benchmark-a-client-against-its-direct-baseline~1]`): 1 test, 0 failures, 2026-12-11, at the default volume (10 000 accounts, 100 000 transfers, 1 min 39 s) and the full volume (1 000 000 accounts, 10 000 000 transfers, 2 min 38 s), seven paths, 3 repeats after a warm-up; both tables with versions, hardware, and settings in `doc/experiments/ddc-jdbc-benchmark.md`; `BenchmarkReportTest` (`[utest -> ...]`) proves the median, range, and threshold | Verified |
+| Every finding above the threshold has its cause recorded, and is fixed or handed to a confirmed backlog issue | four defects fixed with their causes in the experiment (F1 zoned times, DB-9; F2 Nagle's algorithm on the gateway's connection to PostgreSQL, `ReferenceConnectorTest`; F3 one write per row in the relay, `CoalescingOutput` and `CoalescingOutputTest`; F4 a configuration read per statement, ADR-194, `SchemaConfigurationSnapshotTest`, `JdbcSchemaConfigurationsTest`); the test's SSH tunnel replaced by a direct route; the remaining large-result, batch, and `ddc-jdbc` transaction gaps handed to `013.1.4` and the serial transactions per second to `024` (both confirmed 2026-12-11, ADR-193 amended); `GatewayCucumberIT` 77 scenarios and the scoped check's `verify` green | Verified |
+| The user guide's page on the driver states what it costs against PostgreSQL's own driver, with a link to the results | `doc/user-guide/connect-with-the-jdbc-driver.md`, "What it costs": the measured medians and rates of the three Java paths and the link to `doc/experiments/ddc-jdbc-benchmark.md` | Verified |
+| The demo slice's documents or generated artifacts exist and are traced | Rewind Bank's transfers and card feed run through all seven paths; the numbers side by side in `doc/experiments/ddc-jdbc-benchmark.md`; ADR-193 and ADR-194 trace to their tests, and the trace passes in the scoped check | Verified |

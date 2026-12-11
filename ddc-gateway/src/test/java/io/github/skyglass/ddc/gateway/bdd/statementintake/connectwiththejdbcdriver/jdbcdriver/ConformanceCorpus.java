@@ -50,6 +50,7 @@ final class ConformanceCorpus {
                     + "1.50::numeric(5, 2) AS amount, 2.5::float8 AS rate, 1.25::float4 AS ratio, true AS yes, "
                     + "'text'::text AS words, 'abc'::varchar(3) AS code, 'x'::char(2) AS padded, "
                     + "DATE '2026-12-08' AS day, TIME '09:59:30' AS clock, TIMESTAMP '2026-12-08 09:59:30.25' AS at, "
+                    + "TIMESTAMPTZ '2026-12-08 09:59:30.25+01' AS atz, TIMETZ '09:59:30+01' AS clocktz, "
                     + "'\\x010203'::bytea AS photo, '6f1c2b0e-0000-4000-8000-000000000001'::uuid AS key, "
                     + "ARRAY['a', 'b c'] AS tags, '{\"a\": 1}'::jsonb AS doc, NULL::int AS nothing"));
             query("table", statement.executeQuery("SELECT * FROM " + JdbcDriverDatabase.TABLE

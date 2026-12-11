@@ -87,6 +87,22 @@ batches, large results, transactions, metadata, and errors. One difference is de
 (`Types.OTHER`, such as `jsonb`) comes back as its text in a `String`, because PostgreSQL's `PGobject` is a class of
 PostgreSQL's driver. Arrays are `java.sql.Array`s; `Array.getResultSet` is not supported.
 
+## What it costs
+
+Measured against PostgreSQL's own driver connected straight to PostgreSQL, on Rewind Bank's data, with Traefik in
+front of the gateway, all on one machine ([the full results](../experiments/ddc-jdbc-benchmark.md)):
+
+| | PostgreSQL's driver, direct | PostgreSQL's driver, through the gateway | `ddc-jdbc` |
+|---|---|---|---|
+| a single-row read (median) | 0.09 ms | 0.43 ms | 0.88 ms |
+| a transaction of three statements (median) | 0.39 ms | 2.17 ms | 2.18 ms |
+| batch inserts | 97 000 rows/s | 63 000 rows/s | 66 000 rows/s |
+| a result of 100 000 rows, in chunks of 1000 | 106 ms | 175 ms | 351 ms |
+
+So a statement costs under a millisecond more, and an application that runs statements one after another on one
+connection does fewer of them per second than on a direct connection. Large results with `ddc-jdbc` take about twice
+as long as through the gateway's PostgreSQL protocol; making large results and batches faster is planned.
+
 ## For the DBA: a result holds a transaction while it is read
 
 A client that reads a large result in autocommit holds the gateway's implicit transaction open until the last chunk

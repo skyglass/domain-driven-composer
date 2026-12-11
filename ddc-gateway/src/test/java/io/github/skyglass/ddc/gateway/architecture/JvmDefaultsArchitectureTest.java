@@ -54,8 +54,10 @@ class JvmDefaultsArchitectureTest {
                     new Forbidden(call.getTarget().getOwner().getName(), call.getTarget().getName(), call.getTarget()
                             .getRawParameterTypes().stream().map(JavaClass::getName).toList())));
 
-    // JvmDefaultsStartupCheck reads the default charset only to refuse a JVM whose default is not UTF-8.
+    // JvmDefaultsStartupCheck reads the default charset only to refuse a JVM whose default is not UTF-8; the JDBC
+    // driver's ApplicationZone reads the zone of the application that uses the driver.
     static final ArchRule NO_JVM_DEFAULTS = noClasses().that().doNotBelongToAnyOf(JvmDefaultsStartupCheck.class)
+            .and().doNotHaveFullyQualifiedName("io.github.skyglass.ddc.jdbc.ApplicationZone")
             .should().callCodeUnitWhere(DEPENDS_ON_A_JVM_DEFAULT)
             .because("ADR-135: the same build answers the same on every host, container, and replay");
 

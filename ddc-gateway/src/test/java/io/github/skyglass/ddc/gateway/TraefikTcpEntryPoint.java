@@ -1,5 +1,8 @@
 package io.github.skyglass.ddc.gateway;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.images.builder.Transferable;
@@ -19,6 +22,7 @@ public final class TraefikTcpEntryPoint implements AutoCloseable {
     /** The entry point's port inside the network. */
     public static final int PORT = 5432;
     private static final String IMAGE = "traefik:v3";
+    private static final String DOCKER_HOST = "host.docker.internal";
 
     private final GenericContainer<?> traefik;
 
@@ -34,31 +38,82 @@ public final class TraefikTcpEntryPoint implements AutoCloseable {
      * @param port          the entry point's port inside the network
      * @param connectorPort the port of the instance's connector on this machine
      */
-    @SuppressWarnings("resource") // closed by close()
     public TraefikTcpEntryPoint(final String entryPoint, final int port, final int connectorPort) {
-        this.port = port;
-        SharedTestDatabase.exposeHostPorts(connectorPort);
+        this(List.of(new EntryPoint(entryPoint, port, connectorPort)));
+    }
+
+    /**
+     * One Traefik with several entry points, such as the PostgreSQL protocol's and the WebSocket protocol's, so that
+     * the name {@value #NETWORK_ALIAS} on the shared network means one container.
+     *
+     * @param entryPoints the entry points, the first of which {@link #port()} answers for
+     */
+    public TraefikTcpEntryPoint(final List<EntryPoint> entryPoints) {
+        this(entryPoints, false);
+    }
+
+    /**
+     * @param entryPoints the entry points, the first of which {@link #port()} answers for
+     * @param direct      whether Traefik reaches this machine through the Docker host's gateway, as a deployed Traefik
+     *                    reaches its instances, instead of through the tunnel of Testcontainers' exposed host ports,
+     *                    which stalls large answers; a benchmark needs it, and the host must accept the connections
+     */
+    @SuppressWarnings("resource") // closed by close()
+    public TraefikTcpEntryPoint(final List<EntryPoint> entryPoints, final boolean direct) {
+        this.port = entryPoints.getFirst().port();
+        if (!direct) {
+            SharedTestDatabase.exposeHostPorts(entryPoints.stream().mapToInt(EntryPoint::connectorPort).toArray());
+        }
+        final String host = direct ? DOCKER_HOST : "host.testcontainers.internal";
+        final StringBuilder routes = new StringBuilder("tcp:\n  routers:\n");
+        final StringBuilder services = new StringBuilder("  services:\n");
+        final List<String> command = new ArrayList<>();
+        for (final EntryPoint entryPoint : entryPoints) {
+            routes.append("""
+                        %1$s:
+                          entryPoints: [%1$s]
+                          rule: "HostSNI(`*`)"
+                          service: %1$s
+                    """.formatted(entryPoint.name()));
+            services.append("""
+                        %1$s:
+                          loadBalancer:
+                            servers:
+                              - address: "%3$s:%2$d"
+                    """.formatted(entryPoint.name(), entryPoint.connectorPort(), host));
+            command.add("--entryPoints." + entryPoint.name() + ".address=:" + entryPoint.port());
+        }
+        command.addAll(List.of("--entryPoints.ping.address=:8082", "--ping.entryPoint=ping",
+                "--providers.file.filename=/etc/traefik/dynamic.yml"));
+        final List<Integer> exposed = new ArrayList<>(entryPoints.stream().map(EntryPoint::port).toList());
+        exposed.add(8082);
         this.traefik = new GenericContainer<>(IMAGE)
                 .withNetwork(TestNetwork.shared())
                 .withNetworkAliases(NETWORK_ALIAS)
-                .withCopyToContainer(Transferable.of("""
-                        tcp:
-                          routers:
-                            %1$s:
-                              entryPoints: [%1$s]
-                              rule: "HostSNI(`*`)"
-                              service: gateway
-                          services:
-                            gateway:
-                              loadBalancer:
-                                servers:
-                                  - address: "host.testcontainers.internal:%2$d"
-                        """.formatted(entryPoint, connectorPort)), "/etc/traefik/dynamic.yml")
-                .withCommand("--entryPoints." + entryPoint + ".address=:" + port, "--entryPoints.ping.address=:8082",
-                        "--ping.entryPoint=ping", "--providers.file.filename=/etc/traefik/dynamic.yml")
-                .withExposedPorts(port, 8082)
+                .withCopyToContainer(Transferable.of(routes.toString() + services), "/etc/traefik/dynamic.yml")
+                .withCommand(command.toArray(String[]::new))
+                .withExposedPorts(exposed.toArray(Integer[]::new))
                 .waitingFor(Wait.forHttp("/ping").forPort(8082));
+        if (direct) {
+            this.traefik.withExtraHost(DOCKER_HOST, "host-gateway");
+        }
         this.traefik.start();
+    }
+
+    /**
+     * @param name          the entry point's name, such as {@code postgresql} or {@code websocket}
+     * @param port          its port inside the network
+     * @param connectorPort the port of the instance's connector on this machine
+     */
+    public record EntryPoint(String name, int port, int connectorPort) {
+    }
+
+    /**
+     * @param inner an entry point's port inside the network
+     * @return that port as this machine reaches it on {@code localhost}
+     */
+    public int port(final int inner) {
+        return this.traefik.getMappedPort(inner);
     }
 
     /** @return the entry point's port as this machine reaches it on {@code localhost} */

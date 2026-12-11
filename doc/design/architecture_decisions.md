@@ -144,6 +144,10 @@ build answers the same on every host, in every container, and in every replay (A
 The gateway refuses to start on a JVM whose default charset is not UTF-8 (`JvmDefaultsStartupCheck`, the one
 class that reads the default).
 
+One exception is on the client's side: the JDBC driver reads a time with a time zone as text in the zone of the
+application that uses it, as PostgreSQL's driver does, and as JDBC's own `Timestamp` and `Time` work; its
+`ApplicationZone` is the one class of the driver that reads the default zone (maintainer, 2026-12-11).
+
 Status: draft
 
 Needs: impl, utest
@@ -1395,7 +1399,7 @@ Status: draft
 Covers:
 - `constr~predictable-public-api~1`
 
-Needs: impl, utest
+Needs: dsn, impl, utest
 
 #### ADR-178: The PostgreSQL plugin's own ANTLR grammar analyzes statements behind a database-neutral port
 `dsn~postgresql-grammar-behind-a-statement-analyzer~1`
@@ -2122,13 +2126,17 @@ A benchmark of a client path runs the same data and workload directly on the dat
 the gateway in a process of its own so that its CPU and memory are its own. Every measurement is warmed up and repeated;
 it reports the median and the spread, with the versions, hardware, and settings of the run. A gap is a finding when the
 gateway adds more than 2 ms to the median latency of a statement, or the throughput falls below 70% of the baseline
-(maintainer, 2026-12-11). A one-off number is not evidence; the reliable-benchmark constraint of
+(maintainer, 2026-12-11). Throughput is judged where the statements of one connection do not wait for each other
+(batches, large results) or with several connections in parallel; the transactions of one connection, one after
+another, follow from its latency and are reported, not judged (maintainer, 2026-12-11). A one-off number is not evidence; the reliable-benchmark constraint of
 `define-and-prove-the-products-quality-goals-on-load-profiles` builds on this method.
 
-Status: proposed
+Status: draft
 
 Covers:
 - `req~connect-with-the-jdbc-driver~1`
+
+Needs: utest, itest
 
 ## Statement Intake
 
@@ -2151,6 +2159,23 @@ Needs: impl, utest
 
 Covers:
 - `constr~database-neutral-core~1`
+
+#### ADR-194: Routing reads the schema configurations from a snapshot refreshed per interval
+`dsn~route-by-a-snapshot-of-the-schema-configurations~1`
+
+The statement router takes each schema's configuration from a snapshot of every configuration that an instance reads
+from the configuration database at most once per `ddc.gateway.schema-configurations.refresh-interval` (5 s by
+default; zero reads for every statement), instead of reading the database for every statement, which cost about 1.2 ms
+per statement in `DdcJdbcBenchmarkIT` (2026-12-11). The configuration database stays the source of truth (ADR-52): a
+change an instance makes is seen by that instance at once, and by every other instance within the interval. After the
+reference project, which refreshes its declared schemas the same way (maintainer, 2026-12-11).
+
+Status: draft
+
+Covers:
+- `dsn~one-statement-router-decides-every-route~1`
+
+Needs: impl, utest
 
 #### ADR-84: Reads go to caught-up subscribers, everything else to the reference
 `dsn~read-write-routing~1`

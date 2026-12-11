@@ -29,6 +29,8 @@ public final class PostgresqlDatabaseProvider implements DatabaseProvider {
     /** The provider's name, also its addresses' scheme. */
     public static final String SCHEME = "postgresql";
     private static final String DISABLE = "disable";
+    /** PostgreSQL's driver reports these as TIME and TIMESTAMP, and refuses to read them without their offset. */
+    private static final java.util.Set<String> ZONED_TYPE_NAMES = java.util.Set.of("timestamptz", "timetz");
     private static final Driver DRIVER = new Driver();
 
     @Override
@@ -63,7 +65,7 @@ public final class PostgresqlDatabaseProvider implements DatabaseProvider {
         try {
             final Connection connection = DRIVER.connect("jdbc:postgresql://" + reference.host() + ":"
                     + reference.port() + "/" + reference.database(), properties);
-            return new JdbcProviderSession(connection, () -> PostgresqlLoginShim.forget(key));
+            return new JdbcProviderSession(connection, () -> PostgresqlLoginShim.forget(key), ZONED_TYPE_NAMES);
         } catch (final SQLException exception) {
             PostgresqlLoginShim.forget(key);
             throw refused(exception);

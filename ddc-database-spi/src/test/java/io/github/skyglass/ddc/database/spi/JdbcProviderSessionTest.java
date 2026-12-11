@@ -46,6 +46,25 @@ class JdbcProviderSessionTest {
         }
     }
 
+    @Test
+    void readsTheTypesItsProviderNamesAsZonedWithTheirOffset() throws Exception {
+        try (JdbcProviderSession zoned = new JdbcProviderSession(DriverManager.getConnection("jdbc:h2:mem:"
+                + UUID.randomUUID()), () -> {
+                    // nothing to release
+                }, java.util.Set.of("TIMESTAMP", "TIME"));
+                ResultRows rows = ((StatementResult.Rows) zoned.execute("SELECT TIMESTAMP '2026-12-08 09:59:30', "
+                        + "TIME '09:59:30', DATE '2026-12-08'")).rows()) {
+            assertThat(rows.fetch(1).getFirst()).satisfiesExactly(
+                    at -> assertThat(at).isInstanceOf(java.time.OffsetDateTime.class),
+                    clock -> assertThat(clock).isInstanceOf(java.time.OffsetTime.class),
+                    day -> assertThat(day).isEqualTo(java.time.LocalDate.of(2026, 12, 8)));
+        }
+        try (ResultRows rows = rows("SELECT TIMESTAMP '2026-12-08 09:59:30', TIME '09:59:30'")) {
+            assertThat(rows.fetch(1).getFirst()).containsExactly(java.time.LocalDateTime.of(2026, 12, 8, 9, 59, 30),
+                    java.time.LocalTime.of(9, 59, 30));
+        }
+    }
+
     // [utest -> dsn~autocommit-results-stream-with-a-cursor~1]
     @Test
     void streamsAnAutocommitResultInAnImplicitTransactionAndKeepsItsRestForTheNextStatement() throws Exception {

@@ -307,6 +307,7 @@ E-GW-20: The route 'BUFFER' of schema 'transfers' is not available yet: it comes
 |---|---|---|
 | `ddc.gateway.database` | `postgresql` | the database plugin whose grammar reads the statements; an unknown plugin stops the start with `E-GW-22` |
 | `ddc.gateway.default-reference` | `reference` | the reference database of every schema without a configuration |
+| `ddc.gateway.schema-configurations.refresh-interval` | `5s` | how long routing uses one read of every schema's configuration; a schema declared, changed, or ended on another instance is routed by its new configuration within this time, on the instance that changed it at once; `0s` reads the configuration database for every statement |
 
 The counter `ddc.gateway.statement.route`, tagged with `route` and `schema`, shows which routes the statements take.
 

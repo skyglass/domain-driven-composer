@@ -31,6 +31,7 @@ public final class JdbcProviderSession implements ProviderSession {
     };
     private final Connection connection;
     private final Runnable afterClose;
+    private final java.util.Set<String> zonedTypeNames;
     private final AtomicReference<Statement> running = new AtomicReference<>();
     private boolean implicit;
     private boolean readOnly;
@@ -48,8 +49,20 @@ public final class JdbcProviderSession implements ProviderSession {
      * @param afterClose what the provider releases once the session closed
      */
     public JdbcProviderSession(final Connection connection, final Runnable afterClose) {
+        this(connection, afterClose, java.util.Set.of());
+    }
+
+    /**
+     * @param connection     the session's connection, opened with the client's own login
+     * @param afterClose     what the provider releases once the session closed
+     * @param zonedTypeNames the database's type names of a time or timestamp with a time zone that its driver reports
+     *                       as {@code TIME} or {@code TIMESTAMP}, read with their offset
+     */
+    public JdbcProviderSession(final Connection connection, final Runnable afterClose,
+            final java.util.Set<String> zonedTypeNames) {
         this.connection = connection;
         this.afterClose = afterClose;
+        this.zonedTypeNames = java.util.Set.copyOf(zonedTypeNames);
     }
 
     @Override
@@ -144,7 +157,7 @@ public final class JdbcProviderSession implements ProviderSession {
 
     private StatementResult rows(final Statement owner, final ResultSet results, final boolean inTransaction)
             throws SQLException {
-        final Rows rows = new Rows(owner, results, inTransaction ? this::rowsEnded : NOTHING_TO_END);
+        final Rows rows = new Rows(owner, results, inTransaction ? this::rowsEnded : NOTHING_TO_END, this.zonedTypeNames);
         if (inTransaction) {
             this.streaming = rows;
         }
@@ -198,7 +211,7 @@ public final class JdbcProviderSession implements ProviderSession {
                     metadata.getPrimaryKeys(catalog, schema, table);
                 case MetadataQuery.Types() -> metadata.getTypeInfo();
             };
-            return new Rows(rows.getStatement(), rows, NOTHING_TO_END);
+            return new Rows(rows.getStatement(), rows, NOTHING_TO_END, this.zonedTypeNames);
         } catch (final SQLException exception) {
             throw refused(exception);
         }
@@ -476,14 +489,17 @@ public final class JdbcProviderSession implements ProviderSession {
         private final ResultSet results;
         private final List<ResultColumn> columns;
         private final RowsEnd end;
+        private final java.util.Set<String> zonedTypeNames;
         private boolean exhausted;
         private java.util.ArrayDeque<List<Object>> kept;
         private ProviderException refusal;
 
-        Rows(final Statement owner, final ResultSet results, final RowsEnd end) throws SQLException {
+        Rows(final Statement owner, final ResultSet results, final RowsEnd end,
+                final java.util.Set<String> zonedTypeNames) throws SQLException {
             this.owner = owner;
             this.results = results;
             this.end = end;
+            this.zonedTypeNames = zonedTypeNames;
             this.columns = columns(results.getMetaData());
         }
 
@@ -573,10 +589,14 @@ public final class JdbcProviderSession implements ProviderSession {
 
         /** @return the column's value, a date or time as its {@code java.time} type, as every provider answers it */
         private Object value(final int column) throws SQLException {
-            return switch (this.columns.get(column - 1).type()) {
+            final ResultColumn described = this.columns.get(column - 1);
+            final boolean zoned = this.zonedTypeNames.contains(described.typeName());
+            return switch (described.type()) {
                 case "DATE" -> this.results.getObject(column, LocalDate.class);
-                case "TIME" -> this.results.getObject(column, LocalTime.class);
-                case "TIMESTAMP" -> this.results.getObject(column, LocalDateTime.class);
+                case "TIME" -> zoned ? this.results.getObject(column, java.time.OffsetTime.class)
+                        : this.results.getObject(column, LocalTime.class);
+                case "TIMESTAMP" -> zoned ? this.results.getObject(column, OffsetDateTime.class)
+                        : this.results.getObject(column, LocalDateTime.class);
                 case "TIMESTAMP_WITH_TIMEZONE" -> this.results.getObject(column, OffsetDateTime.class);
                 default -> this.results.getObject(column);
             };
