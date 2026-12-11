@@ -3,12 +3,14 @@ package io.github.skyglass.ddc.jdbc;
 import java.sql.SQLException;
 import java.sql.SQLNonTransientConnectionException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.skyglass.ddc.errors.ErrorMessage;
 import tools.jackson.databind.JsonNode;
@@ -28,17 +30,19 @@ final class GatewaySession {
     /** The generation a command is not bound to: it may run on whichever connection the session has. */
     static final int ANY_GENERATION = -1;
     private static final String RESPONSE_DATA = "responseData";
-    private static final String ATTRIBUTES = "attributes";
+    private static final String ATTRIBUTES_KEY = "attributes";
     private static final String AUTOCOMMIT = "autocommit";
     private static final String LOST = "08006";
     private static final String FULL = "53300";
+    private static final String COMMIT = "commit";
+    private static final String ROLLBACK = "rollback";
     /** The commands that run SQL, and so may have changed the database when their answer is lost. */
     private static final Set<String> STATEMENTS = Set.of("execute", "executeBatch", "executePreparedStatement",
-            "commit");
+            COMMIT);
     private final ConnectionSettings settings;
     private final Opener opener;
     private final ObjectNode attributes = Json.MAPPER.createObjectNode();
-    private volatile Transport transport;
+    private final AtomicReference<Transport> transport = new AtomicReference<>();
     private JsonNode loginAnswer;
     private int host;
     private int generation;
@@ -79,38 +83,42 @@ final class GatewaySession {
 
     private void connect(final int first) throws SQLException {
         final List<ConnectionSettings.Address> hosts = this.settings.hosts();
-        SQLException unreachable = null;
+        final List<SQLException> failures = new ArrayList<>();
         for (int tried = 0; tried < hosts.size(); tried++) {
             final int index = (first + tried) % hosts.size();
-            final Transport opened;
-            try {
-                opened = this.opener.open(hosts.get(index));
-            } catch (final SQLException exception) {
-                if (unreachable == null) {
-                    unreachable = exception;
-                } else {
-                    unreachable.addSuppressed(exception);
-                }
-                continue;
+            final SQLException failure = logInAt(hosts.get(index));
+            if (failure == null) {
+                this.host = index;
+                return;
             }
-            try {
-                logIn(opened);
-            } catch (final SQLException refusal) {
-                if (!FULL.equals(refusal.getSQLState())) {
-                    throw refusal;
-                }
-                // A full instance refuses only this login: the next host may take it (ADR-195).
-                if (unreachable == null) {
-                    unreachable = refusal;
-                } else {
-                    unreachable.addSuppressed(refusal);
-                }
-                continue;
-            }
-            this.host = index;
-            return;
+            failures.add(failure);
         }
+        final SQLException unreachable = failures.get(0);
+        failures.subList(1, failures.size()).forEach(unreachable::addSuppressed);
         throw unreachable;
+    }
+
+    /**
+     * @return {@code null} when the host took the login, or why the next host may: it cannot be reached, or it is full
+     * @throws SQLException when the gateway or the database refuses the login itself
+     */
+    private SQLException logInAt(final ConnectionSettings.Address address) throws SQLException {
+        final Transport opened;
+        try {
+            opened = this.opener.open(address);
+        } catch (final SQLException unreachable) {
+            return unreachable;
+        }
+        try {
+            logIn(opened);
+            return null;
+        } catch (final SQLException refusal) {
+            if (!FULL.equals(refusal.getSQLState())) {
+                throw refusal;
+            }
+            // A full instance refuses only this login: the next host may take it (ADR-195).
+            return refusal;
+        }
     }
 
     private void logIn(final Transport opened) throws SQLException {
@@ -128,7 +136,7 @@ final class GatewaySession {
             final JsonNode answer = await(opened.send(login));
             failOnError(answer);
             this.loginAnswer = answer.path(RESPONSE_DATA);
-            this.transport = opened;
+            this.transport.set(opened);
         } catch (final SQLException exception) {
             opened.close();
             throw exception;
@@ -152,14 +160,14 @@ final class GatewaySession {
      * @throws SQLException when a transaction was lost with its connection, or no host takes the session
      */
     synchronized void connect() throws SQLException {
-        if (this.transport.isOpen()) {
+        if (this.transport.get().isOpen()) {
             return;
         }
         if (this.transactionOpen) {
             this.transactionOpen = false;
             throw transactionLost(null);
         }
-        this.transport.close();
+        this.transport.get().close();
         try {
             connect(this.host + 1);
         } catch (final SQLException exception) {
@@ -170,8 +178,8 @@ final class GatewaySession {
         this.generation++;
         if (!this.attributes.isEmpty()) {
             final ObjectNode command = Json.command("setAttributes");
-            command.set(ATTRIBUTES, this.attributes.deepCopy());
-            failOnError(await(this.transport.send(command)));
+            command.set(ATTRIBUTES_KEY, this.attributes.deepCopy());
+            failOnError(await(this.transport.get().send(command)));
         }
     }
 
@@ -184,7 +192,7 @@ final class GatewaySession {
      */
     JsonNode setAttributes(final ObjectNode changed) throws SQLException {
         final ObjectNode command = Json.command("setAttributes");
-        command.set(ATTRIBUTES, changed);
+        command.set(ATTRIBUTES_KEY, changed);
         final JsonNode answer = answer(command);
         synchronized (this) {
             this.attributes.setAll(changed);
@@ -192,7 +200,7 @@ final class GatewaySession {
                 this.transactionOpen = false;
             }
         }
-        return answer.path(ATTRIBUTES);
+        return answer.path(ATTRIBUTES_KEY);
     }
 
     /**
@@ -219,10 +227,7 @@ final class GatewaySession {
     JsonNode answer(final ObjectNode command, final int generation, final Duration timeout, final Runnable onTimeout)
             throws SQLException {
         final String name = command.path("command").asString("");
-        if ("rollback".equals(name) && !this.transport.isOpen()) {
-            synchronized (this) {
-                this.transactionOpen = false;
-            }
+        if (rolledBackWithoutConnection(name)) {
             return Json.MAPPER.createObjectNode();
         }
         for (boolean retried = false;; retried = true) {
@@ -230,7 +235,7 @@ final class GatewaySession {
             if (generation != ANY_GENERATION && generation != generation()) {
                 throw replaced();
             }
-            final CompletableFuture<JsonNode> pending = this.transport.send(command);
+            final CompletableFuture<JsonNode> pending = this.transport.get().send(command);
             final JsonNode answer;
             try {
                 answer = timeout == null ? pending.get() : timed(pending, timeout, onTimeout);
@@ -238,7 +243,7 @@ final class GatewaySession {
                 Thread.currentThread().interrupt();
                 throw WebSocketTransport.lost(exception);
             } catch (final ExecutionException exception) {
-                if (exception.getCause() instanceof Transport.NotSent && !retried) {
+                if (exception.getCause() instanceof NotSent && !retried) {
                     continue;
                 }
                 throw lostOnTheWay(name, exception.getCause());
@@ -247,6 +252,17 @@ final class GatewaySession {
             ran(name);
             return answer.path(RESPONSE_DATA);
         }
+    }
+
+    /** A rollback on a dropped connection has nothing left to undo: the database rolled the transaction back. */
+    private boolean rolledBackWithoutConnection(final String name) {
+        if (!ROLLBACK.equals(name) || this.transport.get().isOpen()) {
+            return false;
+        }
+        synchronized (this) {
+            this.transactionOpen = false;
+        }
+        return true;
     }
 
     private static JsonNode timed(final CompletableFuture<JsonNode> pending, final Duration timeout,
@@ -260,7 +276,7 @@ final class GatewaySession {
     }
 
     private synchronized void ran(final String name) {
-        if ("commit".equals(name) || "rollback".equals(name)) {
+        if (COMMIT.equals(name) || ROLLBACK.equals(name)) {
             this.transactionOpen = false;
         } else if (STATEMENTS.contains(name) && !this.attributes.path(AUTOCOMMIT).asBoolean(true)) {
             this.transactionOpen = true;
@@ -268,7 +284,7 @@ final class GatewaySession {
     }
 
     private synchronized SQLException lostOnTheWay(final String name, final Throwable cause) {
-        if (this.transactionOpen && !"commit".equals(name)) {
+        if (this.transactionOpen && !COMMIT.equals(name)) {
             this.transactionOpen = false;
             return transactionLost(cause);
         }
@@ -313,17 +329,17 @@ final class GatewaySession {
      * @return its answer, once it comes
      */
     CompletableFuture<JsonNode> send(final ObjectNode command) {
-        return this.transport.send(command);
+        return this.transport.get().send(command);
     }
 
     /** @return whether the connection is open */
     boolean isOpen() {
-        return this.transport.isOpen();
+        return this.transport.get().isOpen();
     }
 
     /** Ends the session and its connection. */
     void close() {
-        final Transport current = this.transport;
+        final Transport current = this.transport.get();
         try {
             if (current.isOpen()) {
                 await(current.send(Json.command("disconnect")));
@@ -342,7 +358,7 @@ final class GatewaySession {
             Thread.currentThread().interrupt();
             throw WebSocketTransport.lost(exception);
         } catch (final ExecutionException exception) {
-            if (exception.getCause() instanceof Transport.SessionEnded ended) {
+            if (exception.getCause() instanceof SessionEnded ended) {
                 throw new SQLException(ended.getMessage(), ended.sqlState(), ended);
             }
             throw WebSocketTransport.lost(exception.getCause());

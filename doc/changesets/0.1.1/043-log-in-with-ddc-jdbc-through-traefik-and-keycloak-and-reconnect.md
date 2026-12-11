@@ -1,4 +1,4 @@
-# Log In with ddc-jdbc Through Traefik and Keycloak, and Reconnect
+# GH-43 Log In with ddc-jdbc Through Traefik and Keycloak, and Reconnect
 
 **Milestone:** OS-1
 
@@ -69,11 +69,11 @@ driver, so that the driver and its benchmark come first.
 - [x] Write the failover, the reconnect, and the token manager.
 - [x] Write `JavaClientThroughTraefikIT`.
 - [x] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
+- [x] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Acceptance Evidence
 
-| Criterion | Evidence | Result |
+| Acceptance criterion | Evidence | Status |
 |---|---|---|
 | Login through Traefik with a Keycloak token, a fresh token after the expired session, reconnect after a drop | `JavaClientThroughTraefikIT` (`theDriverLogsInThroughTraefikWithATokenAndAClientSecret`, `theDriverReconnectsWithAFreshTokenFromItsSupplierAfterTheGatewayEndedItsExpiredSession`, the drain and crash tests), 5 of 5 green; `[itest -> dsn~jdbc-driver-reconnects-only-between-statements~1]` | Verified |
 | A statement in flight is not sent again, `08006` with a mitigation, no row twice | scenario `jdbc-driver-never-sends-a-statement-again-after-its-connection-dropped~1` in `GatewayCucumberIT`; `GatewaySessionTest.neverSendsAStatementAgainThatWasLostAfterItWasSent` | Verified |

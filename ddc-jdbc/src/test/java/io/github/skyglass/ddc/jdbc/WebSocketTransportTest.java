@@ -99,7 +99,7 @@ class WebSocketTransportTest {
             transport.close();
             assertThat(transport.isOpen()).isFalse();
             assertThatThrownBy(() -> transport.send(Json.command("getAttributes")).get(5, TimeUnit.SECONDS))
-                    .isInstanceOf(ExecutionException.class).hasCauseInstanceOf(Transport.NotSent.class);
+                    .isInstanceOf(ExecutionException.class).hasCauseInstanceOf(NotSent.class);
         }
     }
 

@@ -58,7 +58,7 @@ final class StandInTraefik implements AutoCloseable {
                 this.open.add(instance);
                 Thread.ofVirtual().start(() -> pump(client, instance));
                 Thread.ofVirtual().start(() -> pump(instance, client));
-            } catch (final IOException exception) {
+            } catch (final IOException _) {
                 // The stand-in closed, or the instance refused the connection, which the client then sees as dropped.
             }
         }
@@ -72,7 +72,7 @@ final class StandInTraefik implements AutoCloseable {
                 out.write(buffer, 0, read);
                 out.flush();
             }
-        } catch (final IOException exception) {
+        } catch (final IOException _) {
             // One side dropped; the other side is closed below.
         } finally {
             close(from);
@@ -83,7 +83,7 @@ final class StandInTraefik implements AutoCloseable {
     private static void close(final Socket socket) {
         try {
             socket.close();
-        } catch (final IOException exception) {
+        } catch (final IOException _) {
             // Already closed.
         }
     }

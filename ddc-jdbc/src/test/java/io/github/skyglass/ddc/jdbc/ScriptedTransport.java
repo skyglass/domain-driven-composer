@@ -78,18 +78,18 @@ final class ScriptedTransport implements Transport {
     public synchronized CompletableFuture<JsonNode> send(final ObjectNode command) {
         this.sent.add(command.deepCopy());
         if (!this.open) {
-            return CompletableFuture.failedFuture(new Transport.NotSent(new IllegalStateException("closed")));
+            return CompletableFuture.failedFuture(new NotSent(new IllegalStateException("closed")));
         }
         final JsonNode answer = this.answers.poll();
         if (answer != null && "ended".equals(answer.path("scripted").asString(""))) {
             this.open = false;
-            return CompletableFuture.failedFuture(new Transport.SessionEnded(answer.path("sqlState").asString(),
+            return CompletableFuture.failedFuture(new SessionEnded(answer.path("sqlState").asString(),
                     answer.path("text").asString()));
         }
         if (answer == LOST || answer == NOT_SENT) {
             this.open = false;
             final IOException dropped = new IOException("dropped");
-            return CompletableFuture.failedFuture(answer == LOST ? dropped : new Transport.NotSent(dropped));
+            return CompletableFuture.failedFuture(answer == LOST ? dropped : new NotSent(dropped));
         }
         return answer == null ? CompletableFuture.failedFuture(new IllegalStateException("no answer scripted for "
                 + command)) : CompletableFuture.completedFuture(answer);
