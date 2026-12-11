@@ -336,7 +336,14 @@ ones (maintainer, 2026-12-11: "confirm all"). Adopted, each with its owner:
   `retry-failed-events-and-route-them-to-dead-letter-channels`.
 * E8: snapshots off by default, a short stream first (ADR-110), in `snapshot-long-streams`.
 * The idea of replaying the application's code, not only its data, became
-  `replay-the-applications-code-against-its-recorded-histories` (OS-2).
+  `replay-the-applications-code-against-its-recorded-histories` (OS-2). The ideas of the maintainer's post on
+  replayable execution (2026-12-11) each have their owner: rewinding and replaying any state as of any time
+  (`correct-an-event-by-rewinding-and-replaying`, `rewind-and-replay-from-configured-snapshots`,
+  `answer-as-of-queries-across-aggregates-from-point-in-time-tables`); changing the past by deploying a new process
+  version (`evolve-business-processes-without-breaking-running-instances`); rebuilding projections with new logic
+  (`replay-events-into-event-handlers`); and, in the replay issue, testing a new version on recorded histories before a
+  release, events that name their command, handler, and code version, recorded time, random values, and identifiers,
+  and investigating an outcome.
 
 Already covered: optimistic concurrency, idempotent appends (ADR-117, ADR-159), category and event-type streams as
 tables and typed views (ADR-70, ADR-109), consumer groups with segments that keep each stream's order (ADR-87,

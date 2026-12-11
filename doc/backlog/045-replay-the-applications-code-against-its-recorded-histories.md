@@ -17,9 +17,10 @@ process managers (`coordinate-aggregates-with-process-managers-that-are-safe-to-
 
 ## Design (proposed, to be confirmed with the maintainer)
 
-* **Each event names the code that decided it:** beside the record source of `record-the-source-of-every-event`, the
-  event's metadata names its handler and the application's code version (the build's version and commit), so a
-  history says which code wrote each step.
+* **Each event names the command and the code that decided it:** beside the record source of
+  `record-the-source-of-every-event`, the event's metadata names the command (its type and ID, the causation ID of
+  ADR-90), its handler, and the application's code version (the build's version and commit), so a history says which
+  command and which code wrote each step.
 * **A replay check before a deployment:** a build step and a command run the new version's handlers on recorded
   histories (all of them, a sample, or the streams named): for each step it gives the recorded command to the new code
   and compares the events it would append with the recorded ones. A difference is reported per stream, step, and
@@ -34,7 +35,7 @@ process managers (`coordinate-aggregates-with-process-managers-that-are-safe-to-
 * **A decision to record:** a new ADR, proposed with this issue, for "every execution step is replayable against its
   recorded history"; it covers `constr~event-sourcing-integrity~1`.
 * **Stored elements** (`derive-the-domain-model-from-acceptance-criteria`, not written yet): the event metadata gains
-  `handler` and `codeVersion`, and each step's recorded inputs (time, random values, identifiers); deployed event tables
+  `command`, `handler`, and `codeVersion`, and each step's recorded inputs (time, random values, identifiers); deployed event tables
   get them by expand and contract (`upgrade-a-deployed-domain-model`), with older events reporting them as unknown.
 * **Security:** touches `data_at_rest_pii_and_local_persistence.md` (a replay check reads recorded histories, personal
   data included) and `accountability_compliance_and_auditability.md` (the chain behind an outcome); new threat: a replay
@@ -59,6 +60,7 @@ that produced it.
 
 * A new version that decides the same passes the replay check; one that decides differently is reported per stream,
   step, and event, and the build refuses it unless the change is declared.
+* Every new event names its command, handler, and code version.
 * A handler that reads the clock, a random value, or an outside system directly fails the architecture test.
 * Replaying a step gives the time, random values, and identifiers it recorded.
 * For a state row, the chain of commands, events, handlers, and code versions behind it is queryable as of any time.
@@ -68,7 +70,7 @@ that produced it.
 ## Tasks
 
 - [ ] Propose and promote the ADR, with its architecture test.
-- [ ] Add the handler, the code version, and the recorded inputs to the event metadata, with the upgrade of deployed
+- [ ] Add the command, the handler, the code version, and the recorded inputs to the event metadata, with the upgrade of deployed
   tables.
 - [ ] Write the replay check, its build step, and its report.
 - [ ] Write the investigation of an outcome.
