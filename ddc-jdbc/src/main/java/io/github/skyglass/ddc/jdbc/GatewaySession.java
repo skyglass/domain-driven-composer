@@ -31,6 +31,7 @@ final class GatewaySession {
     private static final String ATTRIBUTES = "attributes";
     private static final String AUTOCOMMIT = "autocommit";
     private static final String LOST = "08006";
+    private static final String FULL = "53300";
     /** The commands that run SQL, and so may have changed the database when their answer is lost. */
     private static final Set<String> STATEMENTS = Set.of("execute", "executeBatch", "executePreparedStatement",
             "commit");
@@ -92,7 +93,20 @@ final class GatewaySession {
                 }
                 continue;
             }
-            logIn(opened);
+            try {
+                logIn(opened);
+            } catch (final SQLException refusal) {
+                if (!FULL.equals(refusal.getSQLState())) {
+                    throw refusal;
+                }
+                // A full instance refuses only this login: the next host may take it (ADR-195).
+                if (unreachable == null) {
+                    unreachable = refusal;
+                } else {
+                    unreachable.addSuppressed(refusal);
+                }
+                continue;
+            }
             this.host = index;
             return;
         }

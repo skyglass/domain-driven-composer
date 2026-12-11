@@ -163,8 +163,24 @@ public class NeutralProtocolSessionServerUseCase {
                     lease, granted.sessionEnd()), provider.name());
         } catch (final ProviderException exception) {
             granted.refusedByDatabase().run();
-            return new LoginOutcome.Refused(new Refusal(exception.sqlState(), exception.getMessage()));
+            return new LoginOutcome.Refused(refusal(granted.credentials(), exception));
         }
+    }
+
+    /**
+     * A database that refuses a token says only that the authentication failed, so the client learns what to check, as
+     * on the PostgreSQL protocol (E-PG-8); another refusal comes through unchanged.
+     */
+    private static Refusal refusal(final LoginCredentials credentials, final ProviderException exception) {
+        if (credentials instanceof LoginCredentials.Token token && exception.sqlState() != null
+                && exception.sqlState().startsWith("28")) {
+            return new Refusal("28000", ErrorMessage.error("E-GW-57")
+                    .message("The database refused the token of role {{role}}.", token.user())
+                    .mitigation("Check that the token carries the scope ddc-database and has not expired, and that "
+                            + "the DBA mapped its subject to the role in pg_ident.conf.")
+                    .toString());
+        }
+        return new Refusal(exception.sqlState(), exception.getMessage());
     }
 
     /** The database session shows the client's application, as with the database's own driver (J1). */

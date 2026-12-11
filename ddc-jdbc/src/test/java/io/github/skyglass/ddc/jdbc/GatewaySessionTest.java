@@ -52,6 +52,23 @@ class GatewaySessionTest {
     }
 
     @Test
+    void triesTheNextHostWhenAnInstanceIsFull() throws SQLException {
+        final ScriptedTransport full = new ScriptedTransport().error("53300", "E-GW-41: the instance is full");
+        final ScriptedTransport second = new ScriptedTransport().loggedIn();
+        GatewaySession.logIn(settings(TWO_HOSTS, login("bank-app", "s")),
+                hosts(Map.of("gw-1", List.of(full), "gw-2", List.of(second))));
+        assertThat(this.opened).containsExactly("gw-1", "gw-2");
+        assertThat(full.isOpen()).isFalse();
+    }
+
+    @Test
+    void reportsAFullInstanceWhenNoOtherHostTakesTheLogin() {
+        final ScriptedTransport full = new ScriptedTransport().error("53300", "E-GW-41: the instance is full");
+        assertThatThrownBy(() -> GatewaySession.logIn(settings("jdbc:ddc://gw/bank", login("bank-app", "s")),
+                hosts(Map.of("gw", List.of(full))))).extracting("SQLState").isEqualTo("53300");
+    }
+
+    @Test
     void triesNoOtherHostWhenTheLoginIsRefused() {
         final ScriptedTransport first = new ScriptedTransport().error("28P01", "password authentication failed");
         assertThatThrownBy(() -> GatewaySession.logIn(settings(TWO_HOSTS, login("bank-app", "s")),

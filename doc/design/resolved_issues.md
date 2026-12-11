@@ -309,6 +309,15 @@ The maintainer confirmed all five findings of the gap review of issue 013.1.2 (G
 * G5: refused logins through Traefik (wrong password, expired token, disabled client, no `ddc-database` scope), and a
   disabled client's open session ends, after the reference project's slice of its driver.
 
+Then, while implementing (maintainer, 2026-12-11, "confirm your suggestions"):
+
+* A disabled client needs the gateway to ask Keycloak again, so its refused login moved to
+  `authorize-clients-with-keycloak-roles-and-postgresql-grants`, whose admission already ends a disabled client's
+  sessions.
+* Two instances behind one Traefik: Traefik's TCP health check takes a stopped or draining instance out of rotation;
+  the driver does not retry the same address. The second instance of the test runs in a JVM of its own
+  (`GatewayProcess`, moved out of the benchmark's process).
+
 ## Synchronized: the reference project's work of 2026-12-09 and 2026-12-10
 
 The reference project completed one write path for every channel, refusals at intake of what cannot be replicated,

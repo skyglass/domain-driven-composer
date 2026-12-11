@@ -2300,7 +2300,7 @@ Status: draft
 Covers:
 - `dsn~jdbc-driver-over-the-gateway-protocol~1`
 
-Needs: impl, utest
+Needs: impl, utest, itest
 
 #### ADR-154: An exclusive replicable virtual schema has its own transaction log, written only through the gateway
 `dsn~exclusive-replicable-virtual-schemas~1`
