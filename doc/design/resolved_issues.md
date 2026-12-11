@@ -318,6 +318,39 @@ Then, while implementing (maintainer, 2026-12-11, "confirm your suggestions"):
   the driver does not retry the same address. The second instance of the test runs in a JVM of its own
   (`GatewayProcess`, moved out of the benchmark's process).
 
+## Reviewed: the patterns of a durable-execution engine (2026-12-11)
+
+The maintainer asked to study Temporal's documentation and adopt its useful patterns (maintainer, 2026-12-11: "confirm
+all"). Adopted, each with its owner:
+
+* T1: time, random values, and identifiers from the framework, recorded with the step, and an architecture rule
+  (ADR-102), in `coordinate-aggregates-with-process-managers-that-are-safe-to-replay` (phase 3, earlier than the replay
+  issue).
+* T2: a recovered instance whose code would take other steps is parked as a dead letter (ADR-111), and T8: recorded
+  histories replayed in every check from phase 3 on, and T10: interceptors (ADR-200, proposed), in
+  `replay-the-applications-code-against-its-recorded-histories`.
+* T3: a version marker, `VersionChosen`, for instances that already took an outside effect, in
+  `compensate-the-effects-of-a-process-update`.
+* T4: an overall budget across a step's attempts and a progress checkpoint (ADR-162), in `schedule-durable-deadlines` and
+  `retry-failed-events-and-route-them-to-dead-letter-channels`.
+* T5: a second start changes nothing, and reuse after the end is declared (ADR-101), in
+  `coordinate-aggregates-with-process-managers-that-are-safe-to-replay`.
+* T6: a metric of events per stream and a period end that carries the balance forward (ADR-110), in
+  `snapshot-long-streams`.
+* T7: a controllable clock for tests (ADR-112), and T9: overlap, catch-up, pause, and backfill of recurring jobs
+  (ADR-29), in `schedule-durable-deadlines`.
+* T11: an operator's abort without compensations (ADR-175), in
+  `run-encore-supplys-cancellations-a-fourth-demo-that-undoes-orders-with-compensations`.
+
+Already covered: deterministic replay of state, outside effects skipped on replay, retry policies, idempotent steps,
+durable timers, signals as routed events, updates as commands that refuse, queries in SQL, sub-processes, sagas, reset by
+rewind and replay, archival, task queues, and encryption of personal data.
+
+Not adopted: a separate workflow server, because events stay in the application's database; versions pinned until old
+instances drain, which ADR-174 rejected; multi-cluster namespaces, which Raft settles; encryption of whole payloads,
+because state stays queryable in SQL; a sandbox, which an architecture rule replaces; and the engine's fixed message
+limits, which backpressure replaces (ADR-143).
+
 ## Reviewed: the patterns of a dedicated event store (2026-12-11)
 
 The maintainer asked to study a dedicated event store's patterns (EventStoreDB, now KurrentDB) and adopt the useful

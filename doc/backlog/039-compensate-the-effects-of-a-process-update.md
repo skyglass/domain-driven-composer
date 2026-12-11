@@ -26,6 +26,10 @@ compensated and sent again (maintainer, 2026-12-09: kept out of OS-1 "for simpli
 * A new ADR records the re-run mode and its reverters; ADR-174 names it.
 * **Security:** touches `accountability_compliance_and_auditability.md` (every revert and compensation is audited with
   who activated the update); no new threat.
+* **A version marker for steps already outside:** a changed process records `VersionChosen(changeId)` when an instance
+  reaches the change, like a branch choice (ADR-170); an instance that already took an outside effect keeps its old
+  path, and new instances take the new one, so not every update needs a compensation (T3, after a workflow engine's
+  patching).
 
 ## Dependencies
 

@@ -59,6 +59,8 @@ handling belongs to the business process.
 * **Security:** touches `accountability_compliance_and_auditability.md` (every cancellation, compensation, and decision
   on a dead letter is audited with who caused it) and `data_at_rest_pii_and_local_persistence.md` (customer names and
   addresses; no card data, only the payment provider's reference); no new threat.
+* An operator aborts an order that can no longer be compensated with `AbortProcess(reason)`, recorded and audited,
+  without compensations (ADR-175, T11).
 
 ## Dependencies
 

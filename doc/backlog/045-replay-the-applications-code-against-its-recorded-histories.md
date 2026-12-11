@@ -42,6 +42,12 @@ process managers (`coordinate-aggregates-with-process-managers-that-are-safe-to-
   check that copies customer data out of the installation, mitigated by running the check inside the installation,
   read-only, with reports that name streams and steps but carry no payload values, and by honouring forgotten personal
   data (`forget-personal-data-in-an-append-only-log`).
+* **Checked at recovery too:** an instance recovered in the same code version compares the steps its code would take with
+  the recorded ones, and a difference parks it as a dead letter (ADR-111, T2).
+* **Replayed in every check from phase 3 on:** the demo's histories and the generated histories of ADR-99 are fixtures
+  of the repository, replayed by the local check, so a pull request sees a changed decision at once (T8).
+* **Interceptors:** the framework's interceptors fill the handler, the code version, and the trace context (ADR-200,
+  T10).
 
 ## Dependencies
 

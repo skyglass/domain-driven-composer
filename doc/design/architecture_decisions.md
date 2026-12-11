@@ -540,6 +540,8 @@ Covers:
 
 Partition maintenance, state verification, and replication run as jobs whose configuration is in the configuration database.
 
+A recurring job declares what happens when a run overlaps the previous one (skip, the default, or queue), how far back it catches up runs it missed while no instance ran (a catch-up window, so a two-day outage runs month-end interest once), and it can be paused and backfilled for a past period (maintainer, 2026-12-11, T9).
+
 Status: proposed
 
 Covers:
@@ -1101,6 +1103,8 @@ Covers:
 
 `@ProcessManager` classes get a generated stream per instance (`<process>_event`, `<process>_state`) keyed by the hash key of the association value (ADR-88); `@ProcessEventHandler(associationProperty = "transferId")` routes an event to the instance with that value, `@StartsProcess` creates it, `@EndsProcess` closes it. Handling an event, recording the process's own event, and sending its commands happen in one transaction through the outbox (ADR-78), so any application instance continues the process and a replay rebuilds it; the gateway's own multi-step lifecycles (promotion, a subscriber's catch-up) use the same pattern (ADR-95).
 
+A second start of an instance that runs is no change, and a start after `@EndsProcess` is declared: `@StartsProcess(reuse = REFUSE)`, the default, refuses it, and `ALLOW` starts a new instance with the same association value (maintainer, 2026-12-11, T5).
+
 Status: proposed
 
 Covers:
@@ -1110,6 +1114,8 @@ Covers:
 `dsn~side-effects-skipped-on-replay~1`
 
 `@SkipOnReplay` on an `@EventHandler` or `@ProcessEventHandler` keeps it out of a reset, rebuild, correction replay, or dead-letter retry; the processor tells a replay from live delivery by its stored position. A process manager's commands are not resent on replay: its rebuilt state already holds them. Every unmarked handler must be idempotent, which the replay tests of ADR-99 check.
+
+The framework gives every handler its time, random values, and new identifiers (`now()`, `random()`, `newId()`) and records them with the step, so a replay gets the same values; a handler never reads the JVM's clock or random source itself, checked by an architecture test (maintainer, 2026-12-11, T1, after a workflow engine's deterministic APIs).
 
 Status: proposed
 
@@ -1187,6 +1193,8 @@ committed like any other write of its store, and after a crash the partition's n
 Current state is read from the state tables and needs no checkpoint; as-of reads, point-in-time tables (ADR-92), rebuilds,
 and new subscribers start from the nearest checkpoint; load, `replay(id, upTo)`, and a correction's replay start from the latest snapshot at or before their version and time with the current revision; a correction drops the snapshots after the corrected version and rebuilds them. The property tests of ADR-99 compare every replay with and without snapshots.
 
+Each aggregate type has a metric of events per stream with a warning threshold; a stream that grows without end is closed by a period end, a terminal event (ADR-198) and a new stream that carries the balance forward, before snapshots are turned on (maintainer, 2026-12-11, T6).
+
 Status: proposed
 
 Covers:
@@ -1196,6 +1204,8 @@ Covers:
 `dsn~aggregates-as-sharded-event-sourced-actors~1`
 
 `ddc-client` hosts each aggregate and process-manager instance as an actor on the node that claims its command segment (ADR-106): one bounded mailbox, one message at a time, in-memory state recovered from its snapshot and later events (ADR-110), passivated after `ddc.actors.<aggregate>.passivate-after`. The in-memory state is a derived cache (ADR-52, ADR-100): the save's expected version fences a stale owner after a rebalance, so correctness never rests on the claim alone. `@Aggregate` classes need no change to run as actors.
+
+An instance recovered in the same code version is checked: the steps its code would take now must be the ones its stream recorded; a step that differs parks the instance as a dead letter (ADR-116) instead of letting it fork its history (maintainer, 2026-12-11, T2).
 
 Status: proposed
 
@@ -1234,6 +1244,10 @@ Considered alternatives:
 1. A BPMN engine, or an interpreter of BPMN XML: a second runtime with its own state beside the event-sourced one, and
    processes that are no longer plain, debuggable Java.
 2. Random idempotency keys per send: a resend after a crash would be a new command, and a step could take effect twice.
+
+* **Give up in time:** a step has an overall budget across all its attempts (`give-up-after`), after which it is a dead
+  letter or, before the pivot, a cancelling error (ADR-175); a long step records `StepProgressed(checkpoint)` and its
+  next attempt resumes from that checkpoint (maintainer, 2026-12-11, T4).
 
 Status: proposed
 
@@ -1352,6 +1366,9 @@ Considered alternatives:
    enough for one undo, but no rule for the order of undoing, the point of no return, or which error cancels.
 2. A saga library with its own vocabulary and storage: its state would not be events of the process, and its terms
    would differ from the domain model's.
+
+* **Abort:** an operator's `AbortProcess(reason)` ends a process at once, without compensations, recorded and audited,
+  for a process that cannot be compensated any more (maintainer, 2026-12-11, T11).
 
 Status: proposed
 
@@ -1628,6 +1645,8 @@ Needs: impl, utest, itest
 `dsn~durable-deadlines~1`
 
 `AggregateLifecycle.scheduleDeadline(name, at, payload)` and `cancelDeadline(name)` record `DeadlineScheduled` and `DeadlineCancelled`; a consumer group (ADR-103) sends due deadlines to the owning actor, which calls its `@DeadlineHandler(name)` and records `DeadlineFired`; the deadline ID makes a repeated delivery harmless, so a deadline fires once in effect even across node loss.
+
+Tests advance a controllable clock (`advanceTime(P31D)`) that fires the deadlines then due through the same consumer group, so month-end work is tested in milliseconds (maintainer, 2026-12-11, T7).
 
 Status: proposed
 
@@ -2363,6 +2382,20 @@ still rewind the terminal event (maintainer, 2026-12-11, E3, after the event sto
 
 Considered and rejected: deleting a stream or truncating it, which removes the source of truth (ADR-76); a flag in the
 state row only, which a concurrent save could pass.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+#### ADR-200: Handlers run through interceptors that the framework and the application can add
+`dsn~handler-interceptors~1`
+
+`ddc-client` calls every command handler, event handler, and process step through a chain of interceptors, inbound
+(around a handler) and outbound (around the commands and events it sends): the framework's own interceptors fill each
+event's handler and code version (`replay-the-applications-code-against-its-recorded-histories`) and the trace
+context, and an application adds its own for logging or checks, declared and ordered, never changing what a replay
+decides (maintainer, 2026-12-11, T10, after a workflow engine's interceptors).
 
 Status: proposed
 
