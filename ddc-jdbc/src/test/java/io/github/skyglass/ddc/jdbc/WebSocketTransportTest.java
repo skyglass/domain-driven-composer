@@ -215,4 +215,88 @@ class WebSocketTransportTest {
             }
         }
     }
+
+    @Test
+    void failsTheWaitingCommandsOnAMalformedAnswerAnErrorAndAClose() {
+        final WebSocketTransport.Answers malformed = new WebSocketTransport.Answers();
+        final CompletableFuture<JsonNode> first = malformed.expect();
+        malformed.onText(new IdleSocket(), "not json", true);
+        assertThat(first).isCompletedExceptionally();
+        final WebSocketTransport.Answers failed = new WebSocketTransport.Answers();
+        final CompletableFuture<JsonNode> second = failed.expect();
+        failed.onError(null, new java.io.IOException("reset"));
+        assertThatThrownBy(second::join).hasRootCauseMessage("reset");
+        final WebSocketTransport.Answers closed = new WebSocketTransport.Answers();
+        final CompletableFuture<JsonNode> third = closed.expect();
+        closed.onClose(null, 1001, "draining");
+        assertThatThrownBy(third::join).hasRootCauseMessage("The gateway closed the connection with the status 1001 and "
+                + "the reason draining.");
+        assertThat(closed.expect()).isCompletedExceptionally();
+    }
+
+    /** A socket that only takes the listener's requests for the next message. */
+    private static final class IdleSocket implements java.net.http.WebSocket {
+        @Override
+        public CompletableFuture<java.net.http.WebSocket> sendText(final CharSequence data, final boolean last) {
+            return CompletableFuture.completedFuture(this);
+        }
+
+        @Override
+        public CompletableFuture<java.net.http.WebSocket> sendBinary(final java.nio.ByteBuffer data,
+                final boolean last) {
+            return CompletableFuture.completedFuture(this);
+        }
+
+        @Override
+        public CompletableFuture<java.net.http.WebSocket> sendPing(final java.nio.ByteBuffer message) {
+            return CompletableFuture.completedFuture(this);
+        }
+
+        @Override
+        public CompletableFuture<java.net.http.WebSocket> sendPong(final java.nio.ByteBuffer message) {
+            return CompletableFuture.completedFuture(this);
+        }
+
+        @Override
+        public CompletableFuture<java.net.http.WebSocket> sendClose(final int statusCode, final String reason) {
+            return CompletableFuture.completedFuture(this);
+        }
+
+        @Override
+        public void request(final long n) {
+            // The next message is welcome.
+        }
+
+        @Override
+        public String getSubprotocol() {
+            return "";
+        }
+
+        @Override
+        public boolean isOutputClosed() {
+            return false;
+        }
+
+        @Override
+        public boolean isInputClosed() {
+            return false;
+        }
+
+        @Override
+        public void abort() {
+            // Nothing to end.
+        }
+    }
+
+    @Test
+    void namesNoReasonWhenTheGatewayClosesWithoutOne() {
+        final WebSocketTransport.Answers withNull = new WebSocketTransport.Answers();
+        final CompletableFuture<JsonNode> first = withNull.expect();
+        withNull.onClose(null, 1000, null);
+        assertThatThrownBy(first::join).hasRootCauseMessage("The gateway closed the connection with the status 1000.");
+        final WebSocketTransport.Answers withEmpty = new WebSocketTransport.Answers();
+        final CompletableFuture<JsonNode> second = withEmpty.expect();
+        withEmpty.onClose(null, 1000, "");
+        assertThatThrownBy(second::join).hasRootCauseMessage("The gateway closed the connection with the status 1000.");
+    }
 }

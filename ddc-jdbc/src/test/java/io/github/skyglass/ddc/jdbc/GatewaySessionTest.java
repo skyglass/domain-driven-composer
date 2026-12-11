@@ -249,4 +249,27 @@ class GatewaySessionTest {
             return transports.get(index);
         };
     }
+
+    @Test
+    void reportsEveryFullInstanceWhenNoneTakesTheLogin() {
+        final ScriptedTransport first = new ScriptedTransport().error("53300", "E-GW-41: gw-1 is full");
+        final ScriptedTransport second = new ScriptedTransport().error("53300", "E-GW-41: gw-2 is full");
+        assertThatThrownBy(() -> GatewaySession.logIn(settings(TWO_HOSTS, login("bank-app", "s")),
+                hosts(Map.of("gw-1", List.of(first), "gw-2", List.of(second))))).hasMessage("E-GW-41: gw-1 is full")
+                .satisfies(failure -> assertThat(failure.getSuppressed()).extracting(Throwable::getMessage)
+                        .containsExactly("E-GW-41: gw-2 is full"));
+    }
+
+    @Test
+    void passesOnARefusalOfAFreshTokenFromTheSupplier() throws SQLException {
+        final Properties properties = new Properties();
+        properties.setProperty("user", "bank_app");
+        properties.put("ddc.tokenSupplier", (Supplier<String>) () -> "fresh");
+        final ScriptedTransport first = new ScriptedTransport().loggedIn();
+        final ScriptedTransport again = new ScriptedTransport().error("28000", "E-GW-34: refused");
+        final GatewaySession session = GatewaySession.logIn(settings("jdbc:ddc://gw/bank?login=token", properties),
+                hosts(Map.of("gw", List.of(first, again))));
+        first.close();
+        assertThatThrownBy(() -> session.answer(execute())).hasMessage("E-GW-34: refused");
+    }
 }

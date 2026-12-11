@@ -272,4 +272,26 @@ class DdcPreparedStatementTest {
                 .containsExactly("login", "createPreparedStatement", "executePreparedStatement");
         assertThat(again.last().path("statementHandle").asInt()).isEqualTo(4);
     }
+
+    @Test
+    void runsALargeUpdateAndTakesAnObjectWithItsTypeAndScale() throws SQLException {
+        this.gateway.ok(PREPARED).ok(UPDATED);
+        final PreparedStatement statement = this.connection.prepareStatement(
+                "UPDATE account_state SET balance = ? WHERE account_id = 'A-1'");
+        statement.setObject(1, new BigDecimal("250.00"), java.sql.Types.NUMERIC, 2);
+        assertThat(statement.executeLargeUpdate()).isEqualTo(1);
+        assertThat(values().get(0).asString()).isEqualTo("250.00");
+    }
+
+    @Test
+    void sendsNullDatesAndTimesAndRefusesALargeUpdateThatReturnsRows() throws SQLException {
+        this.gateway.ok(PREPARED).ok("{\"resultType\":\"resultSet\",\"resultSet\":{\"resultSetHandle\":0,"
+                + "\"hasMore\":false,\"columns\":[],\"rows\":[]}}");
+        final PreparedStatement statement = this.connection.prepareStatement("SELECT ?, ?, ?");
+        statement.setDate(1, null);
+        statement.setTime(2, null);
+        statement.setTimestamp(3, null);
+        assertThatThrownBy(statement::executeLargeUpdate).isInstanceOf(SQLException.class);
+        assertThat(values()).allSatisfy(value -> assertThat(value.isNull()).isTrue()).hasSize(3);
+    }
 }
