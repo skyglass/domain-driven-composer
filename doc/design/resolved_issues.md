@@ -295,6 +295,20 @@ documentation and system-architecture article. Not read, because their hosts ref
 * Not pursued: persisting within seconds as small files (the hot window keeps running processes on PostgreSQL), and
   deduplicating at query time (the unique key on stream and version refuses duplicates when they are written).
 
+## Decided: the gap review of `log-in-with-ddc-jdbc-through-traefik-and-keycloak-and-reconnect` (2026-12-11)
+
+The maintainer confirmed all five findings of the gap review of issue 013.1.2 (GH-43), which owns each of them:
+
+* G1: failover is OS-1 and this issue's; its scenario loses `@pending` here.
+* G2: behind Traefik the driver reconnects to the same address, and Traefik sends it to another instance (ADR-133);
+  a URL with several hosts tries the next one.
+* G3: the driver reconnects only between statements and outside a transaction; a statement in flight is never sent
+  again and fails with `08006` (ADR-195, proposed).
+* G4: a token supplier gives a fresh token at the reconnect; a fixed access token's expiry is an error that names a
+  token supplier or a client-secret login.
+* G5: refused logins through Traefik (wrong password, expired token, disabled client, no `ddc-database` scope), and a
+  disabled client's open session ends, after the reference project's slice of its driver.
+
 ## Synchronized: the reference project's work of 2026-12-09 and 2026-12-10
 
 The reference project completed one write path for every channel, refusals at intake of what cannot be replicated,

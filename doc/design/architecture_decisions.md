@@ -2280,7 +2280,25 @@ Status: draft
 Covers:
 - `constr~database-neutral-core~1`
 
-Needs: impl, utest, itest
+Needs: dsn, impl, utest, itest
+
+#### ADR-195: The JDBC driver reconnects only between statements
+`dsn~jdbc-driver-reconnects-only-between-statements~1`
+
+After its connection drops, or after the gateway ends its session (an instance that drains, `E-GW-42`; one that is
+full, `E-GW-41`; an expired token), `ddc-jdbc` connects again only before it sends the next statement, and only outside
+a transaction: to the next host of its URL, or to the same address when Traefik stands in front of the instances
+(ADR-133). A statement already sent when the connection dropped is never sent again, because the database may have
+applied it (every effect happens once, ADR-115 to ADR-118): it fails with SQLSTATE `08006` and a mitigation to check its
+effect and retry; a transaction in progress fails, and the application retries it. A token login reconnects with a
+fresh token from its token supplier; a fixed access token cannot be renewed, and its expiry is reported with a
+mitigation to use a token supplier or a client-secret login, whose tokens the gateway renews (ADR-61) (maintainer,
+2026-12-11, gap review of `log-in-with-ddc-jdbc-through-traefik-and-keycloak-and-reconnect`).
+
+Status: proposed
+
+Covers:
+- `dsn~jdbc-driver-over-the-gateway-protocol~1`
 
 #### ADR-154: An exclusive replicable virtual schema has its own transaction log, written only through the gateway
 `dsn~exclusive-replicable-virtual-schemas~1`
