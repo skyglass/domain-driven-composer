@@ -318,6 +318,36 @@ Then, while implementing (maintainer, 2026-12-11, "confirm your suggestions"):
   the driver does not retry the same address. The second instance of the test runs in a JVM of its own
   (`GatewayProcess`, moved out of the benchmark's process).
 
+## Reviewed: the patterns of a dedicated event store (2026-12-11)
+
+The maintainer asked to study a dedicated event store's patterns (EventStoreDB, now KurrentDB) and adopt the useful
+ones (maintainer, 2026-12-11: "confirm all"). Adopted, each with its owner:
+
+* E1: every event has an `event_id`, the key of ADR-117's processed marks; ADR-70 and the dialect's event table gain
+  it in `save-and-load-an-aggregate-with-a-generated-repository`, which implements it (ADR-70 is draft).
+* E2: four expected-version modes, an exact version, `NO_STREAM`, `STREAM_EXISTS`, and `ANY` (ADR-69), in
+  `save-and-load-an-aggregate-with-a-generated-repository` and `publish-domain-schemas-and-translate-event-sourcing-messages`.
+* E3: a terminal event ends a stream, which then refuses every append, without deleting anything (ADR-198, proposed),
+  in the same two issues.
+* E4: one position sequence per schema across its event tables, read merged (ADR-104), and E5: a processor's position
+  moves up to the visibility horizon even when nothing matched (ADR-87), in `replay-events-into-event-handlers`.
+* E6: correlation and causation IDs in every event's metadata, indexed (ADR-90), in `record-the-source-of-every-event`.
+* E7: `RetryDeadLetters(group, upTo)` retries parked dead letters in bulk, in stream order (ADR-116), in
+  `retry-failed-events-and-route-them-to-dead-letter-channels`.
+* E8: snapshots off by default, a short stream first (ADR-110), in `snapshot-long-streams`.
+* The idea of replaying the application's code, not only its data, became
+  `replay-the-applications-code-against-its-recorded-histories` (OS-2).
+
+Already covered: optimistic concurrency, idempotent appends (ADR-117, ADR-159), category and event-type streams as
+tables and typed views (ADR-70, ADR-109), consumer groups with segments that keep each stream's order (ADR-87,
+ADR-103), dead letters (ADR-115, ADR-116), atomic appends across streams (ADR-105), connectors as outbox channels
+(ADR-78), archiving to object storage (ADR-179), and leader-follower clustering with majority writes (ADR-196, ADR-197).
+
+Not adopted: retention by age or count and scavenging of aggregate streams, which delete the source of truth (ADR-76),
+while personal data is forgotten by its keys (ADR-131); link events, which views and indexes replace without the extra
+writes; projections that run on the leader only; consumer strategies that give up a stream's order; gossip
+membership, which Raft settles; and access rules in the store's metadata, because the database authorizes (ADR-145).
+
 ## Decided: Raft coordinates the gateway's instances (2026-12-11)
 
 The maintainer asked to adopt the reference project's planned and established use of Raft, so that the gateway scales

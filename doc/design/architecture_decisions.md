@@ -855,7 +855,7 @@ Covers:
 #### ADR-69: A save answers with the stream's new version and the recorded time
 `dsn~save-answer~1`
 
-A generated repository's `save` returns the new version, the global position of the last event, and the recorded time; a conflict is a `ConcurrencyConflictException` with both versions.
+A generated repository's `save` returns the new version, the global position of the last event, and the recorded time; a conflict is a `ConcurrencyConflictException` with both versions. The expected version is one of four: an exact version, `NO_STREAM` (the stream must not exist yet), `STREAM_EXISTS` (it must exist, at any version), or `ANY` (no check); the gateway's event-sourcing messages take the same four (maintainer, 2026-12-11, E2).
 
 Status: proposed
 
@@ -1019,7 +1019,7 @@ Covers:
 #### ADR-87: Event processors split their work into segments claimed in the database
 `dsn~segmented-event-processors~1`
 
-An event processor divides streams into segments by a hash of the stream identity; each application instance claims segments with an expiring claim in the database and processes them in parallel, in global order within a stream, so adding instances adds throughput.
+An event processor divides streams into segments by a hash of the stream identity; each application instance claims segments with an expiring claim in the database and processes them in parallel, in global order within a stream, so adding instances adds throughput. A segment's stored position moves up to the visibility horizon (ADR-104) also when no event in between matched its handlers, so a restart never rescans events it filtered out (maintainer, 2026-12-11, E5).
 
 Status: proposed
 
@@ -1049,7 +1049,7 @@ Covers:
 #### ADR-90: Every event names its record source
 `dsn~event-record-source~1`
 
-The event metadata holds the client (the token's client or the role), the login role (`session_user`), and the path (`repository` or `message`); the repository and the gateway's message translation fill it, never the client's payload.
+The event metadata holds the client (the token's client or the role), the login role (`session_user`), and the path (`repository` or `message`); the repository and the gateway's message translation fill it, never the client's payload. It also holds the correlation ID (the business operation the event belongs to, carried unchanged from command to event to the next command) and the causation ID (the command or event that caused it); every generated save, `CommandGateway` command, and process-manager step fills both, and both are indexed, so one query returns every event of one operation across aggregates (maintainer, 2026-12-11, E6).
 
 Status: proposed
 
@@ -1129,7 +1129,7 @@ Covers:
 #### ADR-104: Writers take no table or global lock; readers use a visibility horizon
 `dsn~no-table-locks-visibility-horizon~1`
 
-A save inserts into the event table under the primary key `(hash_key, version)` and upserts its state row: only row locks of its own stream, and the expected version refuses a concurrent save of the same stream. Global order for processors comes from a position assigned at insert plus the transaction ID (`pg_current_xact_id()` in the PostgreSQL plugin); a processor reads only positions of transactions older than the visibility horizon (`pg_snapshot_xmin(pg_current_snapshot())`), so a late commit is never skipped and no writer is serialized by a table lock or an advisory lock on the table. The dialect supplies the horizon (`SqlDialect.visibilityHorizon`).
+A save inserts into the event table under the primary key `(hash_key, version)` and upserts its state row: only row locks of its own stream, and the expected version refuses a concurrent save of the same stream. Global order for processors comes from one position sequence per schema, shared by all its event tables and assigned at insert, plus the transaction ID, so a processor reads several aggregate types merged in one order (maintainer, 2026-12-11, E4); the order is that position (`pg_current_xact_id()` in the PostgreSQL plugin); a processor reads only positions of transactions older than the visibility horizon (`pg_snapshot_xmin(pg_current_snapshot())`), so a late commit is never skipped and no writer is serialized by a table lock or an advisory lock on the table. The dialect supplies the horizon (`SqlDialect.visibilityHorizon`).
 
 Status: proposed
 
@@ -1179,7 +1179,7 @@ Covers:
 #### ADR-110: Snapshots are configured per aggregate, derived, and used by every replay
 `dsn~configurable-derived-snapshots~1`
 
-`@Aggregate(snapshotEvery = 100)` and `@SnapshotRevision("1")`, overridden by `ddc.snapshots.<aggregate>.every-events`, `.at-points` (for example `daily`, aligned with point-in-time tables), and `.mode` (`inline` in the save's transaction, or `background` by a consumer group, the default). `<aggregate>_snapshot(hash_key, version, recorded_at, revision, state)` is derived. The glossary calls it a **state
+Snapshots are off by default, a last resort for a stream that cannot be kept short (maintainer, 2026-12-11, E8); `@Aggregate(snapshotEvery = 100)` and `@SnapshotRevision("1")` turn them on, overridden by `ddc.snapshots.<aggregate>.every-events`, `.at-points` (for example `daily`, aligned with point-in-time tables), and `.mode` (`inline` in the save's transaction, or `background` by a consumer group, the default). `<aggregate>_snapshot(hash_key, version, recorded_at, revision, state)` is derived. The glossary calls it a **state
 checkpoint**, set apart from Iceberg's table snapshots; the IDs and slugs that say "snapshot" stay stable. Background
 checkpoints are written by the gateway instance that owns the aggregate's partition (ADR-138), not by a central job, so
 they scale with the partitions; each records the event position (and, on Iceberg, the table snapshot) it covers, is
@@ -1682,7 +1682,7 @@ Covers:
 #### ADR-116: Decisions on dead letters are repeatable, idempotent commands
 `dsn~repeatable-dead-letter-decisions~1`
 
-`RetryDeadLetter`, `SkipDeadLetter(reason)`, and `RouteDeadLetter(handler)` carry a decision ID and the deciding person or rule; the dead letter applies a decision ID once and may receive any number of decisions over its life (a retry that fails returns it to parked with the new attempts). Rules can decide automatically (`ddc.consumer-groups.<group>.dead-letter.auto-retry-after`).
+`RetryDeadLetter`, `SkipDeadLetter(reason)`, `RouteDeadLetter(handler)`, and `RetryDeadLetters(group, upTo)`, which retries a group's parked dead letters up to a time in stream order, one decision per dead letter (maintainer, 2026-12-11, E7), carry a decision ID and the deciding person or rule; the dead letter applies a decision ID once and may receive any number of decisions over its life (a retry that fails returns it to parked with the new attempts). Rules can decide automatically (`ddc.consumer-groups.<group>.dead-letter.auto-retry-after`).
 
 Status: proposed
 
@@ -2351,6 +2351,23 @@ Status: proposed
 
 Covers:
 - `constr~horizontal-scalability~1`
+
+#### ADR-198: An aggregate ends with a terminal event, and its stream then refuses every append
+`dsn~ended-streams-refuse-appends~1`
+
+An aggregate's lifecycle can end with a terminal event that its model declares (`@TerminalEvent`, such as
+`AccountClosed`); the save that appends it marks the stream ended in `<aggregate>_stream`, and every later save or
+event-sourcing message to that stream is refused with an error code and a mitigation, whatever its expected version.
+Nothing is deleted: the events stay, the stream can be read and replayed as of any time, and a correction (ADR-74) can
+still rewind the terminal event (maintainer, 2026-12-11, E3, after the event stores' tombstones).
+
+Considered and rejected: deleting a stream or truncating it, which removes the source of truth (ADR-76); a flag in the
+state row only, which a concurrent save could pass.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
 
 #### ADR-154: An exclusive replicable virtual schema has its own transaction log, written only through the gateway
 `dsn~exclusive-replicable-virtual-schemas~1`

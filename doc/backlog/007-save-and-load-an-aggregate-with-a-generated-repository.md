@@ -14,6 +14,10 @@ Generate a domain repository per aggregate that saves new events, the state, and
 * A hand-written runtime `EventSourcedRepository<A, ID>` in `ddc-client` holds the JDBC, the JSON of payloads (Jackson), and the transaction; the generated `<Aggregate>Repository(DataSource)` extends it and supplies only the dialect's statements, the payload mapping of its events, and its event-sourcing handlers, so no generated repository repeats that code (ADR-2; a new ADR, proposed, then `draft` with this issue) (G3).
 * A save closes the state's validity period and opens the next one, inserts its events, outbox rows, and idempotency key, in one transaction (ADR-43, ADR-71).
 * `save` returns `SaveResult(version, globalPosition, recordedAt)` (ADR-69); a conflict throws `ConcurrencyConflictException` with both versions; a known idempotency key returns the stored result.
+* The expected version is an `ExpectedVersion`: an exact version, `NO_STREAM`, `STREAM_EXISTS`, or `ANY` (ADR-69, E2).
+* Every event gets an `event_id` (a UUID derived from the save's idempotency key and the event's index), the key of
+  the processed marks of ADR-117; ADR-70 and the dialect's event table gain the column together (E1).
+* A declared terminal event ends the stream, and every later save to it is refused (ADR-198, E3).
 * `load(id)` reads the stream in version order and replays it into a new root through its event-sourcing handlers; absent when there are no events.
 * `AggregateTransactionIT` joins the smoke set of `scripts/affected-tests.py`.
 
@@ -37,6 +41,9 @@ the bank's own login (moved here from `pass-postgresql-statements-through-with-t
   its retry with the same key takes effect once (G4; a failed transfer between two accounts moves to
   `coordinate-aggregates-with-process-managers-that-are-safe-to-replay`).
 * `AggregateTransactionIT` passes directly against PostgreSQL and through the gateway (G1, maintainer, 2026-12-09).
+* Two concurrent "open account" commands with `NO_STREAM`: one opens the account, the other is refused (E2).
+* A deposit into a closed Rewind Bank account is refused with an error code and a mitigation (ADR-198, E3).
+* Every stored event has its `event_id`, and a resent save stores no event twice (E1).
 * The demo slice works at its test level, and its scenarios are no longer `@pending`.
 
 ## Tasks
@@ -45,7 +52,8 @@ the bank's own login (moved here from `pass-postgresql-statements-through-with-t
       generator; write the ADR of the runtime repository.
 - [ ] Add `FeeCharged` to Rewind Bank's `Withdraw` (model and event storming).
 - [ ] Write `AggregateTransactionIT` (smoke set).
-- [ ] Promote ADR-43, ADR-69, ADR-71 to `draft`.
+- [ ] Add `event_id` to ADR-70 and the dialect's event table, the expected-version modes, and the terminal event.
+- [ ] Promote ADR-43, ADR-69, ADR-71, ADR-198 to `draft`.
 - [ ] Add `AggregateTransactionIT` to the smoke set.
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
@@ -57,6 +65,7 @@ the bank's own login (moved here from `pass-postgresql-statements-through-with-t
 * dsn~save-answer~1
 * dsn~state-in-the-events-transaction~1
 * dsn~generated-repositories-extend-a-runtime-repository~1
+* dsn~ended-streams-refuse-appends~1
 
 
 ## Planning Audit
