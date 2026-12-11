@@ -2280,7 +2280,77 @@ Status: draft
 Covers:
 - `constr~database-neutral-core~1`
 
+Needs: dsn, impl, utest, itest
+
+#### ADR-195: The JDBC driver reconnects only between statements
+`dsn~jdbc-driver-reconnects-only-between-statements~1`
+
+After its connection drops, or after the gateway ends its session (an instance that drains, `E-GW-42`; one that is
+full, `E-GW-41`; an expired token), `ddc-jdbc` connects again only before it sends the next statement, and only outside
+a transaction: to the next host of its URL, or to the same address when Traefik stands in front of the instances
+(ADR-133). A statement already sent when the connection dropped is never sent again, because the database may have
+applied it (every effect happens once, ADR-115 to ADR-118): it fails with SQLSTATE `08006` and a mitigation to check its
+effect and retry; a transaction in progress fails, and the application retries it. A token login reconnects with a
+fresh token from its token supplier; a fixed access token cannot be renewed, and its expiry is reported with a
+mitigation to use a token supplier or a client-secret login, whose tokens the gateway renews (ADR-61) (maintainer,
+2026-12-11, gap review of `log-in-with-ddc-jdbc-through-traefik-and-keycloak-and-reconnect`).
+
+Status: draft
+
+Covers:
+- `dsn~jdbc-driver-over-the-gateway-protocol~1`
+
 Needs: impl, utest, itest
+
+#### ADR-196: The gateway's instances coordinate through embedded Raft groups: leadership, order, and references
+`dsn~raft-groups-coordinate-the-gateway~1`
+
+The gateway's instances agree on leadership and order through Raft (Apache Ratis, embedded in each instance), never
+through a lock, a lease row, or an external coordinator (maintainer, 2026-12-11: "gateway itself must be scalable and
+have leader-follower election as in raft"):
+
+* **What Raft holds.** Leadership, the order of entries, and references: a Raft entry carries a small header (position,
+  idempotency key, object key, checksum), and the data stays in object storage (ADR-155, ADR-156). Raft never holds the
+  gateway's configuration either, which stays in event-sourced aggregates (ADR-77).
+* **One group over every instance, from OS-1 on.** Every instance of an installation is a peer of the same Raft group;
+  the group elects one leader, the others forward to it. The demo and the multi-instance tests run three peers; one
+  peer is for a single-instance development setup only.
+* **Leader-only jobs run on Raft leadership.** A job that must run once in the installation runs only on the leader;
+  its heartbeat is a committed entry, and a job that stops making progress hands the leadership to another peer.
+* **Acknowledged means committed by a majority.** An entry is acknowledged after a majority of the peers stored it, so a
+  lost minority loses nothing acknowledged. An instance is ready only when it knows its group's leader; a peer that was
+  lost rejoins as a listener and catches up before it votes again.
+* **Partition groups come in OS-2** (ADR-197); until then the one group orders every partition.
+
+Considered and rejected: a PostgreSQL advisory lock or a lease row in the configuration database (ADR-63), which tie
+coordination to one database and do not order a log; an external coordinator (ZooKeeper, etcd, Kubernetes leader
+election), another system to operate; Raft entries that carry the data, which make every write pass through every peer.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+#### ADR-197: Partitions are grouped into Raft partition groups whose leaders are spread over the instances
+`dsn~raft-partition-groups~1`
+
+From OS-2 on, the 64 partitions of ADR-138 are grouped four to a **partition group**, so 16 Raft groups (ADR-196):
+
+* The leader of a partition group orders and applies the transactions of its partitions; any instance forwards a
+  transaction to that leader, and `ddc-jdbc` sends its writes there directly when it knows the leader.
+* Leaders are balanced over the instances: adding an instance moves leaders to it.
+* A partition group moves between instances by a Raft membership change, never by re-hashing, so a partition keeps its
+  order across the move.
+* Every partition group keeps three peers, or five, with acknowledgement by a majority (ADR-196).
+
+Considered and rejected: one Raft group for all partitions, whose single leader limits throughput; one Raft group per
+partition, 64 groups whose heartbeats and logs cost more than they spread; re-hashing partitions onto instances, which
+breaks the order of a partition while it moves.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
 
 #### ADR-154: An exclusive replicable virtual schema has its own transaction log, written only through the gateway
 `dsn~exclusive-replicable-virtual-schemas~1`
@@ -2326,8 +2396,7 @@ way as the reference path): write an object with a conditional create (`If-None-
   and the same S3 implementation against Amazon S3 in the AWS demo.
 * **One contract test** runs the same cases, the conditional create and a lost race included, against all three.
 * Iceberg's file access (`FileIO`) goes through this port, so the Iceberg provider runs on all three places unchanged.
-* Order and leadership stay with the partitions and their owners (ADR-138); a consensus log such as Raft is added only
-  if a later design needs it, and then only for references, never for the data.
+* Order and leadership come from the gateway's Raft groups (ADR-196), which hold only references, never the data.
 
 Considered alternatives: MinIO, under AGPLv3, with its community edition in maintenance mode without official images
 since October 2025; a store only in containers, which makes every simple test start a container.
@@ -2346,8 +2415,8 @@ gateway's `replication` module, on the storage port of ADR-155 (maintainer, 2026
 
 * **Proprietary format, the first:** each batch of entries is a new, immutable object written with a conditional create
   (`If-None-Match: *`) at the key of its first position, so two writers can never both claim a position; the object holds
-  the entries, their position range, and their chained checksums. Order and leadership stay with the partitions and their
-  owners (ADR-138).
+  the entries, their position range, and their chained checksums. The leader of the Raft group orders the batches, and
+  its Raft entry holds only the batch's object key and checksum (ADR-196).
 * **Apache Iceberg, the cold tier of every log (maintainer, 2026-12-09: "include Iceberg as S3-compatible storage, with
   seaweedfs locally"):** the entries are rows of an append-only Iceberg table in object storage (SeaweedFS locally and in
   tests, S3 on AWS), readable by any Iceberg reader. Its catalog is Iceberg's own JDBC catalog in the gateway's
@@ -2393,9 +2462,11 @@ Covers:
 #### ADR-63: One replication leader, elected by a lease in the configuration database
 `dsn~one-replication-leader~1`
 
+Superseded on 2026-12-11 by ADR-196: the replication leader is the leader of the Raft group.
+
 Exactly one instance reads the reference and applies to subscribers; the lease is an event-sourced aggregate with an expiry.
 
-Status: proposed
+Status: superseded by ADR-196
 
 Covers:
 - `constr~horizontal-scalability~1`

@@ -189,4 +189,19 @@ class DdcConnectionTest {
         connection.abort(Runnable::run);
         assertThat(connection.isClosed()).isTrue();
     }
+
+    @Test
+    void takesForwardOnlyReadOnlyStatementsInEveryOverloadAndRefusesOthers() throws SQLException {
+        final ScriptedTransport gateway = new ScriptedTransport().loggedIn().ok("{\"statementHandle\":1}")
+                .ok("{\"statementHandle\":2}");
+        final Connection connection = DdcConnection.open(settings("jdbc:ddc://gw/bank", login("teller", "s")), gateway);
+        assertThat(connection.createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY,
+                ResultSet.HOLD_CURSORS_OVER_COMMIT)).isNotNull();
+        assertThat(connection.prepareStatement("SELECT 1", ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY,
+                ResultSet.HOLD_CURSORS_OVER_COMMIT)).isNotNull();
+        assertThatThrownBy(() -> connection.createStatement(ResultSet.TYPE_SCROLL_INSENSITIVE,
+                ResultSet.CONCUR_READ_ONLY)).isInstanceOf(SQLFeatureNotSupportedException.class);
+        assertThatThrownBy(() -> connection.prepareStatement("SELECT 1", ResultSet.TYPE_FORWARD_ONLY,
+                ResultSet.CONCUR_UPDATABLE)).isInstanceOf(SQLFeatureNotSupportedException.class);
+    }
 }

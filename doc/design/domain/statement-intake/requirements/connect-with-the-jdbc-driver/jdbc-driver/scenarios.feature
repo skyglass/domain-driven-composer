@@ -83,11 +83,49 @@ Feature: jdbc-driver
     When it reads nothing for longer than the idle cursor timeout
     Then its database session no longer waits in a transaction, and the next fetch is refused with SQLSTATE "54000"
 
-  @pending
   @id:scn~statement-intake.jdbc-driver-fails-over-to-another-gateway-instance~1
   # Covers: req~connect-with-the-jdbc-driver~1
   # Covers: uc~statement-intake.jdbc-driver~1
+  # Needs: at
   Scenario: Fail over to another gateway instance
     Given "bank-app" is connected through "gw-1" with URL "jdbc:ddc://gw-1,gw-2/bank?provider=postgresql"
-    When "gw-1" stops
-    Then the next connection goes to "gw-2" and a transaction in progress is reported as failed with a mitigation to retry
+    When "gw-1" stops between two statements
+    Then the next statement runs through "gw-2" without an error to "bank-app"
+    And a transaction in progress when "gw-1" stopped is reported as failed with SQLSTATE "08006" and a mitigation to retry it
+
+  @id:scn~statement-intake.jdbc-driver-reconnects-to-the-same-address-when-an-instance-drains~1
+  # Covers: req~connect-with-the-jdbc-driver~1
+  # Covers: uc~statement-intake.jdbc-driver~1
+  # Needs: at
+  Scenario: Reconnect to the same address when an instance drains
+    Given "bank-app" is connected with URL "jdbc:ddc://gateway/bank?provider=postgresql", one address in front of the instances
+    When its instance drains between two statements
+    Then the driver connects to "gateway" again, and the next statement runs without an error to "bank-app"
+
+  @id:scn~statement-intake.jdbc-driver-never-sends-a-statement-again-after-its-connection-dropped~1
+  # Covers: req~connect-with-the-jdbc-driver~1
+  # Covers: uc~statement-intake.jdbc-driver~1
+  # Needs: at
+  Scenario: Never send a statement again after its connection dropped
+    Given "bank-app" has sent an insert of a transfer in autocommit through the driver
+    When the connection drops before the answer arrives
+    Then the insert fails with SQLSTATE "08006" and a mitigation to check whether the transfer was booked before retrying
+    And the driver has not sent the insert again, and the next statement runs on a new connection
+
+  @id:scn~statement-intake.jdbc-driver-reconnects-with-a-fresh-token-from-its-supplier~1
+  # Covers: req~connect-with-the-jdbc-driver~1
+  # Covers: uc~statement-intake.jdbc-driver~1
+  # Needs: at
+  Scenario: Reconnect with a fresh token from the token supplier
+    Given "bank-app" logs in with a token supplier, and its first token expires in 5 seconds
+    When the gateway ends the session because the token expired
+    Then the next statement runs on a new session with a fresh token from the supplier, without an error to "bank-app"
+
+  @id:scn~statement-intake.jdbc-driver-reports-that-a-fixed-token-expired~1
+  # Covers: req~connect-with-the-jdbc-driver~1
+  # Covers: uc~statement-intake.jdbc-driver~1
+  # Needs: at
+  Scenario: Report that a fixed token expired
+    Given "bank-app" logs in with a fixed access token that expires in 5 seconds
+    When the gateway ends the session because the token expired
+    Then the next statement fails with an error code whose mitigation names a token supplier or a client-secret login

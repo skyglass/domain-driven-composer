@@ -252,4 +252,46 @@ class DdcPreparedStatementTest {
     private interface ThrowingRunnable {
         void run() throws SQLException;
     }
+
+    // [utest -> dsn~jdbc-driver-reconnects-only-between-statements~1]
+    @Test
+    void preparesAgainOnANewConnectionAndRefusesTheOldResult() throws SQLException {
+        final ScriptedTransport first = new ScriptedTransport().loggedIn().ok(PREPARED).ok("{\"resultType\":"
+                + "\"resultSet\",\"resultSet\":{\"resultSetHandle\":7,\"hasMore\":true,\"columns\":[{\"name\":"
+                + "\"n\",\"dataType\":{\"type\":\"integer\"}}],\"rows\":[[1]]}}");
+        final ScriptedTransport again = new ScriptedTransport().loggedIn().ok("{\"statementHandle\":4}").ok(UPDATED);
+        final java.util.Iterator<ScriptedTransport> connections = java.util.List.of(first, again).iterator();
+        final DdcConnection reconnecting = DdcConnection.open(settings("jdbc:ddc://gw/bank", login("teller", "s")),
+                address -> connections.next());
+        final PreparedStatement statement = reconnecting.prepareStatement("SELECT 1");
+        final java.sql.ResultSet old = statement.executeQuery();
+        assertThat(old.next()).isTrue();
+        first.close();
+        assertThat(statement.executeUpdate()).isEqualTo(1);
+        assertThat(again.sent()).extracting(command -> command.path("command").asString())
+                .containsExactly("login", "createPreparedStatement", "executePreparedStatement");
+        assertThat(again.last().path("statementHandle").asInt()).isEqualTo(4);
+    }
+
+    @Test
+    void runsALargeUpdateAndTakesAnObjectWithItsTypeAndScale() throws SQLException {
+        this.gateway.ok(PREPARED).ok(UPDATED);
+        final PreparedStatement statement = this.connection.prepareStatement(
+                "UPDATE account_state SET balance = ? WHERE account_id = 'A-1'");
+        statement.setObject(1, new BigDecimal("250.00"), java.sql.Types.NUMERIC, 2);
+        assertThat(statement.executeLargeUpdate()).isEqualTo(1);
+        assertThat(values().get(0).asString()).isEqualTo("250.00");
+    }
+
+    @Test
+    void sendsNullDatesAndTimesAndRefusesALargeUpdateThatReturnsRows() throws SQLException {
+        this.gateway.ok(PREPARED).ok("{\"resultType\":\"resultSet\",\"resultSet\":{\"resultSetHandle\":0,"
+                + "\"hasMore\":false,\"columns\":[],\"rows\":[]}}");
+        final PreparedStatement statement = this.connection.prepareStatement("SELECT ?, ?, ?");
+        statement.setDate(1, null);
+        statement.setTime(2, null);
+        statement.setTimestamp(3, null);
+        assertThatThrownBy(statement::executeLargeUpdate).isInstanceOf(SQLException.class);
+        assertThat(values()).allSatisfy(value -> assertThat(value.isNull()).isTrue()).hasSize(3);
+    }
 }

@@ -43,7 +43,7 @@ final class DdcConnection implements UnsupportedConnectionMethods {
      * @throws SQLException when the gateway cannot be reached or the login is refused
      */
     static DdcConnection open(final ConnectionSettings settings) throws SQLException {
-        return open(settings, WebSocketTransport.connect(settings));
+        return open(settings, address -> WebSocketTransport.connect(settings, address));
     }
 
     /**
@@ -53,13 +53,19 @@ final class DdcConnection implements UnsupportedConnectionMethods {
      * @throws SQLException when the login or a setting is refused
      */
     static DdcConnection open(final ConnectionSettings settings, final Transport transport) throws SQLException {
-        final GatewaySession session;
-        try {
-            session = GatewaySession.logIn(transport, settings);
-        } catch (final SQLException exception) {
-            transport.close();
-            throw exception;
-        }
+        return open(settings, address -> transport);
+    }
+
+    /**
+     * @param settings the connection settings
+     * @param opener   opens a connection to one of the URL's hosts, the first that can be reached, and again after a
+     *                 drop
+     * @return the logged-in connection, with the URL's schema and read-only setting
+     * @throws SQLException when no host can be reached, or the login or a setting is refused
+     */
+    static DdcConnection open(final ConnectionSettings settings, final GatewaySession.Opener opener)
+            throws SQLException {
+        final GatewaySession session = GatewaySession.logIn(settings, opener);
         final DdcConnection connection = new DdcConnection(settings, session);
         final ObjectNode attributes = Json.MAPPER.createObjectNode();
         settings.currentSchema().ifPresent(schema -> attributes.put(CURRENT_SCHEMA, schema));
@@ -87,9 +93,7 @@ final class DdcConnection implements UnsupportedConnectionMethods {
     }
 
     private JsonNode setAttributes(final ObjectNode attributes) throws SQLException {
-        final ObjectNode command = Json.command("setAttributes");
-        command.set(ATTRIBUTES, attributes);
-        return this.session.answer(command).path(ATTRIBUTES);
+        return this.session.setAttributes(attributes);
     }
 
     void open() throws SQLException {

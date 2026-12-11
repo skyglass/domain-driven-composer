@@ -39,6 +39,7 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
     private static final String HAS_MORE = "hasMore";
     private final Statement statement;
     private final GatewaySession session;
+    private final int generation;
     private final List<Column> columns = new ArrayList<>();
     private final long maxRows;
     private long handle;
@@ -62,6 +63,7 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
             final int fetchSize, final long maxRows) {
         this.statement = statement;
         this.session = session;
+        this.generation = session == null ? GatewaySession.ANY_GENERATION : session.generation();
         resultSet.path("columns").forEach(column -> this.columns.add(Column.of(column)));
         this.handle = resultSet.path(RESULT_SET_HANDLE).asLong(0);
         this.more = resultSet.path(HAS_MORE).asBoolean(false) && this.handle != 0;
@@ -118,7 +120,7 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
 
     private void fetch() throws SQLException {
         final JsonNode chunk = this.session.answer(Json.command("fetch").put(RESULT_SET_HANDLE, this.handle)
-                .put("numRows", Math.max(1, this.fetchSize))).path("resultSet");
+                .put("numRows", Math.max(1, this.fetchSize)), this.generation, null, null).path("resultSet");
         this.rows = chunk.path("rows");
         this.more = chunk.path(HAS_MORE).asBoolean(false);
         this.handle = this.more ? chunk.path(RESULT_SET_HANDLE).asLong(this.handle) : 0;
@@ -126,7 +128,8 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
     }
 
     private void release() throws SQLException {
-        if (this.more && this.handle != 0 && this.session != null && this.session.isOpen()) {
+        if (this.more && this.handle != 0 && this.session != null && this.session.isOpen()
+                && this.session.generation() == this.generation) {
             this.session.answer(Json.command("closeResultSet").put(RESULT_SET_HANDLE, this.handle));
         }
         this.more = false;

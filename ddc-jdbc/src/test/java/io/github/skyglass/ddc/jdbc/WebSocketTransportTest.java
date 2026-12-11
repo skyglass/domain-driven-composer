@@ -88,8 +88,9 @@ class WebSocketTransportTest {
                 TlsWebSocketServer.send(session, "{\"status\":\"ok\",\"responseData\":{\"n\":2}}");
             }
         })) {
-            final WebSocketTransport transport = WebSocketTransport.connect(ConnectionSettings.parse(
-                    "jdbc:ddc://localhost:" + gateway.port() + "/bank?sslrootcert=" + gateway.rootCert(), login()));
+            final ConnectionSettings settings = ConnectionSettings.parse("jdbc:ddc://localhost:" + gateway.port()
+                    + "/bank?sslrootcert=" + gateway.rootCert(), login());
+            final WebSocketTransport transport = WebSocketTransport.connect(settings, settings.first());
             final CompletableFuture<JsonNode> first = transport.send(Json.command("getAttributes"));
             final CompletableFuture<JsonNode> second = transport.send(Json.command("getAttributes"));
             assertThat(first.get(5, TimeUnit.SECONDS).path("responseData").path("n").asInt()).isEqualTo(1);
@@ -98,7 +99,7 @@ class WebSocketTransportTest {
             transport.close();
             assertThat(transport.isOpen()).isFalse();
             assertThatThrownBy(() -> transport.send(Json.command("getAttributes")).get(5, TimeUnit.SECONDS))
-                    .isInstanceOf(ExecutionException.class);
+                    .isInstanceOf(ExecutionException.class).hasCauseInstanceOf(NotSent.class);
         }
     }
 
@@ -114,7 +115,7 @@ class WebSocketTransportTest {
             final Connection connection = DriverManager.getConnection("jdbc:ddc://localhost:" + gateway.port()
                     + "/bank?sslrootcert=" + gateway.rootCert(), login());
             final Statement statement = connection.createStatement();
-            assertThatThrownBy(() -> statement.execute("SELECT 1")).hasMessageStartingWith("E-JDBC-5")
+            assertThatThrownBy(() -> statement.execute("SELECT 1")).hasMessageStartingWith("E-JDBC-29")
                     .hasMessageContaining("1001").extracting("SQLState").isEqualTo("08006");
             assertThat(connection.isValid(1)).isFalse();
             connection.close();
@@ -127,12 +128,28 @@ class WebSocketTransportTest {
             TlsWebSocketServer.send(session, LOGGED_IN);
             TlsWebSocketServer.send(session, "{\"event\":\"sessionEnded\",\"exception\":{\"text\":\"shutting down\"}}");
         })) {
-            final WebSocketTransport transport = WebSocketTransport.connect(ConnectionSettings.parse(
-                    "jdbc:ddc://localhost:" + gateway.port() + "/bank?sslrootcert=" + gateway.rootCert(), login()));
+            final ConnectionSettings settings = ConnectionSettings.parse("jdbc:ddc://localhost:" + gateway.port()
+                    + "/bank?sslrootcert=" + gateway.rootCert(), login());
+            final WebSocketTransport transport = WebSocketTransport.connect(settings, settings.first());
             transport.send(Json.command("login")).get(5, TimeUnit.SECONDS);
             org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(5)).until(() -> !transport.isOpen());
             assertThatThrownBy(() -> transport.send(Json.command("getAttributes")).get(5, TimeUnit.SECONDS))
                     .hasRootCauseMessage("shutting down");
+            transport.close();
+        }
+    }
+
+    // [utest -> dsn~jdbc-driver-reconnects-only-between-statements~1]
+    @Test
+    void failsAWaitingCommandWhenTheGatewayEndsTheSessionInsteadOfAnsweringIt() throws Exception {
+        try (TlsWebSocketServer gateway = new TlsWebSocketServer((message, session) -> TlsWebSocketServer.send(
+                session, "{\"status\":\"error\",\"event\":\"sessionEnded\",\"exception\":{\"text\":\"expired\"}}"))) {
+            final ConnectionSettings settings = ConnectionSettings.parse("jdbc:ddc://localhost:" + gateway.port()
+                    + "/bank?sslrootcert=" + gateway.rootCert(), login());
+            final WebSocketTransport transport = WebSocketTransport.connect(settings, settings.first());
+            assertThatThrownBy(() -> transport.send(Json.command("execute")).get(5, TimeUnit.SECONDS))
+                    .isInstanceOf(ExecutionException.class).hasRootCauseMessage("expired");
+            assertThat(transport.isOpen()).isFalse();
             transport.close();
         }
     }
@@ -197,5 +214,89 @@ class WebSocketTransportTest {
                         .extracting("SQLState").isEqualTo("57014");
             }
         }
+    }
+
+    @Test
+    void failsTheWaitingCommandsOnAMalformedAnswerAnErrorAndAClose() {
+        final WebSocketTransport.Answers malformed = new WebSocketTransport.Answers();
+        final CompletableFuture<JsonNode> first = malformed.expect();
+        malformed.onText(new IdleSocket(), "not json", true);
+        assertThat(first).isCompletedExceptionally();
+        final WebSocketTransport.Answers failed = new WebSocketTransport.Answers();
+        final CompletableFuture<JsonNode> second = failed.expect();
+        failed.onError(null, new java.io.IOException("reset"));
+        assertThatThrownBy(second::join).hasRootCauseMessage("reset");
+        final WebSocketTransport.Answers closed = new WebSocketTransport.Answers();
+        final CompletableFuture<JsonNode> third = closed.expect();
+        closed.onClose(null, 1001, "draining");
+        assertThatThrownBy(third::join).hasRootCauseMessage("The gateway closed the connection with the status 1001 and "
+                + "the reason draining.");
+        assertThat(closed.expect()).isCompletedExceptionally();
+    }
+
+    /** A socket that only takes the listener's requests for the next message. */
+    private static final class IdleSocket implements java.net.http.WebSocket {
+        @Override
+        public CompletableFuture<java.net.http.WebSocket> sendText(final CharSequence data, final boolean last) {
+            return CompletableFuture.completedFuture(this);
+        }
+
+        @Override
+        public CompletableFuture<java.net.http.WebSocket> sendBinary(final java.nio.ByteBuffer data,
+                final boolean last) {
+            return CompletableFuture.completedFuture(this);
+        }
+
+        @Override
+        public CompletableFuture<java.net.http.WebSocket> sendPing(final java.nio.ByteBuffer message) {
+            return CompletableFuture.completedFuture(this);
+        }
+
+        @Override
+        public CompletableFuture<java.net.http.WebSocket> sendPong(final java.nio.ByteBuffer message) {
+            return CompletableFuture.completedFuture(this);
+        }
+
+        @Override
+        public CompletableFuture<java.net.http.WebSocket> sendClose(final int statusCode, final String reason) {
+            return CompletableFuture.completedFuture(this);
+        }
+
+        @Override
+        public void request(final long n) {
+            // The next message is welcome.
+        }
+
+        @Override
+        public String getSubprotocol() {
+            return "";
+        }
+
+        @Override
+        public boolean isOutputClosed() {
+            return false;
+        }
+
+        @Override
+        public boolean isInputClosed() {
+            return false;
+        }
+
+        @Override
+        public void abort() {
+            // Nothing to end.
+        }
+    }
+
+    @Test
+    void namesNoReasonWhenTheGatewayClosesWithoutOne() {
+        final WebSocketTransport.Answers withNull = new WebSocketTransport.Answers();
+        final CompletableFuture<JsonNode> first = withNull.expect();
+        withNull.onClose(null, 1000, null);
+        assertThatThrownBy(first::join).hasRootCauseMessage("The gateway closed the connection with the status 1000.");
+        final WebSocketTransport.Answers withEmpty = new WebSocketTransport.Answers();
+        final CompletableFuture<JsonNode> second = withEmpty.expect();
+        withEmpty.onClose(null, 1000, "");
+        assertThatThrownBy(second::join).hasRootCauseMessage("The gateway closed the connection with the status 1000.");
     }
 }

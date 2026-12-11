@@ -72,10 +72,13 @@ class DdcStatement implements UnsupportedStatementMethods {
      * @throws SQLException the database's error, such as SQLSTATE {@code 57014} after the timeout
      */
     protected JsonNode timed(final ObjectNode command) throws SQLException {
-        if (this.queryTimeout == 0) {
-            return this.session.answer(command);
-        }
-        return this.session.answer(command, Duration.ofSeconds(this.queryTimeout), this.connection::cancel);
+        return this.session.answer(command, generation(), this.queryTimeout == 0 ? null
+                : Duration.ofSeconds(this.queryTimeout), this.connection::cancel);
+    }
+
+    /** @return the connection the statement's commands are bound to, or {@link GatewaySession#ANY_GENERATION} */
+    protected int generation() {
+        return GatewaySession.ANY_GENERATION;
     }
 
     private boolean keep(final JsonNode result) {

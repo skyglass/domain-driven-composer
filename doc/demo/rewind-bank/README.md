@@ -62,7 +62,7 @@ Rewind Bank shows how an application built with the annotations scales out.
 * **Writes without table locks.** Every save locks only its own stream's rows. A conflict on the same account is
   refused by its expected version and retried. Processors read in commit order up to the visibility horizon instead of
   locking the event table (ADR-104). A save that spans accounts locks in hash-key order (ADR-105).
-* **The gateway.** Sessions run in parallel on one instance in OS-1 and on several from OS-2 (`run-several-gateway-instances-with-one-replication-leader`). Connections are pooled per login, reads go to the replica, and writes go
+* **The gateway.** Sessions run in parallel on three instances in one Raft group in OS-1 (`run-one-raft-group-over-the-gateways-instances`), and on partition groups spread over the instances from OS-2 (`run-several-gateway-instances-with-one-replication-leader`). Connections are pooled per login, reads go to the replica, and writes go
   to the reference (ADR-84 to ADR-86).
 * **The driver.** `bank-app`, `payments-feed`, and CloudBeaver connect with `jdbc:ddc://gw-1:8765/bank`, and from OS-2 with
   `jdbc:ddc://gw-1:8765,gw-2:8765/bank`. The driver speaks the gateway's own protocol over WebSocket, logs in with a token or the client's

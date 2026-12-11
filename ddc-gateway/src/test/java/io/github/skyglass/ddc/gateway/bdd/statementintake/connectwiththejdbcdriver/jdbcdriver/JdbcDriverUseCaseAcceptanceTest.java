@@ -72,6 +72,10 @@ public class JdbcDriverUseCaseAcceptanceTest {
     private SQLException refusal;
     private ResultSet idle;
     private long idleRows;
+    private OwnWebSocketInstance second;
+    private StandInTraefik traefik;
+    private Connection inTransaction;
+    private CompletableFuture<Integer> insert;
 
     JdbcDriverUseCaseAcceptanceTest(final ApplicationContext application) {
         this.application = application;
@@ -82,8 +86,14 @@ public class JdbcDriverUseCaseAcceptanceTest {
         for (final Connection open : this.connections) {
             open.close();
         }
+        if (this.traefik != null) {
+            this.traefik.close();
+        }
         if (this.instance != null) {
             this.instance.close();
+        }
+        if (this.second != null) {
+            this.second.close();
         }
         if (this.created) {
             this.database.drop();
@@ -346,6 +356,190 @@ public class JdbcDriverUseCaseAcceptanceTest {
         assertThat(sessionState()).isEqualTo("idle");
     }
 
+    @Given("{string} is connected through {string} with URL {string}")
+    public void theClientIsConnectedThrough(final String client, final String first, final String url)
+            throws SQLException {
+        assertThat(client).isEqualTo("bank-app");
+        assertThat(first).isEqualTo("gw-1");
+        assertThat(url).startsWith("jdbc:ddc://gw-1,gw-2/bank?");
+        database();
+        instance();
+        this.second = newInstance();
+        this.connection = connect("localhost:" + instance().port() + ",localhost:" + this.second.port(),
+                this.database.login(JdbcDriverDatabase.BANK_APP));
+        assertThat(balances(this.connection, "account_state")).hasSize(3);
+        this.inTransaction = connect("localhost:" + instance().port() + ",localhost:" + this.second.port(),
+                this.database.login(JdbcDriverDatabase.BANK_APP));
+        this.inTransaction.setAutoCommit(false);
+        try (Statement statement = this.inTransaction.createStatement()) {
+            statement.executeUpdate("UPDATE " + JdbcDriverDatabase.TABLE + " SET balance = balance - 10"
+                    + " WHERE account_id = 'A-1'");
+        }
+    }
+
+    // [at -> scn~statement-intake.jdbc-driver-fails-over-to-another-gateway-instance~1]
+    @When("{string} stops between two statements")
+    public void theInstanceStops(final String first) {
+        assertThat(first).isEqualTo("gw-1");
+        this.instance.close();
+        noticed(this.connection);
+        noticed(this.inTransaction);
+    }
+
+    @Then("the next statement runs through {string} without an error to {string}")
+    public void theNextStatementRunsThrough(final String next, final String client) throws SQLException {
+        assertThat(next).isEqualTo("gw-2");
+        assertThat(client).isEqualTo("bank-app");
+        assertThat(balances(this.connection, "account_state")).hasSize(3);
+    }
+
+    @Then("a transaction in progress when {string} stopped is reported as failed with SQLSTATE {string} and a mitigation to retry it")
+    public void aTransactionInProgressIsReportedAsFailed(final String first, final String sqlState)
+            throws SQLException {
+        assertThat(first).isEqualTo("gw-1");
+        final SQLException failed = catchSqlException(() -> balances(this.inTransaction, "account_state"));
+        assertThat(failed.getSQLState()).isEqualTo(sqlState);
+        assertThat(failed.getMessage()).startsWith("E-JDBC-30").contains("Run the transaction again");
+        this.inTransaction.rollback();
+        assertThat(balances(this.inTransaction, "account_state")).contains("A-1=250.00");
+    }
+
+    @Given("{string} is connected with URL {string}, one address in front of the instances")
+    public void theClientIsConnectedBehindOneAddress(final String client, final String url) throws SQLException {
+        assertThat(client).isEqualTo("bank-app");
+        assertThat(url).startsWith("jdbc:ddc://gateway/bank?");
+        database();
+        instance();
+        this.second = newInstance();
+        this.traefik = new StandInTraefik(instance().port());
+        this.connection = connect("localhost:" + this.traefik.port(), this.database.login(JdbcDriverDatabase.BANK_APP));
+        assertThat(balances(this.connection, "account_state")).hasSize(3);
+    }
+
+    // [at -> scn~statement-intake.jdbc-driver-reconnects-to-the-same-address-when-an-instance-drains~1]
+    @When("its instance drains between two statements")
+    public void itsInstanceDrains() {
+        this.traefik.sendTo(this.second.port());
+        this.instance.drain().orTimeout(AT_ONCE.toSeconds(), TimeUnit.SECONDS).join();
+        noticed(this.connection);
+    }
+
+    @Then("the driver connects to {string} again, and the next statement runs without an error to {string}")
+    public void theDriverConnectsAgain(final String address, final String client) throws SQLException {
+        assertThat(address).isEqualTo("gateway");
+        assertThat(client).isEqualTo("bank-app");
+        assertThat(balances(this.connection, "account_state")).hasSize(3);
+        assertThat(this.providers.logins()).hasSize(2);
+    }
+
+    @Given("{string} has sent an insert of a transfer in autocommit through the driver")
+    public void theClientHasSentAnInsert(final String client) throws SQLException {
+        assertThat(client).isEqualTo("bank-app");
+        database();
+        this.traefik = new StandInTraefik(instance().port());
+        this.connection = connect("localhost:" + this.traefik.port(), this.database.login(JdbcDriverDatabase.BANK_APP));
+        final Statement statement = this.connection.createStatement();
+        this.insert = CompletableFuture.supplyAsync(() -> {
+            try {
+                return statement.executeUpdate("INSERT INTO " + JdbcDriverDatabase.TABLE + " SELECT 'T-1', 'Anna',"
+                        + " 10.00, DATE '2026-12-11', false FROM pg_sleep(2)");
+            } catch (final SQLException exception) {
+                throw new CompletionException(exception);
+            }
+        });
+        await().atMost(AT_ONCE).until(() -> this.database.countAsDba("SELECT count(*) FROM pg_stat_activity"
+                + " WHERE usename = '" + JdbcDriverDatabase.BANK_APP + "' AND query LIKE 'INSERT%'") == 1);
+    }
+
+    // [at -> scn~statement-intake.jdbc-driver-never-sends-a-statement-again-after-its-connection-dropped~1]
+    @When("the connection drops before the answer arrives")
+    public void theConnectionDrops() {
+        this.traefik.dropAll();
+    }
+
+    @Then("the insert fails with SQLSTATE {string} and a mitigation to check whether the transfer was booked before retrying")
+    public void theInsertFails(final String sqlState) {
+        final SQLException failed = catchSqlException(() -> {
+            try {
+                this.insert.join();
+            } catch (final CompletionException exception) {
+                throw (SQLException) exception.getCause();
+            }
+        });
+        assertThat(failed.getSQLState()).isEqualTo(sqlState);
+        assertThat(failed.getMessage()).startsWith("E-JDBC-29").contains("Check whether the statement took effect");
+    }
+
+    @Then("the driver has not sent the insert again, and the next statement runs on a new connection")
+    public void theDriverHasNotSentTheInsertAgain() throws SQLException {
+        assertThat(this.providers.logins()).hasSize(1);
+        assertThat(balances(this.connection, "account_state")).hasSizeBetween(3, 4);
+        assertThat(this.providers.logins()).hasSize(2);
+        await().atMost(AT_ONCE).until(() -> this.database.countAsDba("SELECT count(*) FROM pg_stat_activity"
+                + " WHERE usename = '" + JdbcDriverDatabase.BANK_APP + "' AND query LIKE 'INSERT%'") == 0);
+        assertThat(this.database.countAsDba("SELECT count(*) FROM " + JdbcDriverDatabase.TABLE
+                + " WHERE account_id = 'T-1'")).isLessThanOrEqualTo(1);
+    }
+
+    @Given("{string} logs in with a token supplier, and its first token expires in 5 seconds")
+    public void theClientLogsInWithATokenSupplier(final String client) throws SQLException {
+        tokenLogin(client);
+        this.login.put("ddc.tokenSupplier", (java.util.function.Supplier<String>) () -> this.realm.accessToken(client,
+                Set.of(StandInIdentityProvider.DATABASE_SCOPE)));
+        this.connection = connect(this.login);
+    }
+
+    @Given("{string} logs in with a fixed access token that expires in 5 seconds")
+    public void theClientLogsInWithAFixedToken(final String client) throws SQLException {
+        tokenLogin(client);
+        this.login.setProperty("accessToken", this.realm.accessToken(client,
+                Set.of(StandInIdentityProvider.DATABASE_SCOPE)));
+        this.connection = connect(this.login);
+    }
+
+    // [at -> scn~statement-intake.jdbc-driver-reconnects-with-a-fresh-token-from-its-supplier~1]
+    // [at -> scn~statement-intake.jdbc-driver-reports-that-a-fixed-token-expired~1]
+    @When("the gateway ends the session because the token expired")
+    public void theGatewayEndsTheSession() {
+        this.timer.pass(Duration.ofSeconds(6));
+        await().atMost(AT_ONCE).until(() -> this.providers.closed() == 1);
+        noticed(this.connection);
+    }
+
+    /** Waits until the driver saw its connection end, so that the next statement comes after the drop. */
+    private static void noticed(final Connection connection) {
+        await().atMost(AT_ONCE).until(() -> !connection.isValid(1));
+    }
+
+    @Then("the next statement runs on a new session with a fresh token from the supplier, without an error to {string}")
+    public void theNextStatementRunsWithAFreshToken(final String client) throws SQLException {
+        assertThat(client).isEqualTo("bank-app");
+        try (Statement statement = this.connection.createStatement()) {
+            statement.executeUpdate("SET application_name = 'bank-app'");
+        }
+        assertThat(this.providers.logins()).hasSize(2).extracting(opened -> ((LoginCredentials.Token) opened)
+                .token().value()).doesNotHaveDuplicates();
+    }
+
+    @Then("the next statement fails with an error code whose mitigation names a token supplier or a client-secret login")
+    public void theNextStatementFailsWithATokenMitigation() throws SQLException {
+        try (Statement statement = this.connection.createStatement()) {
+            final SQLException failed = catchSqlException(() -> statement.executeUpdate(
+                    "SET application_name = 'bank-app'"));
+            assertThat(failed.getSQLState()).isEqualTo("28000");
+            assertThat(failed.getMessage()).startsWith("E-JDBC-31").contains("ddc.tokenSupplier", "login=client-secret");
+        }
+    }
+
+    private void tokenLogin(final String client) {
+        assertThat(client).isEqualTo("bank-app");
+        this.options = "login=token";
+        standIns();
+        this.realm.issueTokensFor(Duration.ofSeconds(5));
+        this.login = new Properties();
+        this.login.setProperty("user", JdbcDriverDatabase.BANK_APP);
+    }
+
     private String sessionState() {
         return this.database.textAsDba("SELECT state FROM pg_stat_activity WHERE usename = '"
                 + JdbcDriverDatabase.BANK_APP + "'");
@@ -364,7 +558,11 @@ public class JdbcDriverUseCaseAcceptanceTest {
     }
 
     private Connection connect(final Properties properties) throws SQLException {
-        final String url = "jdbc:ddc://localhost:" + instance().port() + "/" + REWIND_BANK + "?sslrootcert="
+        return connect("localhost:" + instance().port(), properties);
+    }
+
+    private Connection connect(final String hosts, final Properties properties) throws SQLException {
+        final String url = "jdbc:ddc://" + hosts + "/" + REWIND_BANK + "?sslrootcert="
                 + TestCertificateAuthority.shared().caCertificate() + (this.options.isEmpty() ? "" : "&"
                         + this.options);
         final Connection opened = DriverManager.getConnection(url, properties);
@@ -375,13 +573,17 @@ public class JdbcDriverUseCaseAcceptanceTest {
     private OwnWebSocketInstance instance() {
         if (this.instance == null) {
             this.providers = new RecordingProviders(this.application.getBean(DatabaseProviderLoader.class));
-            this.instance = new OwnWebSocketInstance(this.application, new ProtocolSessionKeeperUseCase(
-                    new ProtocolSessions(10, Duration.ofSeconds(20)), Clock.systemUTC()),
-                    new OwnWebSocketInstance.Options(Set.of(), 1_048_576, new StandInTokenLogins(
-                            new TokenLoginAdmitterUseCase(this.realm, this.realm, PasswordLogins.POSTGRESQL,
-                                    this.timer, new RecordingLog(new ArrayList<>()))), this.providers));
+            this.instance = newInstance();
         }
         return this.instance;
+    }
+
+    private OwnWebSocketInstance newInstance() {
+        return new OwnWebSocketInstance(this.application, new ProtocolSessionKeeperUseCase(
+                new ProtocolSessions(10, Duration.ofSeconds(20)), Clock.systemUTC()),
+                new OwnWebSocketInstance.Options(Set.of(), 1_048_576, new StandInTokenLogins(
+                        new TokenLoginAdmitterUseCase(this.realm, this.realm, PasswordLogins.POSTGRESQL,
+                                this.timer, new RecordingLog(new ArrayList<>()))), this.providers));
     }
 
     private static List<String> balances(final Connection connection, final String table) throws SQLException {

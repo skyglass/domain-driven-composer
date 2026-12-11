@@ -62,7 +62,8 @@ public final class TraefikTcpEntryPoint implements AutoCloseable {
     public TraefikTcpEntryPoint(final List<EntryPoint> entryPoints, final boolean direct) {
         this.port = entryPoints.getFirst().port();
         if (!direct) {
-            SharedTestDatabase.exposeHostPorts(entryPoints.stream().mapToInt(EntryPoint::connectorPort).toArray());
+            SharedTestDatabase.exposeHostPorts(entryPoints.stream().flatMap(entryPoint -> entryPoint.connectorPorts()
+                    .stream()).mapToInt(Integer::intValue).toArray());
         }
         final String host = direct ? DOCKER_HOST : "host.testcontainers.internal";
         final StringBuilder routes = new StringBuilder("tcp:\n  routers:\n");
@@ -79,8 +80,20 @@ public final class TraefikTcpEntryPoint implements AutoCloseable {
                         %1$s:
                           loadBalancer:
                             servers:
-                              - address: "%3$s:%2$d"
-                    """.formatted(entryPoint.name(), entryPoint.connectorPort(), host));
+                    """.formatted(entryPoint.name()));
+            for (final int connectorPort : entryPoint.connectorPorts()) {
+                services.append("""
+                                  - address: "%s:%d"
+                        """.formatted(host, connectorPort));
+            }
+            if (entryPoint.connectorPorts().size() > 1) {
+                // Takes an instance that stopped or drains out of rotation, as a deployment's health check does (ADR-133).
+                services.append("""
+                                healthCheck:
+                                  interval: "500ms"
+                                  timeout: "500ms"
+                        """);
+            }
             command.add("--entryPoints." + entryPoint.name() + ".address=:" + entryPoint.port());
         }
         command.addAll(List.of("--entryPoints.ping.address=:8082", "--ping.entryPoint=ping",
@@ -101,11 +114,20 @@ public final class TraefikTcpEntryPoint implements AutoCloseable {
     }
 
     /**
-     * @param name          the entry point's name, such as {@code postgresql} or {@code websocket}
-     * @param port          its port inside the network
-     * @param connectorPort the port of the instance's connector on this machine
+     * @param name           the entry point's name, such as {@code postgresql} or {@code websocket}
+     * @param port           its port inside the network
+     * @param connectorPorts the ports of the instances' connectors on this machine; with several, Traefik checks their
+     *                       health every 500 ms and balances the connections over the healthy ones
      */
-    public record EntryPoint(String name, int port, int connectorPort) {
+    public record EntryPoint(String name, int port, List<Integer> connectorPorts) {
+        /**
+         * @param name          the entry point's name
+         * @param port          its port inside the network
+         * @param connectorPort the port of the one instance's connector on this machine
+         */
+        public EntryPoint(final String name, final int port, final int connectorPort) {
+            this(name, port, List.of(connectorPort));
+        }
     }
 
     /**

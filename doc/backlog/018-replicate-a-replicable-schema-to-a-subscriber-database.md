@@ -17,7 +17,7 @@ Journal every committed transaction of a replicable schema on the reference and 
 * `replication` appends each transaction as an entry of the schema's transaction log in object storage, in the
   proprietary format (ADR-156), and the PostgreSQL adapter of `ddc-database-postgresql-transaction-logs` applies the entries to each
   `Subscriber` (an event-sourced aggregate) with its applied position in the same transaction (ADR-64); one instance
-  applies (ADR-63, one instance in OS-1). The module and its adapter come from `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`; this issue adds the capture of the reference by logical decoding.
+  applies (the leader of the Raft group, ADR-196). The module and its adapter come from `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`; this issue adds the capture of the reference by logical decoding.
 * The generated migrations run on the subscriber before any apply.
 * **Same structure everywhere, isolated per schema (maintainer, 2026-12-08):** before a replicable schema accepts a
   statement, the gateway brings every database to the log's structure, durably, retried with backoff, and
@@ -63,7 +63,7 @@ Journal every committed transaction of a replicable schema on the reference and 
       (`constr~managed-postgresql-supported~1`).
 - [ ] Report the replication lag as the freshness of each replicated data product (ADR-127,
       `measure-the-service-levels-of-every-data-product`).
-- [ ] Promote ADR-160, ADR-156 (its proprietary format), ADR-63, and ADR-64 to `draft`.
+- [ ] Promote ADR-160, ADR-156 (its proprietary format), and ADR-64 to `draft`.
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 

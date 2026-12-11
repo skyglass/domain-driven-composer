@@ -322,6 +322,7 @@ A check passes only with proof that it ran on something. Report:
 |---|---|---|
 | `ModuleEventsIT.deliversAnEventLeftIncompleteAfterARestart` | starts a second gateway (about 11 s) | a change to module events, the registry migration, or startup (ADR-134) |
 | `ProtocolThroughTraefikIT`, `ClientSecretLoginThroughTheGatewayIT` (`ReverseProxy`) | start Traefik beside the shared Keycloak and PostgreSQL with its OpenID validator, the first also a `psql` container (about 35 s and 17 s) | a change to the protocol connector, the session limit, the drain, the protocol's certificate, or logins (ADR-161, ADR-181) |
+| `JavaClientThroughTraefikIT` (`ReverseProxy`) | starts Traefik in front of the test's instance and a second instance in a JVM of its own, beside the shared Keycloak and PostgreSQL with its OpenID validator | a change to `ddc-jdbc`'s login or reconnect, the WebSocket protocol's drain, or token logins (ADR-195) |
 
 ## Test coverage
 

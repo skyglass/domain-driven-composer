@@ -297,4 +297,37 @@ class DdcResultSetTest {
         assertThatThrownBy(rows::next).hasMessageStartingWith("E-JDBC-12").extracting("SQLState").isEqualTo("55000");
         assertThatThrownBy(rows::getMetaData).hasMessageStartingWith("E-JDBC-12");
     }
+
+    @Test
+    void readsDatesAndTimesTheSameWithACalendar() throws SQLException {
+        final ResultSet rows = result("[" + ROW + "]");
+        assertThat(rows.next()).isTrue();
+        final java.util.Calendar calendar = java.util.Calendar.getInstance();
+        assertThat(rows.getDate(7, calendar)).isEqualTo(rows.getDate(7));
+        assertThat(rows.getTimestamp(8, calendar)).isEqualTo(rows.getTimestamp(8));
+        assertThat(rows.getTime(10, calendar)).isEqualTo(rows.getTime(10));
+        assertThat(rows.getDate("opened", calendar)).isEqualTo(rows.getDate("opened"));
+        assertThat(rows.getTimestamp("at", calendar)).isEqualTo(rows.getTimestamp("at"));
+        assertThat(rows.getTime("clock", calendar)).isEqualTo(rows.getTime("clock"));
+    }
+
+    @Test
+    void tellsWhereItStandsBeforeOnAndAfterItsRows() throws SQLException {
+        final ResultSet empty = result("[]");
+        assertThat(empty.isBeforeFirst()).isFalse();
+        assertThat(empty.next()).isFalse();
+        assertThat(empty.isAfterLast()).isFalse();
+        assertThat(empty.getRow()).isZero();
+        final ResultSet two = result("[" + ROW + "," + ROW + "]");
+        assertThat(two.isFirst()).isFalse();
+        assertThat(two.isAfterLast()).isFalse();
+        assertThat(two.next()).isTrue();
+        assertThat(two.isBeforeFirst()).isFalse();
+        assertThat(two.next()).isTrue();
+        assertThat(two.isFirst()).isFalse();
+        assertThat(two.next()).isFalse();
+        assertThat(two.isFirst()).isFalse();
+        assertThat(two.isAfterLast()).isTrue();
+        assertThat(two.isBeforeFirst()).isFalse();
+    }
 }

@@ -295,6 +295,59 @@ documentation and system-architecture article. Not read, because their hosts ref
 * Not pursued: persisting within seconds as small files (the hot window keeps running processes on PostgreSQL), and
   deduplicating at query time (the unique key on stream and version refuses duplicates when they are written).
 
+## Decided: the gap review of `log-in-with-ddc-jdbc-through-traefik-and-keycloak-and-reconnect` (2026-12-11)
+
+The maintainer confirmed all five findings of the gap review of issue 013.1.2 (GH-43), which owns each of them:
+
+* G1: failover is OS-1 and this issue's; its scenario loses `@pending` here.
+* G2: behind Traefik the driver reconnects to the same address, and Traefik sends it to another instance (ADR-133);
+  a URL with several hosts tries the next one.
+* G3: the driver reconnects only between statements and outside a transaction; a statement in flight is never sent
+  again and fails with `08006` (ADR-195, proposed).
+* G4: a token supplier gives a fresh token at the reconnect; a fixed access token's expiry is an error that names a
+  token supplier or a client-secret login.
+* G5: refused logins through Traefik (wrong password, expired token, disabled client, no `ddc-database` scope), and a
+  disabled client's open session ends, after the reference project's slice of its driver.
+
+Then, while implementing (maintainer, 2026-12-11, "confirm your suggestions"):
+
+* A disabled client needs the gateway to ask Keycloak again, so its refused login moved to
+  `authorize-clients-with-keycloak-roles-and-postgresql-grants`, whose admission already ends a disabled client's
+  sessions.
+* Two instances behind one Traefik: Traefik's TCP health check takes a stopped or draining instance out of rotation;
+  the driver does not retry the same address. The second instance of the test runs in a JVM of its own
+  (`GatewayProcess`, moved out of the benchmark's process).
+
+## Decided: Raft coordinates the gateway's instances (2026-12-11)
+
+The maintainer asked to adopt the reference project's planned and established use of Raft, so that the gateway scales
+with partitions and concurrency and has leader-follower election (maintainer, 2026-12-11: "confirm all", then option a:
+"confirm a"):
+
+* R1: embedded Apache Ratis is the gateway's one coordination mechanism, for leadership, order, and references, never
+  the data (ADR-196, proposed); it replaces ADR-155's "Raft only if a later design needs it", and supersedes the lease
+  of ADR-63.
+* R2: leader-only jobs run on Raft leadership, with heartbeats as committed entries and a stuck job handing the
+  leadership over, instead of a PostgreSQL advisory lock (`run-scheduled-jobs-on-the-leader-only`).
+* R3: the leader of the Raft group orders the transaction log's batches, and its entries hold only the batch's object key
+  and checksum (ADR-156); the new `run-one-raft-group-over-the-gateways-instances` comes after
+  `keep-objects-in-s3-compatible-storage-behind-one-port`, so that `probe-transaction-logs-in-object-storage` measures
+  Raft and object storage together.
+* Option a: unlike the reference project, whose OS-1 runs one instance, this project's OS-1 already runs several, so the
+  one Raft group of OS-1 spans every instance (three peers in the demo and the tests, one only in development), with
+  acknowledgement by a majority.
+* R4: in OS-2 the 64 partitions form 16 partition groups of four (ADR-197, proposed); each group's leader orders and
+  applies its partitions, any instance forwards to it, leaders are balanced, and a group moves by a Raft membership
+  change, never by re-hashing (`run-several-gateway-instances-with-one-replication-leader`,
+  `apply-client-transactions-in-adaptive-batches-with-backpressure`).
+* R5: every partition group keeps three or five peers and loses nothing acknowledged, with chaos tests (the new
+  `keep-every-partition-group-on-three-peers-and-lose-nothing-acknowledged`, OS-2).
+* R6: `ddc-jdbc` routes each write to its partition group's leader (the new
+  `route-ddc-jdbcs-writes-to-their-partition-groups-leader`, OS-2).
+* Not adopted: Raft's committed metadata as the only configuration authority, because the gateway's configuration stays
+  in event-sourced aggregates (ADR-77). Named "partition" and "partition group", not the reference project's words
+  (ADR-23).
+
 ## Synchronized: the reference project's work of 2026-12-09 and 2026-12-10
 
 The reference project completed one write path for every channel, refusals at intake of what cannot be replicated,

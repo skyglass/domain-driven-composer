@@ -12,7 +12,8 @@ import tools.jackson.databind.node.ObjectNode;
 interface Transport extends AutoCloseable {
     /**
      * @param command the command, such as {@code {"command":"execute","sqlText":"..."}}
-     * @return its answer, with the status {@code ok} or {@code error}; it fails when the connection is lost
+     * @return its answer, with the status {@code ok} or {@code error}; it fails with a {@link NotSent} when the
+     *         command never left, and with another cause when the connection was lost after it was sent
      */
     CompletableFuture<JsonNode> send(ObjectNode command);
 
@@ -21,4 +22,5 @@ interface Transport extends AutoCloseable {
 
     @Override
     void close();
+
 }

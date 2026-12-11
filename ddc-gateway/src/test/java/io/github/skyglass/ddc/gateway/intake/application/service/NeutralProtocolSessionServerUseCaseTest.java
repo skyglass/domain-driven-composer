@@ -164,9 +164,22 @@ class NeutralProtocolSessionServerUseCaseTest {
                 null));
         final var refused = refusal(this.server.logIn(login(new NeutralLogin.AccessToken("bank_app", Secret.of("eyJ"))),
                 this.lease));
-        assertThat(refused.sqlState()).isEqualTo("28P01");
+        assertThat(refused.sqlState()).isEqualTo("28000");
+        assertThat(refused.message()).startsWith("E-GW-57").contains("ddc-database", "pg_ident.conf");
         assertThat(reported).isTrue();
         verify(this.lease).close();
+    }
+
+    @Test
+    void passesOnAFailureOfTheDatabaseWithATokenThatIsNoRefusalOfTheToken() throws ProviderException {
+        when(this.tokenLogins.admitAccessToken("bank_app", "eyJ")).thenReturn(new TokenAdmission.Admitted(
+                AccessToken.of("eyJ"), new CompletableFuture<>(), () -> { }));
+        when(this.provider.open(any(), any())).thenThrow(new ProviderException("53300", "too many connections",
+                null));
+        final var refused = refusal(this.server.logIn(login(new NeutralLogin.AccessToken("bank_app", Secret.of("eyJ"))),
+                this.lease));
+        assertThat(refused.sqlState()).isEqualTo("53300");
+        assertThat(refused.message()).isEqualTo("too many connections");
     }
 
     @Test

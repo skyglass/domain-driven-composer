@@ -41,6 +41,7 @@
 * GH-37: Serve the Gateway's Database-Neutral Protocol over WebSocket
 * GH-39: Connect with the JDBC Driver
 * GH-41: Benchmark ddc-jdbc Against PostgreSQL's Driver with Rewind Bank Data
+* GH-43: Log In with ddc-jdbc Through Traefik and Keycloak, and Reconnect
 
 ## Refactorings
 
