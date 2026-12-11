@@ -9,4 +9,4 @@ Status: proposed
 Covers:
 - `feat~statement-intake~1`
 
-Needs: scn
+Needs: dsn, scn

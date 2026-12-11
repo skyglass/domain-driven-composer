@@ -68,6 +68,19 @@ class DdcResultSetTest {
         assertThat(rows.getString("open")).isEqualTo("t");
         assertThat(rows.getBoolean("open")).isTrue();
         assertThat(rows.getObject("owner")).isEqualTo("Anna");
+        assertThat(rows.getObject("small")).isEqualTo(7);
+        assertThat(rows.getObject("real")).isEqualTo(2.5f);
+        assertThat(rows.getObject("odd")).isEqualTo("$1.00");
+        assertThat(rows.getCharacterStream("owner").read()).isEqualTo('A');
+        assertThat(rows.next()).isFalse();
+        assertThat(rows.isAfterLast()).isTrue();
+        assertThat(rows.getRow()).isZero();
+    }
+
+    @Test
+    void readsTimesBinariesAndKeysAsPostgresqlsDriverDoes() throws SQLException, IOException {
+        final ResultSet rows = result("[" + ROW + "]");
+        rows.next();
         assertThat(rows.getObject("opened")).isEqualTo(Date.valueOf("2026-12-08"));
         assertThat(rows.getObject("at")).isEqualTo(Timestamp.valueOf("2026-12-08 09:59:30.25"));
         assertThat(rows.getString("at")).isEqualTo("2026-12-08 09:59:30.25");
@@ -78,6 +91,12 @@ class DdcResultSetTest {
         assertThat(rows.getString("photo")).isEqualTo("\\x010203");
         assertThat(rows.getBinaryStream("photo").readAllBytes()).containsExactly(1, 2, 3);
         assertThat(rows.getObject("key")).isEqualTo(UUID.fromString("6f1c2b0e-0000-4000-8000-000000000001"));
+    }
+
+    @Test
+    void readsAnArrayAsPostgresqlsDriverDoes() throws SQLException {
+        final ResultSet rows = result("[" + ROW + "]");
+        rows.next();
         assertThat(rows.getString("tags")).isEqualTo("{a,\"b c\",NULL}");
         assertThat(rows.getObject("tags")).isInstanceOf(java.sql.Array.class).hasToString("{a,\"b c\",NULL}");
         final java.sql.Array tags = rows.getArray("tags");
@@ -96,13 +115,6 @@ class DdcResultSetTest {
         assertThatThrownBy(() -> tags.getResultSet(1, 1, Map.of()))
                 .isInstanceOf(SQLFeatureNotSupportedException.class);
         tags.free();
-        assertThat(rows.getObject("small")).isEqualTo(7);
-        assertThat(rows.getObject("real")).isEqualTo(2.5f);
-        assertThat(rows.getObject("odd")).isEqualTo("$1.00");
-        assertThat(rows.getCharacterStream("owner").read()).isEqualTo('A');
-        assertThat(rows.next()).isFalse();
-        assertThat(rows.isAfterLast()).isTrue();
-        assertThat(rows.getRow()).isZero();
     }
 
     @Test
@@ -120,6 +132,12 @@ class DdcResultSetTest {
         assertThat(rows.getDate("at")).isEqualTo(new Date(Timestamp.valueOf("2026-12-08 09:59:30.25").getTime()));
         assertThat(rows.getTimestamp("opened")).isEqualTo(Timestamp.valueOf("2026-12-08 00:00:00"));
         assertThat(rows.getTime("at")).isEqualTo(new Time(Timestamp.valueOf("2026-12-08 09:59:30.25").getTime()));
+    }
+
+    @Test
+    void convertsToTheClassTheCallerAsksFor() throws SQLException {
+        final ResultSet rows = result("[" + ROW + "]");
+        rows.next();
         assertThat(rows.getObject("id", Long.class)).isEqualTo(42L);
         assertThat(rows.getObject("id", Integer.class)).isEqualTo(42);
         assertThat(rows.getObject("id", Short.class)).isEqualTo((short) 42);
@@ -218,6 +236,11 @@ class DdcResultSetTest {
         assertThat(columns.getColumnClassName(12)).isEqualTo(UUID.class.getName());
         assertThat(columns.getColumnClassName(15)).isEqualTo(Float.class.getName());
         assertThat(columns.getColumnClassName(6)).isEqualTo(String.class.getName());
+    }
+
+    @Test
+    void describesTheSizeAndRulesOfItsColumns() throws SQLException {
+        final ResultSetMetaData columns = result("[]").getMetaData();
         assertThat(columns.getPrecision(3)).isEqualTo(10);
         assertThat(columns.getScale(3)).isEqualTo(2);
         assertThat(columns.getColumnDisplaySize(3)).isEqualTo(10);

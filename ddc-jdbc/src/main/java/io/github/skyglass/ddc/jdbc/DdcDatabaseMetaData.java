@@ -6,7 +6,6 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.RowIdLifetime;
 import java.sql.SQLException;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Properties;
@@ -23,6 +22,24 @@ import tools.jackson.databind.node.ObjectNode;
  */
 // [impl -> dsn~jdbc-driver-over-the-gateway-protocol~1]
 final class DdcDatabaseMetaData extends RecordedDatabaseMetaData {
+    private static final String CATALOG = "catalog";
+    private static final String SCHEMA_PATTERN = "schemaPattern";
+    private static final String TABLE_CAT = "TABLE_CAT";
+    private static final String SPECIFIC_NAME = "SPECIFIC_NAME";
+    private static final String REMARKS = "REMARKS";
+    private static final String COLUMN_NAME = "COLUMN_NAME";
+    private static final String TYPE_NAME = "TYPE_NAME";
+    private static final String DATA_TYPE_TYPED = "DATA_TYPE:";
+    private static final String NULLABLE_TYPED = "NULLABLE:";
+    private static final String CHAR_OCTET_LENGTH_TYPED = "CHAR_OCTET_LENGTH:";
+    private static final String ORDINAL_POSITION_TYPED = "ORDINAL_POSITION:";
+    private static final String IS_NULLABLE = "IS_NULLABLE";
+    private static final String TABLE_NAME = "TABLE_NAME";
+    private static final String TABLE_SCHEM = "TABLE_SCHEM";
+    private static final String COLUMN_SIZE_TYPED = "COLUMN_SIZE:";
+    private static final String DECIMAL_DIGITS_TYPED = "DECIMAL_DIGITS:";
+    private static final String TYPE_SCHEM = "TYPE_SCHEM";
+    private static final String TYPE_CAT = "TYPE_CAT";
     private static final String VARCHAR = "VARCHAR";
     private static final String SMALLINT = "SMALLINT";
     private static final String INTEGER = "INTEGER";
@@ -212,8 +229,8 @@ final class DdcDatabaseMetaData extends RecordedDatabaseMetaData {
     @Override
     public ResultSet getSchemas(final String catalog, final String schemaPattern) throws SQLException {
         final ObjectNode command = metadata("schemas");
-        putText(command, "catalog", catalog);
-        putText(command, "schemaPattern", schemaPattern);
+        putText(command, CATALOG, catalog);
+        putText(command, SCHEMA_PATTERN, schemaPattern);
         return gateway(command);
     }
 
@@ -221,8 +238,8 @@ final class DdcDatabaseMetaData extends RecordedDatabaseMetaData {
     public ResultSet getTables(final String catalog, final String schemaPattern, final String tablePattern,
             final String[] types) throws SQLException {
         final ObjectNode command = metadata("tables");
-        putText(command, "catalog", catalog);
-        putText(command, "schemaPattern", schemaPattern);
+        putText(command, CATALOG, catalog);
+        putText(command, SCHEMA_PATTERN, schemaPattern);
         putText(command, "tablePattern", tablePattern);
         if (types != null) {
             Arrays.stream(types).forEach(command.putArray("types")::add);
@@ -234,8 +251,8 @@ final class DdcDatabaseMetaData extends RecordedDatabaseMetaData {
     public ResultSet getColumns(final String catalog, final String schemaPattern, final String tablePattern,
             final String columnPattern) throws SQLException {
         final ObjectNode command = metadata("columns");
-        putText(command, "catalog", catalog);
-        putText(command, "schemaPattern", schemaPattern);
+        putText(command, CATALOG, catalog);
+        putText(command, SCHEMA_PATTERN, schemaPattern);
         putText(command, "tablePattern", tablePattern);
         putText(command, "columnPattern", columnPattern);
         return gateway(command);
@@ -245,7 +262,7 @@ final class DdcDatabaseMetaData extends RecordedDatabaseMetaData {
     public ResultSet getPrimaryKeys(final String catalog, final String schema, final String table)
             throws SQLException {
         final ObjectNode command = metadata("primaryKeys");
-        putText(command, "catalog", catalog);
+        putText(command, CATALOG, catalog);
         putText(command, "schema", schema);
         putText(command, "table", table);
         return gateway(command);
@@ -258,16 +275,13 @@ final class DdcDatabaseMetaData extends RecordedDatabaseMetaData {
 
     @Override
     public ResultSet getCatalogs() throws SQLException {
-        return held(List.of(List.of(this.connection.settings().database())), "TABLE_CAT");
+        return held(List.of(List.of(this.connection.settings().database())), TABLE_CAT);
     }
 
     @Override
     public ResultSet getTableTypes() throws SQLException {
-        final List<List<Object>> rows = new ArrayList<>();
-        for (final String type : recorded(this.values, "getTableTypes")
-                .split(",")) {
-            rows.add(List.of(type.trim()));
-        }
+        final List<List<Object>> rows = Arrays.stream(recorded(this.values, "getTableTypes").split(","))
+                .<List<Object>>map(type -> List.of(type.trim())).toList();
         return held(rows, "TABLE_TYPE");
     }
 
@@ -280,39 +294,39 @@ final class DdcDatabaseMetaData extends RecordedDatabaseMetaData {
     @Override
     public ResultSet getProcedures(final String catalog, final String schemaPattern, final String procedurePattern) {
         return empty("PROCEDURE_CAT", "PROCEDURE_SCHEM", "PROCEDURE_NAME", "RESERVED1", "RESERVED2", "RESERVED3",
-                "REMARKS", "PROCEDURE_TYPE:" + SMALLINT, "SPECIFIC_NAME");
+                REMARKS, "PROCEDURE_TYPE:" + SMALLINT, SPECIFIC_NAME);
     }
 
     @Override
     public ResultSet getProcedureColumns(final String catalog, final String schemaPattern,
             final String procedurePattern, final String columnPattern) {
-        return empty("PROCEDURE_CAT", "PROCEDURE_SCHEM", "PROCEDURE_NAME", "COLUMN_NAME", "COLUMN_TYPE:" + SMALLINT,
-                "DATA_TYPE:" + INTEGER, "TYPE_NAME", "PRECISION:" + INTEGER, "LENGTH:" + INTEGER, "SCALE:" + SMALLINT,
-                "RADIX:" + SMALLINT, "NULLABLE:" + SMALLINT, "REMARKS", "COLUMN_DEF", "SQL_DATA_TYPE:" + INTEGER,
-                "SQL_DATETIME_SUB:" + INTEGER, "CHAR_OCTET_LENGTH:" + INTEGER, "ORDINAL_POSITION:" + INTEGER,
-                "IS_NULLABLE", "SPECIFIC_NAME");
+        return empty("PROCEDURE_CAT", "PROCEDURE_SCHEM", "PROCEDURE_NAME", COLUMN_NAME, "COLUMN_TYPE:" + SMALLINT,
+                DATA_TYPE_TYPED + INTEGER, TYPE_NAME, "PRECISION:" + INTEGER, "LENGTH:" + INTEGER, "SCALE:" + SMALLINT,
+                "RADIX:" + SMALLINT, NULLABLE_TYPED + SMALLINT, REMARKS, "COLUMN_DEF", "SQL_DATA_TYPE:" + INTEGER,
+                "SQL_DATETIME_SUB:" + INTEGER, CHAR_OCTET_LENGTH_TYPED + INTEGER, ORDINAL_POSITION_TYPED + INTEGER,
+                IS_NULLABLE, SPECIFIC_NAME);
     }
 
     @Override
     public ResultSet getFunctions(final String catalog, final String schemaPattern, final String functionPattern) {
-        return empty("FUNCTION_CAT", "FUNCTION_SCHEM", "FUNCTION_NAME", "REMARKS", "FUNCTION_TYPE:" + SMALLINT,
-                "SPECIFIC_NAME");
+        return empty("FUNCTION_CAT", "FUNCTION_SCHEM", "FUNCTION_NAME", REMARKS, "FUNCTION_TYPE:" + SMALLINT,
+                SPECIFIC_NAME);
     }
 
     @Override
     public ResultSet getFunctionColumns(final String catalog, final String schemaPattern,
             final String functionPattern, final String columnPattern) {
-        return empty("FUNCTION_CAT", "FUNCTION_SCHEM", "FUNCTION_NAME", "COLUMN_NAME", "COLUMN_TYPE:" + SMALLINT,
-                "DATA_TYPE:" + INTEGER, "TYPE_NAME", "PRECISION:" + INTEGER, "LENGTH:" + INTEGER, "SCALE:" + SMALLINT,
-                "RADIX:" + SMALLINT, "NULLABLE:" + SMALLINT, "REMARKS", "CHAR_OCTET_LENGTH:" + INTEGER,
-                "ORDINAL_POSITION:" + INTEGER, "IS_NULLABLE", "SPECIFIC_NAME");
+        return empty("FUNCTION_CAT", "FUNCTION_SCHEM", "FUNCTION_NAME", COLUMN_NAME, "COLUMN_TYPE:" + SMALLINT,
+                DATA_TYPE_TYPED + INTEGER, TYPE_NAME, "PRECISION:" + INTEGER, "LENGTH:" + INTEGER, "SCALE:" + SMALLINT,
+                "RADIX:" + SMALLINT, NULLABLE_TYPED + SMALLINT, REMARKS, CHAR_OCTET_LENGTH_TYPED + INTEGER,
+                ORDINAL_POSITION_TYPED + INTEGER, IS_NULLABLE, SPECIFIC_NAME);
     }
 
     @Override
     public ResultSet getIndexInfo(final String catalog, final String schema, final String table,
             final boolean unique, final boolean approximate) {
-        return empty("TABLE_CAT", "TABLE_SCHEM", "TABLE_NAME", "NON_UNIQUE:BOOLEAN", "INDEX_QUALIFIER", "INDEX_NAME",
-                "TYPE:" + SMALLINT, "ORDINAL_POSITION:" + SMALLINT, "COLUMN_NAME", "ASC_OR_DESC",
+        return empty(TABLE_CAT, TABLE_SCHEM, TABLE_NAME, "NON_UNIQUE:BOOLEAN", "INDEX_QUALIFIER", "INDEX_NAME",
+                "TYPE:" + SMALLINT, ORDINAL_POSITION_TYPED + SMALLINT, COLUMN_NAME, "ASC_OR_DESC",
                 "CARDINALITY:BIGINT", "PAGES:BIGINT", "FILTER_CONDITION");
     }
 
@@ -342,62 +356,62 @@ final class DdcDatabaseMetaData extends RecordedDatabaseMetaData {
     @Override
     public ResultSet getBestRowIdentifier(final String catalog, final String schema, final String table,
             final int scope, final boolean nullable) {
-        return empty("SCOPE:" + SMALLINT, "COLUMN_NAME", "DATA_TYPE:" + INTEGER, "TYPE_NAME", "COLUMN_SIZE:" + INTEGER,
-                "BUFFER_LENGTH:" + INTEGER, "DECIMAL_DIGITS:" + SMALLINT, "PSEUDO_COLUMN:" + SMALLINT);
+        return empty("SCOPE:" + SMALLINT, COLUMN_NAME, DATA_TYPE_TYPED + INTEGER, TYPE_NAME, COLUMN_SIZE_TYPED + INTEGER,
+                "BUFFER_LENGTH:" + INTEGER, DECIMAL_DIGITS_TYPED + SMALLINT, "PSEUDO_COLUMN:" + SMALLINT);
     }
 
     @Override
     public ResultSet getVersionColumns(final String catalog, final String schema, final String table) {
-        return empty("SCOPE:" + SMALLINT, "COLUMN_NAME", "DATA_TYPE:" + INTEGER, "TYPE_NAME", "COLUMN_SIZE:" + INTEGER,
-                "BUFFER_LENGTH:" + INTEGER, "DECIMAL_DIGITS:" + SMALLINT, "PSEUDO_COLUMN:" + SMALLINT);
+        return empty("SCOPE:" + SMALLINT, COLUMN_NAME, DATA_TYPE_TYPED + INTEGER, TYPE_NAME, COLUMN_SIZE_TYPED + INTEGER,
+                "BUFFER_LENGTH:" + INTEGER, DECIMAL_DIGITS_TYPED + SMALLINT, "PSEUDO_COLUMN:" + SMALLINT);
     }
 
     @Override
     public ResultSet getColumnPrivileges(final String catalog, final String schema, final String table,
             final String columnPattern) {
-        return empty("TABLE_CAT", "TABLE_SCHEM", "TABLE_NAME", "COLUMN_NAME", "GRANTOR", "GRANTEE", "PRIVILEGE",
+        return empty(TABLE_CAT, TABLE_SCHEM, TABLE_NAME, COLUMN_NAME, "GRANTOR", "GRANTEE", "PRIVILEGE",
                 "IS_GRANTABLE");
     }
 
     @Override
     public ResultSet getTablePrivileges(final String catalog, final String schemaPattern,
             final String tablePattern) {
-        return empty("TABLE_CAT", "TABLE_SCHEM", "TABLE_NAME", "GRANTOR", "GRANTEE", "PRIVILEGE", "IS_GRANTABLE");
+        return empty(TABLE_CAT, TABLE_SCHEM, TABLE_NAME, "GRANTOR", "GRANTEE", "PRIVILEGE", "IS_GRANTABLE");
     }
 
     @Override
     public ResultSet getUDTs(final String catalog, final String schemaPattern, final String typePattern,
             final int[] types) {
-        return empty("TYPE_CAT", "TYPE_SCHEM", "TYPE_NAME", "CLASS_NAME", "DATA_TYPE:" + INTEGER, "REMARKS",
+        return empty(TYPE_CAT, TYPE_SCHEM, TYPE_NAME, "CLASS_NAME", DATA_TYPE_TYPED + INTEGER, REMARKS,
                 "BASE_TYPE:" + SMALLINT);
     }
 
     @Override
     public ResultSet getSuperTypes(final String catalog, final String schemaPattern, final String typePattern) {
-        return empty("TYPE_CAT", "TYPE_SCHEM", "TYPE_NAME", "SUPERTYPE_CAT", "SUPERTYPE_SCHEM", "SUPERTYPE_NAME");
+        return empty(TYPE_CAT, TYPE_SCHEM, TYPE_NAME, "SUPERTYPE_CAT", "SUPERTYPE_SCHEM", "SUPERTYPE_NAME");
     }
 
     @Override
     public ResultSet getSuperTables(final String catalog, final String schemaPattern, final String tablePattern) {
-        return empty("TABLE_CAT", "TABLE_SCHEM", "TABLE_NAME", "SUPERTABLE_NAME");
+        return empty(TABLE_CAT, TABLE_SCHEM, TABLE_NAME, "SUPERTABLE_NAME");
     }
 
     @Override
     public ResultSet getAttributes(final String catalog, final String schemaPattern, final String typePattern,
             final String attributePattern) {
-        return empty("TYPE_CAT", "TYPE_SCHEM", "TYPE_NAME", "ATTR_NAME", "DATA_TYPE:" + INTEGER, "ATTR_TYPE_NAME",
-                "ATTR_SIZE:" + INTEGER, "DECIMAL_DIGITS:" + INTEGER, "NUM_PREC_RADIX:" + INTEGER,
-                "NULLABLE:" + INTEGER, "REMARKS", "ATTR_DEF", "SQL_DATA_TYPE:" + INTEGER,
-                "SQL_DATETIME_SUB:" + INTEGER, "CHAR_OCTET_LENGTH:" + INTEGER, "ORDINAL_POSITION:" + INTEGER,
-                "IS_NULLABLE", "SCOPE_CATALOG", "SCOPE_SCHEMA", "SCOPE_TABLE", "SOURCE_DATA_TYPE:" + SMALLINT);
+        return empty(TYPE_CAT, TYPE_SCHEM, TYPE_NAME, "ATTR_NAME", DATA_TYPE_TYPED + INTEGER, "ATTR_TYPE_NAME",
+                "ATTR_SIZE:" + INTEGER, DECIMAL_DIGITS_TYPED + INTEGER, "NUM_PREC_RADIX:" + INTEGER,
+                NULLABLE_TYPED + INTEGER, REMARKS, "ATTR_DEF", "SQL_DATA_TYPE:" + INTEGER,
+                "SQL_DATETIME_SUB:" + INTEGER, CHAR_OCTET_LENGTH_TYPED + INTEGER, ORDINAL_POSITION_TYPED + INTEGER,
+                IS_NULLABLE, "SCOPE_CATALOG", "SCOPE_SCHEMA", "SCOPE_TABLE", "SOURCE_DATA_TYPE:" + SMALLINT);
     }
 
     @Override
     public ResultSet getPseudoColumns(final String catalog, final String schemaPattern, final String tablePattern,
             final String columnPattern) {
-        return empty("TABLE_CAT", "TABLE_SCHEM", "TABLE_NAME", "COLUMN_NAME", "DATA_TYPE:" + INTEGER,
-                "COLUMN_SIZE:" + INTEGER, "DECIMAL_DIGITS:" + INTEGER, "NUM_PREC_RADIX:" + INTEGER,
-                "COLUMN_USAGE", "REMARKS", "CHAR_OCTET_LENGTH:" + INTEGER, "IS_NULLABLE");
+        return empty(TABLE_CAT, TABLE_SCHEM, TABLE_NAME, COLUMN_NAME, DATA_TYPE_TYPED + INTEGER,
+                COLUMN_SIZE_TYPED + INTEGER, DECIMAL_DIGITS_TYPED + INTEGER, "NUM_PREC_RADIX:" + INTEGER,
+                "COLUMN_USAGE", REMARKS, CHAR_OCTET_LENGTH_TYPED + INTEGER, IS_NULLABLE);
     }
 
     private static ResultSet empty(final String... columns) {

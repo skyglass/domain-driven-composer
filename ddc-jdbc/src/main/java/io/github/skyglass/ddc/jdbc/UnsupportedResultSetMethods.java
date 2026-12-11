@@ -70,7 +70,8 @@ interface UnsupportedResultSetMethods extends java.sql.ResultSet {
         throw Unsupported.feature("ResultSet.getAsciiStream");
     }
 
-    @Deprecated
+    /** @deprecated since JDBC 2.0, as in {@code java.sql.ResultSet} */
+    @Deprecated(since = "1.2")
     @Override
     default java.math.BigDecimal getBigDecimal(final java.lang.String p0, final int p1) throws java.sql.SQLException {
         throw Unsupported.feature("ResultSet.getBigDecimal");
@@ -81,7 +82,8 @@ interface UnsupportedResultSetMethods extends java.sql.ResultSet {
         throw Unsupported.feature("ResultSet.getBigDecimal");
     }
 
-    @Deprecated
+    /** @deprecated since JDBC 2.0, as in {@code java.sql.ResultSet} */
+    @Deprecated(since = "1.2")
     @Override
     default java.math.BigDecimal getBigDecimal(final int p0, final int p1) throws java.sql.SQLException {
         throw Unsupported.feature("ResultSet.getBigDecimal");
@@ -427,13 +429,15 @@ interface UnsupportedResultSetMethods extends java.sql.ResultSet {
         throw Unsupported.feature("ResultSet.getURL");
     }
 
-    @Deprecated
+    /** @deprecated since JDBC 2.0, as in {@code java.sql.ResultSet} */
+    @Deprecated(since = "1.2")
     @Override
     default java.io.InputStream getUnicodeStream(final java.lang.String p0) throws java.sql.SQLException {
         throw Unsupported.feature("ResultSet.getUnicodeStream");
     }
 
-    @Deprecated
+    /** @deprecated since JDBC 2.0, as in {@code java.sql.ResultSet} */
+    @Deprecated(since = "1.2")
     @Override
     default java.io.InputStream getUnicodeStream(final int p0) throws java.sql.SQLException {
         throw Unsupported.feature("ResultSet.getUnicodeStream");

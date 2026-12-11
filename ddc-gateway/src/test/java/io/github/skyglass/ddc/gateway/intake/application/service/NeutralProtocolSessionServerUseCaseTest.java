@@ -3,6 +3,7 @@ package io.github.skyglass.ddc.gateway.intake.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -181,7 +182,7 @@ class NeutralProtocolSessionServerUseCaseTest {
                 this.lease);
         verify(unnamed, never()).setApplicationName(any());
         final ProviderSession refusing = mock(ProviderSession.class);
-        org.mockito.Mockito.doThrow(new ProviderException("08006", "connection lost", null)).when(refusing)
+        doThrow(new ProviderException("08006", "connection lost", null)).when(refusing)
                 .setApplicationName("teller-desk");
         when(this.provider.open(any(), any())).thenReturn(refusing);
         assertThat(refusal(this.server.logIn(login(new NeutralLogin.DatabasePassword("teller", Secret.of("pw"))),

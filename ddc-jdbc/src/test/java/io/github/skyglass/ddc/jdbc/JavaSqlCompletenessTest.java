@@ -48,7 +48,7 @@ class JavaSqlCompletenessTest {
     }
 
     @Test
-    void refusesEveryUnsupportedMethodWithItsErrorCode() throws ReflectiveOperationException {
+    void refusesEveryUnsupportedMethodWithItsErrorCode() {
         final Object[] targets = { new ScriptedConnection(), new UnsupportedStatementMethods() { },
             new UnsupportedPreparedStatementMethods() { }, new UnsupportedResultSetMethods() { },
             new UnsupportedDatabaseMetaDataMethods() { }, new UnsupportedResultSetMetaDataMethods() { },
@@ -67,7 +67,7 @@ class JavaSqlCompletenessTest {
         assertThat(refused).isGreaterThan(300);
     }
 
-    private static void assertRefused(final Object target, final Method method) throws ReflectiveOperationException {
+    private static void assertRefused(final Object target, final Method method) {
         final Object[] arguments = new Object[method.getParameterCount()];
         final Class<?>[] types = method.getParameterTypes();
         for (int index = 0; index < arguments.length; index++) {

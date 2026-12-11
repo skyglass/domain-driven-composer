@@ -16,30 +16,40 @@ final class Placeholders {
         int count = 0;
         int index = 0;
         while (index < sql.length()) {
-            final char next = sql.charAt(index);
-            if (next == '\'' || next == '"') {
-                index = sql.indexOf(next, index + 1);
-                index = index < 0 ? sql.length() : index + 1;
-            } else if (sql.startsWith("--", index)) {
-                index = sql.indexOf('\n', index);
-                index = index < 0 ? sql.length() : index + 1;
-            } else if (sql.startsWith("/*", index)) {
-                index = sql.indexOf("*/", index + 2);
-                index = index < 0 ? sql.length() : index + 2;
-            } else if (next == '$') {
-                index = afterDollarQuote(sql, index);
-            } else if (next == '?') {
-                if (sql.startsWith("??", index)) {
-                    index += 2;
-                } else {
-                    count++;
-                    index++;
-                }
+            final int skipped = afterQuoteOrComment(sql, index);
+            if (skipped >= 0) {
+                index = skipped;
+            } else if (sql.startsWith("??", index)) {
+                index += 2;
             } else {
+                if (sql.charAt(index) == '?') {
+                    count++;
+                }
                 index++;
             }
         }
         return count;
+    }
+
+    /**
+     * @return the index after the quoted text or comment that starts at {@code index}, or -1 when none starts there
+     */
+    private static int afterQuoteOrComment(final String sql, final int index) {
+        final char next = sql.charAt(index);
+        if (next == '\'' || next == '"') {
+            return after(sql, sql.indexOf(next, index + 1), 1);
+        }
+        if (sql.startsWith("--", index)) {
+            return after(sql, sql.indexOf('\n', index), 1);
+        }
+        if (sql.startsWith("/*", index)) {
+            return after(sql, sql.indexOf("*/", index + 2), 2);
+        }
+        return next == '$' ? afterDollarQuote(sql, index) : -1;
+    }
+
+    private static int after(final String sql, final int found, final int length) {
+        return found < 0 ? sql.length() : found + length;
     }
 
     private static int afterDollarQuote(final String sql, final int start) {

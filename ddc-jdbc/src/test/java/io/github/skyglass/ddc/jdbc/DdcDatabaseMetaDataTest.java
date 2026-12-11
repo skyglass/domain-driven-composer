@@ -150,7 +150,7 @@ class DdcDatabaseMetaDataTest {
                 this.metadata.getSuperTables(null, "accounts", "%"),
                 this.metadata.getAttributes(null, "accounts", "%", "%"),
                 this.metadata.getPseudoColumns(null, "accounts", "%", "%"));
-        assertThat(results).allSatisfy(result -> assertThat(result.getMetaData().getColumnCount()).isPositive());
+        assertThat(results).isNotEmpty().allSatisfy(result -> assertThat(result.getMetaData().getColumnCount()).isPositive());
         assertThat(this.metadata.getIndexInfo(null, "accounts", "account_state", false, true).next()).isFalse();
         assertThat(this.metadata.getImportedKeys(null, "a", "b").getMetaData().getColumnName(1))
                 .isEqualTo("PKTABLE_CAT");

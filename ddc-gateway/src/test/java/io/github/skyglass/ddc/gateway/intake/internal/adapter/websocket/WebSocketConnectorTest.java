@@ -6,7 +6,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -263,15 +265,15 @@ class WebSocketConnectorTest {
         this.connector.releaseIdleResults(java.time.Instant.now());
         this.connector.releaseIdleResults(java.time.Instant.now().plusSeconds(31));
         await().atMost(AT_ONCE).untilAsserted(() -> verify(this.providerSession).releaseIdleResult(16L * 1024 * 1024));
-        verify(this.providerSession, org.mockito.Mockito.times(1)).releaseIdleResult(anyLong());
+        verify(this.providerSession, times(1)).releaseIdleResult(anyLong());
 
-        org.mockito.Mockito.doThrow(new ProviderException("08006", "the connection broke", null))
+        doThrow(new ProviderException("08006", "the connection broke", null))
                 .when(this.providerSession).releaseIdleResult(anyLong());
         this.connector.releaseIdleResults(java.time.Instant.now().plusSeconds(31));
         assertThat(ended(client)).isEqualTo("the connection broke");
         await().atMost(AT_ONCE).untilAsserted(() -> verify(this.providerSession).close());
         this.connector.releaseIdleResults(java.time.Instant.now().plusSeconds(31));
-        verify(this.providerSession, org.mockito.Mockito.times(2)).releaseIdleResult(anyLong());
+        verify(this.providerSession, times(2)).releaseIdleResult(anyLong());
     }
 
     @Test

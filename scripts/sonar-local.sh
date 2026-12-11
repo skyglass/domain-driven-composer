@@ -31,6 +31,8 @@ readonly IT_REPORT="ddc-coverage/target/site/jacoco-integration-tests/jacoco.xml
 # Rule exceptions agreed with the maintainer: the naming fixtures break the naming rules on purpose; a module or
 # context package that holds only its package-info.java is accepted until its first class arrives (2026-12-07);
 # GatewayApplication, the three-line Spring Boot start, is covered by GatewayApplicationIT, not by unit tests.
+# The JDBC driver implements java.sql, which decides its time types, its deprecated methods, and the identical bodies
+# of the methods it answers alike (2026-12-11).
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly PROJECT_ROOT
 
@@ -178,7 +180,7 @@ run_analysis() {
         -Dsonar.coverage.jacoco.xmlReportPaths="$PROJECT_ROOT/$UNIT_REPORT,$PROJECT_ROOT/$IT_REPORT" \
         -Dsonar.coverage.exclusions='**/io/github/skyglass/ddc/testsupport/**,**/io/github/skyglass/ddc/gateway/GatewayApplication.java' \
         -Dsonar.exclusions='**/generated-sources/**' \
-        -Dsonar.issue.ignore.multicriteria=modulePackages,acceptanceGlue,namingFixtureConstant,namingFixtureType \
+        -Dsonar.issue.ignore.multicriteria=modulePackages,acceptanceGlue,namingFixtureConstant,namingFixtureType,jdbcTimeTypes,jdbcDeprecations,jdbcRefusals \
         -Dsonar.issue.ignore.multicriteria.namingFixtureConstant.ruleKey=java:S115 \
         -Dsonar.issue.ignore.multicriteria.namingFixtureConstant.resourceKey='**/io/github/skyglass/fixtures/naming/**' \
         -Dsonar.issue.ignore.multicriteria.namingFixtureType.ruleKey=java:S3577 \
@@ -187,6 +189,12 @@ run_analysis() {
         -Dsonar.issue.ignore.multicriteria.modulePackages.resourceKey='**/io/github/skyglass/ddc/**/package-info.java' \
         -Dsonar.issue.ignore.multicriteria.acceptanceGlue.ruleKey=java:S2187 \
         -Dsonar.issue.ignore.multicriteria.acceptanceGlue.resourceKey='**/*AcceptanceTest.java' \
+        -Dsonar.issue.ignore.multicriteria.jdbcTimeTypes.ruleKey=java:S2143 \
+        -Dsonar.issue.ignore.multicriteria.jdbcTimeTypes.resourceKey='ddc-jdbc/src/main/java/**' \
+        -Dsonar.issue.ignore.multicriteria.jdbcDeprecations.ruleKey=java:S1133 \
+        -Dsonar.issue.ignore.multicriteria.jdbcDeprecations.resourceKey='ddc-jdbc/src/main/java/**' \
+        -Dsonar.issue.ignore.multicriteria.jdbcRefusals.ruleKey=java:S4144 \
+        -Dsonar.issue.ignore.multicriteria.jdbcRefusals.resourceKey='ddc-jdbc/src/main/java/**' \
         -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=300) || {
         # A failed quality gate still uploads the analysis; the findings below explain it.
         echo "Maven/Sonar step reported a failure; listing findings." >&2

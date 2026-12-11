@@ -112,12 +112,12 @@ class DdcPreparedStatementTest {
         assertThat(values.get(3).asLong()).isEqualTo(3L);
         assertThat(values.get(4).asDouble()).isEqualTo(1.5);
         assertThat(values.get(5).asDouble()).isEqualTo(2.5);
-        assertThat(values.get(6).toString()).isEqualTo("{\"type\":\"REAL\",\"value\":\"NaN\"}");
-        assertThat(values.get(7).toString()).isEqualTo("{\"type\":\"DOUBLE\",\"value\":\"Infinity\"}");
-        assertThat(values.get(8).toString()).isEqualTo("{\"type\":\"BINARY\",\"value\":\"AQID\"}");
-        assertThat(values.get(9).toString()).isEqualTo("{\"type\":\"DATE\",\"value\":\"2026-12-08\"}");
-        assertThat(values.get(10).toString()).isEqualTo("{\"type\":\"TIME\",\"value\":\"09:59:30\"}");
-        assertThat(values.get(11).toString()).isEqualTo("{\"type\":\"TIMESTAMP\",\"value\":\"2026-12-08T09:59:30\"}");
+        assertThat(values.get(6)).hasToString("{\"type\":\"REAL\",\"value\":\"NaN\"}");
+        assertThat(values.get(7)).hasToString("{\"type\":\"DOUBLE\",\"value\":\"Infinity\"}");
+        assertThat(values.get(8)).hasToString("{\"type\":\"BINARY\",\"value\":\"AQID\"}");
+        assertThat(values.get(9)).hasToString("{\"type\":\"DATE\",\"value\":\"2026-12-08\"}");
+        assertThat(values.get(10)).hasToString("{\"type\":\"TIME\",\"value\":\"09:59:30\"}");
+        assertThat(values.get(11)).hasToString("{\"type\":\"TIMESTAMP\",\"value\":\"2026-12-08T09:59:30\"}");
         assertThat(values.get(12).isNull()).isTrue();
         assertThat(values.get(13).asString()).isEqualTo("Anna");
         assertThat(values.get(14).path("type").asString()).isEqualTo("DATE");
@@ -152,14 +152,14 @@ class DdcPreparedStatementTest {
         assertThat(values.get(8).path("type").asString()).isEqualTo("TIMESTAMP");
         assertThat(values.get(9).path("type").asString()).isEqualTo("DATE");
         assertThat(values.get(10).path("type").asString()).isEqualTo("TIME");
-        assertThat(values.get(11).toString()).isEqualTo("{\"type\":\"DATE\",\"value\":\"2026-12-08\"}");
-        assertThat(values.get(12).toString()).isEqualTo("{\"type\":\"TIME\",\"value\":\"09:59:30\"}");
-        assertThat(values.get(13).toString()).isEqualTo("{\"type\":\"TIMESTAMP\",\"value\":\"2026-12-08T09:59:30\"}");
-        assertThat(values.get(14).toString())
-                .isEqualTo("{\"type\":\"TIMESTAMP_WITH_TIMEZONE\",\"value\":\"2026-12-08T09:59:30+01:00\"}");
-        assertThat(values.get(15).toString())
-                .isEqualTo("{\"type\":\"TIMESTAMP_WITH_TIMEZONE\",\"value\":\"2026-12-08T08:59:30Z\"}");
-        assertThat(values.get(16).toString()).isEqualTo("{\"type\":\"UUID\",\"value\":\"" + key + "\"}");
+        assertThat(values.get(11)).hasToString("{\"type\":\"DATE\",\"value\":\"2026-12-08\"}");
+        assertThat(values.get(12)).hasToString("{\"type\":\"TIME\",\"value\":\"09:59:30\"}");
+        assertThat(values.get(13)).hasToString("{\"type\":\"TIMESTAMP\",\"value\":\"2026-12-08T09:59:30\"}");
+        assertThat(values.get(14))
+                .hasToString("{\"type\":\"TIMESTAMP_WITH_TIMEZONE\",\"value\":\"2026-12-08T09:59:30+01:00\"}");
+        assertThat(values.get(15))
+                .hasToString("{\"type\":\"TIMESTAMP_WITH_TIMEZONE\",\"value\":\"2026-12-08T08:59:30Z\"}");
+        assertThat(values.get(16)).hasToString("{\"type\":\"UUID\",\"value\":\"" + key + "\"}");
         assertThatThrownBy(() -> statement.setObject(1, new StringBuilder("x"), Types.OTHER, 0))
                 .isInstanceOf(SQLFeatureNotSupportedException.class);
     }

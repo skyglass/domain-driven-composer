@@ -31,6 +31,8 @@ PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly PROJECT_ROOT
 readonly LOGS="${LOCAL_CI_LOGS:-$(mktemp -d "${TMPDIR:-/tmp}/local-ci.XXXXXX")}"
 readonly WARNINGS='\[WARNING\]|WARNING:|warning:|SLF4J\(W\)'
+# Expected warnings, each confirmed by the maintainer: Cucumber says so whenever the scoped check selects features.
+readonly EXPECTED_WARNINGS='Discovering tests using the cucumber\.features property\. Other discovery selectors are ignored!'
 readonly MAVEN=(./mvnw --batch-mode --no-transfer-progress -Dorg.slf4j.simpleLogger.showDateTime=true
     -Dorg.slf4j.simpleLogger.dateTimeFormat=HH:mm:ss)
 
@@ -50,12 +52,12 @@ run_step() {
     local name="$1"; shift
     local start=$SECONDS log="$LOGS/$name.log" count
     if "$@" > "$log" 2>&1; then
-        count="$(grep -cE "$WARNINGS" "$log" || true)"
+        count="$(grep -E "$WARNINGS" "$log" | grep -cvE "$EXPECTED_WARNINGS" || true)"
         echo "ok    $name ($((SECONDS - start)) s, $count warning line(s))"
         # `head` deliberately closes the pipe after the first 20 lines; do not
         # let that expected SIGPIPE turn an otherwise successful check into a
         # false CI failure under `pipefail`.
-        [[ "$count" == 0 ]] || { grep -E "$WARNINGS" "$log" | sort -u | cut -c1-200 | head -20 || true; }
+        [[ "$count" == 0 ]] || { grep -E "$WARNINGS" "$log" | grep -vE "$EXPECTED_WARNINGS" | sort -u | cut -c1-200 | head -20 || true; }
     else
         echo "FAILED $name ($((SECONDS - start)) s), log: $log"
         tail -40 "$log"

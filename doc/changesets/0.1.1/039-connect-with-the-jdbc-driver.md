@@ -1,4 +1,4 @@
-# Connect with the JDBC Driver
+# GH-39 Connect with the JDBC Driver
 
 **Milestone:** OS-1
 
@@ -111,7 +111,7 @@ protocol that logs in with Keycloak and works the same for every database provid
 - [x] Pass the recheck's feature filter to `GatewayCucumberIT` only (J3).
 - [x] Bound an idle implicit cursor, and document the DBA's timeouts for it (ADR-187).
 - [x] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
+- [x] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 
@@ -155,4 +155,4 @@ completed drop-in JDBC driver (2026-12-10).
 | ADR-153 is `draft` with `Needs` and a test traced to it; ADR-107 is superseded | ADR-153 `draft`, `Needs: impl, utest, itest`; `[itest ->]` in `JavaClientWritesWithItsOwnLoginIT` and `SelfContainedJarIT`; ADR-107 superseded by ADR-153; the trace passes | Verified |
 | The demo slice's documents or generated artifacts exist and are traced | `bank-app` connects with `jdbc:ddc:` and its client ID and secret: scenario `scn~statement-intake.jdbc-driver-logs-in-with-its-client-id-and-secret~1` and `JavaClientWritesWithItsOwnLoginIT`; the Rewind Bank documents name `jdbc:ddc://gw-1:8765/bank`; the user guide's page `connect-with-the-jdbc-driver.md` | Verified |
 
-Checks: `scripts/local-ci.sh --affected` passed on 2026-12-11 (integration tests: all, because scripts and POMs changed; verify 226 s), then the recheck of its warning fixes: unit coverage of the 37 changed classes 93.1% (gate 90%), Grype without findings. Sonar runs in the final pre-merge check.
+Checks: `scripts/local-ci.sh --affected` passed on 2026-12-11 (integration tests: all, because scripts and POMs changed; verify 226 s), then the recheck of its warning fixes: unit coverage of the 40 changed classes 93.3% (gate 90%), Grype without findings. Sonar, final pre-merge check: 87 issues of the pull request fixed, S2143, S1133, and S4144 accepted for the driver's `java.sql` classes (maintainer, 2026-12-11).

@@ -57,7 +57,7 @@ class NeutralSessionTest {
     @Test
     void releasesAnIdleResultOnlyInAutocommitAndOnlyWhileOneIsOpen() throws ProviderException {
         assertThat(this.session.releaseIdleResult(100)).isEqualTo(ProviderSession.IdleRelease.NOTHING_HELD);
-        verify(this.provider, org.mockito.Mockito.never()).releaseIdleResult(100);
+        verify(this.provider, never()).releaseIdleResult(100);
         final ResultRows rows = rows(List.of(List.of(1), List.of(2)), List.of(List.of(3)));
         when(this.provider.execute("SELECT id")).thenReturn(new StatementResult.Rows(rows));
         this.session.execute("SELECT id", 2);
@@ -65,7 +65,7 @@ class NeutralSessionTest {
         assertThat(this.session.releaseIdleResult(100)).isEqualTo(ProviderSession.IdleRelease.CLOSED);
         this.session.setAttributes(Optional.of(false), Optional.empty(), Optional.empty());
         this.session.releaseIdleResult(200);
-        verify(this.provider, org.mockito.Mockito.never()).releaseIdleResult(200);
+        verify(this.provider, never()).releaseIdleResult(200);
     }
 
     @Test

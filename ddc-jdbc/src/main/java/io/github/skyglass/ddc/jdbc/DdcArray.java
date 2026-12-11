@@ -15,6 +15,7 @@ import tools.jackson.databind.JsonNode;
  * element type, and its text as the database writes it.
  */
 final class DdcArray implements Array {
+    private static final String GET_RESULT_SET = "Array.getResultSet";
     private static final Map<String, JDBCType> ELEMENT_TYPES = Map.of("int2", JDBCType.SMALLINT, "int4",
             JDBCType.INTEGER, "int8", JDBCType.BIGINT, "numeric", JDBCType.NUMERIC, "float4", JDBCType.REAL, "float8",
             JDBCType.DOUBLE, "bool", JDBCType.BIT, "text", JDBCType.VARCHAR, "varchar", JDBCType.VARCHAR);
@@ -75,8 +76,13 @@ final class DdcArray implements Array {
         final Object[] elements = (Object[]) java.lang.reflect.Array.newInstance(elementClass(), count);
         for (int position = 0; position < count; position++) {
             final JsonNode element = array.get(from + position);
-            elements[position] = Column.absent(element) ? null
-                    : element.isArray() ? elements(element, 0, element.size()) : element(element);
+            if (Column.absent(element)) {
+                elements[position] = null;
+            } else if (element.isArray()) {
+                elements[position] = elements(element, 0, element.size());
+            } else {
+                elements[position] = element(element);
+            }
         }
         return elements;
     }
@@ -116,23 +122,23 @@ final class DdcArray implements Array {
 
     @Override
     public ResultSet getResultSet() throws SQLException {
-        throw Unsupported.feature("Array.getResultSet");
+        throw Unsupported.feature(GET_RESULT_SET);
     }
 
     @Override
     public ResultSet getResultSet(final Map<String, Class<?>> map) throws SQLException {
-        throw Unsupported.feature("Array.getResultSet");
+        throw Unsupported.feature(GET_RESULT_SET);
     }
 
     @Override
     public ResultSet getResultSet(final long index, final int count) throws SQLException {
-        throw Unsupported.feature("Array.getResultSet");
+        throw Unsupported.feature(GET_RESULT_SET);
     }
 
     @Override
     public ResultSet getResultSet(final long index, final int count, final Map<String, Class<?>> map)
             throws SQLException {
-        throw Unsupported.feature("Array.getResultSet");
+        throw Unsupported.feature(GET_RESULT_SET);
     }
 
     @Override

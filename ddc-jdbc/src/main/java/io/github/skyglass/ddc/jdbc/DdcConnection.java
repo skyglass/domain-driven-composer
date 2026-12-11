@@ -21,7 +21,7 @@ import tools.jackson.databind.node.ObjectNode;
  */
 final class DdcConnection implements UnsupportedConnectionMethods {
     private static final String ATTRIBUTES = "attributes";
-    private static final String AUTOCOMMIT = "autocommit";
+    private static final String AUTOCOMMIT_ATTRIBUTE = "autocommit";
     private static final String CURRENT_SCHEMA = "currentSchema";
     private static final String READ_ONLY = "readOnly";
     private final ConnectionSettings settings;
@@ -151,7 +151,7 @@ final class DdcConnection implements UnsupportedConnectionMethods {
     public void setAutoCommit(final boolean on) throws SQLException {
         open();
         if (on != this.autocommit) {
-            setAttributes(Json.MAPPER.createObjectNode().put(AUTOCOMMIT, on));
+            setAttributes(Json.MAPPER.createObjectNode().put(AUTOCOMMIT_ATTRIBUTE, on));
             this.autocommit = on;
         }
     }

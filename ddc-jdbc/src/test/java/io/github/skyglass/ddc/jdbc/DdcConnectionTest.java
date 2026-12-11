@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.sql.Connection;
 import java.sql.ResultSet;
-import java.sql.SQLClientInfoException;
 import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
 import java.util.Properties;
@@ -155,7 +154,7 @@ class DdcConnectionTest {
     }
 
     @Test
-    void keepsTheClientInfo() throws SQLException, SQLClientInfoException {
+    void keepsTheClientInfo() throws SQLException {
         final DdcConnection connection = DdcConnection.open(settings("jdbc:ddc://gw/bank", login("t", "s")),
                 new ScriptedTransport().loggedIn());
         connection.setClientInfo("ApplicationName", "other");

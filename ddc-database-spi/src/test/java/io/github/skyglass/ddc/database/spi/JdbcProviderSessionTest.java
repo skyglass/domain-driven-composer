@@ -180,7 +180,7 @@ class JdbcProviderSessionTest {
             readOnly.execute("CREATE TABLE t (id INTEGER)");
             readOnly.setReadOnly(true);
             assertThat(recorded.connection().isReadOnly()).isFalse();
-            try (ResultRows _ = ((StatementResult.Rows) readOnly.execute("SELECT 1")).rows()) {
+            try (var _ = ((StatementResult.Rows) readOnly.execute("SELECT 1")).rows()) {
                 assertThat(readOnly.execute("INSERT INTO t VALUES (1)")).isEqualTo(new StatementResult.UpdateCount(1));
             }
             readOnly.setAutocommit(false);

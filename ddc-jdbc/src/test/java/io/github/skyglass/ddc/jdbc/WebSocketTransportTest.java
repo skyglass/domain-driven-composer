@@ -178,7 +178,9 @@ class WebSocketTransportTest {
         try (TlsWebSocketServer gateway = new TlsWebSocketServer((message, session) -> {
             switch (message.path("command").asString()) {
             case "login" -> TlsWebSocketServer.send(session, LOGGED_IN);
-            case "execute" -> { }
+            case "execute" -> {
+                // the statement runs until the driver cancels it
+            }
             case "cancel" -> {
                 TlsWebSocketServer.send(session, "{\"status\":\"error\",\"exception\":{\"sqlState\":\"57014\","
                         + "\"text\":\"ERROR: canceling statement due to user request\"}}");

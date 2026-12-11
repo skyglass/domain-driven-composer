@@ -35,6 +35,8 @@ import tools.jackson.databind.node.ObjectNode;
  * the cursor reaches it. Not thread-safe, as JDBC result sets are not.
  */
 final class DdcResultSet implements UnsupportedResultSetMethods {
+    private static final String RESULT_SET_HANDLE = "resultSetHandle";
+    private static final String HAS_MORE = "hasMore";
     private final Statement statement;
     private final GatewaySession session;
     private final List<Column> columns = new ArrayList<>();
@@ -61,8 +63,8 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
         this.statement = statement;
         this.session = session;
         resultSet.path("columns").forEach(column -> this.columns.add(Column.of(column)));
-        this.handle = resultSet.path("resultSetHandle").asLong(0);
-        this.more = resultSet.path("hasMore").asBoolean(false) && this.handle != 0;
+        this.handle = resultSet.path(RESULT_SET_HANDLE).asLong(0);
+        this.more = resultSet.path(HAS_MORE).asBoolean(false) && this.handle != 0;
         this.rows = resultSet.path("rows");
         this.fetchSize = fetchSize;
         this.maxRows = maxRows;
@@ -74,7 +76,7 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
      * @return a result held whole, as the metadata returns some of its answers
      */
     static DdcResultSet held(final ArrayNode columns, final List<List<Object>> rows) {
-        final ObjectNode resultSet = Json.MAPPER.createObjectNode().put("resultSetHandle", 0).put("hasMore", false);
+        final ObjectNode resultSet = Json.MAPPER.createObjectNode().put(RESULT_SET_HANDLE, 0).put(HAS_MORE, false);
         resultSet.set("columns", columns);
         final ArrayNode data = resultSet.putArray("rows");
         for (final List<Object> row : rows) {
@@ -115,17 +117,17 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
     }
 
     private void fetch() throws SQLException {
-        final JsonNode chunk = this.session.answer(Json.command("fetch").put("resultSetHandle", this.handle)
+        final JsonNode chunk = this.session.answer(Json.command("fetch").put(RESULT_SET_HANDLE, this.handle)
                 .put("numRows", Math.max(1, this.fetchSize))).path("resultSet");
         this.rows = chunk.path("rows");
-        this.more = chunk.path("hasMore").asBoolean(false);
-        this.handle = this.more ? chunk.path("resultSetHandle").asLong(this.handle) : 0;
+        this.more = chunk.path(HAS_MORE).asBoolean(false);
+        this.handle = this.more ? chunk.path(RESULT_SET_HANDLE).asLong(this.handle) : 0;
         this.index = 0;
     }
 
     private void release() throws SQLException {
         if (this.more && this.handle != 0 && this.session != null && this.session.isOpen()) {
-            this.session.answer(Json.command("closeResultSet").put("resultSetHandle", this.handle));
+            this.session.answer(Json.command("closeResultSet").put(RESULT_SET_HANDLE, this.handle));
         }
         this.more = false;
         this.handle = 0;
@@ -228,8 +230,8 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
         return this.lastNull ? null : column(column).decimal(value, "BigDecimal");
     }
 
-    /** @deprecated as in {@code java.sql.ResultSet} */
-    @Deprecated
+    /** @deprecated since JDBC 2.0, as in {@code java.sql.ResultSet} */
+    @Deprecated(since = "1.2")
     @Override
     public BigDecimal getBigDecimal(final int column, final int scale) throws SQLException {
         final BigDecimal value = getBigDecimal(column);
@@ -399,6 +401,10 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
         if (type == Timestamp.class) {
             return getTimestamp(column);
         }
+        return javaTimeOrOther(column, type);
+    }
+
+    private Object javaTimeOrOther(final int column, final Class<?> type) throws SQLException {
         if (type == LocalDate.class) {
             final Date date = getDate(column);
             return date == null ? null : date.toLocalDate();
@@ -415,6 +421,10 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
             final Timestamp timestamp = getTimestamp(column);
             return timestamp == null ? null : timestamp.toInstant().atOffset(ZoneOffset.UTC);
         }
+        return keyOrOther(column, type);
+    }
+
+    private Object keyOrOther(final int column, final Class<?> type) throws SQLException {
         if (type == UUID.class) {
             final String text = getString(column);
             return text == null ? null : UUID.fromString(text);
@@ -445,8 +455,8 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
         return getBigDecimal(findColumn(label));
     }
 
-    /** @deprecated as in {@code java.sql.ResultSet} */
-    @Deprecated
+    /** @deprecated since JDBC 2.0, as in {@code java.sql.ResultSet} */
+    @Deprecated(since = "1.2")
     @Override
     public BigDecimal getBigDecimal(final String label, final int scale) throws SQLException {
         return getBigDecimal(findColumn(label), scale);

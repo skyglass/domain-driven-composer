@@ -479,7 +479,7 @@ final class NeutralMessages {
                 case "REAL" -> Float.valueOf(value);
                 default -> value;
             };
-        } catch (final DateTimeParseException | IllegalArgumentException exception) {
+        } catch (final DateTimeParseException | IllegalArgumentException _) {
             return value;
         }
     }

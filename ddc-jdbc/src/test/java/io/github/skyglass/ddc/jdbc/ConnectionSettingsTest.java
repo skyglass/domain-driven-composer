@@ -77,7 +77,8 @@ class ConnectionSettingsTest {
         assertThat(parse("jdbc:ddc://gw/bank", properties("accessToken", "property")).token()).isEqualTo("property");
         assertThat(parse("jdbc:ddc://gw/bank?login=token", properties("password", "in-password")).token())
                 .isEqualTo("in-password");
-        assertThatThrownBy(() -> parse("jdbc:ddc://gw/bank?login=token", null).token())
+        final ConnectionSettings withoutToken = parse("jdbc:ddc://gw/bank?login=token", null);
+        assertThatThrownBy(withoutToken::token)
                 .isInstanceOf(SQLException.class).hasMessageStartingWith("E-JDBC-3").extracting("SQLState")
                 .isEqualTo("28000");
     }

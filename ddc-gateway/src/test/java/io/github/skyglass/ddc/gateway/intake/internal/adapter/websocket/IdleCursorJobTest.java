@@ -18,7 +18,7 @@ import io.github.skyglass.ddc.gateway.InstanceJobRegistrar;
 class IdleCursorJobTest {
     // [utest -> dsn~autocommit-results-stream-with-a-cursor~1]
     @Test
-    void checksTheInstancesOwnSessionsAtTheConnectorsInterval() throws Exception {
+    void checksTheInstancesOwnSessionsAtTheConnectorsInterval() {
         final InstanceJobRegistrar registrar = mock(InstanceJobRegistrar.class);
         final WebSocketConnector connector = mock(WebSocketConnector.class);
         final AutoCloseable registration = mock(AutoCloseable.class);

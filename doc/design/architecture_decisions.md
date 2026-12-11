@@ -2115,6 +2115,21 @@ Status: proposed
 Covers:
 - `constr~horizontal-scalability~1`
 
+#### ADR-193: A client is benchmarked against its direct baseline on the same data, warmed up and repeated
+`dsn~benchmark-a-client-against-its-direct-baseline~1`
+
+A benchmark of a client path runs the same data and workload directly on the database and through the gateway, with
+the gateway in a process of its own so that its CPU and memory are its own. Every measurement is warmed up and repeated;
+it reports the median and the spread, with the versions, hardware, and settings of the run. A gap is a finding when the
+gateway adds more than 2 ms to the median latency of a statement, or the throughput falls below 70% of the baseline
+(maintainer, 2026-12-11). A one-off number is not evidence; the reliable-benchmark constraint of
+`define-and-prove-the-products-quality-goals-on-load-profiles` builds on this method.
+
+Status: proposed
+
+Covers:
+- `req~connect-with-the-jdbc-driver~1`
+
 ## Statement Intake
 
 #### ADR-66: An ANTLR grammar recognises the extension statements, everything else passes through

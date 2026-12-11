@@ -39,6 +39,7 @@ import tools.jackson.databind.node.ObjectNode;
  * that JSON cannot carry with its type (a date, a time, bytes, a UUID) goes as {@code {"type": ..., "value": ...}}.
  */
 final class DdcPreparedStatement extends DdcStatement implements UnsupportedPreparedStatementMethods {
+    private static final String STATEMENT_HANDLE = "statementHandle";
     private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
     private final String sql;
     private final int handle;
@@ -50,13 +51,13 @@ final class DdcPreparedStatement extends DdcStatement implements UnsupportedPrep
         super(connection);
         this.sql = sql;
         this.handle = this.session.answer(Json.command("createPreparedStatement").put("sqlText", sql))
-                .path("statementHandle").asInt();
+                .path(STATEMENT_HANDLE).asInt();
         this.count = Placeholders.count(sql);
         this.parameters = new JsonNode[this.count];
     }
 
     private ObjectNode command(final List<JsonNode[]> runs) {
-        final ObjectNode command = Json.command("executePreparedStatement").put("statementHandle", this.handle);
+        final ObjectNode command = Json.command("executePreparedStatement").put(STATEMENT_HANDLE, this.handle);
         final ArrayNode sets = command.putArray("parameters");
         for (final JsonNode[] run : runs) {
             final ArrayNode values = sets.addArray();
@@ -177,7 +178,7 @@ final class DdcPreparedStatement extends DdcStatement implements UnsupportedPrep
         if (!isClosed()) {
             super.close();
             if (this.session.isOpen()) {
-                this.session.answer(Json.command("closePreparedStatement").put("statementHandle", this.handle));
+                this.session.answer(Json.command("closePreparedStatement").put(STATEMENT_HANDLE, this.handle));
             }
         }
     }

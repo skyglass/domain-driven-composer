@@ -32,8 +32,7 @@ import tools.jackson.databind.JsonNode;
  * @param nullable  whether the column may hold {@code NULL}
  */
 record Column(String name, JDBCType type, String typeName, int precision, int scale, boolean nullable) {
-    private static final java.util.regex.Pattern TRAILING_ZEROS = java.util.regex.Pattern.compile(
-            "(\\.\\d*?[1-9])0+(?!\\d)|\\.0+(?!\\d)");
+    private static final java.util.regex.Pattern QUOTED_ELEMENT = java.util.regex.Pattern.compile("[\\s,{}\"\\\\]");
 
     /**
      * @param column a column of the protocol's {@code columns}
@@ -136,8 +135,8 @@ record Column(String name, JDBCType type, String typeName, int precision, int sc
             };
         }
         return switch (this.type) {
-        case TIMESTAMP, TIMESTAMP_WITH_TIMEZONE, TIME, TIME_WITH_TIMEZONE -> TRAILING_ZEROS.matcher(
-                value.asString().replace('T', ' ')).replaceFirst("$1");
+        case TIMESTAMP, TIMESTAMP_WITH_TIMEZONE, TIME, TIME_WITH_TIMEZONE -> withoutTrailingZeros(
+                value.asString().replace('T', ' '));
         default -> value.asString();
         };
     }
@@ -171,7 +170,7 @@ record Column(String name, JDBCType type, String typeName, int precision, int sc
                 text.append(array(value));
             } else if (value.isString()) {
                 final String element = value.asString();
-                final boolean quoted = element.isEmpty() || element.matches(".*[\\s,{}\"\\\\].*")
+                final boolean quoted = element.isEmpty() || QUOTED_ELEMENT.matcher(element).find()
                         || "NULL".equalsIgnoreCase(element);
                 text.append(quoted ? '"' + element.replace("\\", "\\\\").replace("\"", "\\\"") + '"' : element);
             } else {
@@ -234,13 +233,34 @@ record Column(String name, JDBCType type, String typeName, int precision, int sc
         }
     }
 
+    /**
+     * @param text a time or timestamp
+     * @return the text without the trailing zeros of its fraction, and without the fraction when it is only zeros
+     */
+    static String withoutTrailingZeros(final String text) {
+        final int point = text.indexOf('.');
+        if (point < 0) {
+            return text;
+        }
+        int end = point + 1;
+        while (end < text.length() && Character.isDigit(text.charAt(end))) {
+            end++;
+        }
+        int kept = end;
+        while (kept > point + 1 && text.charAt(kept - 1) == '0') {
+            kept--;
+        }
+        return text.substring(0, kept == point + 1 ? point : kept) + text.substring(end);
+    }
+
     private static boolean hasOffset(final String tail) {
         return tail.indexOf('+') >= 0 || tail.indexOf('-') >= 0 || tail.indexOf('Z') >= 0;
     }
 
     byte[] bytes(final JsonNode value) throws SQLException {
         if (!binary()) {
-            return string(value).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            final String text = string(value);
+            return text == null ? null : text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         }
         try {
             return Base64.getDecoder().decode(value.asString());

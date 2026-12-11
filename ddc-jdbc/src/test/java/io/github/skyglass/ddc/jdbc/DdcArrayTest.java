@@ -20,7 +20,7 @@ class DdcArrayTest {
         final DdcArray array = new DdcArray(typeName, Json.MAPPER.readTree(json), json);
         assertThat(array.getBaseType()).isEqualTo(type);
         final Object element = ((Object[]) array.getArray())[0];
-        assertThat(element.toString()).isEqualTo(first);
+        assertThat(element).hasToString(first);
         if (type == Types.NUMERIC) {
             assertThat(element).isInstanceOf(BigDecimal.class);
             assertThat(((Object[]) array.getArray())[1]).isEqualTo(new BigDecimal("2"));
