@@ -136,7 +136,10 @@ class GatewaySessionTest {
                 hosts(Map.of("gw", List.of(first))));
         session.setAttributes(Json.MAPPER.createObjectNode().put("autocommit", false));
         session.answer(execute());
-        assertThatThrownBy(() -> session.answer(Json.command("commit"))).hasMessageStartingWith("E-JDBC-29");
+        assertThatThrownBy(() -> session.answer(Json.command("commit"))).hasMessageStartingWith("E-JDBC-33")
+                .hasMessageContaining("whether the transaction was committed is unknown")
+                .isInstanceOfSatisfying(SQLException.class, unknown -> assertThat(unknown.getSQLState())
+                        .isEqualTo("08007"));
     }
 
     @Test

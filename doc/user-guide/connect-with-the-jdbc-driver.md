@@ -119,7 +119,7 @@ The driver never sends a statement twice, because the database may already have 
 | nothing, between statements | no error | nothing |
 | a statement in autocommit | `E-JDBC-29`, SQLSTATE `08006` | check whether it took effect, such as whether the transfer was booked, before running it again |
 | a transaction | `E-JDBC-30`, SQLSTATE `08006`, once | run the transaction again: the database rolled it back |
-| a commit | `E-JDBC-29`, SQLSTATE `08006` | check whether the transaction was committed |
+| a commit | `E-JDBC-33`, SQLSTATE `08007` (the transaction's outcome is unknown) | check whether the transaction was committed |
 | an open result or a prepared statement of the old connection | `E-JDBC-32` for the result; a prepared statement is prepared again | run the statement again |
 
 A token login connects again with a fresh token from `ddc.tokenSupplier`. A token given as `accessToken` cannot be
