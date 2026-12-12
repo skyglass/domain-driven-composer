@@ -12,6 +12,7 @@ import java.time.LocalTime;
 import java.time.OffsetTime;
 import java.time.format.DateTimeParseException;
 import java.util.Base64;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -85,7 +86,7 @@ record Column(String name, JDBCType type, String typeName, int precision, int sc
      * @return the value {@code getObject} returns
      * @throws SQLException when the value does not fit the column's type
      */
-    Object object(final JsonNode value) throws SQLException {
+    Object object(final Object value) throws SQLException {
         if (absent(value)) {
             return null;
         }
@@ -93,48 +94,48 @@ record Column(String name, JDBCType type, String typeName, int precision, int sc
         case INTEGER, SMALLINT, TINYINT -> decimal(value, "int").intValueExact();
         case BIGINT -> decimal(value, "long").longValueExact();
         case NUMERIC, DECIMAL -> decimal(value, "BigDecimal");
-        case REAL -> (float) value.asDouble();
-        case FLOAT, DOUBLE -> value.asDouble();
-        case BIT, BOOLEAN -> value.asBoolean();
+        case REAL -> (float) Values.asDouble(value);
+        case FLOAT, DOUBLE -> Values.asDouble(value);
+        case BIT, BOOLEAN -> Values.asBoolean(value);
         case DATE -> date(value);
         case TIME, TIME_WITH_TIMEZONE -> time(value);
         case TIMESTAMP, TIMESTAMP_WITH_TIMEZONE -> timestamp(value);
         case BINARY, VARBINARY, LONGVARBINARY, BLOB -> bytes(value);
         case ARRAY -> array(value, string(value));
-        default -> uuid() ? UUID.fromString(value.asString()) : string(value);
+        default -> uuid() ? UUID.fromString(Values.text(value)) : string(value);
         };
     }
 
-    static boolean absent(final JsonNode value) {
-        return value == null || value.isNull() || value.isMissingNode();
+    static boolean absent(final Object value) {
+        return value == null || value instanceof JsonNode node && (node.isNull() || node.isMissingNode());
     }
 
     /**
      * @param value a value of this column
      * @return the value {@code getString} returns
      */
-    String string(final JsonNode value) {
+    String string(final Object value) {
         if (absent(value)) {
             return null;
         }
-        if (value.isArray()) {
-            return array(value);
+        if (value instanceof List<?> elements) {
+            return array(elements);
         }
         if (binary()) {
             return hex(value);
         }
-        if (value.isBoolean()) {
-            return value.asBoolean() ? "t" : "f";
+        if (value instanceof Boolean bool) {
+            return bool ? "t" : "f";
         }
-        if (value.isNumber()) {
+        if (value instanceof Number number) {
             return switch (this.type) {
-            case REAL, FLOAT, DOUBLE -> String.valueOf(value.asDouble());
-            default -> value.isBigDecimal() ? value.decimalValue().toPlainString() : value.asString();
+            case REAL, FLOAT, DOUBLE -> String.valueOf(number.doubleValue());
+            default -> number instanceof BigDecimal decimal ? decimal.toPlainString() : number.toString();
             };
         }
         return switch (this.type) {
-        case TIMESTAMP, TIMESTAMP_WITH_TIMEZONE, TIME, TIME_WITH_TIMEZONE -> timeText(value.asString());
-        default -> value.asString();
+        case TIMESTAMP, TIMESTAMP_WITH_TIMEZONE, TIME, TIME_WITH_TIMEZONE -> timeText(Values.text(value));
+        default -> Values.text(value);
         };
     }
 
@@ -173,29 +174,28 @@ record Column(String name, JDBCType type, String typeName, int precision, int sc
      * @return the array {@code getArray} returns
      * @throws SQLException when the value is not an array
      */
-    java.sql.Array array(final JsonNode value, final String text) throws SQLException {
+    java.sql.Array array(final Object value, final String text) throws SQLException {
         if (absent(value)) {
             return null;
         }
-        if (!value.isArray()) {
+        if (!(value instanceof List<?> elements)) {
             throw conversion(value, "Array");
         }
-        return new DdcArray(this.typeName, value, text);
+        return new DdcArray(this.typeName, elements, text);
     }
 
     /** As the database's own driver writes an array: {@code {1,2,3}}, with text in quotes where it needs them. */
-    private String array(final JsonNode values) {
+    private String array(final List<?> values) {
         final StringBuilder text = new StringBuilder("{");
-        for (final JsonNode value : values) {
+        for (final Object value : values) {
             if (text.length() > 1) {
                 text.append(',');
             }
             if (absent(value)) {
                 text.append("NULL");
-            } else if (value.isArray()) {
-                text.append(array(value));
-            } else if (value.isString()) {
-                final String element = value.asString();
+            } else if (value instanceof List<?> elements) {
+                text.append(array(elements));
+            } else if (value instanceof String element) {
                 final boolean quoted = element.isEmpty() || QUOTED_ELEMENT.matcher(element).find()
                         || "NULL".equalsIgnoreCase(element);
                 text.append(quoted ? '"' + element.replace("\\", "\\\\").replace("\"", "\\\"") + '"' : element);
@@ -206,32 +206,32 @@ record Column(String name, JDBCType type, String typeName, int precision, int sc
         return text.append('}').toString();
     }
 
-    BigDecimal decimal(final JsonNode value, final String target) throws SQLException {
+    BigDecimal decimal(final Object value, final String target) throws SQLException {
         try {
-            if (value.isNumber()) {
-                return value.decimalValue();
+            if (value instanceof Number number) {
+                return Values.decimal(number);
             }
-            if (value.isBoolean()) {
-                return value.asBoolean() ? BigDecimal.ONE : BigDecimal.ZERO;
+            if (value instanceof Boolean bool) {
+                return bool ? BigDecimal.ONE : BigDecimal.ZERO;
             }
-            return new BigDecimal(value.asString().trim());
+            return new BigDecimal(Values.text(value).trim());
         } catch (final NumberFormatException exception) {
             throw conversion(value, target);
         }
     }
 
-    Date date(final JsonNode value) throws SQLException {
+    Date date(final Object value) throws SQLException {
         try {
-            final String text = value.asString();
+            final String text = Values.text(value);
             return text.length() > 10 ? new Date(timestamp(value).getTime()) : Date.valueOf(LocalDate.parse(text));
         } catch (final DateTimeParseException exception) {
             throw conversion(value, "Date");
         }
     }
 
-    Time time(final JsonNode value) throws SQLException {
+    Time time(final Object value) throws SQLException {
         try {
-            final String text = value.asString();
+            final String text = Values.text(value);
             if (text.length() > 5 && text.charAt(2) == ':' && hasOffset(text.substring(5))) {
                 return Time.valueOf(OffsetTime.parse(text).toLocalTime());
             }
@@ -244,9 +244,9 @@ record Column(String name, JDBCType type, String typeName, int precision, int sc
         }
     }
 
-    Timestamp timestamp(final JsonNode value) throws SQLException {
+    Timestamp timestamp(final Object value) throws SQLException {
         try {
-            final String text = value.asString();
+            final String text = Values.text(value);
             if (text.length() == 10) {
                 return Timestamp.valueOf(LocalDate.parse(text).atStartOfDay());
             }
@@ -283,13 +283,13 @@ record Column(String name, JDBCType type, String typeName, int precision, int sc
         return tail.indexOf('+') >= 0 || tail.indexOf('-') >= 0 || tail.indexOf('Z') >= 0;
     }
 
-    byte[] bytes(final JsonNode value) throws SQLException {
+    byte[] bytes(final Object value) throws SQLException {
         if (!binary()) {
             final String text = string(value);
             return text == null ? null : text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         }
         try {
-            return Base64.getDecoder().decode(value.asString());
+            return Base64.getDecoder().decode(Values.text(value));
         } catch (final IllegalArgumentException exception) {
             throw conversion(value, "byte[]");
         }
@@ -300,19 +300,19 @@ record Column(String name, JDBCType type, String typeName, int precision, int sc
      * @param target the Java type asked for
      * @return the refusal of a conversion the type does not allow, with SQLSTATE {@code 22003}
      */
-    SQLException conversion(final JsonNode value, final String target) {
+    SQLException conversion(final Object value, final String target) {
         return new SQLDataException(ErrorMessage.error("E-JDBC-11")
                 .message("The value {{value}} of column {{column}} cannot be read as {{target|uq}}.",
-                        value.asString(value.toString()), this.name, target)
+                        Values.text(value), this.name, target)
                 .mitigation("Read the column as its type " + this.typeName + " or as text.").toString(), "22003");
     }
 
     /** As the database writes bytes: {@code \\x} and two hex digits a byte, or the value itself when it is no base64. */
-    private static String hex(final JsonNode value) {
+    private static String hex(final Object value) {
         try {
-            return "\\x" + java.util.HexFormat.of().formatHex(Base64.getDecoder().decode(value.asString()));
+            return "\\x" + java.util.HexFormat.of().formatHex(Base64.getDecoder().decode(Values.text(value)));
         } catch (final IllegalArgumentException exception) {
-            return value.asString();
+            return Values.text(value);
         }
     }
 

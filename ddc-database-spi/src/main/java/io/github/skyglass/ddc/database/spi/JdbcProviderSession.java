@@ -489,7 +489,8 @@ public final class JdbcProviderSession implements ProviderSession {
         private final ResultSet results;
         private final List<ResultColumn> columns;
         private final RowsEnd end;
-        private final java.util.Set<String> zonedTypeNames;
+        /** How each column's value is read, decided once for the result instead of for every value. */
+        private final Read[] reads;
         private boolean exhausted;
         private java.util.ArrayDeque<List<Object>> kept;
         private ProviderException refusal;
@@ -499,8 +500,8 @@ public final class JdbcProviderSession implements ProviderSession {
             this.owner = owner;
             this.results = results;
             this.end = end;
-            this.zonedTypeNames = zonedTypeNames;
             this.columns = columns(results.getMetaData());
+            this.reads = this.columns.stream().map(column -> Read.of(column, zonedTypeNames)).toArray(Read[]::new);
         }
 
         /** Reads the remaining rows into memory, before the implicit transaction that streams them commits. */
@@ -589,17 +590,22 @@ public final class JdbcProviderSession implements ProviderSession {
 
         /** @return the column's value, a date or time as its {@code java.time} type, as every provider answers it */
         private Object value(final int column) throws SQLException {
-            final ResultColumn described = this.columns.get(column - 1);
-            final boolean zoned = this.zonedTypeNames.contains(described.typeName());
-            return switch (described.type()) {
-                case "DATE" -> this.results.getObject(column, LocalDate.class);
-                case "TIME" -> zoned ? this.results.getObject(column, java.time.OffsetTime.class)
-                        : this.results.getObject(column, LocalTime.class);
-                case "TIMESTAMP" -> zoned ? this.results.getObject(column, OffsetDateTime.class)
-                        : this.results.getObject(column, LocalDateTime.class);
-                case "TIMESTAMP_WITH_TIMEZONE" -> this.results.getObject(column, OffsetDateTime.class);
-                default -> this.results.getObject(column);
-            };
+            final Class<?> type = this.reads[column - 1].type();
+            return type == null ? this.results.getObject(column) : this.results.getObject(column, type);
+        }
+
+        /** @param type the {@code java.time} type a column's value is read as, or {@code null} for the driver's own */
+        private record Read(Class<?> type) {
+            static Read of(final ResultColumn column, final java.util.Set<String> zonedTypeNames) {
+                final boolean zoned = zonedTypeNames.contains(column.typeName());
+                return new Read(switch (column.type()) {
+                    case "DATE" -> LocalDate.class;
+                    case "TIME" -> zoned ? java.time.OffsetTime.class : LocalTime.class;
+                    case "TIMESTAMP" -> zoned ? OffsetDateTime.class : LocalDateTime.class;
+                    case "TIMESTAMP_WITH_TIMEZONE" -> OffsetDateTime.class;
+                    default -> null;
+                });
+            }
         }
 
         @Override

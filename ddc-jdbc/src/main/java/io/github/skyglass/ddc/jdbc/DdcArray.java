@@ -5,10 +5,10 @@ import java.sql.Array;
 import java.sql.JDBCType;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-import tools.jackson.databind.JsonNode;
 
 /**
  * An array value of a result, as {@code getArray} and {@code getObject} return it: its elements in the Java type of its
@@ -21,7 +21,7 @@ final class DdcArray implements Array {
             JDBCType.DOUBLE, "bool", JDBCType.BIT, "text", JDBCType.VARCHAR, "varchar", JDBCType.VARCHAR);
     private final String baseTypeName;
     private final JDBCType baseType;
-    private final JsonNode values;
+    private final List<?> values;
     private final String text;
 
     /**
@@ -29,7 +29,7 @@ final class DdcArray implements Array {
      * @param values   the array's JSON value
      * @param text     the array's text
      */
-    DdcArray(final String typeName, final JsonNode values, final String text) {
+    DdcArray(final String typeName, final List<?> values, final String text) {
         this.baseTypeName = typeName.startsWith("_") ? typeName.substring(1) : typeName;
         this.baseType = ELEMENT_TYPES.getOrDefault(this.baseTypeName.toLowerCase(Locale.ROOT), JDBCType.OTHER);
         this.values = values;
@@ -72,14 +72,14 @@ final class DdcArray implements Array {
         return getArray(index, count);
     }
 
-    private Object[] elements(final JsonNode array, final int from, final int count) {
+    private Object[] elements(final List<?> array, final int from, final int count) {
         final Object[] elements = (Object[]) java.lang.reflect.Array.newInstance(elementClass(), count);
         for (int position = 0; position < count; position++) {
-            final JsonNode element = array.get(from + position);
+            final Object element = array.get(from + position);
             if (Column.absent(element)) {
                 elements[position] = null;
-            } else if (element.isArray()) {
-                elements[position] = elements(element, 0, element.size());
+            } else if (element instanceof List<?> nested) {
+                elements[position] = elements(nested, 0, nested.size());
             } else {
                 elements[position] = element(element);
             }
@@ -100,23 +100,23 @@ final class DdcArray implements Array {
     }
 
     private boolean nested() {
-        for (final JsonNode element : this.values) {
-            if (element.isArray()) {
+        for (final Object element : this.values) {
+            if (element instanceof List) {
                 return true;
             }
         }
         return false;
     }
 
-    private Object element(final JsonNode element) {
+    private Object element(final Object element) {
         return switch (this.baseType) {
-        case SMALLINT, INTEGER -> element.asInt();
-        case BIGINT -> element.asLong();
-        case NUMERIC -> element.isNumber() ? element.decimalValue() : new BigDecimal(element.asString());
-        case REAL -> (float) element.asDouble();
-        case DOUBLE -> element.asDouble();
-        case BIT -> element.asBoolean();
-        default -> element.asString();
+        case SMALLINT, INTEGER -> Math.toIntExact(Values.asLong(element));
+        case BIGINT -> Values.asLong(element);
+        case NUMERIC -> element instanceof Number number ? Values.decimal(number) : new BigDecimal(Values.text(element));
+        case REAL -> (float) Values.asDouble(element);
+        case DOUBLE -> Values.asDouble(element);
+        case BIT -> Values.asBoolean(element);
+        default -> Values.text(element);
         };
     }
 
