@@ -146,8 +146,9 @@ public class NeutralProtocolSessionServerUseCase {
                 () -> new IllegalStateException("The provider " + reference.get().provider() + " of the reference "
                         + reference.get().name() + " is not installed, although the gateway started with it."));
         final Admission granted = admit(login.credentials());
-        if (granted.refusal().isPresent()) {
-            return new LoginOutcome.Refused(granted.refusal().get());
+        final Optional<Refusal> refusal = granted.refusal();
+        if (refusal.isPresent()) {
+            return new LoginOutcome.Refused(refusal.get());
         }
         try {
             final ProviderSession opened = provider.open(this.endpoints.endpoint(reference.get()),

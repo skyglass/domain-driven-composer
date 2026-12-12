@@ -50,13 +50,16 @@ public final class SharingReferenceProvider implements DatabaseProvider {
     @Override
     public synchronized ProviderSession open(final ProviderEndpoint endpoint, final LoginCredentials login)
             throws ProviderException {
-        Shared session = this.byLogin.get(login);
-        if (session == null) {
-            session = new Shared(login, this.provider.open(endpoint, login));
-            this.byLogin.put(login, session);
-        }
+        final Shared shared = this.byLogin.get(login);
+        final Shared session = shared != null ? shared : share(endpoint, login);
         session.users++;
         return new Sharing(session);
+    }
+
+    private Shared share(final ProviderEndpoint endpoint, final LoginCredentials login) throws ProviderException {
+        final Shared session = new Shared(login, this.provider.open(endpoint, login));
+        this.byLogin.put(login, session);
+        return session;
     }
 
     private static final class Shared {
@@ -110,37 +113,38 @@ public final class SharingReferenceProvider implements DatabaseProvider {
         @Override
         public PreparedStatement prepare(final String sql) throws ProviderException {
             hold();
+            final PreparedStatement prepared;
             try {
-                final PreparedStatement prepared = this.shared.session.prepare(sql);
+                prepared = this.shared.session.prepare(sql);
                 this.openPrepared++;
-                return new PreparedStatement() {
-                    @Override
-                    public StatementResult execute(final List<Object> parameters) throws ProviderException {
-                        final StatementResult result = prepared.execute(parameters);
-                        if (result instanceof StatementResult.Rows(final ResultRows rows)) {
-                            return new StatementResult.Rows(track(rows));
-                        }
-                        return result;
-                    }
-
-                    @Override
-                    public long[] executeBatch(final List<List<Object>> parameterSets) throws ProviderException {
-                        return prepared.executeBatch(parameterSets);
-                    }
-
-                    @Override
-                    public void close() throws ProviderException {
-                        try {
-                            prepared.close();
-                        } finally {
-                            Sharing.this.openPrepared--;
-                            releaseWhenDone();
-                        }
-                    }
-                };
             } finally {
                 releaseWhenDone();
             }
+            return new PreparedStatement() {
+                @Override
+                public StatementResult execute(final List<Object> parameters) throws ProviderException {
+                    final StatementResult result = prepared.execute(parameters);
+                    if (result instanceof StatementResult.Rows(final ResultRows rows)) {
+                        return new StatementResult.Rows(track(rows));
+                    }
+                    return result;
+                }
+
+                @Override
+                public long[] executeBatch(final List<List<Object>> parameterSets) throws ProviderException {
+                    return prepared.executeBatch(parameterSets);
+                }
+
+                @Override
+                public void close() throws ProviderException {
+                    try {
+                        prepared.close();
+                    } finally {
+                        Sharing.this.openPrepared--;
+                        releaseWhenDone();
+                    }
+                }
+            };
         }
 
         @Override

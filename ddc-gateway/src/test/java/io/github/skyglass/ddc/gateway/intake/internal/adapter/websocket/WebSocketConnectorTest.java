@@ -89,7 +89,8 @@ class WebSocketConnectorTest {
         final ReferenceDatabases references = mock(ReferenceDatabases.class);
         when(references.find("rewind-bank")).thenReturn(Optional.of(BANK));
         final ProviderEndpoints endpoints = mock(ProviderEndpoints.class);
-        when(endpoints.endpoint(BANK)).thenReturn(mock(ProviderEndpoint.class));
+        final ProviderEndpoint endpoint = mock(ProviderEndpoint.class);
+        when(endpoints.endpoint(BANK)).thenReturn(endpoint);
         final TokenLogins tokenLogins = mock(TokenLogins.class);
         when(tokenLogins.admitAccessToken("bank_app", "eyJ")).thenReturn(new TokenAdmission.Admitted(
                 AccessToken.of("eyJ"), this.tokenEnd, () -> { }));

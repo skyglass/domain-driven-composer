@@ -246,8 +246,8 @@ public final class NeutralSession implements AutoCloseable {
     private NeutralResult answer(final StatementResult result, final int firstChunk) throws ProviderException {
         ran();
         return switch (result) {
-            case StatementResult.Rows rows -> chunked(rows.rows(), firstChunk);
-            case StatementResult.UpdateCount count -> new NeutralResult.RowCount(count.count());
+            case StatementResult.Rows(final ResultRows rows) -> chunked(rows, firstChunk);
+            case StatementResult.UpdateCount(final long count) -> new NeutralResult.RowCount(count);
         };
     }
 
