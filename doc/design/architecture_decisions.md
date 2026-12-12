@@ -2027,6 +2027,34 @@ Covers:
 
 Needs: impl, utest
 
+#### ADR-203: A result's chunks travel ahead of the client's fetches
+`dsn~result-chunks-travel-ahead-of-fetches~1`
+
+A large result read through the gateway's WebSocket protocol waits, chunk by chunk, both for the gateway's read from
+the database and for the round trip of each fetch through the reverse proxy; removing only one of the two gained
+nothing (`bring-large-results-and-batches-through-the-gateway-close-to-the-direct-baseline`, maintainer, 2026-12-12).
+So both sides work ahead:
+
+* **The gateway** reads and encodes a result's next chunks ahead on the session's queue, at most two per session,
+  each bounded by its byte budget, and reads the database's rows 5000 at a time. A fetch of such a result does not
+  drop its chunk read ahead; any other command does. A fetch whose chunk is read and encoded is answered at once,
+  without waiting on the session's queue, unless a command waits there, so that answers keep their order.
+* **The driver** keeps `fetchesAhead` fetches of a result on their way (2 by default, 0 for none) while the
+  application reads, within the statement's maximum rows; closing the result first waits for them. The protocol's
+  version does not change: they are ordinary fetches, answered in order, and a fetch past the result's end is refused
+  like an unknown handle.
+
+A client whose result was closed for its idleness still reads the rows its driver already holds; its next fetch
+beyond them is refused (ADR-187). Considered and dropped, each measured in the same run against the path without it:
+a binary row encoding, a streamed result, and answers written without blocking the session's queue.
+
+Status: draft
+
+Covers:
+- `req~connect-with-the-jdbc-driver~1`
+
+Needs: impl, utest
+
 #### ADR-192: The WebSocket connector serves any host name, and the client verifies the certificate
 `dsn~websocket-connector-serves-any-host-name~1`
 

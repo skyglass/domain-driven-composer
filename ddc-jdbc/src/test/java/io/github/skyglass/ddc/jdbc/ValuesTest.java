@@ -69,7 +69,8 @@ class ValuesTest {
         assertThat(Values.asBoolean(12L)).isTrue();
         assertThat(Values.asBoolean(BigInteger.ZERO)).isFalse();
         assertThatThrownBy(() -> Values.asBoolean("yes")).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> Values.asBoolean(new BigDecimal("1.5"))).isInstanceOf(IllegalArgumentException.class);
+        final BigDecimal fraction = new BigDecimal("1.5");
+        assertThatThrownBy(() -> Values.asBoolean(fraction)).isInstanceOf(IllegalArgumentException.class);
 
         assertThat(Values.asLong(null)).isZero();
         assertThat(Values.asLong(BigInteger.TWO)).isEqualTo(2);

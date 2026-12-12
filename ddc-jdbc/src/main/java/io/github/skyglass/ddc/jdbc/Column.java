@@ -125,7 +125,7 @@ record Column(String name, JDBCType type, String typeName, int precision, int sc
             return hex(value);
         }
         if (value instanceof Boolean bool) {
-            return bool ? "t" : "f";
+            return bool.booleanValue() ? "t" : "f";
         }
         if (value instanceof Number number) {
             return switch (this.type) {
@@ -212,7 +212,7 @@ record Column(String name, JDBCType type, String typeName, int precision, int sc
                 return Values.decimal(number);
             }
             if (value instanceof Boolean bool) {
-                return bool ? BigDecimal.ONE : BigDecimal.ZERO;
+                return bool.booleanValue() ? BigDecimal.ONE : BigDecimal.ZERO;
             }
             return new BigDecimal(Values.text(value).trim());
         } catch (final NumberFormatException exception) {

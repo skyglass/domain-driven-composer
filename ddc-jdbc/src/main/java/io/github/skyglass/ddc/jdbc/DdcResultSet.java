@@ -128,7 +128,7 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
      * Takes the oldest fetch on its way, or fetches now, and sends the next ones, so that the gateway's answers travel
      * while the application reads; the answers to fetches sent past the result's end are not read.
      */
-    // [impl -> dsn~jdbc-driver-over-the-gateway-protocol~1]
+    // [impl -> dsn~result-chunks-travel-ahead-of-fetches~1]
     private void fetch() throws SQLException {
         if (this.ahead.isEmpty()) {
             askForTheNextChunk();

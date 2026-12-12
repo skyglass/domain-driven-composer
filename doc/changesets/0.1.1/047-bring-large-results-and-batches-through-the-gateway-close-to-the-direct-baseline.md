@@ -137,6 +137,7 @@ gateway.
 ## Trace Targets
 
 * `dsn~benchmark-a-client-against-its-direct-baseline~1` (ADR-193)
+* `dsn~result-chunks-travel-ahead-of-fetches~1` (ADR-203, added in the pre-merge review, maintainer, 2026-12-12)
 
 ## Planning Audit
 

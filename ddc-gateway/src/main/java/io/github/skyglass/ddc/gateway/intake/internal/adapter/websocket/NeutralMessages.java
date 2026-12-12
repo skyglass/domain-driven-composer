@@ -48,6 +48,8 @@ final class NeutralMessages {
     private static final String SCHEMA_PATTERN = "schemaPattern";
     private static final String STATUS = "status";
     private static final String RESULT_SET = "resultSet";
+    private static final String RESULT_TYPE = "resultType";
+    private static final String COLUMNS = "columns";
 
     /** The commands of the protocol, as the document lists them. */
     enum Command {
@@ -279,7 +281,7 @@ final class NeutralMessages {
             case "schemas" -> new MetadataQuery.Schemas(catalog, text(message, SCHEMA_PATTERN));
             case "tables" -> new MetadataQuery.Tables(catalog, text(message, SCHEMA_PATTERN),
                     text(message, "tablePattern"), texts(message.path("types")));
-            case "columns" -> new MetadataQuery.Columns(catalog, text(message, SCHEMA_PATTERN),
+            case COLUMNS -> new MetadataQuery.Columns(catalog, text(message, SCHEMA_PATTERN),
                     text(message, "tablePattern"), text(message, "columnPattern"));
             case "primaryKeys" -> new MetadataQuery.PrimaryKeys(catalog, text(message, "schema"),
                     text(message, "table"));
@@ -351,10 +353,10 @@ final class NeutralMessages {
         final ObjectNode data = NODES.objectNode();
         switch (result) {
             case NeutralResult.ResultSet rows -> {
-                data.put("resultType", RESULT_SET);
+                data.put(RESULT_TYPE, RESULT_SET);
                 data.set(RESULT_SET, resultSet(rows));
             }
-            case NeutralResult.RowCount(long count) -> data.put("resultType", "rowCount").put("rowCount", count);
+            case NeutralResult.RowCount(long count) -> data.put(RESULT_TYPE, "rowCount").put("rowCount", count);
             case NeutralResult.RowCounts(List<Long> counts) -> {
                 final ArrayNode values = data.putArray("rowCounts");
                 counts.forEach(values::add);
@@ -398,7 +400,7 @@ final class NeutralMessages {
             json.writeName("responseData");
             json.writeStartObject();
             if (typed) {
-                json.writeName("resultType");
+                json.writeName(RESULT_TYPE);
                 json.writeString(RESULT_SET);
             }
             json.writeName(RESULT_SET);
@@ -407,7 +409,7 @@ final class NeutralMessages {
             json.writeNumber(rows.handle());
             json.writeName("hasMore");
             json.writeBoolean(rows.more());
-            json.writeName("columns");
+            json.writeName(COLUMNS);
             json.writeStartArray();
             for (final ResultColumn column : rows.columns()) {
                 json.writeStartObject();
@@ -485,7 +487,7 @@ final class NeutralMessages {
     private static ObjectNode resultSet(final NeutralResult.ResultSet rows) {
         final ObjectNode resultSet = NODES.objectNode().put("resultSetHandle", rows.handle())
                 .put("hasMore", rows.more());
-        final ArrayNode columns = resultSet.putArray("columns");
+        final ArrayNode columns = resultSet.putArray(COLUMNS);
         for (final ResultColumn column : rows.columns()) {
             columns.addObject().put("name", column.label()).put("type", column.type())
                     .put("typeName", column.typeName()).put("precision", column.precision())

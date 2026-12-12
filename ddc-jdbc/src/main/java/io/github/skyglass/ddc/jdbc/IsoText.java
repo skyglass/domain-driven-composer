@@ -12,6 +12,7 @@ import java.time.ZoneOffset;
  */
 final class IsoText {
     private static final int SHORTEST = "2026-12-10T12:00".length();
+    private static final long NANOS_PER_SECOND = 1_000_000_000L;
 
     private IsoText() {
     }
@@ -71,33 +72,46 @@ final class IsoText {
         final int day = digits(text, 8, 2);
         final int hour = digits(text, 11, 2);
         final int minute = digits(text, 14, 2);
-        int second = 0;
-        int nano = 0;
-        if (end > SHORTEST) {
-            if (end < SHORTEST + 3 || text.charAt(SHORTEST) != ':') {
-                return null;
-            }
-            second = digits(text, SHORTEST + 1, 2);
-            final int fraction = SHORTEST + 3;
-            if (end > fraction) {
-                final int places = end - fraction - 1;
-                if (text.charAt(fraction) != '.' || places < 1 || places > 9) {
-                    return null;
-                }
-                nano = digits(text, fraction + 1, places);
-                for (int place = places; place < 9 && nano >= 0; place++) {
-                    nano *= 10;
-                }
-            }
-        }
-        if (year < 0 || month < 0 || day < 0 || hour < 0 || minute < 0 || second < 0 || nano < 0) {
+        final long seconds = secondsInNanos(text, end);
+        if (year < 0 || month < 0 || day < 0 || hour < 0 || minute < 0 || seconds < 0) {
             return null;
         }
         try {
-            return LocalDateTime.of(year, month, day, hour, minute, second, nano);
+            return LocalDateTime.of(year, month, day, hour, minute, (int) (seconds / NANOS_PER_SECOND),
+                    (int) (seconds % NANOS_PER_SECOND));
         } catch (final DateTimeException invalid) {
             return null;
         }
+    }
+
+    /**
+     * @return the seconds and their fraction after {@code hh:mm}, up to {@code end}, in nanoseconds: 0 when there are
+     *         none, -1 when they are not {@code :ss} with an optional fraction of 1 to 9 digits
+     */
+    private static long secondsInNanos(final String text, final int end) {
+        if (end == SHORTEST) {
+            return 0;
+        }
+        if (end < SHORTEST + 3 || text.charAt(SHORTEST) != ':') {
+            return -1;
+        }
+        final int second = digits(text, SHORTEST + 1, 2);
+        final int fraction = SHORTEST + 3;
+        final int nano = end == fraction ? 0 : nanos(text, fraction, end);
+        return second < 0 || nano < 0 ? -1 : second * NANOS_PER_SECOND + nano;
+    }
+
+    /** @return the nanoseconds of a fraction {@code .f} that starts at {@code start}, or -1 when it is not one */
+    private static int nanos(final String text, final int start, final int end) {
+        final int places = end - start - 1;
+        if (text.charAt(start) != '.' || places < 1 || places > 9) {
+            return -1;
+        }
+        int nano = digits(text, start + 1, places);
+        for (int place = places; place < 9 && nano >= 0; place++) {
+            nano *= 10;
+        }
+        return nano;
     }
 
     /** @return the number the digits spell, or -1 when one of them is not a digit */

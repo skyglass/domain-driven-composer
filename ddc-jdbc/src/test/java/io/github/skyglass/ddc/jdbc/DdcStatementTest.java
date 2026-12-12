@@ -53,7 +53,7 @@ class DdcStatementTest {
         assertThat(this.gateway.sent()).hasSize(4);
     }
 
-    // [utest -> dsn~jdbc-driver-over-the-gateway-protocol~1]
+    // [utest -> dsn~result-chunks-travel-ahead-of-fetches~1]
     @Test
     void keepsFetchesOnTheirWayButNotPastTheMaximumRows() throws SQLException {
         final DdcConnection connection = connect("jdbc:ddc://gw/bank?defaultRowFetchSize=2");

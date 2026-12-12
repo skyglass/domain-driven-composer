@@ -65,6 +65,7 @@ public final class WebSocketSession implements Session.Listener {
     private final Executor encoder;
     private volatile boolean readQueued;
     private static final int CHUNKS_AHEAD = 2;
+    private static final String RESULT_SET_HANDLE = "resultSetHandle";
     /** The client's commands queued or running; a ready chunk is answered at once only while there is none. */
     private final java.util.concurrent.atomic.AtomicInteger waitingCommands =
             new java.util.concurrent.atomic.AtomicInteger();
@@ -315,6 +316,7 @@ public final class WebSocketSession implements Session.Listener {
      *
      * @return whether the fetch was answered
      */
+    // [impl -> dsn~result-chunks-travel-ahead-of-fetches~1]
     private boolean answeredAtOnce(final JsonNode message) {
         final NeutralSession session = this.loggedIn.get();
         if (session == null || this.waitingCommands.get() > 0 || idleAt(java.time.Instant.now())) {
@@ -322,9 +324,9 @@ public final class WebSocketSession implements Session.Listener {
         }
         final int handle;
         try {
-            handle = NeutralMessages.number(message, "resultSetHandle");
+            handle = NeutralMessages.number(message, RESULT_SET_HANDLE);
             NeutralMessages.number(message, "numRows");
-        } catch (final MalformedMessage malformed) {
+        } catch (final MalformedMessage _) {
             return false;
         }
         final Prefetched ready = oldest(handle);
@@ -344,6 +346,7 @@ public final class WebSocketSession implements Session.Listener {
      * Reads a result's next chunk on the session's queue, after the answer that is about to go out, unless the client
      * sent a command other than a fetch first; a database refusal becomes that fetch's answer, as it would have been.
      */
+    // [impl -> dsn~result-chunks-travel-ahead-of-fetches~1]
     private void prefetch(final NeutralSession session, final int handle, final int rows) {
         synchronized (this.readAhead) {
             final Prefetched newest = newest(handle);
@@ -384,7 +387,7 @@ public final class WebSocketSession implements Session.Listener {
             try {
                 return java.util.concurrent.CompletableFuture.supplyAsync(() -> NeutralMessages.okChunk(chunk),
                         this.encoder);
-            } catch (final java.util.concurrent.RejectedExecutionException busy) {
+            } catch (final java.util.concurrent.RejectedExecutionException _) {
                 // encoded here below
             }
         }
@@ -427,10 +430,10 @@ public final class WebSocketSession implements Session.Listener {
                 session.closePrepared(NeutralMessages.number(message, "statementHandle"));
                 yield NeutralMessages.ok(null);
             }
-            case FETCH -> fetch(session, NeutralMessages.number(message, "resultSetHandle"),
+            case FETCH -> fetch(session, NeutralMessages.number(message, RESULT_SET_HANDLE),
                     NeutralMessages.number(message, "numRows"));
             case CLOSE_RESULT_SET -> {
-                final int handle = NeutralMessages.number(message, "resultSetHandle");
+                final int handle = NeutralMessages.number(message, RESULT_SET_HANDLE);
                 this.prefetched.removeIf(ready -> ready.handle() == handle);
                 session.closeResult(handle);
                 yield NeutralMessages.ok(null);

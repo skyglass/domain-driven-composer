@@ -338,7 +338,7 @@ class WebSocketConnectorTest {
         assertThat(values(client.request(fetch(idle, 1)))).containsExactly(9);
     }
 
-    // [utest -> dsn~websocket-sessions-slow-a-fast-client-down~1]
+    // [utest -> dsn~result-chunks-travel-ahead-of-fetches~1]
     @Test
     void answersAFetchWhoseChunkIsReadyAtOnceUnlessACommandWaits() throws ProviderException {
         final ResultRows numbers = rows(List.of(List.of(1)));
@@ -383,6 +383,7 @@ class WebSocketConnectorTest {
         assertThat(answers.get(5)).contains("[[5]]");
     }
 
+    // [utest -> dsn~result-chunks-travel-ahead-of-fetches~1]
     @Test
     void keepsReadingAheadWhenTheClientSendsTheNextFetchesEarly() throws ProviderException {
         final ResultRows numbers = rows(List.of(List.of(1)));
