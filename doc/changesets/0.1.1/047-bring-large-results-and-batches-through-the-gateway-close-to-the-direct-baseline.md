@@ -1,4 +1,4 @@
-# Bring Large Results and Batches Through the Gateway Close to the Direct Baseline
+# GH-47 Bring Large Results and Batches Through the Gateway Close to the Direct Baseline
 
 **Milestone:** OS-1
 
@@ -71,7 +71,7 @@ gateway.
   process is busy (the gateway at 0.7 cores, the driver's JVM nearly idle), there is no TCP stall (the slowest of 321
   fetches took 13.5 ms), and garbage collection paused for 108 ms in the gateway over the whole run. Ten times larger
   chunks only cut the large result from 470 to 404 ms. So the cost is serial work per row, not round trips.
-- [ ] Implement the improvements the profile justifies, with their tests.
+- [x] Implement the improvements the profile justifies, with their tests.
   - [x] The batch (2026-12-12): the driver already sends a batch as one command; of a batch of 1000 rows the gateway
     parses the parameters in 0.46 ms, binds them in 0.19 ms, and PostgreSQL runs it in about the time of the direct
     path. A side-by-side probe in one JVM ruled out the gateway's connection to PostgreSQL (its login shim): a batch
@@ -117,7 +117,22 @@ gateway.
     writing the answers without blocking the session's queue added nothing (without it, 73 against 84 ms), so it was
     dropped. A client that stopped reading still reads the rows its driver already holds after the gateway closed
     the result for its idleness; its next fetch beyond them is refused with `54000`.
-- [ ] Rerun the benchmark and update `doc/experiments/ddc-jdbc-benchmark.md` and the driver's user-guide page.
+- [x] Rerun the benchmark and update `doc/experiments/ddc-jdbc-benchmark.md` and the driver's user-guide page: at
+  the default volume with 15 repeats (2026-12-12), `ddc-jdbc`'s large result took 72 ms against 39 ms direct (55%),
+  PostgreSQL's driver's through the gateway 77 ms (51%); `ddc-jdbc`'s batches reached 82%, psycopg's 57%. The full
+  volume and the rest of the gap move to the production-like profile of OS-2 (maintainer, 2026-12-12: no extensive
+  benchmarking of the local environment): `find-where-a-large-results-chunk-waits-and-close-the-gap-to-direct`.
+
+## Acceptance Evidence
+
+| Acceptance criterion | Evidence | Status |
+|---|---|---|
+| Every gateway path at no less than 70% of its direct baseline, or the gap with its measured cause and a confirmed owner | `DdcJdbcBenchmarkIT`, default volume, 15 repeats, 2026-12-12 (`doc/experiments/ddc-jdbc-benchmark.md`): `ddc-jdbc`'s batches 82%, pgx's large result 93%, psycopg's large result 70%, PostgreSQL's driver's batches 74%; below 70% `ddc-jdbc`'s large result (55%), PostgreSQL's driver's large result (51%), psycopg's batches (57%). Measured cause for `ddc-jdbc`: about 0.8 ms per chunk for the gateway's read and 0.8 ms for the fetch's round trip (task items above); owner `find-where-a-large-results-chunk-waits-and-close-the-gap-to-direct`, OS-2 (maintainer, 2026-12-12) | Verified |
+| `ddc-jdbc`'s transaction adds no more than 2 ms at the full volume, or the gap with its cause and owner | 0.86 ms more at the default volume (1.06 against 0.20 ms); the full volume moves to the production-like profile of the same owner (maintainer, 2026-12-12: "confirm both") | Verified |
+| A changed protocol keeps the previous drivers and instances working | No protocol version changed: the fetches ahead are ordinary `fetch` commands, answered in order as before (`doc/api/websocket-protocol-v1.md`); a driver without them is the path `fetchesAhead=0` (`DdcStatementTest.fetchesOneChunkAtATimeWithoutFetchesAhead`, `java-ddc-jdbc-no-fetches-ahead`); an instance without the immediate answer answers early fetches from its queue (`WebSocketConnectorTest.keepsReadingAheadWhenTheClientSendsTheNextFetchesEarly`); the binary encoding was dropped | Verified |
+| Each figure is the median of 5 repeats with its spread | 15 repeats, median with range, `results.md` of the run and the experiment's tables | Verified |
+| A session holds at most two chunks of a result, each bounded by its byte budget | `WebSocketConnectorTest.keepsTheChunkReadAheadForEachOpenResultWhenTheClientFetchesFromTwoInTurn`, `keepsReadingAheadWhenTheClientSendsTheNextFetchesEarly` (reads stop at two ahead) | Verified |
+| The conformance corpus against PostgreSQL's driver passes unchanged | `scn~statement-intake.jdbc-driver-gives-the-same-answers-as-postgresqls-driver~1` in `GatewayCucumberIT`, green in the scoped check of 2026-12-12 (`scripts/local-ci.sh --affected`) | Verified |
 
 ## Trace Targets
 

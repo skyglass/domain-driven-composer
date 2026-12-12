@@ -9,7 +9,7 @@ their fixes, and the gaps that remain have an owner.
 
 `DdcJdbcBenchmarkIT` (tags `Benchmark` and `ReverseProxy`, on demand; about 2 minutes at the default volume) creates
 Rewind Bank's tables in a schema of its own (`bench_bank`: accounts, transfers, card feed) and runs the same workload on
-seven paths:
+nine paths:
 
 | Path | Client | Route |
 |---|---|---|
@@ -18,6 +18,8 @@ seven paths:
 | `java-ddc-jdbc` | `ddc-jdbc` | Traefik, the gateway's WebSocket protocol, PostgreSQL |
 | `psycopg-direct`, `psycopg-gateway` | psycopg 3 in `python:3.12-slim` | PostgreSQL, or Traefik and the gateway's PostgreSQL protocol |
 | `pgx-direct`, `pgx-gateway` | pgx v5 in `golang:1.25` | the same |
+| `java-ddc-jdbc-no-fetches-ahead` | `ddc-jdbc` with `fetchesAhead=0` | as `java-ddc-jdbc`, one fetch at a time |
+| `java-ddc-jdbc-no-proxy` | `ddc-jdbc` | the gateway's WebSocket protocol without Traefik, to split Traefik's share |
 
 One repeat is 2000 single-row reads, 500 single-row writes, 300 transactions that book a transfer (two updates and an
 insert), 10 batches of 1000 card feed rows, and a large result of the transfers fetched in chunks of 1000 (pgx reads it
@@ -33,27 +35,31 @@ driver 42.7.14, `ddc-jdbc` 0.1.1, Traefik v3, all on one machine.
 
 ## Results at the default volume
 
-10 000 accounts and 100 000 transfers; latencies in ms, throughput per second.
+10 000 accounts and 100 000 transfers; latencies in ms, throughput per second. Measured on 2026-12-12 after
+`bring-large-results-and-batches-through-the-gateway-close-to-the-direct-baseline`, with 15 repeats: on this shared
+machine five repeats moved a share by up to 15 points between identical runs.
 
-| Metric | java-direct | java-gateway-postgresql | java-ddc-jdbc | psycopg-direct | psycopg-gateway | pgx-direct | pgx-gateway |
-|---|---|---|---|---|---|---|---|
-| read.p50 | 0.09 (0.06–0.11) | 0.43 (0.37–0.47) | 0.88 (0.51–1.35) | 0.06 (0.06–0.06) | 0.30 (0.29–0.31) | 0.05 (0.04–0.05) | 0.23 (0.22–0.25) |
-| read.p95 | 0.18 (0.11–0.23) | 0.76 (0.56–0.76) | 1.34 (0.70–2.13) | 0.11 (0.11–0.11) | 0.49 (0.45–0.49) | 0.09 (0.08–0.10) | 0.37 (0.36–0.41) |
-| read.p99 | 0.24 (0.16–0.35) | 0.97 (0.72–1.49) | 1.62 (0.83–2.71) | 0.17 (0.16–0.17) | 0.56 (0.52–0.62) | 0.13 (0.12–0.13) | 0.45 (0.44–0.52) |
-| write.p50 | 0.09 (0.07–0.10) | 0.38 (0.32–0.46) | 0.68 (0.52–1.37) | 0.04 (0.04–0.07) | 0.32 (0.28–0.32) | 0.06 (0.06–0.06) | 0.23 (0.22–0.28) |
-| write.p95 | 0.20 (0.13–0.23) | 0.64 (0.50–0.78) | 0.92 (0.76–2.07) | 0.11 (0.09–0.13) | 0.47 (0.47–0.47) | 0.11 (0.10–0.12) | 0.41 (0.38–0.46) |
-| write.p99 | 0.25 (0.19–0.28) | 0.88 (0.58–1.16) | 1.06 (0.92–2.62) | 0.17 (0.16–0.19) | 0.56 (0.54–0.59) | 0.15 (0.14–0.15) | 0.51 (0.46–0.56) |
-| transaction.p50 | 0.39 (0.33–0.54) | 2.17 (1.63–2.60) | 2.18 (1.67–3.25) | 0.33 (0.33–0.36) | 1.82 (1.61–1.88) | 0.26 (0.26–0.33) | 1.43 (1.43–1.65) |
-| transaction.p99 | 0.73 (0.61–1.09) | 3.64 (2.67–15.11) | 3.00 (2.45–5.64) | 0.60 (0.53–0.70) | 3.07 (2.70–3.48) | 0.49 (0.48–0.55) | 2.74 (2.34–2.76) |
-| transactions-per-second | 2506 (1829–2971) | 453 (310–607) | 460 (299–598) | 2971 (2621–3249) | 536 (524–606) | 3633 (2852–3658) | 662 (590–673) |
-| batch-rows-per-second | 97407 (69535–135711) | 62788 (62066–66795) | 66449 (49062–80714) | 79516 (64691–88188) | 39082 (38347–43410) | 120424 (104414–138516) | 98105 (84711–111159) |
-| large-result.ms | 106 (77.32–127) | 175 (149–179) | 351 (325–504) | 163 (151–166) | 303 (286–332) | 40.91 (38.27–41.06) | 46.38 (44.03–56.27) |
-| gateway.cpu-cores | 0.07 (0.07–0.32) | 0.78 (0.67–1.35) | 1.14 (0.63–1.36) | 0.02 (0.02–0.02) | 0.68 (0.68–0.68) | 0.02 (0.02–0.02) | 0.76 (0.76–0.76) |
-| gateway.heap-mib | 65.52 (64.52–65.52) | 214 (156–273) | 579 (456–619) | 458 (458–458) | 598 (598–598) | 165 (165–165) | 362 (362–362) |
+| Metric | java-direct | java-gateway-postgresql | java-ddc-jdbc | java-ddc-jdbc-no-fetches-ahead | java-ddc-jdbc-no-proxy | psycopg-direct | psycopg-gateway | pgx-direct | pgx-gateway |
+|---|---|---|---|---|---|---|---|---|---|
+| read.p50 | 0.04 (0.03–0.08) | 0.16 (0.14–0.27) | 0.33 (0.31–0.69) | 0.33 (0.31–0.40) | 0.23 (0.21–0.24) | 0.04 (0.02–0.06) | 0.16 (0.14–0.19) | 0.04 (0.02–0.04) | 0.15 (0.14–0.16) |
+| read.p95 | 0.07 (0.04–0.16) | 0.25 (0.23–0.46) | 0.46 (0.43–1.21) | 0.45 (0.43–0.56) | 0.33 (0.30–0.35) | 0.08 (0.07–0.09) | 0.26 (0.23–0.31) | 0.05 (0.04–0.06) | 0.23 (0.22–0.27) |
+| read.p99 | 0.10 (0.06–0.23) | 0.32 (0.28–0.57) | 0.55 (0.49–1.60) | 0.55 (0.50–0.70) | 0.40 (0.36–0.43) | 0.12 (0.10–0.15) | 0.33 (0.30–0.39) | 0.08 (0.07–0.11) | 0.28 (0.27–0.34) |
+| write.p50 | 0.04 (0.03–0.08) | 0.17 (0.16–0.25) | 0.33 (0.28–0.63) | 0.32 (0.28–0.38) | 0.22 (0.19–0.24) | 0.06 (0.02–0.07) | 0.17 (0.15–0.19) | 0.05 (0.02–0.05) | 0.16 (0.13–0.18) |
+| write.p95 | 0.07 (0.04–0.16) | 0.28 (0.23–0.42) | 0.46 (0.41–0.95) | 0.45 (0.41–0.57) | 0.33 (0.30–0.35) | 0.10 (0.04–0.12) | 0.27 (0.24–0.40) | 0.06 (0.03–0.09) | 0.25 (0.21–0.28) |
+| write.p99 | 0.12 (0.05–0.25) | 0.35 (0.30–0.52) | 0.57 (0.49–1.15) | 0.52 (0.49–0.72) | 0.39 (0.35–0.43) | 0.16 (0.06–0.19) | 0.34 (0.30–0.58) | 0.11 (0.04–0.15) | 0.31 (0.25–0.34) |
+| transaction.p50 | 0.20 (0.15–0.39) | 0.84 (0.74–1.17) | 1.06 (0.94–1.68) | 1.03 (0.91–1.16) | 0.62 (0.53–0.71) | 0.30 (0.13–0.32) | 0.91 (0.82–1.22) | 0.21 (0.11–0.22) | 0.80 (0.74–0.83) |
+| transaction.p99 | 0.37 (0.28–0.81) | 1.48 (1.28–2.38) | 1.54 (1.36–2.86) | 1.57 (1.41–1.91) | 1.00 (0.90–1.16) | 0.54 (0.47–0.61) | 1.58 (1.38–3.65) | 0.37 (0.33–0.49) | 1.35 (1.19–1.84) |
+| transactions-per-second | 4919 (2473–6162) | 1123 (812–1310) | 917 (572–1028) | 950 (820–1059) | 1565 (1379–1785) | 3847 (2897–5113) | 1053 (711–1167) | 4667 (4128–6400) | 1181 (1117–1297) |
+| batch-rows-per-second | 166538 (118802–198197) | 123398 (93711–142334) | 137135 (85647–172182) | 153284 (122195–175280) | 146916 (105034–173021) | 114314 (99037–131154) | 65074 (53109–70591) | 163788 (119076–205207) | 160923 (99246–175055) |
+| large-result.ms | 39.37 (35.06–95.80) | 76.59 (65.32–113) | 71.88 (61.28–156) | 86.57 (75.69–96.20) | 75.33 (57.75–105) | 121 (106–140) | 173 (154–191) | 29.09 (25.95–36.46) | 31.16 (29.42–43.50) |
+| gateway.cpu-cores | 0.07 (0.03–0.32) | 0.55 (0.48–1.40) | 0.73 (0.69–1.34) | 0.69 (0.65–0.83) | 0.86 (0.81–0.92) | 0.02 (0.02–0.02) | 0.51 (0.51–0.51) | 0.02 (0.02–0.02) | 0.52 (0.52–0.52) |
+| gateway.heap-mib | 66.23 (65.23–68.23) | 321 (142–616) | 540 (293–612) | 564 (252–617) | 557 (339–650) | 358 (358–358) | 648 (648–648) | 449 (449–449) | 654 (654–654) |
 
 ## Results at the full volume
 
-1 000 000 accounts and 10 000 000 transfers; the large result has 1 000 000 rows. The run took 2 min 18 s after the
+1 000 000 accounts and 10 000 000 transfers; the large result has 1 000 000 rows. Measured on 2026-12-11, before
+the improvements of `bring-large-results-and-batches-through-the-gateway-close-to-the-direct-baseline`; it is measured
+again on the production-like profile (`find-where-a-large-results-chunk-waits-and-close-the-gap-to-direct`). The run took 2 min 18 s after the
 data was loaded.
 
 | Metric | java-direct | java-gateway-postgresql | java-ddc-jdbc | psycopg-direct | psycopg-gateway | pgx-direct | pgx-gateway |
@@ -88,15 +94,18 @@ deployed Traefik reaches its instances.
 
 ## What remains, and who owns it
 
-* **Latency:** a statement through Traefik and the gateway costs about 0.2 to 0.35 ms more than direct (PostgreSQL
-  protocol), about 0.6 to 0.8 ms more with `ddc-jdbc`. Only `ddc-jdbc`'s transaction at the full volume adds more than
-  2 ms to its median (2.82 ms against 0.54 ms, a spread of 1.90 to 2.95 ms; 1.79 ms more at the default volume):
-  `bring-large-results-and-batches-through-the-gateway-close-to-the-direct-baseline`.
+* **Latency** (default volume, 2026-12-12): a statement through Traefik and the gateway costs about 0.1 ms more than
+  direct on the PostgreSQL protocol and about 0.3 ms more with `ddc-jdbc`; `ddc-jdbc`'s transaction adds 0.86 ms to
+  its median (1.06 ms against 0.20 ms). The full volume's 2.82 ms against 0.54 ms (2026-12-11) is measured again on the
+  production-like profile: `find-where-a-large-results-chunk-waits-and-close-the-gap-to-direct`.
 * **Transactions per second on one connection** (about 18% of direct on every path) follow from that latency: direct
   statements take about 0.06 ms, so any extra hop divides the rate. ADR-193 reports them without judging them; the
   throughput of parallel connections is measured by `measure-the-gateways-throughput-against-direct-connections`.
-* **Large results and batches** below 70% of direct (at the default volume `ddc-jdbc`'s large result at 30%,
-  PostgreSQL's driver's at 61%, psycopg's at 54%, batches at 49% to 68%; at the full volume `ddc-jdbc`'s large result
-  at 28% and its batches at 43%): `bring-large-results-and-batches-through-the-gateway-close-to-the-direct-baseline`.
+* **Large results and batches** below 70% of direct at the default volume (2026-12-12): `ddc-jdbc`'s large result at
+  55% (72 ms against 39 ms; 45% with one fetch at a time), PostgreSQL's driver's through the gateway at 51%, psycopg's
+  batches at 57%; every other path is at 70% or more (`ddc-jdbc`'s batches at 82%, pgx's large result at 93%). A chunk
+  of `ddc-jdbc` waits about 0.8 ms for the gateway's read from PostgreSQL and about 0.8 ms for its fetch's round trip
+  through Traefik; how that time splits is traced on the production-like profile:
+  `find-where-a-large-results-chunk-waits-and-close-the-gap-to-direct`.
 * **The gateway's resources:** 0.7 to 1.2 cores and up to about 600 MiB of heap (with a 1 GiB heap, before a
   collection) while one client works as fast as it can.

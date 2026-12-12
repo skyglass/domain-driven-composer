@@ -22,7 +22,7 @@ its test level (`doc/design/testing_strategy.md`). The OS-1 story ends with dead
 
 ## Delivery sequence
 
-**Next issues:** `bring-large-results-and-batches-through-the-gateway-close-to-the-direct-baseline`, `keep-objects-in-s3-compatible-storage-behind-one-port`, `run-one-raft-group-over-the-gateways-instances`, `probe-transaction-logs-in-object-storage`, `return-database-administration-to-the-dba-with-fixtures`, `run-scheduled-jobs-on-the-leader-only`, `authorize-clients-with-keycloak-roles-and-postgresql-grants`, `check-buffered-writes-against-cached-structures-at-intake`, `infer-types-and-cache-the-analysis-at-intake`, `buffer-asynchronous-writes-of-a-schema-in-the-gateway`, `order-buffered-writes-with-producer-sessions-and-deadlines`, `write-synchronously-and-asynchronously-with-three-clients`, `run-long-reads-asynchronously-and-fetch-their-results-later`, `prove-that-logical-decoding-reveals-every-change-of-a-postgresql-table`, `create-an-exclusive-replicable-virtual-schema-based-on-iceberg`, `pin-non-deterministic-values-and-refuse-what-cannot-be-replicated`, `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`, `compact-the-transaction-log-into-day-objects`, `route-reads-and-run-the-exclusive-replicable-virtual-schema-demo`, `check-the-provided-grants-at-readiness-and-report-health`, `replicate-a-replicable-schema-to-a-subscriber-database`, `create-an-exclusive-replicable-virtual-schema-based-on-a-postgresql-schema`, `verify-every-replicated-transaction-by-a-chained-checksum`, `write-the-threat-model`, `define-degraded-operation-when-a-dependency-is-unavailable`, `build-the-rest-api-foundation-with-problem-details`, `secure-the-administration-api-with-keycloak-roles`, `accept-any-openid-connect-provider`, `prove-http2-through-traefik-on-jetty`, `rotate-secrets-and-keys-without-a-restart`, `log-the-gateways-own-users-in-with-tokens-and-guide-the-cutover`
+**Next issues:** `keep-objects-in-s3-compatible-storage-behind-one-port`, `run-one-raft-group-over-the-gateways-instances`, `probe-transaction-logs-in-object-storage`, `return-database-administration-to-the-dba-with-fixtures`, `run-scheduled-jobs-on-the-leader-only`, `authorize-clients-with-keycloak-roles-and-postgresql-grants`, `check-buffered-writes-against-cached-structures-at-intake`, `infer-types-and-cache-the-analysis-at-intake`, `buffer-asynchronous-writes-of-a-schema-in-the-gateway`, `order-buffered-writes-with-producer-sessions-and-deadlines`, `write-synchronously-and-asynchronously-with-three-clients`, `run-long-reads-asynchronously-and-fetch-their-results-later`, `prove-that-logical-decoding-reveals-every-change-of-a-postgresql-table`, `create-an-exclusive-replicable-virtual-schema-based-on-iceberg`, `pin-non-deterministic-values-and-refuse-what-cannot-be-replicated`, `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`, `compact-the-transaction-log-into-day-objects`, `route-reads-and-run-the-exclusive-replicable-virtual-schema-demo`, `check-the-provided-grants-at-readiness-and-report-health`, `replicate-a-replicable-schema-to-a-subscriber-database`, `create-an-exclusive-replicable-virtual-schema-based-on-a-postgresql-schema`, `verify-every-replicated-transaction-by-a-chained-checksum`, `write-the-threat-model`, `define-degraded-operation-when-a-dependency-is-unavailable`, `build-the-rest-api-foundation-with-problem-details`, `secure-the-administration-api-with-keycloak-roles`, `accept-any-openid-connect-provider`, `prove-http2-through-traefik-on-jetty`, `rotate-secrets-and-keys-without-a-restart`, `log-the-gateways-own-users-in-with-tokens-and-guide-the-cutover`
 
 The line above names the next issues in order, in three phases, all three in OS-1, which ends with working demos
 (maintainer, 2026-12-09: "we should still have a working demo in OS-1"; "first you need a working
@@ -37,6 +37,11 @@ the foundation, and then build on top of it"):
    the backlog, starting with `save-and-load-an-aggregate-with-a-generated-repository` (its gap review and planning
    audit are done) and `move-the-gateways-configuration-onto-composer-aggregates`; the composer's annotations,
    generated repositories, generated SQL, time-series schemas, and the demos, which close OS-1.
+
+**OS-2 starts with the production-like environment (maintainer, 2026-12-12):**
+`define-and-prove-the-products-quality-goals-on-load-profiles`, then
+`find-where-a-large-results-chunk-waits-and-close-the-gap-to-direct`, before the partition groups and the sharding
+demos; benchmarks beyond a quick comparison run there, not on a development machine.
 
 Synchronized with the reference project's implemented issues on 2026-12-12 (`follow-the-reference-project`).
 
@@ -109,6 +114,9 @@ through Traefik's health check, a statement in flight never sent twice, prepared
 ADR-195). GH-45 `use-dbeaver-and-cloudbeaver-with-ddc-jdbc` (DBeaver with the user guide's template, checked by hand;
 CloudBeaver Community Edition through a plugin of our own, `ddc-cloudbeaver`, proven through its API with a password, a
 token, the navigator, a query, and a grid edit; a wrong password refused with `E-GW-58`; a lost commit reported as
-`08007`, ADR-199).
+`08007`, ADR-199). GH-47 `bring-large-results-and-batches-through-the-gateway-close-to-the-direct-baseline` (the gateway
+reads and encodes a result's next chunks ahead and answers a ready one at once, the driver keeps two fetches on their
+way, `fetchesAhead`, and reads rows as plain values; `ddc-jdbc`'s large result from 351 ms to 72 ms against 39 ms
+direct, its batches at 82%; the rest of the gap goes to the production-like profile of OS-2).
 
 Planned, in order: [`doc/backlog/`](doc/backlog/) `001` to `025` with their dotted issues for OS-1, then `026` to `030`; `031` to `044` later (`018.5`, time-series schemas, is OS-1).

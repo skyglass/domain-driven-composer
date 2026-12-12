@@ -106,7 +106,7 @@ class DdcJdbcBenchmarkIT {
             assertThat(path).containsKeys("read.p50", "write.p50", "transactions-per-second", "batch-rows-per-second",
                     "large-result.ms", GATEWAY_CORES).allSatisfy((metric, values) -> assertThat(values).hasSize(repeats));
         }
-        assertThat(this.results).hasSize(this.selected.equals(List.of("")) ? 7 : this.selected.size());
+        assertThat(this.results).hasSize(this.selected.equals(List.of("")) ? 9 : this.selected.size());
     }
 
     private boolean selected(final String path) {

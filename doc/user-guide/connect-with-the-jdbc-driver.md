@@ -151,14 +151,16 @@ front of the gateway, all on one machine ([the full results](../experiments/ddc-
 
 | | PostgreSQL's driver, direct | PostgreSQL's driver, through the gateway | `ddc-jdbc` |
 |---|---|---|---|
-| a single-row read (median) | 0.09 ms | 0.43 ms | 0.88 ms |
-| a transaction of three statements (median) | 0.39 ms | 2.17 ms | 2.18 ms |
-| batch inserts | 97 000 rows/s | 63 000 rows/s | 66 000 rows/s |
-| a result of 100 000 rows, in chunks of 1000 | 106 ms | 175 ms | 351 ms |
+| a single-row read (median) | 0.04 ms | 0.16 ms | 0.33 ms |
+| a transaction of three statements (median) | 0.20 ms | 0.84 ms | 1.06 ms |
+| batch inserts | 167 000 rows/s | 123 000 rows/s | 137 000 rows/s |
+| a result of 100 000 rows, in chunks of 1000 | 39 ms | 77 ms | 72 ms |
 
 So a statement costs under a millisecond more, and an application that runs statements one after another on one
-connection does fewer of them per second than on a direct connection. Large results with `ddc-jdbc` take about twice
-as long as through the gateway's PostgreSQL protocol; making large results and batches faster is planned.
+connection does fewer of them per second than on a direct connection. A large result takes about twice as long as
+direct on both protocols; `ddc-jdbc` keeps two fetches on their way while the application reads (`fetchesAhead`), which
+makes it a little faster than PostgreSQL's driver through the gateway. Closing the rest of the gap is planned on a
+production-like environment.
 
 ## For the DBA: a result holds a transaction while it is read
 
