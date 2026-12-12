@@ -56,7 +56,8 @@ public final class WebSocketSession implements Session.Listener {
     private volatile java.time.Instant lastAnswered = java.time.Instant.now();
     private volatile boolean closed;
     private final java.util.concurrent.atomic.AtomicLong commandsRun = new java.util.concurrent.atomic.AtomicLong();
-    private final AtomicReference<Prefetched> prefetched = new AtomicReference<>();
+    private final java.util.Map<Integer, Prefetched> prefetched = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final int CHUNKS_AHEAD = 2;
 
     /**
      * The answer to the next fetch of a result, read and encoded while the client still handled the previous chunk.
@@ -271,8 +272,8 @@ public final class WebSocketSession implements Session.Listener {
      * so that the database, the gateway, and the client work at the same time instead of in turn.
      */
     private String fetch(final NeutralSession session, final int handle, final int rows) throws ProviderException {
-        final Prefetched ready = this.prefetched.get();
-        if (ready != null && ready.handle() == handle && this.prefetched.compareAndSet(ready, null)) {
+        final Prefetched ready = this.prefetched.remove(handle);
+        if (ready != null) {
             if (ready.more()) {
                 prefetch(session, handle, ready.rows());
             }
@@ -290,6 +291,9 @@ public final class WebSocketSession implements Session.Listener {
      * sent another command first; a database refusal becomes that fetch's answer, as it would have been.
      */
     private void prefetch(final NeutralSession session, final int handle, final int rows) {
+        if (this.prefetched.size() >= CHUNKS_AHEAD) {
+            return;
+        }
         final long after = this.commandsRun.get();
         this.commands.offer(() -> {
             if (this.commandsRun.get() != after || this.loggedIn.get() != session) {
@@ -297,10 +301,10 @@ public final class WebSocketSession implements Session.Listener {
             }
             try {
                 final NeutralResult.ResultSet chunk = session.fetch(handle, rows);
-                this.prefetched.set(new Prefetched(handle, NeutralMessages.okChunk(chunk), rows,
+                this.prefetched.put(handle, new Prefetched(handle, NeutralMessages.okChunk(chunk), rows,
                         chunk.more()));
             } catch (final ProviderException refused) {
-                this.prefetched.set(new Prefetched(handle, NeutralMessages.error(refused.sqlState(),
+                this.prefetched.put(handle, new Prefetched(handle, NeutralMessages.error(refused.sqlState(),
                         refused.getMessage()), rows, false));
             }
         });
@@ -326,7 +330,7 @@ public final class WebSocketSession implements Session.Listener {
                     NeutralMessages.number(message, "numRows"));
             case CLOSE_RESULT_SET -> {
                 final int handle = NeutralMessages.number(message, "resultSetHandle");
-                this.prefetched.updateAndGet(ready -> ready != null && ready.handle() == handle ? null : ready);
+                this.prefetched.remove(handle);
                 session.closeResult(handle);
                 yield NeutralMessages.ok(null);
             }
@@ -412,7 +416,7 @@ public final class WebSocketSession implements Session.Listener {
             try {
                 final ProviderSession.IdleRelease released = session.releaseIdleResult(this.settings.idleCursorMaxBytes());
                 if (released == ProviderSession.IdleRelease.CLOSED) {
-                    this.prefetched.set(null);
+                    this.prefetched.clear();
                 }
                 this.keeper.idleResultReleased(released);
             } catch (final ProviderException failed) {
