@@ -39,9 +39,8 @@ left out, because Rewind Bank already shows transfers and their compensation.
   an event or its per-product minute deadline arrives; the windows are reproducible as of any time. The events are in
   PostgreSQL: the reference and the subscriber apply every entry of the schema's transaction log (ADR-154), and
   checkpoints only speed up as-of reads (ADR-110).
-* **Retention and demand buckets (maintainer, 2026-12-08):** the time partitions keep at least the longest window (60
-  minutes) in PostgreSQL even if older history later lives only in object storage
-  (`maintain-the-time-partitions-of-event-tables`); a consumer group keeps `demand_by_minute` (product, minute, views,
+* **Retention and demand buckets (maintainer, 2026-12-08):** the hot window keeps at least the longest window (60
+  minutes) in the log's batch objects before older history is compacted into Iceberg (ADR-179); a consumer group keeps `demand_by_minute` (product, minute, views,
   orders), so a window is a sum of 5 or 60 rows; a replay rebuilds it, so it stays reproducible as of any time.
 * **The price formula instead of a model:** base price × demand factor × inventory factor, blended 70/30 with the
   competitor price, times the flash-sale multiplier, clamped to the rule's min and max; a domain service with one

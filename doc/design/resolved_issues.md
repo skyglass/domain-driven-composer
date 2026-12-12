@@ -520,3 +520,22 @@ what it decided and learned (maintainer, 2026-12-12: "please adopt any useful pa
 * **Not pursued:** a catalog of differences for a drop-in driver (no drop-in driver, ADR-153); repeating a read after
   reconnecting (the gateway does not classify statements in OS-1); a formatter check, class-name aliases, and the
   lane qualifier of a drop-in driver (none exists here); sealed periods (after OS-1).
+
+## Decided: the event history is a log in object storage, from the first event (2026-12-13)
+
+The maintainer rejected the hot tail in PostgreSQL (2026-12-13: "we are talking about 1 000 000 per seconds, and this
+would overload postgresql. We must put inserts as batches in transaction log stored in S3-compatible format -- if it
+is too slow, we must make it faster"; "we must use the same patterns that kafka use for batching data into files";
+"OS-1 phase 3 too"). Measured first: `doc/experiments/object-storage-appends.md`.
+
+* **Decided:** ADR-204 (saves append Kafka-style batch objects; the Raft leader orders them and checks the expected
+  version; PostgreSQL keeps only state, checkpoints, and the applied position); ADR-179 rewritten (both tiers in object
+  storage); ADR-71, ADR-76, and ADR-78 rewritten with new IDs, since their meaning changed; the constraint
+  `constr~event-sourcing-integrity~1` reworded (the state is applied from the log exactly once).
+* **Backlog:** `save-and-load-an-aggregate-with-a-generated-repository` saves to the log and depends on the storage
+  port, the Raft group, and the log's writer and applier, and its planning audit is due again;
+  `keep-each-aggregates-event-history-in-s3-compatible-object-storage` compacts batch objects into Iceberg; the new
+  `remove-the-event-and-outbox-tables-from-the-generated-ddl` removes what GH-21 generates for the events and withdraws
+  ADR-70. Removed: `maintain-the-time-partitions-of-event-tables`, since no event table is left to maintain; the
+  retention of `collect-time-series-in-a-time-series-schema` and the demand window of
+  `run-tidal-market-a-second-demo-whose-prices-follow-demand` move to ADR-179's hot window.

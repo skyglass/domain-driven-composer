@@ -36,7 +36,7 @@ Enforce strict event sourcing: the event table is append-only in the database it
 
 * req~keep-events-as-the-only-source-of-truth~1
 * req~query-aggregate-state-with-sql~1
-* dsn~append-only-event-table-enforced-by-database~1
+* dsn~append-only-event-log-enforced-by-object-storage~1
 
 ## Planning Audit
 
