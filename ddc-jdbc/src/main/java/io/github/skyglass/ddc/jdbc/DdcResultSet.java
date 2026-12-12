@@ -44,13 +44,15 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
     private final long maxRows;
     private long handle;
     private boolean more;
-    private JsonNode rows;
+    private List<List<Object>> rows;
     private int index = -1;
     private long position;
     private int fetchSize;
     private boolean closed;
     private boolean lastNull;
     private boolean ended;
+    private long received;
+    private final java.util.ArrayDeque<GatewaySession.Pending> ahead = new java.util.ArrayDeque<>();
 
     /**
      * @param statement the statement that produced the result, or {@code null} for a result of the metadata
@@ -67,7 +69,8 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
         resultSet.path("columns").forEach(column -> this.columns.add(Column.of(column)));
         this.handle = resultSet.path(RESULT_SET_HANDLE).asLong(0);
         this.more = resultSet.path(HAS_MORE).asBoolean(false) && this.handle != 0;
-        this.rows = resultSet.path("rows");
+        this.rows = Values.rows(resultSet.path("rows"));
+        this.received = this.rows.size();
         this.fetchSize = fetchSize;
         this.maxRows = maxRows;
     }
@@ -97,6 +100,9 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
         if (this.maxRows > 0 && this.position >= this.maxRows) {
             return end();
         }
+        if (this.position == 0 && this.more) {
+            readAhead();
+        }
         this.index++;
         if (this.index >= this.rows.size()) {
             if (!this.more) {
@@ -118,16 +124,61 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
         return false;
     }
 
+    /**
+     * Takes the oldest fetch on its way, or fetches now, and sends the next ones, so that the gateway's answers travel
+     * while the application reads; the answers to fetches sent past the result's end are not read.
+     */
+    // [impl -> dsn~result-chunks-travel-ahead-of-fetches~1]
     private void fetch() throws SQLException {
-        final JsonNode chunk = this.session.answer(Json.command("fetch").put(RESULT_SET_HANDLE, this.handle)
-                .put("numRows", Math.max(1, this.fetchSize)), this.generation, null, null).path("resultSet");
-        this.rows = chunk.path("rows");
+        if (this.ahead.isEmpty()) {
+            askForTheNextChunk();
+        }
+        final JsonNode chunk = this.session.answer(this.ahead.poll()).path("resultSet");
+        this.rows = Values.rows(chunk.path("rows"));
+        this.received += this.rows.size();
+        this.index = 0;
+        took(chunk);
+        if (this.more) {
+            readAhead();
+        }
+    }
+
+    private void took(final JsonNode chunk) {
         this.more = chunk.path(HAS_MORE).asBoolean(false);
         this.handle = this.more ? chunk.path(RESULT_SET_HANDLE).asLong(this.handle) : 0;
-        this.index = 0;
+        if (!this.more) {
+            this.ahead.clear();
+        }
+    }
+
+    private void readAhead() throws SQLException {
+        final int fetchesAhead = this.session.fetchesAhead();
+        final long rowsPerFetch = Math.max(1, this.fetchSize);
+        while (this.ahead.size() < fetchesAhead
+                && (this.maxRows == 0 || this.received + this.ahead.size() * rowsPerFetch < this.maxRows)) {
+            askForTheNextChunk();
+        }
+    }
+
+    private void askForTheNextChunk() throws SQLException {
+        this.ahead.add(this.session.ask(Json.command("fetch").put(RESULT_SET_HANDLE, this.handle)
+                .put("numRows", Math.max(1, this.fetchSize)), this.generation));
+    }
+
+    /** Waits for the fetches on their way, whose last one may have ended the result, before the result is closed. */
+    private void settleTheFetchesAhead() {
+        try {
+            while (this.more && !this.ahead.isEmpty()) {
+                took(this.session.answer(this.ahead.poll()).path("resultSet"));
+            }
+        } catch (final SQLException refused) {
+            this.more = false;
+        }
+        this.ahead.clear();
     }
 
     private void release() throws SQLException {
+        settleTheFetchesAhead();
         if (this.more && this.handle != 0 && this.session != null && this.session.isOpen()
                 && this.session.generation() == this.generation) {
             this.session.answer(Json.command("closeResultSet").put(RESULT_SET_HANDLE, this.handle));
@@ -166,14 +217,15 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
         return this.columns.get(column - 1);
     }
 
-    private JsonNode value(final int column) throws SQLException {
+    private Object value(final int column) throws SQLException {
         open();
         column(column);
         if (this.index < 0 || this.ended || this.index >= this.rows.size()) {
             throw new SQLException(ErrorMessage.error("E-JDBC-14").message("The cursor is not on a row.")
                     .mitigation("Call next() and read the row while it returns true.").toString(), "24000");
         }
-        final JsonNode value = this.rows.path(this.index).path(column - 1);
+        final List<Object> row = this.rows.get(this.index);
+        final Object value = column - 1 < row.size() ? row.get(column - 1) : null;
         this.lastNull = Column.absent(value);
         return value;
     }
@@ -213,7 +265,7 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
 
     @Override
     public java.sql.Array getArray(final int column) throws SQLException {
-        final JsonNode value = value(column);
+        final Object value = value(column);
         return this.lastNull ? null : column(column).array(value, column(column).string(value));
     }
 
@@ -229,7 +281,7 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
 
     @Override
     public BigDecimal getBigDecimal(final int column) throws SQLException {
-        final JsonNode value = value(column);
+        final Object value = value(column);
         return this.lastNull ? null : column(column).decimal(value, "BigDecimal");
     }
 
@@ -243,7 +295,7 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
 
     private BigDecimal whole(final int column, final String target, final long minimum, final long maximum)
             throws SQLException {
-        final JsonNode value = value(column);
+        final Object value = value(column);
         if (this.lastNull) {
             return BigDecimal.ZERO;
         }
@@ -257,46 +309,55 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
 
     @Override
     public long getLong(final int column) throws SQLException {
-        return whole(column, "long", Long.MIN_VALUE, Long.MAX_VALUE).longValue();
+        return wholeNumber(column, "long", Long.MIN_VALUE, Long.MAX_VALUE);
     }
 
     @Override
     public int getInt(final int column) throws SQLException {
-        return whole(column, "int", Integer.MIN_VALUE, Integer.MAX_VALUE).intValue();
+        return (int) wholeNumber(column, "int", Integer.MIN_VALUE, Integer.MAX_VALUE);
     }
 
     @Override
     public short getShort(final int column) throws SQLException {
-        return whole(column, "short", Short.MIN_VALUE, Short.MAX_VALUE).shortValue();
+        return (short) wholeNumber(column, "short", Short.MIN_VALUE, Short.MAX_VALUE);
     }
 
     @Override
     public byte getByte(final int column) throws SQLException {
-        return whole(column, "byte", Byte.MIN_VALUE, Byte.MAX_VALUE).byteValue();
+        return (byte) wholeNumber(column, "byte", Byte.MIN_VALUE, Byte.MAX_VALUE);
+    }
+
+    /** A whole number as {@link #whole} reads it, without a decimal when the value is one already. */
+    private long wholeNumber(final int column, final String target, final long minimum, final long maximum)
+            throws SQLException {
+        if (value(column) instanceof Long number && number >= minimum && number <= maximum) {
+            return number;
+        }
+        return whole(column, target, minimum, maximum).longValue();
     }
 
     @Override
     public double getDouble(final int column) throws SQLException {
-        final JsonNode value = value(column);
+        final Object value = value(column);
         return this.lastNull ? 0 : column(column).decimal(value, "double").doubleValue();
     }
 
     @Override
     public float getFloat(final int column) throws SQLException {
-        final JsonNode value = value(column);
+        final Object value = value(column);
         return this.lastNull ? 0 : column(column).decimal(value, "float").floatValue();
     }
 
     @Override
     public boolean getBoolean(final int column) throws SQLException {
-        final JsonNode value = value(column);
+        final Object value = value(column);
         if (this.lastNull) {
             return false;
         }
-        if (value.isBoolean()) {
-            return value.asBoolean();
+        if (value instanceof Boolean bool) {
+            return bool;
         }
-        final String text = value.asString("").trim().toLowerCase(java.util.Locale.ROOT);
+        final String text = (value instanceof String string ? string : "").trim().toLowerCase(java.util.Locale.ROOT);
         return switch (text) {
         case "t", "true", "y", "yes", "on", "1" -> true;
         case "f", "false", "n", "no", "off", "0" -> false;
@@ -306,7 +367,7 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
 
     @Override
     public Date getDate(final int column) throws SQLException {
-        final JsonNode value = value(column);
+        final Object value = value(column);
         return this.lastNull ? null : column(column).date(value);
     }
 
@@ -317,7 +378,7 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
 
     @Override
     public Timestamp getTimestamp(final int column) throws SQLException {
-        final JsonNode value = value(column);
+        final Object value = value(column);
         return this.lastNull ? null : column(column).timestamp(value);
     }
 
@@ -328,7 +389,7 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
 
     @Override
     public Time getTime(final int column) throws SQLException {
-        final JsonNode value = value(column);
+        final Object value = value(column);
         return this.lastNull ? null : column(column).time(value);
     }
 
@@ -341,7 +402,7 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
     @SuppressWarnings("java:S1168")
     @Override
     public byte[] getBytes(final int column) throws SQLException {
-        final JsonNode value = value(column);
+        final Object value = value(column);
         return this.lastNull ? null : column(column).bytes(value);
     }
 

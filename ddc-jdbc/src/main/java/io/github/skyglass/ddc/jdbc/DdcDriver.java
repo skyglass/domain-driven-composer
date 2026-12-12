@@ -23,7 +23,7 @@ public final class DdcDriver implements Driver {
     /** The driver's version. */
     public static final String VERSION = version();
     private static final String[] PROPERTIES = { "user", "password", "login", "accessToken", "provider",
-            "currentSchema", "ApplicationName", "readOnly", "defaultRowFetchSize", "loginTimeout", "sslmode",
+            "currentSchema", "ApplicationName", "readOnly", "defaultRowFetchSize", "fetchesAhead", "loginTimeout", "sslmode",
             "sslrootcert", "sslfingerprint" };
 
     static {

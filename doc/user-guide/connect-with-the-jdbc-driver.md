@@ -66,6 +66,7 @@ connection properties; the properties win, and names are case-insensitive:
 | `ApplicationName` | `ddc-jdbc` | the application's name; the database session shows it in `pg_stat_activity.application_name` |
 | `readOnly` | `false` | the connection's transactions are read-only; a write is refused with SQLSTATE `25006` |
 | `defaultRowFetchSize` | `0`, the gateway's chunk size | how many rows a result fetches at a time |
+| `fetchesAhead` | `2` | how many fetches of a result are on their way while the application reads the rows it has; `0` fetches one chunk at a time, only when the application asks for the next row |
 | `loginTimeout` | `10` | how many seconds connecting and logging in may take |
 
 A secret never appears in a log or an error: the driver prints it as `***`.
@@ -150,21 +151,24 @@ front of the gateway, all on one machine ([the full results](../experiments/ddc-
 
 | | PostgreSQL's driver, direct | PostgreSQL's driver, through the gateway | `ddc-jdbc` |
 |---|---|---|---|
-| a single-row read (median) | 0.09 ms | 0.43 ms | 0.88 ms |
-| a transaction of three statements (median) | 0.39 ms | 2.17 ms | 2.18 ms |
-| batch inserts | 97 000 rows/s | 63 000 rows/s | 66 000 rows/s |
-| a result of 100 000 rows, in chunks of 1000 | 106 ms | 175 ms | 351 ms |
+| a single-row read (median) | 0.04 ms | 0.16 ms | 0.33 ms |
+| a transaction of three statements (median) | 0.20 ms | 0.84 ms | 1.06 ms |
+| batch inserts | 167 000 rows/s | 123 000 rows/s | 137 000 rows/s |
+| a result of 100 000 rows, in chunks of 1000 | 39 ms | 77 ms | 72 ms |
 
 So a statement costs under a millisecond more, and an application that runs statements one after another on one
-connection does fewer of them per second than on a direct connection. Large results with `ddc-jdbc` take about twice
-as long as through the gateway's PostgreSQL protocol; making large results and batches faster is planned.
+connection does fewer of them per second than on a direct connection. A large result takes about twice as long as
+direct on both protocols; `ddc-jdbc` keeps two fetches on their way while the application reads (`fetchesAhead`), which
+makes it a little faster than PostgreSQL's driver through the gateway. Closing the rest of the gap is planned on a
+production-like environment.
 
 ## For the DBA: a result holds a transaction while it is read
 
 A client that reads a large result in autocommit holds the gateway's implicit transaction open until the last chunk
 (ADR-187). When the client reads nothing for `ddc.gateway.ws.idle-cursor-timeout` (30 s), the gateway keeps the rest
 of the result in memory and ends that transaction; a rest above `ddc.gateway.ws.idle-cursor-max-bytes` (16 MiB) is
-closed instead, and the client's next fetch gets SQLSTATE `54000` with `E-SPI-6`. The meter
+closed instead: the client still reads the rows the driver already holds (its current chunk and those of its
+`fetchesAhead` fetches), and its next fetch beyond them gets SQLSTATE `54000` with `E-SPI-6`. The meter
 `ddc.gateway.ws.idle-cursors` counts both, by `outcome`. Until then:
 
 * The session shows `idle in transaction` between chunks, so `idle_in_transaction_session_timeout` ends a client that

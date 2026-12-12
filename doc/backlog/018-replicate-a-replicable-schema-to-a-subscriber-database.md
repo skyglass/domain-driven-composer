@@ -25,6 +25,8 @@ Journal every committed transaction of a replicable schema on the reference and 
   structure with the log's, and a deviation turns that schema's readiness down. A failure of one schema stops only that
   schema; every other schema goes on.
 * **Phase 2 of the build order** (maintainer, 2026-12-09): no dependency on `deliver-events-to-their-channels`, which come with event sourcing in phase 3; the subscriber applies the transaction log directly, without channels; its declaration and applied position live in plain SQL tables until phase 3.
+* **Property tests of the apply state machine:** random sequences of entries, drops, redeliveries, restarts, and
+  foreign or out-of-order positions leave every subscriber at a position the log has, with the reference's rows.
 
 ## Dependencies
 

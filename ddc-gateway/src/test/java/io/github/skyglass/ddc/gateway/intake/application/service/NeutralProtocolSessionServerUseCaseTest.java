@@ -64,7 +64,8 @@ class NeutralProtocolSessionServerUseCaseTest {
         when(this.references.find("rewind-bank")).thenReturn(Optional.of(BANK));
         when(this.providers.provider("postgresql")).thenReturn(Optional.of(this.provider));
         when(this.provider.name()).thenReturn("postgresql");
-        when(this.endpoints.endpoint(BANK)).thenReturn(mock(ProviderEndpoint.class));
+        final ProviderEndpoint endpoint = mock(ProviderEndpoint.class);
+        when(this.endpoints.endpoint(BANK)).thenReturn(endpoint);
     }
 
     @Test
@@ -77,7 +78,8 @@ class NeutralProtocolSessionServerUseCaseTest {
 
     @Test
     void opensAPasswordSessionAndLogsTheClient() throws ProviderException {
-        when(this.provider.open(any(), any())).thenReturn(mock(ProviderSession.class));
+        final ProviderSession opened = mock(ProviderSession.class);
+        when(this.provider.open(any(), any())).thenReturn(opened);
         final var outcome = this.server.logIn(login(new NeutralLogin.DatabasePassword("teller", Secret.of("pw"))), this.lease);
         assertThat(outcome).isInstanceOfSatisfying(NeutralProtocolSessionServerUseCase.LoginOutcome.LoggedIn.class,
                 loggedIn -> assertThat(loggedIn.provider()).isEqualTo("postgresql"));
@@ -110,7 +112,8 @@ class NeutralProtocolSessionServerUseCaseTest {
     @Test
     void usesTheDefaultReferenceForAnUnknownDatabaseAndRefusesWhenItIsMissing() throws ProviderException {
         when(this.references.find("default")).thenReturn(Optional.of(BANK));
-        when(this.provider.open(any(), any())).thenReturn(mock(ProviderSession.class));
+        final ProviderSession opened = mock(ProviderSession.class);
+        when(this.provider.open(any(), any())).thenReturn(opened);
         assertThat(this.server.logIn(new NeutralLogin(1, "other", new NeutralLogin.DatabasePassword("teller", Secret.of("pw")),
                 CLIENT), this.lease)).isInstanceOf(NeutralProtocolSessionServerUseCase.LoginOutcome.LoggedIn.class);
         when(this.references.find("default")).thenReturn(Optional.empty());
@@ -133,7 +136,8 @@ class NeutralProtocolSessionServerUseCaseTest {
         final CompletableFuture<String> tokenEnd = new CompletableFuture<>();
         when(this.tokenLogins.admitAccessToken("bank_app", "eyJ")).thenReturn(new TokenAdmission.Admitted(
                 AccessToken.of("eyJ"), tokenEnd, () -> { }));
-        when(this.provider.open(any(), any())).thenReturn(mock(ProviderSession.class));
+        final ProviderSession opened = mock(ProviderSession.class);
+        when(this.provider.open(any(), any())).thenReturn(opened);
         final var outcome = this.server.logIn(login(new NeutralLogin.AccessToken("bank_app", Secret.of("eyJ"))), this.lease);
         final ArgumentCaptor<LoginCredentials> credentials = ArgumentCaptor.forClass(LoginCredentials.class);
         verify(this.provider).open(any(), credentials.capture());

@@ -16,6 +16,8 @@ class DdcStatementTest {
     static final String BALANCES = "{\"resultType\":\"resultSet\",\"resultSet\":{\"resultSetHandle\":7,\"hasMore\":true,"
             + "\"columns\":[{\"name\":\"balance\",\"type\":\"NUMERIC\",\"typeName\":\"numeric\",\"precision\":10,"
             + "\"scale\":2,\"nullable\":true}],\"rows\":[[250.00],[75.00]]}}";
+    static final String FULL = "{\"resultSet\":{\"resultSetHandle\":7,\"hasMore\":true,\"columns\":[],"
+            + "\"rows\":[[1.00],[2.00]]}}";
     static final String REST = "{\"resultSet\":{\"resultSetHandle\":0,\"hasMore\":false,\"columns\":[],"
             + "\"rows\":[[10.50]]}}";
 
@@ -48,7 +50,52 @@ class DdcStatementTest {
         assertThat(rows.getStatement()).isSameAs(statement);
         statement.close();
         assertThat(rows.isClosed()).isTrue();
-        assertThat(this.gateway.sent()).hasSize(3);
+        assertThat(this.gateway.sent()).hasSize(4);
+    }
+
+    // [utest -> dsn~result-chunks-travel-ahead-of-fetches~1]
+    @Test
+    void keepsFetchesOnTheirWayButNotPastTheMaximumRows() throws SQLException {
+        final DdcConnection connection = connect("jdbc:ddc://gw/bank?defaultRowFetchSize=2");
+        this.gateway.ok(BALANCES).ok(FULL).ok(FULL).ok(null).ok(BALANCES).ok(FULL);
+        final Statement statement = connection.createStatement();
+        final ResultSet rows = statement.executeQuery("SELECT balance FROM account_state");
+        assertThat(rows.next()).isTrue();
+        assertThat(commands()).containsExactly("execute", "fetch", "fetch");
+        rows.close();
+        assertThat(commands()).containsExactly("execute", "fetch", "fetch", "closeResultSet");
+        statement.setMaxRows(3);
+        final ResultSet limited = statement.executeQuery("SELECT balance FROM account_state");
+        assertThat(limited.next()).isTrue();
+        assertThat(commands().subList(4, commands().size())).containsExactly("execute", "fetch");
+    }
+
+    @Test
+    void fetchesOneChunkAtATimeWithoutFetchesAhead() throws SQLException {
+        final DdcConnection connection = connect("jdbc:ddc://gw/bank?defaultRowFetchSize=2&fetchesAhead=0");
+        this.gateway.ok(BALANCES).ok(REST);
+        final ResultSet rows = connection.createStatement().executeQuery("SELECT balance FROM account_state");
+        assertThat(rows.next()).isTrue();
+        assertThat(commands()).containsExactly("execute");
+        assertThat(rows.next()).isTrue();
+        assertThat(rows.next()).isTrue();
+        assertThat(rows.next()).isFalse();
+        assertThat(commands()).containsExactly("execute", "fetch");
+    }
+
+    @Test
+    void closesWithoutAnErrorWhenAFetchOnItsWayWasRefused() throws SQLException {
+        final DdcConnection connection = connect("jdbc:ddc://gw/bank?defaultRowFetchSize=2");
+        this.gateway.ok(BALANCES).error("57014", "canceled").ok(FULL);
+        final ResultSet rows = connection.createStatement().executeQuery("SELECT balance FROM account_state");
+        assertThat(rows.next()).isTrue();
+        rows.close();
+        assertThat(rows.isClosed()).isTrue();
+        assertThat(commands()).containsExactly("execute", "fetch", "fetch");
+    }
+
+    private java.util.List<String> commands() {
+        return this.gateway.sent().stream().skip(1).map(command -> command.path("command").asString()).toList();
     }
 
     @Test

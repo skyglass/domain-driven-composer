@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -77,6 +78,7 @@ class WebSocketConnectorTest {
     private final Server jetty = new Server();
     private final ServerConnector other = new ServerConnector(this.jetty);
     private final WebSocketConnector connector;
+    private final NeutralProtocolSessionServerUseCase server;
 
     WebSocketConnectorTest() throws Exception {
         final DatabaseProvider provider = mock(DatabaseProvider.class);
@@ -87,16 +89,17 @@ class WebSocketConnectorTest {
         final ReferenceDatabases references = mock(ReferenceDatabases.class);
         when(references.find("rewind-bank")).thenReturn(Optional.of(BANK));
         final ProviderEndpoints endpoints = mock(ProviderEndpoints.class);
-        when(endpoints.endpoint(BANK)).thenReturn(mock(ProviderEndpoint.class));
+        final ProviderEndpoint endpoint = mock(ProviderEndpoint.class);
+        when(endpoints.endpoint(BANK)).thenReturn(endpoint);
         final TokenLogins tokenLogins = mock(TokenLogins.class);
         when(tokenLogins.admitAccessToken("bank_app", "eyJ")).thenReturn(new TokenAdmission.Admitted(
                 AccessToken.of("eyJ"), this.tokenEnd, () -> { }));
-        final NeutralProtocolSessionServerUseCase server = new NeutralProtocolSessionServerUseCase(
+        this.server = new NeutralProtocolSessionServerUseCase(
                 new NeutralProtocolAdmission(Set.of("https://teller.rewind-bank.example"), new TreeSet<>(Set.of(1))),
                 references, "default", new NeutralProtocolSessionServerUseCase.Collaborators(providers, endpoints,
                         tokenLogins), new RecordingLog(new ArrayList<>()));
         final TestCertificateAuthority certificates = TestCertificateAuthority.shared();
-        this.connector = new WebSocketConnector(server, this.keeper, ProtocolTls.server(Secret.of(Base64
+        this.connector = new WebSocketConnector(this.server, this.keeper, ProtocolTls.server(Secret.of(Base64
                 .getMimeEncoder().encodeToString(Files.readAllBytes(certificates.serverKeystore()))),
                 Secret.of(certificates.keystorePassword())), new WebSocketConnector.Settings(0, 1_000, 300,
                         Duration.ofMinutes(1)));
@@ -274,6 +277,332 @@ class WebSocketConnectorTest {
         await().atMost(AT_ONCE).untilAsserted(() -> verify(this.providerSession).close());
         this.connector.releaseIdleResults(java.time.Instant.now().plusSeconds(31));
         verify(this.providerSession, times(2)).releaseIdleResult(anyLong());
+    }
+
+    @Test
+    void readsTheNextChunkAheadAndAnswersTheNextFetchWithIt() throws ProviderException {
+        final ResultRows rows = rows(List.of(List.of(1), List.of(2)));
+        when(rows.fetch(anyInt())).thenReturn(List.of(List.of(1), List.of(2))).thenReturn(List.of(List.of(3),
+                List.of(4))).thenReturn(List.of(List.of(5), List.of(6))).thenReturn(List.of(List.of(7)));
+        when(this.providerSession.execute("SELECT id")).thenReturn(new StatementResult.Rows(rows));
+        final NeutralProtocolClient client = loggedIn();
+        final int handle = data(client.request(Map.of("command", "execute", "sqlText", "SELECT id", "fetchSize", 2)))
+                .path("resultSet").path("resultSetHandle").asInt();
+
+        assertThat(values(client.request(fetch(handle, 2)))).containsExactly(3, 4);
+        await().atMost(AT_ONCE).untilAsserted(() -> verify(rows, times(4)).fetch(2));
+        assertThat(values(client.request(fetch(handle, 2)))).containsExactly(5, 6);
+        final JsonNode last = data(client.request(fetch(handle, 2))).path("resultSet");
+        assertThat(last.path("rows").path(0).path(0).asInt()).isEqualTo(7);
+        assertThat(last.path("hasMore").asBoolean()).isFalse();
+        verify(rows, times(4)).fetch(2);
+    }
+
+    @Test
+    void answersTheNextFetchWithTheRefusalOfTheChunkReadAhead() throws ProviderException {
+        final ResultRows rows = rows(List.of(List.of(1)));
+        when(rows.fetch(anyInt())).thenReturn(List.of(List.of(1))).thenReturn(List.of(List.of(2))).thenThrow(
+                new ProviderException("57014", "canceling statement due to user request", null));
+        when(this.providerSession.execute("SELECT id")).thenReturn(new StatementResult.Rows(rows));
+        final NeutralProtocolClient client = loggedIn();
+        final int handle = data(client.request(Map.of("command", "execute", "sqlText", "SELECT id", "fetchSize", 1)))
+                .path("resultSet").path("resultSetHandle").asInt();
+
+        assertThat(values(client.request(fetch(handle, 1)))).containsExactly(2);
+        final JsonNode refused = client.request(fetch(handle, 1));
+        assertThat(error(refused)).isEqualTo("canceling statement due to user request");
+        assertThat(refused.path("exception").path("sqlState").asString()).isEqualTo("57014");
+    }
+
+    @Test
+    void dropsTheChunkReadAheadWhenTheResultIsClosedByTheClientOrForItsIdleness() throws ProviderException {
+        final java.util.concurrent.atomic.AtomicInteger read = new java.util.concurrent.atomic.AtomicInteger();
+        final ResultRows rows = rows(List.of(List.of(0)));
+        when(rows.fetch(anyInt())).thenAnswer(call -> List.of(List.of(read.incrementAndGet())));
+        when(this.providerSession.execute("SELECT id")).thenReturn(new StatementResult.Rows(rows));
+        final NeutralProtocolClient client = loggedIn();
+        final int closed = data(client.request(Map.of("command", "execute", "sqlText", "SELECT id", "fetchSize", 1)))
+                .path("resultSet").path("resultSetHandle").asInt();
+        assertThat(values(client.request(fetch(closed, 1)))).containsExactly(2);
+        await().atMost(AT_ONCE).until(() -> read.get() == 4);
+        data(client.request(Map.of("command", "closeResultSet", "resultSetHandle", closed)));
+        verify(rows).close();
+        assertThat(client.request(fetch(closed, 1)).path("status").asString()).isEqualTo("error");
+
+        final int idle = data(client.request(Map.of("command", "execute", "sqlText", "SELECT id", "fetchSize", 1)))
+                .path("resultSet").path("resultSetHandle").asInt();
+        assertThat(values(client.request(fetch(idle, 1)))).containsExactly(6);
+        await().atMost(AT_ONCE).until(() -> read.get() == 8);
+        when(this.providerSession.releaseIdleResult(anyLong())).thenReturn(ProviderSession.IdleRelease.CLOSED);
+        this.connector.releaseIdleResults(java.time.Instant.now().plusSeconds(31));
+        await().atMost(AT_ONCE).untilAsserted(() -> verify(this.providerSession).releaseIdleResult(anyLong()));
+        assertThat(values(client.request(fetch(idle, 1)))).containsExactly(9);
+    }
+
+    // [utest -> dsn~result-chunks-travel-ahead-of-fetches~1]
+    @Test
+    void answersAFetchWhoseChunkIsReadyAtOnceUnlessACommandWaits() throws ProviderException {
+        final ResultRows numbers = rows(List.of(List.of(1)));
+        when(numbers.fetch(anyInt())).thenReturn(List.of(List.of(2))).thenReturn(List.of(List.of(3)))
+                .thenReturn(List.of(List.of(4))).thenReturn(List.of(List.of(5))).thenReturn(List.of(List.of(6)));
+        when(this.providerSession.execute("SELECT id")).thenReturn(new StatementResult.Rows(numbers));
+        when(this.providerSession.execute("SELECT 1")).thenReturn(new StatementResult.UpdateCount(0));
+        final List<Runnable> turns = new ArrayList<>();
+        final WebSocketSession queued = new WebSocketSession(this.server, this.keeper, new WebSocketConnector.Settings(
+                0, 1_000, 300, Duration.ofMinutes(1)), turns::add);
+        final List<String> answers = new ArrayList<>();
+        final org.eclipse.jetty.websocket.api.Session connection = mock(org.eclipse.jetty.websocket.api.Session.class);
+        when(connection.isOpen()).thenReturn(true);
+        doAnswer(call -> {
+            answers.add(call.getArgument(0));
+            call.<org.eclipse.jetty.websocket.api.Callback>getArgument(1).succeed();
+            return null;
+        }).when(connection).sendText(any(), any());
+        queued.onWebSocketOpen(connection);
+        queued.onWebSocketPartialText("{\"command\":\"login\",\"protocolVersion\":1,\"database\":\"rewind-bank\","
+                + "\"user\":\"teller\",\"password\":\"pw\"}", true);
+        queued.onWebSocketPartialText("{\"command\":\"execute\",\"sqlText\":\"SELECT id\",\"fetchSize\":1}",
+                true);
+        runAll(turns);
+        final int handle = new tools.jackson.databind.ObjectMapper().readTree(answers.get(1)).path("responseData")
+                .path("resultSet").path("resultSetHandle").asInt();
+        final String fetch = "{\"command\":\"fetch\",\"resultSetHandle\":" + handle + ",\"numRows\":1}";
+
+        queued.onWebSocketPartialText(fetch, true);
+        runAll(turns);
+        assertThat(answers.get(2)).contains("[[3]]");
+        queued.onWebSocketPartialText(fetch, true);
+        assertThat(answers).as("the chunk read ahead goes out before the queue runs").hasSize(4);
+        assertThat(answers.get(3)).contains("[[4]]");
+        runAll(turns);
+        queued.onWebSocketPartialText("{\"command\":\"execute\",\"sqlText\":\"SELECT 1\"}", true);
+        queued.onWebSocketPartialText(fetch, true);
+        assertThat(answers).as("a fetch behind a waiting command waits its turn").hasSize(4);
+        runAll(turns);
+        assertThat(answers).hasSize(6);
+        assertThat(answers.get(4)).contains("rowCount");
+        assertThat(answers.get(5)).contains("[[5]]");
+    }
+
+    // [utest -> dsn~result-chunks-travel-ahead-of-fetches~1]
+    @Test
+    void keepsReadingAheadWhenTheClientSendsTheNextFetchesEarly() throws ProviderException {
+        final ResultRows numbers = rows(List.of(List.of(1)));
+        when(numbers.fetch(anyInt())).thenReturn(List.of(List.of(2))).thenReturn(List.of(List.of(3)))
+                .thenReturn(List.of(List.of(4))).thenReturn(List.of(List.of(5)));
+        when(this.providerSession.execute("SELECT id")).thenReturn(new StatementResult.Rows(numbers));
+        final List<Runnable> turns = new ArrayList<>();
+        final WebSocketSession session = new WebSocketSession(this.server, this.keeper, new WebSocketConnector.Settings(
+                0, 1_000, 300, Duration.ofMinutes(1)), turns::add);
+        final List<String> answers = new ArrayList<>();
+        final org.eclipse.jetty.websocket.api.Session connection = mock(org.eclipse.jetty.websocket.api.Session.class);
+        when(connection.isOpen()).thenReturn(true);
+        doAnswer(call -> {
+            answers.add(call.getArgument(0));
+            call.<org.eclipse.jetty.websocket.api.Callback>getArgument(1).succeed();
+            return null;
+        }).when(connection).sendText(any(), any());
+        session.onWebSocketOpen(connection);
+        session.onWebSocketPartialText("{\"command\":\"login\",\"protocolVersion\":1,\"database\":\"rewind-bank\","
+                + "\"user\":\"teller\",\"password\":\"pw\"}", true);
+        session.onWebSocketPartialText("{\"command\":\"execute\",\"sqlText\":\"SELECT id\",\"fetchSize\":1}",
+                true);
+        runAll(turns);
+        final int handle = new tools.jackson.databind.ObjectMapper().readTree(answers.get(1)).path("responseData")
+                .path("resultSet").path("resultSetHandle").asInt();
+        final String fetch = "{\"command\":\"fetch\",\"resultSetHandle\":" + handle + ",\"numRows\":1}";
+
+        session.onWebSocketPartialText(fetch, true);
+        session.onWebSocketPartialText(fetch, true);
+        runAll(turns);
+
+        verify(numbers, times(5)).fetch(1);
+        assertThat(answers.subList(2, 4)).satisfiesExactly(first -> assertThat(first).contains("[[3]]"),
+                second -> assertThat(second).contains("[[4]]"));
+        session.onWebSocketPartialText(fetch, true);
+        assertThat(answers).as("the chunk read ahead after the early fetch goes out at once").hasSize(5);
+        assertThat(answers.get(4)).contains("[[5]]");
+    }
+
+    @Test
+    void encodesAChunkReadAheadOnTheQueueWhenItHasArraysOrTheThreadsRefuseIt() throws ProviderException {
+        final ResultRows numbers = rows(List.of(List.of(1)));
+        when(numbers.fetch(anyInt())).thenReturn(List.of(List.of(2))).thenReturn(List.of(List.of(3)));
+        final ResultRows arrays = rows(java.util.Collections.singletonList(java.util.Collections.singletonList(null)));
+        when(arrays.columns()).thenReturn(List.of(new ResultColumn("tags", "ARRAY", "_text", 0, 0, true)));
+        when(arrays.fetch(anyInt())).thenReturn(java.util.Collections.singletonList(java.util.Collections
+                .singletonList(null)));
+        when(this.providerSession.execute("SELECT id")).thenReturn(new StatementResult.Rows(numbers));
+        when(this.providerSession.execute("SELECT tags")).thenReturn(new StatementResult.Rows(arrays));
+        final List<Runnable> turns = new ArrayList<>();
+        final WebSocketSession session = new WebSocketSession(this.server, this.keeper, new WebSocketConnector.Settings(
+                0, 1_000, 300, Duration.ofMinutes(1)), task -> {
+                    if (task instanceof java.util.concurrent.CompletableFuture.AsynchronousCompletionTask) {
+                        throw new java.util.concurrent.RejectedExecutionException("busy");
+                    }
+                    turns.add(task);
+                });
+        final List<String> answers = new ArrayList<>();
+        final org.eclipse.jetty.websocket.api.Session connection = mock(org.eclipse.jetty.websocket.api.Session.class);
+        when(connection.isOpen()).thenReturn(true);
+        doAnswer(call -> {
+            answers.add(call.getArgument(0));
+            call.<org.eclipse.jetty.websocket.api.Callback>getArgument(1).succeed();
+            return null;
+        }).when(connection).sendText(any(), any());
+        session.onWebSocketOpen(connection);
+        session.onWebSocketPartialText("{\"command\":\"login\",\"protocolVersion\":1,\"database\":\"rewind-bank\","
+                + "\"user\":\"teller\",\"password\":\"pw\"}", true);
+        session.onWebSocketPartialText("{\"command\":\"execute\",\"sqlText\":\"SELECT id\",\"fetchSize\":1}", true);
+        session.onWebSocketPartialText("{\"command\":\"execute\",\"sqlText\":\"SELECT tags\",\"fetchSize\":1}",
+                true);
+        runAll(turns);
+        final tools.jackson.databind.ObjectMapper json = new tools.jackson.databind.ObjectMapper();
+        final int number = json.readTree(answers.get(1)).path("responseData").path("resultSet").path("resultSetHandle")
+                .asInt();
+        final int array = json.readTree(answers.get(2)).path("responseData").path("resultSet").path("resultSetHandle")
+                .asInt();
+
+        session.onWebSocketPartialText("{\"command\":\"fetch\",\"resultSetHandle\":" + number + ",\"numRows\":1}",
+                true);
+        runAll(turns);
+        session.onWebSocketPartialText("{\"command\":\"fetch\",\"resultSetHandle\":" + number + ",\"numRows\":1}",
+                true);
+        session.onWebSocketPartialText("{\"command\":\"fetch\",\"resultSetHandle\":" + array + ",\"numRows\":1}",
+                true);
+        runAll(turns);
+        session.onWebSocketPartialText("{\"command\":\"fetch\",\"resultSetHandle\":" + array + ",\"numRows\":1}",
+                true);
+        runAll(turns);
+
+        assertThat(json.readTree(answers.get(4)).path("responseData").path("resultSet").path("rows").path(0).path(0)
+                .asInt()).isEqualTo(3);
+        assertThat(answers.subList(3, 7)).allMatch(answer -> answer.contains("\"status\":\"ok\""));
+        assertThat(json.readTree(answers.get(6)).path("responseData").path("resultSet").path("rows").path(0).path(0)
+                .isNull()).isTrue();
+        verify(arrays, times(3)).fetch(1);
+    }
+
+    @Test
+    void readsNoChunkAheadWhenTheClientSentAnotherCommandFirstAndJoinsAMessageInParts() throws ProviderException {
+        final ResultRows rows = rows(List.of(List.of(1)));
+        when(this.providerSession.execute("SELECT id")).thenReturn(new StatementResult.Rows(rows));
+        final List<Runnable> turns = new ArrayList<>();
+        final WebSocketSession session = new WebSocketSession(this.server, this.keeper, new WebSocketConnector.Settings(
+                0, 1_000, 300, Duration.ofMinutes(1)), turns::add);
+        final List<String> answers = new ArrayList<>();
+        final org.eclipse.jetty.websocket.api.Session connection = mock(org.eclipse.jetty.websocket.api.Session.class);
+        when(connection.isOpen()).thenReturn(true);
+        doAnswer(call -> {
+            answers.add(call.getArgument(0));
+            call.<org.eclipse.jetty.websocket.api.Callback>getArgument(1).succeed();
+            return null;
+        }).when(connection).sendText(any(), any());
+        session.onWebSocketOpen(connection);
+        session.onWebSocketPartialText("{\"command\":\"login\",\"protocolVersion\":1,", false);
+        session.onWebSocketPartialText("\"database\":\"rewind-bank\",\"user\":\"teller\",\"password\":\"pw\"}", true);
+        session.onWebSocketPartialText("{\"command\":\"execute\",\"sqlText\":\"SELECT id\",\"fetchSize\":1}", true);
+        runAll(turns);
+        final int handle = new tools.jackson.databind.ObjectMapper().readTree(answers.get(1)).path("responseData")
+                .path("resultSet").path("resultSetHandle").asInt();
+
+        session.onWebSocketPartialText("{\"command\":\"fetch\",\"resultSetHandle\":" + handle
+                + ",\"numRows\":1}", true);
+        session.onWebSocketPartialText("{\"command\":\"getAttributes\"}", true);
+        runAll(turns);
+        assertThat(answers).hasSize(4);
+        verify(rows, times(2)).fetch(1);
+
+        session.onWebSocketPartialText("{\"command\":\"fetch\",\"resultSetHandle\":" + handle
+                + ",\"numRows\":1}", true);
+        runAll(turns);
+        verify(rows, times(5)).fetch(1);
+        session.onWebSocketPartialText("{\"command\":\"closeResultSet\",\"resultSetHandle\":99}", true);
+        session.onWebSocketPartialText("{\"command\":\"fetch\",\"resultSetHandle\":99,\"numRows\":1}", true);
+        session.onWebSocketPartialText("{\"command\":\"fetch\",\"resultSetHandle\":" + handle
+                + ",\"numRows\":1}", true);
+        runAll(turns);
+        assertThat(answers.subList(5, 7)).allMatch(answer -> answer.contains("\"status\":\"error\""));
+        assertThat(answers.get(7)).contains("\"status\":\"ok\"");
+        verify(rows, times(6)).fetch(1);
+
+        final WebSocketSession refused = new WebSocketSession(this.server, this.keeper, new WebSocketConnector
+                .Settings(0, 1_000, 300, Duration.ofMinutes(1)), turns::add);
+        final org.eclipse.jetty.websocket.api.Session refusedConnection = mock(
+                org.eclipse.jetty.websocket.api.Session.class);
+        when(refusedConnection.isOpen()).thenReturn(true);
+        refused.onWebSocketOpen(refusedConnection);
+        refused.onWebSocketPartialText("{\"command\":\"login\",\"protocolVersion\":1,\"database\":\"nowhere\","
+                + "\"user\":\"teller\",\"password\":\"pw\"}", true);
+        refused.onWebSocketPartialText("{\"command\":\"execute\",\"sqlText\":\"SELECT id\"}", true);
+        runAll(turns);
+        verify(this.providerSession, times(1)).execute("SELECT id");
+        verify(refusedConnection).close(anyInt(), any(), any());
+
+        session.onWebSocketError(new org.eclipse.jetty.websocket.api.exceptions.MessageTooLargeException("too large"));
+        verify(connection).close(anyInt(), any(), any());
+    }
+
+    @Test
+    void keepsTheChunkReadAheadForEachOpenResultWhenTheClientFetchesFromTwoInTurn() throws Exception {
+        final ResultRows first = numbered();
+        final ResultRows second = numbered();
+        when(this.providerSession.execute("SELECT a")).thenReturn(new StatementResult.Rows(first));
+        when(this.providerSession.execute("SELECT b")).thenReturn(new StatementResult.Rows(second));
+        final List<Runnable> turns = new ArrayList<>();
+        final WebSocketSession session = new WebSocketSession(this.server, this.keeper, new WebSocketConnector.Settings(
+                0, 1_000, 300, Duration.ofMinutes(1)), turns::add);
+        final List<String> answers = new ArrayList<>();
+        final org.eclipse.jetty.websocket.api.Session connection = mock(org.eclipse.jetty.websocket.api.Session.class);
+        when(connection.isOpen()).thenReturn(true);
+        doAnswer(call -> {
+            answers.add(call.getArgument(0));
+            call.<org.eclipse.jetty.websocket.api.Callback>getArgument(1).succeed();
+            return null;
+        }).when(connection).sendText(any(), any());
+        session.onWebSocketOpen(connection);
+        session.onWebSocketPartialText("{\"command\":\"login\",\"protocolVersion\":1,\"database\":\"rewind-bank\","
+                + "\"user\":\"teller\",\"password\":\"pw\"}", true);
+        session.onWebSocketPartialText("{\"command\":\"execute\",\"sqlText\":\"SELECT a\",\"fetchSize\":1}", true);
+        session.onWebSocketPartialText("{\"command\":\"execute\",\"sqlText\":\"SELECT b\",\"fetchSize\":1}", true);
+        runAll(turns);
+        final tools.jackson.databind.ObjectMapper json = new tools.jackson.databind.ObjectMapper();
+        final int a = json.readTree(answers.get(1)).path("responseData").path("resultSet").path("resultSetHandle").asInt();
+        final int b = json.readTree(answers.get(2)).path("responseData").path("resultSet").path("resultSetHandle").asInt();
+
+        final List<Integer> read = new ArrayList<>();
+        for (final int handle : new int[] { a, b, a, b, a }) {
+            session.onWebSocketPartialText("{\"command\":\"fetch\",\"resultSetHandle\":" + handle
+                    + ",\"numRows\":1}", true);
+            runAll(turns);
+            read.add(json.readTree(answers.get(answers.size() - 1)).path("responseData").path("resultSet").path("rows")
+                    .path(0).path(0).asInt());
+        }
+        assertThat(read).containsExactly(2, 2, 3, 3, 4);
+    }
+
+    private static ResultRows numbered() throws ProviderException {
+        final java.util.concurrent.atomic.AtomicInteger next = new java.util.concurrent.atomic.AtomicInteger();
+        final ResultRows rows = mock(ResultRows.class);
+        when(rows.columns()).thenReturn(List.of(new ResultColumn("value", "INTEGER", "int4", 10, 0, false)));
+        when(rows.fetch(anyInt())).thenAnswer(call -> List.of(List.of(next.incrementAndGet())));
+        return rows;
+    }
+
+    private static void runAll(final List<Runnable> turns) {
+        while (!turns.isEmpty()) {
+            turns.remove(0).run();
+        }
+    }
+
+    private static Map<String, Object> fetch(final int handle, final int rows) {
+        return Map.of("command", "fetch", "resultSetHandle", handle, "numRows", rows);
+    }
+
+    private static List<Integer> values(final JsonNode answer) {
+        final List<Integer> values = new ArrayList<>();
+        data(answer).path("resultSet").path("rows").forEach(row -> values.add(row.path(0).asInt()));
+        return values;
     }
 
     @Test

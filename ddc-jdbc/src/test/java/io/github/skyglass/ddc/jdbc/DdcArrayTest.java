@@ -17,7 +17,7 @@ class DdcArrayTest {
             "_money|[\"$1.00\"]|" + Types.OTHER + "|$1.00" })
     void givesTheElementsInTheJavaTypeOfTheirElementType(final String typeName, final String json, final int type,
             final String first) {
-        final DdcArray array = new DdcArray(typeName, Json.MAPPER.readTree(json), json);
+        final DdcArray array = new DdcArray(typeName, (java.util.List<?>) Values.of(Json.MAPPER.readTree(json)), json);
         assertThat(array.getBaseType()).isEqualTo(type);
         final Object element = ((Object[]) array.getArray())[0];
         assertThat(element).hasToString(first);
@@ -30,7 +30,7 @@ class DdcArrayTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = { "int4|[[1,2],[3]]" })
     void keepsNestedArraysAsArrays(final String typeName, final String json) {
-        final Object[] rows = (Object[]) new DdcArray(typeName, Json.MAPPER.readTree(json), json).getArray();
+        final Object[] rows = (Object[]) new DdcArray(typeName, (java.util.List<?>) Values.of(Json.MAPPER.readTree(json)), json).getArray();
         assertThat((Object[]) rows[0]).containsExactly(1, 2);
         assertThat((Object[]) rows[1]).containsExactly(3);
     }

@@ -91,8 +91,8 @@ The gateway presents the reference database's own certificate and key and talks 
 password login's channel binding passes through and clients keep their drivers' defaults, also
 `channel_binding=require`; the certificate names the gateway's host too, and both rotate together.
 `pass-postgresql-statements-through-with-the-clients-own-login` builds it. The reference setup's gateway uses its own
-certificate, which works there because Exasol's login has no channel binding; here it would be enough only for logins
-without binding, such as OAUTHBEARER (`probe-postgresqls-openid-login`).
+certificate, which works there because its database's login has no channel binding; here it would be enough only for
+logins without binding, such as OAUTHBEARER (`probe-postgresqls-openid-login`).
 
 The relay must also carry: ALPN `postgresql` after an `SSLRequest` (libpq) and with direct TLS; pipelines of several
 Executes before one Sync; `COPY`; and a `CancelRequest` on its own connection, also while the client's own connection

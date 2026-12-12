@@ -80,6 +80,10 @@ class DdcJdbcBenchmarkIT {
                     REWIND_BANK, ""), data, counts, repeats);
             java(gateway, "java-ddc-jdbc", "jdbc:ddc://localhost:" + traefik.port(WEBSOCKET_PORT) + "/" + REWIND_BANK
                     + "?sslrootcert=" + ca, data, counts, repeats);
+            java(gateway, "java-ddc-jdbc-no-fetches-ahead", "jdbc:ddc://localhost:" + traefik.port(WEBSOCKET_PORT)
+                    + "/" + REWIND_BANK + "?fetchesAhead=0&sslrootcert=" + ca, data, counts, repeats);
+            java(gateway, "java-ddc-jdbc-no-proxy", "jdbc:ddc://localhost:" + webSocketPort + "/" + REWIND_BANK
+                    + "?sslrootcert=" + ca, data, counts, repeats);
             if (selected("psycopg-direct") || selected("psycopg-gateway")) {
                 client(gateway, "psycopg", new GenericContainer<>("python:3.12-slim")
                     .withEnv("PIP_DISABLE_PIP_VERSION_CHECK", "1").withEnv("PIP_ROOT_USER_ACTION", "ignore"),
@@ -102,7 +106,7 @@ class DdcJdbcBenchmarkIT {
             assertThat(path).containsKeys("read.p50", "write.p50", "transactions-per-second", "batch-rows-per-second",
                     "large-result.ms", GATEWAY_CORES).allSatisfy((metric, values) -> assertThat(values).hasSize(repeats));
         }
-        assertThat(this.results).hasSize(this.selected.equals(List.of("")) ? 7 : this.selected.size());
+        assertThat(this.results).hasSize(this.selected.equals(List.of("")) ? 9 : this.selected.size());
     }
 
     private boolean selected(final String path) {

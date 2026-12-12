@@ -25,6 +25,7 @@ import io.github.skyglass.ddc.gateway.Secret;
 import io.github.skyglass.ddc.gateway.intake.application.service.NeutralLogin;
 import io.github.skyglass.ddc.gateway.intake.application.service.NeutralResult;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -47,6 +48,8 @@ final class NeutralMessages {
     private static final String SCHEMA_PATTERN = "schemaPattern";
     private static final String STATUS = "status";
     private static final String RESULT_SET = "resultSet";
+    private static final String RESULT_TYPE = "resultType";
+    private static final String COLUMNS = "columns";
 
     /** The commands of the protocol, as the document lists them. */
     enum Command {
@@ -278,7 +281,7 @@ final class NeutralMessages {
             case "schemas" -> new MetadataQuery.Schemas(catalog, text(message, SCHEMA_PATTERN));
             case "tables" -> new MetadataQuery.Tables(catalog, text(message, SCHEMA_PATTERN),
                     text(message, "tablePattern"), texts(message.path("types")));
-            case "columns" -> new MetadataQuery.Columns(catalog, text(message, SCHEMA_PATTERN),
+            case COLUMNS -> new MetadataQuery.Columns(catalog, text(message, SCHEMA_PATTERN),
                     text(message, "tablePattern"), text(message, "columnPattern"));
             case "primaryKeys" -> new MetadataQuery.PrimaryKeys(catalog, text(message, "schema"),
                     text(message, "table"));
@@ -350,10 +353,10 @@ final class NeutralMessages {
         final ObjectNode data = NODES.objectNode();
         switch (result) {
             case NeutralResult.ResultSet rows -> {
-                data.put("resultType", RESULT_SET);
+                data.put(RESULT_TYPE, RESULT_SET);
                 data.set(RESULT_SET, resultSet(rows));
             }
-            case NeutralResult.RowCount(long count) -> data.put("resultType", "rowCount").put("rowCount", count);
+            case NeutralResult.RowCount(long count) -> data.put(RESULT_TYPE, "rowCount").put("rowCount", count);
             case NeutralResult.RowCounts(List<Long> counts) -> {
                 final ArrayNode values = data.putArray("rowCounts");
                 counts.forEach(values::add);
@@ -370,6 +373,96 @@ final class NeutralMessages {
         final ObjectNode data = NODES.objectNode();
         data.set(RESULT_SET, resultSet(rows));
         return data;
+    }
+
+    /**
+     * @param rows a chunk of a result
+     * @return the answer of a fetch, the same as {@code ok(chunk(rows))}, written without building it as a tree first
+     */
+    static String okChunk(final NeutralResult.ResultSet rows) {
+        return streamed(rows, false);
+    }
+
+    /**
+     * @param result what a statement answered
+     * @return its answer, the same as {@code ok(result(result))}; a result set is written without building a tree first
+     */
+    static String okResult(final NeutralResult result) {
+        return result instanceof NeutralResult.ResultSet rows ? streamed(rows, true) : ok(result(result));
+    }
+
+    private static String streamed(final NeutralResult.ResultSet rows, final boolean typed) {
+        final java.io.StringWriter text = new java.io.StringWriter(256 + rows.rows().size() * 64);
+        try (JsonGenerator json = JSON.createGenerator(text)) {
+            json.writeStartObject();
+            json.writeName(STATUS);
+            json.writeString("ok");
+            json.writeName("responseData");
+            json.writeStartObject();
+            if (typed) {
+                json.writeName(RESULT_TYPE);
+                json.writeString(RESULT_SET);
+            }
+            json.writeName(RESULT_SET);
+            json.writeStartObject();
+            json.writeName("resultSetHandle");
+            json.writeNumber(rows.handle());
+            json.writeName("hasMore");
+            json.writeBoolean(rows.more());
+            json.writeName(COLUMNS);
+            json.writeStartArray();
+            for (final ResultColumn column : rows.columns()) {
+                json.writeStartObject();
+                json.writeName("name");
+                json.writeString(column.label());
+                json.writeName("type");
+                json.writeString(column.type());
+                json.writeName("typeName");
+                json.writeString(column.typeName());
+                json.writeName("precision");
+                json.writeNumber(column.precision());
+                json.writeName("scale");
+                json.writeNumber(column.scale());
+                json.writeName("nullable");
+                json.writeBoolean(column.nullable());
+                json.writeEndObject();
+            }
+            json.writeEndArray();
+            json.writeName("rows");
+            json.writeStartArray();
+            for (final List<Object> row : rows.rows()) {
+                json.writeStartArray();
+                for (final Object value : row) {
+                    write(json, value);
+                }
+                json.writeEndArray();
+            }
+            json.writeEndArray();
+            json.writeEndObject();
+            json.writeEndObject();
+            json.writeEndObject();
+        }
+        return text.toString();
+    }
+
+    /** Writes a value as {@link #json(Object)} gives it. */
+    private static void write(final JsonGenerator json, final Object value) {
+        switch (value) {
+            case null -> json.writeNull();
+            case Boolean bool -> json.writeBoolean(bool);
+            case Integer number -> json.writeNumber(number);
+            case Long number -> json.writeNumber(number);
+            case Short number -> json.writeNumber(number);
+            case BigInteger number -> json.writeNumber(number);
+            case BigDecimal number -> json.writeNumber(number);
+            case Double number -> json.writeNumber(number);
+            case Float number -> json.writeNumber(number);
+            case String string -> json.writeString(string);
+            case byte[] bytes -> json.writeString(Base64.getEncoder().encodeToString(bytes));
+            case TemporalAccessor temporal -> json.writeString(temporal.toString());
+            case Array array -> json.writeTree(array(array));
+            default -> json.writeString(value.toString());
+        }
     }
 
     /**
@@ -394,7 +487,7 @@ final class NeutralMessages {
     private static ObjectNode resultSet(final NeutralResult.ResultSet rows) {
         final ObjectNode resultSet = NODES.objectNode().put("resultSetHandle", rows.handle())
                 .put("hasMore", rows.more());
-        final ArrayNode columns = resultSet.putArray("columns");
+        final ArrayNode columns = resultSet.putArray(COLUMNS);
         for (final ResultColumn column : rows.columns()) {
             columns.addObject().put("name", column.label()).put("type", column.type())
                     .put("typeName", column.typeName()).put("precision", column.precision())

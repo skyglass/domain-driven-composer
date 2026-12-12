@@ -248,7 +248,7 @@ final class WebSocketTransport implements Transport {
         private void answer(final String message) {
             final JsonNode answer;
             try {
-                answer = Json.MAPPER.readTree(message);
+                answer = Values.answer(message);
             } catch (final RuntimeException exception) {
                 lose(exception);
                 return;

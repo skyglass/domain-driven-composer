@@ -148,6 +148,11 @@ final class GatewaySession {
         return this.loginAnswer;
     }
 
+    /** @return the fetches a result keeps on their way while the application reads */
+    int fetchesAhead() {
+        return this.settings.fetchesAhead();
+    }
+
     /** @return the number of the connection the session has now, which a reconnect raises */
     synchronized int generation() {
         return this.generation;
@@ -226,32 +231,66 @@ final class GatewaySession {
      */
     JsonNode answer(final ObjectNode command, final int generation, final Duration timeout, final Runnable onTimeout)
             throws SQLException {
-        final String name = command.path("command").asString("");
-        if (rolledBackWithoutConnection(name)) {
+        if (rolledBackWithoutConnection(command.path("command").asString(""))) {
             return Json.MAPPER.createObjectNode();
         }
-        for (boolean retried = false;; retried = true) {
-            connect();
-            if (generation != ANY_GENERATION && generation != generation()) {
-                throw replaced();
-            }
-            final CompletableFuture<JsonNode> pending = this.transport.get().send(command);
-            final JsonNode answer;
-            try {
-                answer = timeout == null ? pending.get() : timed(pending, timeout, onTimeout);
-            } catch (final InterruptedException exception) {
-                Thread.currentThread().interrupt();
-                throw WebSocketTransport.lost(exception);
-            } catch (final ExecutionException exception) {
-                if (exception.getCause() instanceof NotSent && !retried) {
-                    continue;
-                }
-                throw lostOnTheWay(name, exception.getCause());
-            }
-            failOnError(answer);
-            ran(name);
-            return answer.path(RESPONSE_DATA);
+        return answer(ask(command, generation), timeout, onTimeout, false);
+    }
+
+    /**
+     * A command sent ahead of the moment its answer is needed.
+     *
+     * @param command    the command
+     * @param generation the connection a handle in the command belongs to, or {@link #ANY_GENERATION}
+     * @param answer     its answer, once it comes
+     */
+    record Pending(ObjectNode command, int generation, CompletableFuture<JsonNode> answer) {
+    }
+
+    /**
+     * Sends a command now, for {@link #answer(Pending)} to wait for its answer later; the gateway answers commands in
+     * the order they were sent.
+     *
+     * @param command    a command
+     * @param generation the connection a handle in the command belongs to, or {@link #ANY_GENERATION}
+     * @return the command on its way
+     * @throws SQLException when the connection cannot be opened, or was replaced since the handle was given
+     */
+    Pending ask(final ObjectNode command, final int generation) throws SQLException {
+        connect();
+        if (generation != ANY_GENERATION && generation != generation()) {
+            throw replaced();
         }
+        return new Pending(command, generation, this.transport.get().send(command));
+    }
+
+    /**
+     * @param pending a command sent by {@link #ask(ObjectNode, int)}
+     * @return its answer's {@code responseData}, empty when the answer has none
+     * @throws SQLException the database's or the gateway's error, or a lost connection
+     */
+    JsonNode answer(final Pending pending) throws SQLException {
+        return answer(pending, null, null, false);
+    }
+
+    private JsonNode answer(final Pending pending, final Duration timeout, final Runnable onTimeout,
+            final boolean retried) throws SQLException {
+        final String name = pending.command().path("command").asString("");
+        final JsonNode answer;
+        try {
+            answer = timeout == null ? pending.answer().get() : timed(pending.answer(), timeout, onTimeout);
+        } catch (final InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw WebSocketTransport.lost(exception);
+        } catch (final ExecutionException exception) {
+            if (exception.getCause() instanceof NotSent && !retried) {
+                return answer(ask(pending.command(), pending.generation()), timeout, onTimeout, true);
+            }
+            throw lostOnTheWay(name, exception.getCause());
+        }
+        failOnError(answer);
+        ran(name);
+        return answer.path(RESPONSE_DATA);
     }
 
     /** A rollback on a dropped connection has nothing left to undo: the database rolled the transaction back. */

@@ -1031,7 +1031,7 @@ Covers:
 #### ADR-88: Streams are keyed by hashes of their business keys
 `dsn~hash-keys-of-business-keys~1`
 
-The stream identity is SHA-256 of the aggregate type and its business key (`@AggregateId`) in the dialect's canonical text, stored next to the business key; saves need no sequence, every database computes the same key, which keeps replica checksums equal (ADR-80), and event-processor segments split by it (ADR-87).
+The stream identity is SHA-256 of the aggregate type and its business key (`@AggregateId`) in the canonical text of its logical type (ADR-80), stored next to the business key; saves need no sequence, every database computes the same key, which keeps replica checksums equal (ADR-80), and event-processor segments split by it (ADR-87).
 
 Status: proposed
 
@@ -2027,6 +2027,34 @@ Covers:
 
 Needs: impl, utest
 
+#### ADR-203: A result's chunks travel ahead of the client's fetches
+`dsn~result-chunks-travel-ahead-of-fetches~1`
+
+A large result read through the gateway's WebSocket protocol waits, chunk by chunk, both for the gateway's read from
+the database and for the round trip of each fetch through the reverse proxy; removing only one of the two gained
+nothing (`bring-large-results-and-batches-through-the-gateway-close-to-the-direct-baseline`, maintainer, 2026-12-12).
+So both sides work ahead:
+
+* **The gateway** reads and encodes a result's next chunks ahead on the session's queue, at most two per session,
+  each bounded by its byte budget, and reads the database's rows 5000 at a time. A fetch of such a result does not
+  drop its chunk read ahead; any other command does. A fetch whose chunk is read and encoded is answered at once,
+  without waiting on the session's queue, unless a command waits there, so that answers keep their order.
+* **The driver** keeps `fetchesAhead` fetches of a result on their way (2 by default, 0 for none) while the
+  application reads, within the statement's maximum rows; closing the result first waits for them. The protocol's
+  version does not change: they are ordinary fetches, answered in order, and a fetch past the result's end is refused
+  like an unknown handle.
+
+A client whose result was closed for its idleness still reads the rows its driver already holds; its next fetch
+beyond them is refused (ADR-187). Considered and dropped, each measured in the same run against the path without it:
+a binary row encoding, a streamed result, and answers written without blocking the session's queue.
+
+Status: draft
+
+Covers:
+- `req~connect-with-the-jdbc-driver~1`
+
+Needs: impl, utest
+
 #### ADR-192: The WebSocket connector serves any host name, and the client verifies the certificate
 `dsn~websocket-connector-serves-any-host-name~1`
 
@@ -2314,6 +2342,18 @@ fresh token from its token supplier; a fixed access token cannot be renewed, and
 mitigation to use a token supplier or a client-secret login, whose tokens the gateway renews (ADR-61) (maintainer,
 2026-12-11, gap review of `log-in-with-ddc-jdbc-through-traefik-and-keycloak-and-reconnect`).
 
+One guarantee per kind of command, after a dropped connection (maintainer, 2026-12-12):
+
+| Command | Guarantee |
+|---|---|
+| a command that never left the driver | sent once on the new connection |
+| a commit sent, without its answer | not sent again; `08007`, the transaction's outcome is unknown (`E-JDBC-33`) |
+| any other command sent, without its answer | not sent again; `08006`, its effect is unknown |
+
+So every command takes effect at most once, never silently twice. A read is not repeated either: the gateway passes SQL
+through without classifying it, and a `SELECT` of a function can write. Exactly once comes with idempotency keys
+(ADR-115 to ADR-118).
+
 Status: draft
 
 Covers:
@@ -2439,6 +2479,20 @@ Status: proposed
 
 Covers:
 - `constr~horizontal-scalability~1`
+
+#### ADR-202: Every transaction log carries its identity, and a foreign one is refused
+`dsn~a-transaction-log-carries-its-identity~1`
+
+A schema's transaction log (ADR-156) has an identity: the installation, the schema, and the digest of its first entry.
+Every entry, every segment in object storage, and every applied position a database keeps carries it, and the gateway
+refuses an entry, a segment, or a position whose identity is not the log's, with an error that names both. So a
+subscriber restored from another installation's backup, a segment copied into the wrong bucket, or a log recreated
+under the same name is refused instead of applied as if it continued the chain (ADR-80) (maintainer, 2026-12-12).
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
 
 #### ADR-154: An exclusive replicable virtual schema has its own transaction log, written only through the gateway
 `dsn~exclusive-replicable-virtual-schemas~1`
@@ -2582,7 +2636,7 @@ Covers:
 #### ADR-80: Every journal entry carries a checksum chained to the previous entry
 `dsn~chained-transaction-checksum~1`
 
-The leader computes SHA-256 over the canonical form of a transaction's rows (table, key, column values in the dialect's canonical text, in key order) and the previous entry's checksum; a subscriber computes it from the rows it applied, in the same transaction as its applied position, and stops at the first difference. The canonical form is the dialect's (`SqlDialect.canonicalRow`), so every plugin gives the same checksum for the same rows.
+The leader computes SHA-256 over the canonical form of a transaction's rows (table, key, column values in the canonical text of their logical type, in key order) and the previous entry's checksum; a subscriber computes it from the rows it applied, in the same transaction as its applied position, and stops at the first difference. The canonical text is defined once per logical type (an integer, a decimal with its scale, a timestamp in UTC with its fraction, a text in UTF-8, ...), the same for every engine, never per dialect; each plugin only maps its column types to these logical types (`SqlDialect.canonicalRow`), so a PostgreSQL reference and an Iceberg subscriber give the same checksum for the same rows (maintainer, 2026-12-12).
 
 Status: proposed
 

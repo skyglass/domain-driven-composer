@@ -41,22 +41,22 @@ class ColumnTest {
         assertThat(ints.className()).isEqualTo(java.sql.Array.class.getName());
         final tools.jackson.databind.node.ArrayNode nested = JSON.arrayNode().add(JSON.arrayNode().add(1).add(2))
                 .add(JSON.arrayNode().add(true).addNull());
-        assertThat(ints.string(nested)).isEqualTo("{{1,2},{t,NULL}}");
-        assertThat(ints.object(nested)).isInstanceOf(java.sql.Array.class);
-        assertThat(ints.array(JSON.nullNode(), null)).isNull();
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ints.array(JSON.numberNode(1), "1"))
+        assertThat(ints.string(Values.of(nested))).isEqualTo("{{1,2},{t,NULL}}");
+        assertThat(ints.object(Values.of(nested))).isInstanceOf(java.sql.Array.class);
+        assertThat(ints.array(Values.of(JSON.nullNode()), null)).isNull();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ints.array(Values.of(JSON.numberNode(1)), "1"))
                 .isInstanceOf(java.sql.SQLDataException.class).hasMessageContaining("E-JDBC-11");
         final Column bytes = new Column("data", java.sql.JDBCType.BINARY, "bytea", 0, 0, true);
-        assertThat(bytes.object(JSON.stringNode("AQI="))).isEqualTo(new byte[] { 1, 2 });
-        assertThat(bytes.string(JSON.stringNode("AQI="))).isEqualTo("\\x0102");
-        assertThat(bytes.string(JSON.stringNode("not base64!"))).isEqualTo("not base64!");
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> bytes.bytes(JSON.stringNode("not base64!")))
+        assertThat(bytes.object(Values.of(JSON.stringNode("AQI=")))).isEqualTo(new byte[] { 1, 2 });
+        assertThat(bytes.string(Values.of(JSON.stringNode("AQI=")))).isEqualTo("\\x0102");
+        assertThat(bytes.string(Values.of(JSON.stringNode("not base64!")))).isEqualTo("not base64!");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> bytes.bytes(Values.of(JSON.stringNode("not base64!"))))
                 .isInstanceOf(java.sql.SQLDataException.class);
         final Column text = new Column("owner", java.sql.JDBCType.VARCHAR, "text", 0, 0, true);
-        assertThat(text.bytes(JSON.stringNode("ab"))).isEqualTo(new byte[] { 'a', 'b' });
-        assertThat(text.bytes(JSON.nullNode())).isNull();
-        assertThat(text.decimal(JSON.booleanNode(true), "BigDecimal")).isEqualTo(java.math.BigDecimal.ONE);
-        assertThat(text.decimal(JSON.booleanNode(false), "BigDecimal")).isEqualTo(java.math.BigDecimal.ZERO);
-        assertThat(text.string(JSON.booleanNode(false))).isEqualTo("f");
+        assertThat(text.bytes(Values.of(JSON.stringNode("ab")))).isEqualTo(new byte[] { 'a', 'b' });
+        assertThat(text.bytes(Values.of(JSON.nullNode()))).isNull();
+        assertThat(text.decimal(Values.of(JSON.booleanNode(true)), "BigDecimal")).isEqualTo(java.math.BigDecimal.ONE);
+        assertThat(text.decimal(Values.of(JSON.booleanNode(false)), "BigDecimal")).isEqualTo(java.math.BigDecimal.ZERO);
+        assertThat(text.string(Values.of(JSON.booleanNode(false)))).isEqualTo("f");
     }
 }

@@ -8,7 +8,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
@@ -171,7 +173,8 @@ public abstract class DatabaseProviderCompatibilityKit {
     }
 
     @Test
-    void cancelsARunningStatementFromAnotherThread() throws Exception {
+    void cancelsARunningStatementFromAnotherThread()
+            throws ProviderException, InterruptedException, ExecutionException, TimeoutException {
         final ProviderSession session = open();
         final CompletableFuture<ProviderException> running = CompletableFuture.supplyAsync(() -> catchThrowableOfType(
                 ProviderException.class, () -> session.execute(longStatement())));
@@ -204,7 +207,12 @@ public abstract class DatabaseProviderCompatibilityKit {
 
     @Test
     void endsOnlyItsOwnSessionWhenTheProviderFails() throws ProviderException {
-        final GuardedProviderSession failing = new GuardedProviderSession(provider().name(), new Failing(open()));
+        try (GuardedProviderSession failing = new GuardedProviderSession(provider().name(), new Failing(open()))) {
+            endsOnlyTheFailingSession(failing);
+        }
+    }
+
+    private void endsOnlyTheFailingSession(final GuardedProviderSession failing) throws ProviderException {
         final GuardedProviderSession other = new GuardedProviderSession(provider().name(), open());
         final ProviderException refusal = catchThrowableOfType(ProviderException.class,
                 () -> failing.execute("SELECT 1"));

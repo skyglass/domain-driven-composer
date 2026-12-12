@@ -159,6 +159,14 @@ sonar_analysis() {
 
 cd "$PROJECT_ROOT"
 echo "Logs: $LOGS"
+# When the host runs out of memory, its OOM killer stops the largest process, which may be the test database. The
+# build and the JVMs it starts offer themselves first instead; raising the score needs no root.
+echo 500 > /proc/self/oom_score_adj 2>/dev/null || true
+available_kib=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)
+if [[ "${available_kib:-0}" -gt 0 && "$available_kib" -lt 6291456 ]]; then
+    echo "WARNING: only $((available_kib / 1048576)) GiB of memory are available; the integration tests need about 6 GiB." \
+        "Stop other builds, SonarQube, or virtual machines first."
+fi
 if [[ ${#slow_tests[@]} -gt 0 ]]; then
     # Slow tests leave temporary files behind when they fail or are stopped; delete them also after a failed step.
     trap 'scripts/test-temp-cleanup.sh || true' EXIT
