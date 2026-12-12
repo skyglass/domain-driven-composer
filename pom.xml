@@ -20,6 +20,7 @@
         <module>ddc-database-postgresql</module>
         <module>ddc-identity-spi</module>
         <module>ddc-identity-keycloak</module>
+        <module>ddc-object-storage</module>
         <module>ddc-model</module>
         <module>ddc-composer</module>
         <module>ddc-client</module>

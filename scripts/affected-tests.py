@@ -39,6 +39,7 @@ LIBRARIES = {
     "ddc-database-postgresql": ("io.github.skyglass.ddc.database.postgresql.**",),
     "ddc-identity-spi": ("io.github.skyglass.ddc.identity.**",),
     "ddc-identity-keycloak": ("io.github.skyglass.ddc.identity.keycloak.**",),
+    "ddc-object-storage": ("io.github.skyglass.ddc.storage.**",),
     "ddc-model": ("io.github.skyglass.ddc.model.**",),
     "ddc-composer": ("io.github.skyglass.ddc.composer.**",),
     "ddc-client": ("io.github.skyglass.ddc.client.**",),

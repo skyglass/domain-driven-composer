@@ -104,7 +104,7 @@ Going back in time, replaying, and correcting are only trustworthy when history 
 
 Status: proposed
 
-Needs: dsn
+Needs: dsn, thrt
 
 ### Personal Data Can Be Forgotten
 `constr~personal-data-can-be-forgotten~1`

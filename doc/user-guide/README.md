@@ -453,3 +453,32 @@ file that others than the gateway's user may read (`E-GW-14`, use `chmod 400`), 
 
 **Metrics:** `ddc.gateway.secret.reads` and `ddc.gateway.secret.failures` count the reads by store kind (`env`, `file`,
 `vault`), and `ddc.gateway.secret.stale` the values served from the last read while Vault cannot be reached.
+
+## Object storage
+
+The gateway keeps objects in an S3-compatible bucket: SeaweedFS locally, Amazon S3 on AWS (ADR-155). Nothing uses it
+yet; the transaction logs of replicable schemas will be its first user. The gateway creates the store only when an
+endpoint is set, and the two credentials are secret references, read at every call, so a rotated key applies at the
+next one:
+
+```properties
+ddc.gateway.object-storage.endpoint=http://seaweedfs:8333
+ddc.gateway.object-storage.bucket=ddc-gateway
+ddc.gateway.object-storage.access-key-id=vault:secret/ddc-gateway/object-storage#access-key-id
+ddc.gateway.object-storage.secret-access-key=vault:secret/ddc-gateway/object-storage#secret-access-key
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `ddc.gateway.object-storage.endpoint` | none: no store | the storage's URL; for Amazon S3 `https://s3.<region>.amazonaws.com` |
+| `ddc.gateway.object-storage.bucket` | required with an endpoint | the bucket, which you create; the gateway refuses to start without it (`E-OBJ-3`) |
+| `ddc.gateway.object-storage.region` | `us-east-1` | the signing region; Amazon S3 needs the bucket's, SeaweedFS accepts any |
+| `ddc.gateway.object-storage.access-key-id` | required with an endpoint | a secret reference |
+| `ddc.gateway.object-storage.secret-access-key` | required with an endpoint | a secret reference |
+| `ddc.gateway.object-storage.connect-timeout` | 5s | how long opening a connection may take |
+| `ddc.gateway.object-storage.request-timeout` | 30s | how long a whole call may take |
+
+Give the gateway a bucket of its own, with credentials of its own and a bucket policy that grants only them
+(`thrt~others-than-the-gateway-use-its-bucket~1`). The gateway never overwrites an object: a write that finds its key
+taken loses to the first writer. A refusal names its cause and what to do: `E-OBJ-5` with refused credentials (check
+the key and the bucket policy), a missing bucket (create it), or an unreachable store (check the endpoint).

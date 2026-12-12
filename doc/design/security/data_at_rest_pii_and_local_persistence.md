@@ -16,6 +16,19 @@ Covers:
 
 Needs: dsn
 
+### Others Than the Gateway Use Its Bucket
+`thrt~others-than-the-gateway-use-its-bucket~1`
+
+A bucket that other accounts or applications may read or write would show them the objects the gateway keeps, and let
+them change or delete the transaction logs built on it. Threat model: row T14.
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
+Needs: dsn
+
 ## Required Controls
 
 * let personal data be forgotten (`constr~personal-data-can-be-forgotten~1`)
@@ -26,6 +39,7 @@ Needs: dsn
 | Threat | Decisions |
 |---|---|
 | `thrt~a-replicated-transaction-is-altered~1` | ADR-80 `dsn~chained-transaction-checksum~1` |
+| `thrt~others-than-the-gateway-use-its-bucket~1` | ADR-155 `dsn~object-storage-behind-one-port~1`: credentials per deployment from secret references, a bucket policy that grants only the gateway, objects never overwritten, Amazon S3's default encryption at rest |
 
 ## Residual Risk and Open Threats
 

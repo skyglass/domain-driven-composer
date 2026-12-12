@@ -2543,10 +2543,23 @@ way as the reference path): write an object with a conditional create (`If-None-
 Considered alternatives: MinIO, under AGPLv3, with its community edition in maintenance mode without official images
 since October 2025; a store only in containers, which makes every simple test start a container.
 
-Status: proposed
+* **Where it lives:** its own module, `ddc-object-storage`, so the gateway and a client application's event history
+  use the same port (maintainer, 2026-12-12); it knows no secret store and takes the credentials as suppliers, asked
+  at each call, which the gateway backs with secret references.
+* **Only `412` is a lost race:** Amazon S3's `409 ConditionalRequestConflict` is retried with a growing pause, and one
+  that persists makes the store unavailable; a missing bucket and refused credentials are errors with a code and a
+  mitigation; a listing follows the continuation token and never reads `KeyCount`, which SeaweedFS omits.
+* **Who may use the bucket** (`thrt~others-than-the-gateway-use-its-bucket~1`): credentials per deployment, from
+  secret references, never on a command line; a bucket policy that grants only the gateway; no object is ever
+  overwritten; Amazon S3 encrypts every new object by default, and SeaweedFS holds only test and demo data.
+
+Status: draft
 
 Covers:
 - `constr~database-neutral-core~1`
+- `thrt~others-than-the-gateway-use-its-bucket~1`
+
+Needs: impl, utest, itest
 
 #### ADR-156: The transaction log of replicable schemas lives in object storage, in one of two formats
 `dsn~transaction-log-in-object-storage~1`

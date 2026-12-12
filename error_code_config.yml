@@ -12,6 +12,9 @@ error-tags:
   IDP:
     packages: [io.github.skyglass.ddc.identity]
     highest-index: 9
+  OBJ:
+    packages: [io.github.skyglass.ddc.storage]
+    highest-index: 6
   MOD:
     packages: [io.github.skyglass.ddc.model]
     highest-index: 0
