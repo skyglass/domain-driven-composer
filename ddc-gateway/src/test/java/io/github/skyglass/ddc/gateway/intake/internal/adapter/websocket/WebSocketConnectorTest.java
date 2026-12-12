@@ -289,7 +289,7 @@ class WebSocketConnectorTest {
                 .path("resultSet").path("resultSetHandle").asInt();
 
         assertThat(values(client.request(fetch(handle, 2)))).containsExactly(3, 4);
-        await().atMost(AT_ONCE).untilAsserted(() -> verify(rows, times(3)).fetch(2));
+        await().atMost(AT_ONCE).untilAsserted(() -> verify(rows, times(4)).fetch(2));
         assertThat(values(client.request(fetch(handle, 2)))).containsExactly(5, 6);
         final JsonNode last = data(client.request(fetch(handle, 2))).path("resultSet");
         assertThat(last.path("rows").path(0).path(0).asInt()).isEqualTo(7);
@@ -323,19 +323,78 @@ class WebSocketConnectorTest {
         final int closed = data(client.request(Map.of("command", "execute", "sqlText", "SELECT id", "fetchSize", 1)))
                 .path("resultSet").path("resultSetHandle").asInt();
         assertThat(values(client.request(fetch(closed, 1)))).containsExactly(2);
-        await().atMost(AT_ONCE).until(() -> read.get() == 3);
+        await().atMost(AT_ONCE).until(() -> read.get() == 4);
         data(client.request(Map.of("command", "closeResultSet", "resultSetHandle", closed)));
         verify(rows).close();
         assertThat(client.request(fetch(closed, 1)).path("status").asString()).isEqualTo("error");
 
         final int idle = data(client.request(Map.of("command", "execute", "sqlText", "SELECT id", "fetchSize", 1)))
                 .path("resultSet").path("resultSetHandle").asInt();
-        assertThat(values(client.request(fetch(idle, 1)))).containsExactly(5);
-        await().atMost(AT_ONCE).until(() -> read.get() == 6);
+        assertThat(values(client.request(fetch(idle, 1)))).containsExactly(6);
+        await().atMost(AT_ONCE).until(() -> read.get() == 8);
         when(this.providerSession.releaseIdleResult(anyLong())).thenReturn(ProviderSession.IdleRelease.CLOSED);
         this.connector.releaseIdleResults(java.time.Instant.now().plusSeconds(31));
         await().atMost(AT_ONCE).untilAsserted(() -> verify(this.providerSession).releaseIdleResult(anyLong()));
-        assertThat(values(client.request(fetch(idle, 1)))).containsExactly(7);
+        assertThat(values(client.request(fetch(idle, 1)))).containsExactly(9);
+    }
+
+    @Test
+    void encodesAChunkReadAheadOnTheQueueWhenItHasArraysOrTheThreadsRefuseIt() throws ProviderException {
+        final ResultRows numbers = rows(List.of(List.of(1)));
+        when(numbers.fetch(anyInt())).thenReturn(List.of(List.of(2))).thenReturn(List.of(List.of(3)));
+        final ResultRows arrays = rows(java.util.Collections.singletonList(java.util.Collections.singletonList(null)));
+        when(arrays.columns()).thenReturn(List.of(new ResultColumn("tags", "ARRAY", "_text", 0, 0, true)));
+        when(arrays.fetch(anyInt())).thenReturn(java.util.Collections.singletonList(java.util.Collections
+                .singletonList(null)));
+        when(this.providerSession.execute("SELECT id")).thenReturn(new StatementResult.Rows(numbers));
+        when(this.providerSession.execute("SELECT tags")).thenReturn(new StatementResult.Rows(arrays));
+        final List<Runnable> turns = new ArrayList<>();
+        final WebSocketSession session = new WebSocketSession(this.server, this.keeper, new WebSocketConnector.Settings(
+                0, 1_000, 300, Duration.ofMinutes(1)), task -> {
+                    if (task instanceof java.util.concurrent.CompletableFuture.AsynchronousCompletionTask) {
+                        throw new java.util.concurrent.RejectedExecutionException("busy");
+                    }
+                    turns.add(task);
+                });
+        final List<String> answers = new ArrayList<>();
+        final org.eclipse.jetty.websocket.api.Session connection = mock(org.eclipse.jetty.websocket.api.Session.class);
+        when(connection.isOpen()).thenReturn(true);
+        doAnswer(call -> {
+            answers.add(call.getArgument(0));
+            call.<org.eclipse.jetty.websocket.api.Callback>getArgument(1).succeed();
+            return null;
+        }).when(connection).sendText(any(), any());
+        session.onWebSocketOpen(connection);
+        session.onWebSocketPartialText("{\"command\":\"login\",\"protocolVersion\":1,\"database\":\"rewind-bank\","
+                + "\"user\":\"teller\",\"password\":\"pw\"}", true);
+        session.onWebSocketPartialText("{\"command\":\"execute\",\"sqlText\":\"SELECT id\",\"fetchSize\":1}", true);
+        session.onWebSocketPartialText("{\"command\":\"execute\",\"sqlText\":\"SELECT tags\",\"fetchSize\":1}",
+                true);
+        runAll(turns);
+        final tools.jackson.databind.ObjectMapper json = new tools.jackson.databind.ObjectMapper();
+        final int number = json.readTree(answers.get(1)).path("responseData").path("resultSet").path("resultSetHandle")
+                .asInt();
+        final int array = json.readTree(answers.get(2)).path("responseData").path("resultSet").path("resultSetHandle")
+                .asInt();
+
+        session.onWebSocketPartialText("{\"command\":\"fetch\",\"resultSetHandle\":" + number + ",\"numRows\":1}",
+                true);
+        runAll(turns);
+        session.onWebSocketPartialText("{\"command\":\"fetch\",\"resultSetHandle\":" + number + ",\"numRows\":1}",
+                true);
+        session.onWebSocketPartialText("{\"command\":\"fetch\",\"resultSetHandle\":" + array + ",\"numRows\":1}",
+                true);
+        runAll(turns);
+        session.onWebSocketPartialText("{\"command\":\"fetch\",\"resultSetHandle\":" + array + ",\"numRows\":1}",
+                true);
+        runAll(turns);
+
+        assertThat(json.readTree(answers.get(4)).path("responseData").path("resultSet").path("rows").path(0).path(0)
+                .asInt()).isEqualTo(3);
+        assertThat(answers.subList(3, 7)).allMatch(answer -> answer.contains("\"status\":\"ok\""));
+        assertThat(json.readTree(answers.get(6)).path("responseData").path("resultSet").path("rows").path(0).path(0)
+                .isNull()).isTrue();
+        verify(arrays, times(4)).fetch(1);
     }
 
     @Test
@@ -371,7 +430,7 @@ class WebSocketConnectorTest {
         session.onWebSocketPartialText("{\"command\":\"fetch\",\"resultSetHandle\":" + handle
                 + ",\"numRows\":1}", true);
         runAll(turns);
-        verify(rows, times(4)).fetch(1);
+        verify(rows, times(5)).fetch(1);
         session.onWebSocketPartialText("{\"command\":\"closeResultSet\",\"resultSetHandle\":99}", true);
         session.onWebSocketPartialText("{\"command\":\"fetch\",\"resultSetHandle\":99,\"numRows\":1}", true);
         session.onWebSocketPartialText("{\"command\":\"fetch\",\"resultSetHandle\":" + handle
@@ -379,7 +438,7 @@ class WebSocketConnectorTest {
         runAll(turns);
         assertThat(answers.subList(5, 7)).allMatch(answer -> answer.contains("\"status\":\"error\""));
         assertThat(answers.get(7)).contains("\"status\":\"ok\"");
-        verify(rows, times(5)).fetch(1);
+        verify(rows, times(6)).fetch(1);
 
         final WebSocketSession refused = new WebSocketSession(this.server, this.keeper, new WebSocketConnector
                 .Settings(0, 1_000, 300, Duration.ofMinutes(1)), turns::add);
