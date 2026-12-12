@@ -282,7 +282,7 @@ public final class WebSocketSession implements Session.Listener {
         if (chunk.more()) {
             prefetch(session, handle, rows);
         }
-        return NeutralMessages.ok(NeutralMessages.chunk(chunk));
+        return NeutralMessages.okChunk(chunk);
     }
 
     /**
@@ -297,7 +297,7 @@ public final class WebSocketSession implements Session.Listener {
             }
             try {
                 final NeutralResult.ResultSet chunk = session.fetch(handle, rows);
-                this.prefetched.set(new Prefetched(handle, NeutralMessages.ok(NeutralMessages.chunk(chunk)), rows,
+                this.prefetched.set(new Prefetched(handle, NeutralMessages.okChunk(chunk), rows,
                         chunk.more()));
             } catch (final ProviderException refused) {
                 this.prefetched.set(new Prefetched(handle, NeutralMessages.error(refused.sqlState(),
@@ -309,15 +309,15 @@ public final class WebSocketSession implements Session.Listener {
     private String answer(final NeutralSession session, final Command command, final JsonNode message)
             throws MalformedMessage, ProviderException {
         return switch (command) {
-            case EXECUTE -> NeutralMessages.ok(NeutralMessages.result(session.execute(
-                    NeutralMessages.required(message, "sqlText"), NeutralMessages.fetchSize(message))));
+            case EXECUTE -> NeutralMessages.okResult(session.execute(
+                    NeutralMessages.required(message, "sqlText"), NeutralMessages.fetchSize(message)));
             case EXECUTE_BATCH -> NeutralMessages.ok(NeutralMessages.result(session.executeBatch(
                     NeutralMessages.sqlTexts(message))));
             case CREATE_PREPARED_STATEMENT -> NeutralMessages.ok(NeutralMessages.prepared(session.prepare(
                     NeutralMessages.required(message, "sqlText"))));
-            case EXECUTE_PREPARED_STATEMENT -> NeutralMessages.ok(NeutralMessages.result(session.executePrepared(
+            case EXECUTE_PREPARED_STATEMENT -> NeutralMessages.okResult(session.executePrepared(
                     NeutralMessages.number(message, "statementHandle"), NeutralMessages.parameters(message),
-                    NeutralMessages.fetchSize(message))));
+                    NeutralMessages.fetchSize(message)));
             case CLOSE_PREPARED_STATEMENT -> {
                 session.closePrepared(NeutralMessages.number(message, "statementHandle"));
                 yield NeutralMessages.ok(null);

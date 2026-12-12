@@ -181,6 +181,29 @@ class NeutralMessagesTest {
     }
 
     @Test
+    void writesAResultSetDirectlyExactlyAsItsTreeWouldBeWritten() throws Exception {
+        final java.sql.Array numbers = org.mockito.Mockito.mock(java.sql.Array.class);
+        org.mockito.Mockito.when(numbers.getArray()).thenReturn(new Object[] { 1, null, "x" });
+        final java.sql.Array unreadable = org.mockito.Mockito.mock(java.sql.Array.class);
+        org.mockito.Mockito.when(unreadable.getArray()).thenThrow(new java.sql.SQLException("gone"));
+        org.mockito.Mockito.when(unreadable.toString()).thenReturn("{1,2}");
+        final List<Object> values = Arrays.asList(null, true, 1, 2L, (short) 3, java.math.BigInteger.TEN,
+                new BigDecimal("250.00"), 1.5d, 2.5f, "a \"quoted\" text", new byte[] { 1, 2 },
+                java.time.OffsetDateTime.parse("2026-12-10T12:00:00.123456+01:00"), numbers, unreadable,
+                UUID.fromString("3f1c5e2a-0000-4000-8000-000000000001"));
+        final List<ResultColumn> columns = values.stream().map(value -> new ResultColumn("c", "OTHER", "t", 0, 0,
+                true)).toList();
+        final NeutralResult.ResultSet rows = new NeutralResult.ResultSet(7, columns, List.of(values, values), true);
+        final NeutralResult.ResultSet last = new NeutralResult.ResultSet(0, columns, List.of(), false);
+
+        assertThat(NeutralMessages.okChunk(rows)).isEqualTo(NeutralMessages.ok(NeutralMessages.chunk(rows)));
+        assertThat(NeutralMessages.okChunk(last)).isEqualTo(NeutralMessages.ok(NeutralMessages.chunk(last)));
+        assertThat(NeutralMessages.okResult(rows)).isEqualTo(NeutralMessages.ok(NeutralMessages.result(rows)));
+        assertThat(NeutralMessages.okResult(new NeutralResult.RowCount(2)))
+                .isEqualTo(NeutralMessages.ok(NeutralMessages.result(new NeutralResult.RowCount(2))));
+    }
+
+    @Test
     void keepsACloseReasonWithinItsLimitAndItsErrorCode() {
         assertThat(WebSocketSession.reason("E-GW-53: short")).isEqualTo("E-GW-53: short");
         assertThat(WebSocketSession.reason("E-GW-53: " + "x".repeat(200))).isEqualTo("E-GW-53");
