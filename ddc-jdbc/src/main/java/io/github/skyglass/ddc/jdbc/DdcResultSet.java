@@ -51,6 +51,8 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
     private boolean closed;
     private boolean lastNull;
     private boolean ended;
+    private long received;
+    private final java.util.ArrayDeque<GatewaySession.Pending> ahead = new java.util.ArrayDeque<>();
 
     /**
      * @param statement the statement that produced the result, or {@code null} for a result of the metadata
@@ -68,6 +70,7 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
         this.handle = resultSet.path(RESULT_SET_HANDLE).asLong(0);
         this.more = resultSet.path(HAS_MORE).asBoolean(false) && this.handle != 0;
         this.rows = Values.rows(resultSet.path("rows"));
+        this.received = this.rows.size();
         this.fetchSize = fetchSize;
         this.maxRows = maxRows;
     }
@@ -97,6 +100,9 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
         if (this.maxRows > 0 && this.position >= this.maxRows) {
             return end();
         }
+        if (this.position == 0 && this.more) {
+            readAhead();
+        }
         this.index++;
         if (this.index >= this.rows.size()) {
             if (!this.more) {
@@ -118,16 +124,61 @@ final class DdcResultSet implements UnsupportedResultSetMethods {
         return false;
     }
 
+    /**
+     * Takes the oldest fetch on its way, or fetches now, and sends the next ones, so that the gateway's answers travel
+     * while the application reads; the answers to fetches sent past the result's end are not read.
+     */
+    // [impl -> dsn~jdbc-driver-over-the-gateway-protocol~1]
     private void fetch() throws SQLException {
-        final JsonNode chunk = this.session.answer(Json.command("fetch").put(RESULT_SET_HANDLE, this.handle)
-                .put("numRows", Math.max(1, this.fetchSize)), this.generation, null, null).path("resultSet");
+        if (this.ahead.isEmpty()) {
+            askForTheNextChunk();
+        }
+        final JsonNode chunk = this.session.answer(this.ahead.poll()).path("resultSet");
         this.rows = Values.rows(chunk.path("rows"));
+        this.received += this.rows.size();
+        this.index = 0;
+        took(chunk);
+        if (this.more) {
+            readAhead();
+        }
+    }
+
+    private void took(final JsonNode chunk) {
         this.more = chunk.path(HAS_MORE).asBoolean(false);
         this.handle = this.more ? chunk.path(RESULT_SET_HANDLE).asLong(this.handle) : 0;
-        this.index = 0;
+        if (!this.more) {
+            this.ahead.clear();
+        }
+    }
+
+    private void readAhead() throws SQLException {
+        final int fetchesAhead = this.session.fetchesAhead();
+        final long rowsPerFetch = Math.max(1, this.fetchSize);
+        while (this.ahead.size() < fetchesAhead
+                && (this.maxRows == 0 || this.received + this.ahead.size() * rowsPerFetch < this.maxRows)) {
+            askForTheNextChunk();
+        }
+    }
+
+    private void askForTheNextChunk() throws SQLException {
+        this.ahead.add(this.session.ask(Json.command("fetch").put(RESULT_SET_HANDLE, this.handle)
+                .put("numRows", Math.max(1, this.fetchSize)), this.generation));
+    }
+
+    /** Waits for the fetches on their way, whose last one may have ended the result, before the result is closed. */
+    private void settleTheFetchesAhead() {
+        try {
+            while (this.more && !this.ahead.isEmpty()) {
+                took(this.session.answer(this.ahead.poll()).path("resultSet"));
+            }
+        } catch (final SQLException refused) {
+            this.more = false;
+        }
+        this.ahead.clear();
     }
 
     private void release() throws SQLException {
+        settleTheFetchesAhead();
         if (this.more && this.handle != 0 && this.session != null && this.session.isOpen()
                 && this.session.generation() == this.generation) {
             this.session.answer(Json.command("closeResultSet").put(RESULT_SET_HANDLE, this.handle));

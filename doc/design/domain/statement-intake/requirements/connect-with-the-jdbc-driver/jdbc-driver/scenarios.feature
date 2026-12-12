@@ -81,7 +81,7 @@ Feature: jdbc-driver
   Scenario: Close a large result the client stopped reading
     Given "bank-app" reads the first rows of a result larger than the idle cursor's limit of bytes through the driver
     When it reads nothing for longer than the idle cursor timeout
-    Then its database session no longer waits in a transaction, and the next fetch is refused with SQLSTATE "54000"
+    Then its database session no longer waits in a transaction, and the next fetch beyond the rows the driver already holds is refused with SQLSTATE "54000"
 
   @id:scn~statement-intake.jdbc-driver-fails-over-to-another-gateway-instance~1
   # Covers: req~connect-with-the-jdbc-driver~1

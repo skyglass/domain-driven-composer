@@ -80,6 +80,8 @@ class DdcJdbcBenchmarkIT {
                     REWIND_BANK, ""), data, counts, repeats);
             java(gateway, "java-ddc-jdbc", "jdbc:ddc://localhost:" + traefik.port(WEBSOCKET_PORT) + "/" + REWIND_BANK
                     + "?sslrootcert=" + ca, data, counts, repeats);
+            java(gateway, "java-ddc-jdbc-no-fetches-ahead", "jdbc:ddc://localhost:" + traefik.port(WEBSOCKET_PORT)
+                    + "/" + REWIND_BANK + "?fetchesAhead=0&sslrootcert=" + ca, data, counts, repeats);
             java(gateway, "java-ddc-jdbc-no-proxy", "jdbc:ddc://localhost:" + webSocketPort + "/" + REWIND_BANK
                     + "?sslrootcert=" + ca, data, counts, repeats);
             if (selected("psycopg-direct") || selected("psycopg-gateway")) {

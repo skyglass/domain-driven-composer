@@ -84,7 +84,10 @@ that does not parse is passed on as text.
 ### `fetch`
 
 `{"command": "fetch", "resultSetHandle": 1, "numRows": 1000}`. Answers `{"resultSet": {...}}` with the next rows; the
-result closes when its last rows were fetched. An unknown handle is refused with `E-GW-55`.
+result closes when its last rows were fetched. An unknown handle is refused with `E-GW-55`. A client may send the
+next fetches of a result before the answer of the one before has come, so that the answers travel while it reads; each
+is answered in order, at once when the gateway already read its chunk ahead, and a fetch sent after the result's last
+rows is refused like an unknown handle.
 
 ### `closeResultSet`
 

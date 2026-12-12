@@ -23,7 +23,7 @@ import io.github.skyglass.ddc.errors.ErrorMessage;
  * opens its connection and wraps it here.
  */
 public final class JdbcProviderSession implements ProviderSession {
-    private static final int FETCH_SIZE = 1_000;
+    private static final int FETCH_SIZE = 5_000;
     /** The SQLSTATE of a statement that cannot run inside a transaction block, such as {@code CREATE DATABASE}. */
     private static final String ONLY_OUTSIDE_A_TRANSACTION = "25001";
     private static final RowsEnd NOTHING_TO_END = rows -> {

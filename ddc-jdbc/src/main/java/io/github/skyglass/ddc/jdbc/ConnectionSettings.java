@@ -33,16 +33,19 @@ import io.github.skyglass.ddc.errors.ErrorMessage;
  * @param currentSchema       the schema the session starts in, if set
  * @param readOnly            whether the session starts read-only
  * @param defaultRowFetchSize the rows a result fetches at once, 0 for the gateway's default
+ * @param fetchesAhead        the fetches a result keeps on their way while the application reads, 0 for none
  * @param loginTimeoutSeconds how long connecting may take, in seconds
  * @param tls                 how the gateway's certificate is checked
  * @param url                 the URL as given
  */
 record ConnectionSettings(List<Address> hosts, String database, String provider, Login login, String user,
         Secret password, Optional<Secret> accessToken, Optional<Supplier<String>> tokenSupplier, String applicationName,
-        Optional<String> currentSchema, boolean readOnly, int defaultRowFetchSize, int loginTimeoutSeconds,
+        Optional<String> currentSchema, boolean readOnly, int defaultRowFetchSize, int fetchesAhead, int loginTimeoutSeconds,
         TlsSettings tls, String url) {
     /** The prefix of the driver's own URLs. */
     static final String PREFIX = "jdbc:ddc:";
+    /** How many fetches a result keeps on their way by default. */
+    static final int DEFAULT_FETCHES_AHEAD = 2;
     /** The port of the gateway's WebSocket protocol. */
     static final int DEFAULT_PORT = 8765;
     /** The object property that carries a token supplier, a {@code java.util.function.Supplier<String>}. */
@@ -108,7 +111,8 @@ record ConnectionSettings(List<Address> hosts, String database, String provider,
                 Secret.of(options.get("password")), token, supplier,
                 options.getOrDefault("applicationname", "ddc-jdbc"), present(options.get("currentschema")),
                 Boolean.parseBoolean(options.getOrDefault("readonly", "false")),
-                number(options, "defaultrowfetchsize", 0), number(options, "logintimeout", 10), tls(options), url);
+                number(options, "defaultrowfetchsize", 0), number(options, "fetchesahead", DEFAULT_FETCHES_AHEAD),
+                number(options, "logintimeout", 10), tls(options), url);
     }
 
     private static Map<String, String> options(final String query) {

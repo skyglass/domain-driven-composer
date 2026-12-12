@@ -59,6 +59,13 @@ class ConnectionSettingsTest {
     }
 
     @Test
+    void keepsTwoFetchesOnTheirWayUnlessTheOptionSaysOtherwise() throws SQLException {
+        assertThat(parse("jdbc:ddc://gw/bank", null).fetchesAhead()).isEqualTo(2);
+        assertThat(parse("jdbc:ddc://gw/bank?fetchesAhead=0", null).fetchesAhead()).isZero();
+        assertThat(parse("jdbc:ddc://gw/bank", properties("fetchesAhead", "4")).fetchesAhead()).isEqualTo(4);
+    }
+
+    @Test
     void choosesTheLoginByTheOptionOrByAToken() throws SQLException {
         assertThat(parse("jdbc:ddc://gw/bank?login=client-secret", null).login())
                 .isEqualTo(ConnectionSettings.Login.CLIENT_SECRET);
@@ -87,6 +94,7 @@ class ConnectionSettingsTest {
     void refusesWhatItCannotRead() {
         for (final String url : List.of("jdbc:other://gw/bank", "jdbc:ddc:gw/bank", "jdbc:ddc://gw:x/bank",
                 "jdbc:ddc://gw,/bank", "jdbc:ddc://gw/bank?login=kerberos", "jdbc:ddc://gw/bank?sslmode=disable",
+                "jdbc:ddc://gw/bank?fetchesAhead=-1",
                 "jdbc:ddc://gw/bank?defaultRowFetchSize=-1", "jdbc:ddc://gw/bank?loginTimeout=soon")) {
             assertThatThrownBy(() -> parse(url, null)).as(url).isInstanceOf(SQLException.class)
                     .hasMessageStartingWith("E-JDBC-2").extracting("SQLState").isEqualTo("08001");

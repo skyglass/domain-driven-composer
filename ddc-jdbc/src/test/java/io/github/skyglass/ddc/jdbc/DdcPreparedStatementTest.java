@@ -72,7 +72,7 @@ class DdcPreparedStatementTest {
 
     @Test
     void readsTheRowsOfAQuery() throws SQLException {
-        this.gateway.ok(PREPARED).ok(DdcStatementTest.BALANCES).ok(null).ok(UPDATED);
+        this.gateway.ok(PREPARED).ok(DdcStatementTest.BALANCES).ok(DdcStatementTest.REST).ok(null).ok(UPDATED);
         final PreparedStatement statement = this.connection.prepareStatement("SELECT balance FROM t WHERE id = ?");
         statement.setInt(1, 1);
         assertThat(statement.executeQuery().next()).isTrue();

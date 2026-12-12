@@ -343,14 +343,15 @@ public class JdbcDriverUseCaseAcceptanceTest {
         assertThat(sessionState()).isEqualTo("idle");
     }
 
-    @Then("its database session no longer waits in a transaction, and the next fetch is refused with SQLSTATE {string}")
+    @Then("its database session no longer waits in a transaction, and the next fetch beyond the rows the driver already "
+            + "holds is refused with SQLSTATE {string}")
     public void theNextFetchIsRefused(final String sqlState) {
         final SQLException refused = catchSqlException(() -> {
             while (this.idle.next()) {
                 this.idleRows++;
             }
         });
-        assertThat(this.idleRows).isEqualTo(100);
+        assertThat(this.idleRows).as("the first chunk and the chunks of the fetches on their way").isIn(100L, 200L, 300L);
         assertThat(refused.getSQLState()).isEqualTo(sqlState);
         assertThat(refused.getMessage()).startsWith("E-SPI-6").contains("ddc.gateway.ws.idle-cursor-max-bytes");
         assertThat(sessionState()).isEqualTo("idle");

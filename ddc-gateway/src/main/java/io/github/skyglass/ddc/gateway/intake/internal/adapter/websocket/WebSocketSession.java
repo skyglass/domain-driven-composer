@@ -55,12 +55,20 @@ public final class WebSocketSession implements Session.Listener {
     private final WebSocketConnector.Settings settings;
     private volatile java.time.Instant lastAnswered = java.time.Instant.now();
     private volatile boolean closed;
+    /** The commands other than fetches run so far: a read ahead queued before one of them is dropped. */
     private final java.util.concurrent.atomic.AtomicLong commandsRun = new java.util.concurrent.atomic.AtomicLong();
-    /** The chunks read ahead, oldest first, at most {@link #CHUNKS_AHEAD}; changed only on the session's queue. */
+    /**
+     * The chunks read ahead, oldest first, at most {@link #CHUNKS_AHEAD}: added on the session's queue, and taken there
+     * or by a fetch answered at once.
+     */
     private final java.util.Deque<Prefetched> prefetched = new java.util.concurrent.ConcurrentLinkedDeque<>();
     private final Executor encoder;
     private volatile boolean readQueued;
     private static final int CHUNKS_AHEAD = 2;
+    /** The client's commands queued or running; a ready chunk is answered at once only while there is none. */
+    private final java.util.concurrent.atomic.AtomicInteger waitingCommands =
+            new java.util.concurrent.atomic.AtomicInteger();
+    private final Object readAhead = new Object();
 
     /**
      * The answer to the next fetch of a result, read and encoded while the client still handled the previous chunk.
@@ -184,15 +192,21 @@ public final class WebSocketSession implements Session.Listener {
                 session.cancel();
             }
         }
+        if (command == Command.FETCH && answeredAtOnce(message)) {
+            return;
+        }
         this.waitingBytes.addAndGet(bytes);
+        this.waitingCommands.incrementAndGet();
         if (!this.commands.offer(() -> {
             try {
                 run(command, message);
             } finally {
                 this.lastAnswered = java.time.Instant.now();
+                this.waitingCommands.decrementAndGet();
                 answered(bytes);
             }
         })) {
+            this.waitingCommands.decrementAndGet();
             this.waitingBytes.addAndGet(-bytes);
         }
     }
@@ -230,7 +244,9 @@ public final class WebSocketSession implements Session.Listener {
             if (session == null) {
                 return;
             }
-            this.commandsRun.incrementAndGet();
+            if (command != Command.FETCH) {
+                this.commandsRun.incrementAndGet();
+            }
             if (command == Command.DISCONNECT) {
                 closeSession();
                 this.connection.get().close(StatusCode.NORMAL, "disconnect", Callback.NOOP);
@@ -293,34 +309,69 @@ public final class WebSocketSession implements Session.Listener {
     }
 
     /**
+     * Answers a fetch on arrival with its chunk read ahead and encoded, while the session's queue reads the next one,
+     * so that reads and answers overlap instead of taking turns; only while no command waits, so that the answers
+     * keep the commands' order, and not after an idle pause, so that an idle cursor's release comes first.
+     *
+     * @return whether the fetch was answered
+     */
+    private boolean answeredAtOnce(final JsonNode message) {
+        final NeutralSession session = this.loggedIn.get();
+        if (session == null || this.waitingCommands.get() > 0 || idleAt(java.time.Instant.now())) {
+            return false;
+        }
+        final int handle;
+        try {
+            handle = NeutralMessages.number(message, "resultSetHandle");
+            NeutralMessages.number(message, "numRows");
+        } catch (final MalformedMessage malformed) {
+            return false;
+        }
+        final Prefetched ready = oldest(handle);
+        if (ready == null || !ready.answer().isDone()) {
+            return false;
+        }
+        this.prefetched.remove(ready);
+        if (ready.more()) {
+            prefetch(session, handle, ready.rows());
+        }
+        send(ready.answer().join());
+        this.lastAnswered = java.time.Instant.now();
+        return true;
+    }
+
+    /**
      * Reads a result's next chunk on the session's queue, after the answer that is about to go out, unless the client
-     * sent another command first; a database refusal becomes that fetch's answer, as it would have been.
+     * sent a command other than a fetch first; a database refusal becomes that fetch's answer, as it would have been.
      */
     private void prefetch(final NeutralSession session, final int handle, final int rows) {
-        final Prefetched newest = newest(handle);
-        if (this.readQueued || this.prefetched.size() >= CHUNKS_AHEAD || newest != null && !newest.more()) {
-            return;
-        }
-        final long after = this.commandsRun.get();
-        this.readQueued = true;
-        final boolean queued = this.commands.offer(() -> {
-            this.readQueued = false;
-            if (this.commandsRun.get() != after || this.loggedIn.get() != session) {
+        synchronized (this.readAhead) {
+            final Prefetched newest = newest(handle);
+            if (this.readQueued || this.prefetched.size() >= CHUNKS_AHEAD || newest != null && !newest.more()) {
                 return;
             }
-            try {
-                final NeutralResult.ResultSet chunk = session.fetch(handle, rows);
-                this.prefetched.addLast(new Prefetched(handle, encoded(chunk), rows, chunk.more()));
-                if (chunk.more()) {
-                    prefetch(session, handle, rows);
+            final long after = this.commandsRun.get();
+            this.readQueued = true;
+            final boolean queued = this.commands.offer(() -> {
+                this.readQueued = false;
+                if (this.commandsRun.get() != after || this.loggedIn.get() != session) {
+                    return;
                 }
-            } catch (final ProviderException refused) {
-                this.prefetched.addLast(new Prefetched(handle, java.util.concurrent.CompletableFuture.completedFuture(
-                        NeutralMessages.error(refused.sqlState(), refused.getMessage())), rows, false));
+                try {
+                    final NeutralResult.ResultSet chunk = session.fetch(handle, rows);
+                    this.prefetched.addLast(new Prefetched(handle, encoded(chunk), rows, chunk.more()));
+                    if (chunk.more()) {
+                        prefetch(session, handle, rows);
+                    }
+                } catch (final ProviderException refused) {
+                    this.prefetched.addLast(new Prefetched(handle,
+                            java.util.concurrent.CompletableFuture.completedFuture(
+                                    NeutralMessages.error(refused.sqlState(), refused.getMessage())), rows, false));
+                }
+            });
+            if (!queued) {
+                this.readQueued = false;
             }
-        });
-        if (!queued) {
-            this.readQueued = false;
         }
     }
 
