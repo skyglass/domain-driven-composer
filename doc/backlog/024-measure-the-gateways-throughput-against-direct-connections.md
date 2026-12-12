@@ -23,9 +23,11 @@ Transfers and balance reads of Rewind Bank are the benchmark's load.
 ## Acceptance Criteria
 
 * A committed report shows where the gateway adds or saves time per stage.
-* Transactions per second are measured with several connections in parallel against the direct baseline, with the
-  threshold of ADR-193; one connection's transactions per second follow from its latency and are not judged
-  (`benchmark-ddc-jdbc-against-postgresqls-driver-with-rewind-bank-data`, maintainer, 2026-12-11).
+* Transactions per second are measured with several connections in parallel against the direct baseline and reported;
+  one connection's transactions per second follow from its latency and are not judged
+  (`benchmark-ddc-jdbc-against-postgresqls-driver-with-rewind-bank-data`, maintainer, 2026-12-11). Locally the harness
+  runs as a smoke run; ADR-193's 70% threshold is judged on the production-like profile of
+  `define-and-prove-the-products-quality-goals-on-load-profiles` (maintainer, 2026-12-12).
 * The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks

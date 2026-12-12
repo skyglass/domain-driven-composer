@@ -179,6 +179,13 @@ operator's dashboard shows each objective, its error budget, and the deliberate 
 * Every objective has a meter with an `outcome` tag. Deliberate refusals are counted apart and use no error budget,
   as a scenario shows.
 * The user guide explains each objective, its meter, and its default target to an operator.
+* On the production-like profile, the throughput of several connections in parallel through the gateway is judged
+  against its direct baseline with ADR-193's 70% threshold, with the harness of
+  `measure-the-gateways-throughput-against-direct-connections` (moved from that issue, maintainer, 2026-12-12).
+* ADR-193 says how a change is measured: in the same run against the path without it, with at least 15 repeats on a
+  shared machine, and a threshold judged only on a named load profile (maintainer, 2026-12-12; on one development
+  machine five repeats moved a share by up to 15 points between identical runs,
+  `doc/experiments/ddc-jdbc-benchmark.md`).
 * The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks
@@ -191,6 +198,9 @@ operator's dashboard shows each objective, its error budget, and the deliberate 
 - [ ] Write the acceptance tests (Benchmark on `reference`, fast variants on `development`), and the unit and
       integration tests of the constraints.
 - [ ] Calibrate the targets with repeated runs, and fix them in the baseline.
+- [ ] Extend ADR-193 with the same-run comparison, the number of repeats, and the load profile of a judged threshold.
+- [ ] Judge the parallel throughput of `measure-the-gateways-throughput-against-direct-connections`'s harness on the
+  production-like profile.
 - [ ] Update the `## Quality Goal Review` with the measurements (`question-the-architecture-against-the-quality-goals`).
 - [ ] Update the user guide and `doc/design/quality_requirements.md`.
 - [ ] Keep the security assessment current (`maintain-security-requirements`).
