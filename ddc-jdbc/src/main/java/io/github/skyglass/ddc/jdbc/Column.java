@@ -8,9 +8,7 @@ import java.sql.SQLException;
 import java.sql.Time;
 import java.sql.Timestamp;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.time.OffsetDateTime;
 import java.time.OffsetTime;
 import java.time.format.DateTimeParseException;
 import java.util.Base64;
@@ -148,7 +146,7 @@ record Column(String name, JDBCType type, String typeName, int precision, int sc
     static String timeText(final String text) {
         final boolean timestamp = text.length() > 10 && text.charAt(10) == 'T';
         if (timestamp && text.length() > 16 && hasOffset(text.substring(16))) {
-            final java.time.ZonedDateTime local = java.time.OffsetDateTime.parse(text)
+            final java.time.ZonedDateTime local = IsoText.offsetDateTime(text)
                     .atZoneSameInstant(ApplicationZone.zone());
             return withoutTrailingZeros(local.toLocalDateTime().toString().replace('T', ' ')
                     + (local.getSecond() == 0 && local.getNano() == 0 ? ":00" : "")) + offset(local.getOffset());
@@ -253,9 +251,9 @@ record Column(String name, JDBCType type, String typeName, int precision, int sc
                 return Timestamp.valueOf(LocalDate.parse(text).atStartOfDay());
             }
             if (text.length() > 16 && hasOffset(text.substring(16))) {
-                return Timestamp.from(OffsetDateTime.parse(text).toInstant());
+                return Timestamp.from(IsoText.offsetDateTime(text).toInstant());
             }
-            return Timestamp.valueOf(LocalDateTime.parse(text));
+            return Timestamp.valueOf(IsoText.localDateTime(text));
         } catch (final DateTimeParseException exception) {
             throw conversion(value, "Timestamp");
         }
