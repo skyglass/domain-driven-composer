@@ -74,6 +74,9 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
    Shift integer backlog identifiers only if no other correction can remove
    the dependency cycle. Never change the current GitHub issue number or its
    backlog identifier merely to restructure later work.
+   **Keep the pull request to its own work (maintainer, 2026-12-12):** the reviews of steps 6 and 7 fix in this pull
+   request only what is wrong in its own code and documents; every correction of the plan or of earlier work goes into
+   the backlog, in one documentation commit, instead of being applied here.
 6. Only after the completed current issue and confirmed next-issue review are
    both clean, review the whole remaining implementation plan and every
    resolved changeset. Use the knowledge acquired from completed work—its

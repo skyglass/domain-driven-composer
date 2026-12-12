@@ -35,7 +35,14 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-          cache: maven
+      # The Maven repository is cached with a fallback key, so a changed POM starts from the previous repository and
+      # downloads only what is new instead of everything, which Maven Central refuses (429 Too Many Requests).
+      - name: Restore the Maven repository
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ hashFiles('**/pom.xml') }}
+          restore-keys: maven-
       # The Maven distribution of the wrapper is cached, so a build does not download it from Maven Central, which
       # may refuse a burst of downloads (429 Too Many Requests).
       - name: Restore the Maven distribution of the wrapper
@@ -150,7 +157,14 @@ jobs:
           java-version: |-
             25
             27
-          cache: maven
+      # The Maven repository is cached with a fallback key, so a changed POM starts from the previous repository and
+      # downloads only what is new instead of everything, which Maven Central refuses (429 Too Many Requests).
+      - name: Restore the Maven repository
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ hashFiles('**/pom.xml') }}
+          restore-keys: maven-
       # The Maven distribution of the wrapper is cached, so a build does not download it from Maven Central, which
       # may refuse a burst of downloads (429 Too Many Requests).
       - name: Restore the Maven distribution of the wrapper
