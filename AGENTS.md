@@ -37,11 +37,11 @@ Domain-Driven Composer turns an annotated Java domain model into event-sourced p
   and points it at the gateway (ADR-152, ADR-153).
 * **The database authorizes.** PostgreSQL checks each client's own login and its role's grants decide; Keycloak issues
   tokens and admits clients; the gateway acts for no one (ADR-58, ADR-61, ADR-145).
-* **Database neutrality.** Every database interaction is a pluggable provider: PostgreSQL first, Apache Iceberg next
-  (OS-1: exclusive replicable virtual schemas with their own transaction log in object storage, proprietary or
-  Iceberg-compatible, optionally based on a customer's Iceberg installation or an existing PostgreSQL schema, ADR-154,
-  ADR-156). Nothing outside a provider depends on a specific database (`constr~database-neutral-core~1`, ADR-56,
-  ADR-151).
+* **Database neutrality.** Every database interaction is a pluggable provider: PostgreSQL first, Apache Iceberg in
+  OS-2 (maintainer, 2026-12-13). OS-1 has exclusive replicable virtual schemas with their own transaction log in object
+  storage, in the proprietary format, starting empty or from an existing PostgreSQL schema (ADR-154, ADR-156); the
+  Iceberg format of the log and a start from a customer's Iceberg installation follow in OS-2. Nothing outside a
+  provider depends on a specific database (`constr~database-neutral-core~1`, ADR-56, ADR-151).
 
 ## Status reports
 
