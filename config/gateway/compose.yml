@@ -1,0 +1,90 @@
+# Three gateway instances as one instance group (ADR-196), with the configuration database they share. Build the gateway
+# first (./mvnw -pl ddc-gateway -am package -DskipTests) and create the installation's certificates
+# (scripts/instance-group-certificates.sh). The peers talk mutual TLS on port 9871, which only this network reaches;
+# readiness of gw-1, gw-2, and gw-3 is on ports 8081, 8082, and 8083. Every secret comes from the environment, and a
+# missing one fails.
+x-gateway: &gateway
+  image: eclipse-temurin:25-jre
+  command:
+    - java
+    - --enable-native-access=ALL-UNNAMED
+    - --sun-misc-unsafe-memory-access=allow
+    - -jar
+    - /app/ddc-gateway.jar
+  depends_on:
+    configuration-database:
+      condition: service_healthy
+  healthcheck:
+    test:
+      - CMD-SHELL
+      - >-
+        timeout 5 bash -c 'exec 3<>/dev/tcp/localhost/8080;
+        printf "GET /actuator/health/readiness HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3;
+        grep -q "200" <&3'
+    interval: 5s
+    timeout: 5s
+    retries: 30
+    start_period: 30s
+
+x-gateway-environment: &gateway-environment
+  DDC_CONFIGURATION_DATABASE_URL: jdbc:postgresql://configuration-database:5432/ddc
+  DDC_CONFIGURATION_DATABASE_USER: ddc
+  DDC_CONFIGURATION_DATABASE_PASSWORD: ${DDC_CONFIGURATION_DATABASE_PASSWORD:?}
+  INSTANCE_GROUP_KEYSTORE_PASSWORD: ${INSTANCE_GROUP_KEYSTORE_PASSWORD:?}
+  DDC_GATEWAY_INSTANCE_GROUP_PEERS: gw-1@gw-1:9871,gw-2@gw-2:9871,gw-3@gw-3:9871
+  DDC_GATEWAY_INSTANCE_GROUP_HOST: 0.0.0.0
+  DDC_GATEWAY_INSTANCE_GROUP_PORT: "9871"
+  DDC_GATEWAY_INSTANCE_GROUP_DIRECTORY: /var/lib/ddc-gateway/instance-group
+  DDC_GATEWAY_INSTANCE_GROUP_KEYSTORE: file:/certificates/keystore.b64
+  DDC_GATEWAY_INSTANCE_GROUP_KEYSTORE_PASSWORD: env:INSTANCE_GROUP_KEYSTORE_PASSWORD
+  DDC_GATEWAY_INSTANCE_GROUP_TRUSTED_CERTIFICATES: file:/certificates/ca.pem
+
+services:
+  configuration-database:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ddc
+      POSTGRES_USER: ddc
+      POSTGRES_PASSWORD: ${DDC_CONFIGURATION_DATABASE_PASSWORD:?}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ddc -d ddc"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  gw-1:
+    <<: *gateway
+    environment:
+      <<: *gateway-environment
+      DDC_GATEWAY_INSTANCE_GROUP_INSTANCE_ID: gw-1
+    ports:
+      - "8081:8080"
+    volumes:
+      - ../../ddc-gateway/target/ddc-gateway-${DDC_VERSION:-0.1.1}.jar:/app/ddc-gateway.jar:ro,z
+      - ./certificates:/certificates:ro,z
+      - gw-1-data:/var/lib/ddc-gateway
+  gw-2:
+    <<: *gateway
+    environment:
+      <<: *gateway-environment
+      DDC_GATEWAY_INSTANCE_GROUP_INSTANCE_ID: gw-2
+    ports:
+      - "8082:8080"
+    volumes:
+      - ../../ddc-gateway/target/ddc-gateway-${DDC_VERSION:-0.1.1}.jar:/app/ddc-gateway.jar:ro,z
+      - ./certificates:/certificates:ro,z
+      - gw-2-data:/var/lib/ddc-gateway
+  gw-3:
+    <<: *gateway
+    environment:
+      <<: *gateway-environment
+      DDC_GATEWAY_INSTANCE_GROUP_INSTANCE_ID: gw-3
+    ports:
+      - "8083:8080"
+    volumes:
+      - ../../ddc-gateway/target/ddc-gateway-${DDC_VERSION:-0.1.1}.jar:/app/ddc-gateway.jar:ro,z
+      - ./certificates:/certificates:ro,z
+      - gw-3-data:/var/lib/ddc-gateway
+volumes:
+  gw-1-data:
+  gw-2-data:
+  gw-3-data:

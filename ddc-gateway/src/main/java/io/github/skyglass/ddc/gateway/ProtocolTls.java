@@ -10,6 +10,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Collections;
 
+import javax.net.ssl.KeyManager;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 
@@ -27,6 +28,21 @@ public final class ProtocolTls {
     // [impl -> dsn~database-certificate-at-the-gateway~1]
     public static SSLContext server(final Secret keystore, final Secret password) {
         try {
+            final SSLContext context = SSLContext.getInstance("TLS");
+            context.init(keyManagers(keystore, password), null, new SecureRandom());
+            return context;
+        } catch (final GeneralSecurityException exception) {
+            throw unreadable(exception);
+        }
+    }
+
+    /**
+     * @param keystore a PKCS12 key store, base64-encoded
+     * @param password its password
+     * @return the key managers that present its key and certificate
+     */
+    public static KeyManager[] keyManagers(final Secret keystore, final Secret password) {
+        try {
             final KeyStore store = KeyStore.getInstance("PKCS12");
             final byte[] bytes = keystore.use(value -> Base64.getMimeDecoder().decode(new String(value).strip()));
             password.use(value -> {
@@ -38,9 +54,7 @@ public final class ProtocolTls {
                 init(keys, store, value);
                 return null;
             });
-            final SSLContext context = SSLContext.getInstance("TLS");
-            context.init(keys.getKeyManagers(), null, new SecureRandom());
-            return context;
+            return keys.getKeyManagers();
         } catch (final GeneralSecurityException | IllegalArgumentException exception) {
             throw unreadable(exception);
         }

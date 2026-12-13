@@ -40,9 +40,14 @@
         <swagger.version>2.2.55</swagger.version>
         <!-- The S3 client of ddc-object-storage (ADR-155). -->
         <aws-sdk.version>2.60.4</aws-sdk.version>
+        <!-- The instance group (ADR-196), as the reference project runs it: Ratis 3.3.1 was built with ratis-thirdparty
+             1.1.0; 1.1.1 keeps its shaded protobuf, which must match, and brings the fixes of Netty and Guava. -->
+        <ratis.version>3.3.1</ratis.version>
+        <ratis-thirdparty.version>1.1.1</ratis-thirdparty.version>
         <!-- JaCoCo writes its agent here; surefire and failsafe resolve it late (@{...}); empty when JaCoCo is skipped. -->
         <jacocoArgLine></jacocoArgLine>
-        <argLine>@{jacocoArgLine} --enable-native-access=ALL-UNNAMED -Xshare:off</argLine>
+        <!-- Ratis's shaded Netty uses sun.misc.Unsafe (ADR-196). -->
+        <argLine>@{jacocoArgLine} --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow -Xshare:off</argLine>
         <!-- Tags left out of a run: pending scenarios always; Slow and Benchmark in the scoped check (ADR-34). -->
         <test.excludeTags>pending,Slow,Benchmark</test.excludeTags>
         <!-- Lets a run execute only the failsafe integration tests. -->
@@ -61,6 +66,18 @@
                 <version>${aws-sdk.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.ratis</groupId>
+                <artifactId>ratis-bom</artifactId>
+                <version>${ratis.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.ratis</groupId>
+                <artifactId>ratis-thirdparty-misc</artifactId>
+                <version>${ratis-thirdparty.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.springframework.vault</groupId>
