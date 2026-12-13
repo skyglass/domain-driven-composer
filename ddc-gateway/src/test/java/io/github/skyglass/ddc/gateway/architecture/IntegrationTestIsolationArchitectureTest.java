@@ -1,9 +1,14 @@
 package io.github.skyglass.ddc.gateway.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -11,6 +16,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Tags;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.testcontainers.containers.GenericContainer;
 
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -25,17 +31,28 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 
+import io.github.skyglass.ddc.testsupport.RepositoryFiles;
+
 /**
  * Integration tests run in groups by the Docker environment they need (ADR-35). A test that starts a container of its
  * own, other than the shared PostgreSQL and the shared Keycloak, directly or through a fixture, carries the tag
  * {@code ReverseProxy}; one that needs the shared Keycloak ({@code KeycloakFixture}) carries {@code Keycloak}. Each tag
- * selects the Failsafe execution of its group.
+ * selects the Failsafe execution of its group. A test gets its roles and grants from a DBA fixture of its own, which
+ * applies the user guide's database setup through {@code FreshDatabaseSetup} (ADR-59): no test writes the SQL of a role
+ * or a grant itself.
  */
 class IntegrationTestIsolationArchitectureTest {
     private static final String KEYCLOAK = "Keycloak";
     private static final String REVERSE_PROXY = "ReverseProxy";
     private static final String KEYCLOAK_FIXTURE = "io.github.skyglass.ddc.testsupport.KeycloakFixture";
     private static final String SHARED_DATABASE = "org.testcontainers.postgresql.PostgreSQLContainer";
+    /**
+     * Tests whose role and grant SQL is their subject, not their setup: statements a parser reads, the collision
+     * handling of concurrent grants, and this rule's own examples.
+     */
+    private static final Set<String> ROLE_SQL_IS_THE_SUBJECT = Set.of("PostgresqlStatementAnalyzerTest.java",
+            "DatabaseCollisionsTest.java", "SharedTestDatabaseIT.java", "FreshDatabaseSetupTest.java", "DbaProvidesIdentitiesArchitectureTest.java",
+            "IntegrationTestIsolationArchitectureTest.java");
 
     static ArchRule testsCarryTheTagOfTheirEnvironment(final JavaClasses classes) {
         return classes().that(declareTests()).should(carryTheTagOfTheirEnvironment(classes)).allowEmptyShould(true)
@@ -55,6 +72,26 @@ class IntegrationTestIsolationArchitectureTest {
                 .importPackages("io.github.skyglass.fixtures.isolation");
         assertThatThrownBy(() -> testsCarryTheTagOfTheirEnvironment(fixture).check(fixture))
                 .hasMessageContaining("UntaggedContainerIT").hasMessageNotContaining("TaggedContainerIT");
+    }
+
+    // [utest -> dsn~dba-provides-identities~1]
+    @Test
+    void testsTakeTheirRolesAndGrantsFromTheUserGuidesSetup() {
+        final List<Path> tests = SqlLiterals.sourceRoots(RepositoryFiles.root(), "test");
+        assertThat(tests).isNotEmpty();
+        assertThat(SqlLiterals.findings(tests, SqlLiterals.ROLES_AND_GRANTS, ROLE_SQL_IS_THE_SUBJECT))
+                .as("ADR-59: a DBA fixture applies the user guide's setup through FreshDatabaseSetup").isEmpty();
+    }
+
+    // [utest -> dsn~dba-provides-identities~1]
+    @Test
+    void detectsATestThatGrantsItself(@TempDir final Path sources) throws IOException {
+        Files.writeString(sources.resolve("GrantingIT.java"),
+                "class GrantingIT { String sql = \"GRANT USAGE ON SCHEMA accounts TO teller\"; }");
+        Files.writeString(sources.resolve("FixtureIT.java"),
+                "class FixtureIT { String part = \"client-writes\"; String step = \"the DBA granted CREATE\"; }");
+        assertThat(SqlLiterals.findings(List.of(sources), SqlLiterals.ROLES_AND_GRANTS, ROLE_SQL_IS_THE_SUBJECT))
+                .containsExactly("GrantingIT.java");
     }
 
     private static ArchCondition<JavaClass> carryTheTagOfTheirEnvironment(final JavaClasses classes) {

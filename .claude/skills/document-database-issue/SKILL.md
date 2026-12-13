@@ -1,11 +1,11 @@
 ---
 name: document-database-issue
-description: Record a bug, limitation, or surprising behavior of a supported database (PostgreSQL for now), its JDBC driver, its wire protocol, or its Docker image in doc/design/database_issues.md, with the versions, the exact error, minimal steps to reproduce, the workaround, and what in this project depends on it. Use whenever a database behaves differently from its documentation or from what a design assumed - in a probe, a test, a failed apply, or a CI run - and when a supported database version changes.
+description: Record a bug, limitation, or surprising behavior of a supported database (PostgreSQL for now), its JDBC driver, its wire protocol, or its Docker image in doc/design/postgresql_database_issues.md, with the versions, the exact error, minimal steps to reproduce, the workaround, and what in this project depends on it. Use whenever a database behaves differently from its documentation or from what a design assumed - in a probe, a test, a failed apply, or a CI run - and when a supported database version changes.
 ---
 
 # Document a database issue
 
-`doc/design/database_issues.md` is the one place that says what each supported database really does where it
+`doc/design/postgresql_database_issues.md` is the one place that says what each supported database really does where it
 differs from its documentation or from our assumptions. Designs and ADRs link to its entries (`DB-<n>`) instead of
 restating them.
 

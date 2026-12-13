@@ -122,7 +122,7 @@ Overall: PASS
 Sources read: `AGENTS.md`, `PLAN.md`, this issue, `doc/changesets/0.1.1/027-pass-postgresql-statements-through-with-the-clients-own-login.md`,
 `doc/changesets/0.1.1/013-share-a-real-keycloak-and-vault-in-the-test-environment.md`,
 `doc/changesets/0.1.1/017-probe-postgresqls-openid-login.md`, `doc/backlog/013.2-authorize-clients-with-keycloak-roles-and-postgresql-grants.md`,
-`doc/design/database_issues.md` (DB-3), `doc/design/architecture_decisions.md` (ADR-58, ADR-61, ADR-164), the scenarios of the
+`doc/design/postgresql_database_issues.md` (DB-3), `doc/design/architecture_decisions.md` (ADR-58, ADR-61, ADR-164), the scenarios of the
 requirement it traces, and the reference project's decision on protocol logins with tokens.
 
 | Gate | Kind | Status | Why | Fix target |

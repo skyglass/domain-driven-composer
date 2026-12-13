@@ -5,7 +5,8 @@ The user guide grows with each issue and gets a ten-minute path per persona with
 
 * **Developers:** annotate or specify your aggregates, add `ddc-composer` as an annotation processor with
   `-Addc.database=postgresql`, and use the generated repositories.
-* **DBAs:** the setup SQL of roles, grants, and subject mappings for the gateway and its clients; token logins in
+* **DBAs:** the setup SQL of roles, grants, and schemas for the gateway and its clients, and the settings of managed
+  PostgreSQL, in [Set up the database](set-up-the-database.md); token logins in
   [Log in with an OpenID token](log-in-with-an-openid-token.md).
 * **Analysts:** connect any PostgreSQL tool to the gateway's host, or a JDBC tool with the gateway's own driver
   ([Connect with the JDBC driver](connect-with-the-jdbc-driver.md)). Read `<aggregate>_event` and `<aggregate>_state`,

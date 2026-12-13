@@ -26,7 +26,7 @@ This architecture follows a lightweight arc42 structure. The requirements are au
 * [Business Processes](design/processes/README.md) and [Orientation Scenarios](design/processes/orientation_scenarios.md)
 * [End-to-End Testing Scenarios](end_to_end_testing_scenarios.md)
 * [Assumptions](design/assumptions.md)
-* [Database Issues](design/database_issues.md): what each supported database really does, with steps to reproduce
+* [Database Issues](design/postgresql_database_issues.md): what each supported database really does, with steps to reproduce
 * [Open Issues](design/open_issues.md) and [Resolved Issues](design/resolved_issues.md)
 
 ## Specifications

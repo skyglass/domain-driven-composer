@@ -67,8 +67,9 @@ class StatementRoundTripIT {
     @BeforeAll
     static void createTheClientsRole() throws SQLException {
         asDba("DROP OWNED BY " + ROLE, "DROP ROLE " + ROLE);
-        asDba("CREATE ROLE " + ROLE + " LOGIN PASSWORD '" + PASSWORD + "'", "GRANT CREATE ON SCHEMA public TO " + ROLE,
-                "GRANT CREATE ON DATABASE " + SharedTestDatabase.container().getDatabaseName() + " TO " + ROLE);
+        SharedTestDatabase.applySetup("client-login-with-password", Map.of("ROLE", ROLE, "PASSWORD", PASSWORD));
+        SharedTestDatabase.applySetup("client-creates-in-public", Map.of("ROLE", ROLE));
+        SharedTestDatabase.applySetup("client-creates-schemas", Map.of("ROLE", ROLE));
     }
 
     @AfterAll
@@ -251,9 +252,7 @@ class StatementRoundTripIT {
     }
 
     private static void asDba(final String... statements) throws SQLException {
-        final PostgreSQLContainer container = SharedTestDatabase.container();
-        try (Connection connection = DriverManager.getConnection(SharedTestDatabase.verifiedJdbcUrl(),
-                container.getUsername(), container.getPassword()); Statement statement = connection.createStatement()) {
+        try (Connection connection = SharedTestDatabase.asDba(); Statement statement = connection.createStatement()) {
             for (final String sql : statements) {
                 try {
                     statement.execute(sql);

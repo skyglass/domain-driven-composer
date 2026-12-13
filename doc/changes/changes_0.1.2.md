@@ -6,10 +6,14 @@
 * The transaction log's own format is proven on SeaweedFS: mixed batches of several logs are uploaded, committed in
   the instance group, and compacted into per-log objects with a chained checksum, every entry once and in order; two
   compactors racing for one position never overwrite each other (`doc/experiments/transaction-logs.md`).
+* A DBA sets up the database from one page of the user guide, as SQL: the DBA without superuser, the gateway's own
+  user, each client's login, schemas, and grants, and the settings of managed PostgreSQL; every test runs exactly
+  those blocks, and the gateway needs no superuser and creates no role or grant.
 
 ## Features
 
 * GH-54: Probe Transaction Logs in Object Storage
+* GH-56: Return Database Administration to the DBA with Fixtures
 
 ## Bug Fixes
 

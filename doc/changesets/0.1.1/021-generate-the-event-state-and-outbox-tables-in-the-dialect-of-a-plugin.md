@@ -61,7 +61,7 @@ Overall: PASS
 
 Sources read: `AGENTS.md`, `PLAN.md`, this changeset, `doc/design/domain/composition/requirements/generate-the-tables-of-an-aggregate/`
 (requirement and scenarios), `doc/design/domain/composition/model.md`, `doc/design/architecture_decisions.md` (ADR-56,
-ADR-58, ADR-70, ADR-71, ADR-115, ADR-134), `doc/design/database_issues.md`,
+ADR-58, ADR-70, ADR-71, ADR-115, ADR-134), `doc/design/postgresql_database_issues.md`,
 `doc/backlog/010.4-retry-failed-events-and-route-them-to-dead-letter-channels.md`,
 `doc/backlog/029-maintain-the-time-partitions-of-event-tables.md`, the GH-19 changeset and composer code.
 

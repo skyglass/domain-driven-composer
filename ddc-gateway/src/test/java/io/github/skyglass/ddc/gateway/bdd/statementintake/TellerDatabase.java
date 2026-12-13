@@ -6,6 +6,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.UUID;
@@ -31,24 +33,27 @@ public final class TellerDatabase {
         return this.password;
     }
 
-    /** Creates the teller's role with its password. */
+    /** Creates the teller's role with its password, by the user guide's database setup. */
     public void createRole() {
         dropAll();
-        asDba("CREATE ROLE " + ROLE + " LOGIN PASSWORD '" + this.password + "'");
+        setUp("client-login-with-password", Map.of("ROLE", ROLE, "PASSWORD", this.password));
     }
 
     /** Creates the schemas {@code accounts} and {@code transfers} with one table each, and the teller's grants. */
     public void createSchemas() {
-        asDba("CREATE SCHEMA accounts", "CREATE SCHEMA transfers",
-                "CREATE TABLE accounts.account (id integer PRIMARY KEY, balance numeric NOT NULL DEFAULT 0)",
-                "CREATE TABLE transfers.transfer (id integer PRIMARY KEY, amount numeric NOT NULL)",
-                "GRANT USAGE ON SCHEMA accounts, transfers TO " + ROLE,
-                "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA accounts, transfers TO " + ROLE);
+        for (final String schema : List.of("accounts", "transfers")) {
+            setUp("client-schema", Map.of("SCHEMA", schema));
+        }
+        asTheDba("CREATE TABLE accounts.account (id integer PRIMARY KEY, balance numeric NOT NULL DEFAULT 0)",
+                "CREATE TABLE transfers.transfer (id integer PRIMARY KEY, amount numeric NOT NULL)");
+        for (final String schema : List.of("accounts", "transfers")) {
+            setUp("client-writes", Map.of("SCHEMA", schema, "ROLE", ROLE));
+        }
     }
 
     /** Creates the schema {@code accounts}, owned by the teller, without tables. */
     public void createOwnedSchema() {
-        asDba("CREATE SCHEMA accounts AUTHORIZATION " + ROLE);
+        setUp("client-owned-schema", Map.of("SCHEMA", "accounts", "ROLE", ROLE));
     }
 
     /**
@@ -57,13 +62,14 @@ public final class TellerDatabase {
      * @param role the role's name
      */
     public void createUser(final String role) {
-        asDba("DROP ROLE IF EXISTS " + role, "CREATE ROLE " + role + " LOGIN PASSWORD '" + this.password + "'",
-                "GRANT USAGE ON SCHEMA accounts TO " + role);
+        asTheDba("DROP ROLE IF EXISTS " + role);
+        setUp("client-login-with-password", Map.of("ROLE", role, "PASSWORD", this.password));
+        setUp("client-uses-schema", Map.of("SCHEMA", "accounts", "ROLE", role));
     }
 
     /** Lets the teller create schemas in the shared container's database. */
     public void grantCreate() {
-        asDba("GRANT CREATE ON DATABASE " + SharedTestDatabase.container().getDatabaseName() + " TO " + ROLE);
+        setUp("client-creates-schemas", Map.of("ROLE", ROLE));
     }
 
     /**
@@ -71,7 +77,7 @@ public final class TellerDatabase {
      * @return the schema's owner, or empty when it does not exist
      */
     public Optional<String> owner(final String schema) {
-        try (Connection connection = asDbaConnection(); PreparedStatement query = connection.prepareStatement(
+        try (Connection connection = SharedTestDatabase.asDba(); PreparedStatement query = connection.prepareStatement(
                 "SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname = ?")) {
             query.setString(1, schema);
             try (ResultSet rows = query.executeQuery()) {
@@ -87,7 +93,7 @@ public final class TellerDatabase {
      * @param rows  how many rows it holds afterwards, numbered from 1
      */
     public void fill(final String table, final int rows) {
-        asDba("DELETE FROM " + table, "INSERT INTO " + table + " (id) SELECT generate_series(1, " + rows + ")");
+        asTheDba("DELETE FROM " + table, "INSERT INTO " + table + " (id) SELECT generate_series(1, " + rows + ")");
     }
 
     /**
@@ -169,17 +175,23 @@ public final class TellerDatabase {
      * @param role the role's name
      */
     public void createLoginRole(final String role) {
-        asDba("DROP ROLE IF EXISTS " + role, "CREATE ROLE " + role + " LOGIN PASSWORD '" + this.password + "'");
+        asTheDba("DROP ROLE IF EXISTS " + role);
+        setUp("client-login-with-password", Map.of("ROLE", role, "PASSWORD", this.password));
     }
 
     /** @param role a role that holds nothing, which is dropped */
     public void dropRole(final String role) {
-        asDba("DROP ROLE IF EXISTS " + role);
+        asTheDba("DROP ROLE IF EXISTS " + role);
     }
 
     /** Drops the teller's schemas and role. */
     public void dropAll() {
-        asDba("DROP SCHEMA IF EXISTS accounts, transfers, reporting CASCADE", "DROP ROLE IF EXISTS auditor",
+        try {
+            SharedTestDatabase.dropSchemas("accounts", "transfers", "reporting");
+        } catch (final SQLException exception) {
+            throw new IllegalStateException(exception);
+        }
+        asTheDba("DROP ROLE IF EXISTS auditor",
                 "DO $$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE rolname = '" + ROLE + "') THEN "
                         + "DROP OWNED BY " + ROLE + "; DROP ROLE " + ROLE + "; END IF; END $$");
     }
@@ -191,8 +203,18 @@ public final class TellerDatabase {
         return login;
     }
 
-    private static void asDba(final String... statements) {
-        try (Connection connection = asDbaConnection(); Statement statement = connection.createStatement()) {
+    // [itest -> dsn~dba-provides-identities~1]
+    private static void setUp(final String part, final Map<String, String> values) {
+        try {
+            SharedTestDatabase.applySetup(part, values);
+        } catch (final SQLException exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+
+    /** Runs statements as the DBA, who drops what it created: a privilege it granted is revoked only by it. */
+    private static void asTheDba(final String... statements) {
+        try (Connection connection = SharedTestDatabase.asDba(); Statement statement = connection.createStatement()) {
             for (final String sql : statements) {
                 statement.execute(sql);
             }
@@ -201,9 +223,4 @@ public final class TellerDatabase {
         }
     }
 
-    private static Connection asDbaConnection() throws SQLException {
-        final PostgreSQLContainer container = SharedTestDatabase.container();
-        return DriverManager.getConnection(SharedTestDatabase.verifiedJdbcUrl(), container.getUsername(),
-                container.getPassword());
-    }
 }

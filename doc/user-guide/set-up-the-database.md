@@ -1,0 +1,150 @@
+# Set Up the Database
+
+The DBA provides every database identity: roles, logins, grants, the schemas of the clients, and the OpenID subject
+mapping (ADR-59). The gateway creates no role and no grant, changes no server setting, and runs no migration on a
+client's schema; it needs no superuser. A client may create a schema of its own through `CREATE GATEWAY SCHEMA` (see
+[Declaring a schema with SQL](README.md#declaring-a-schema-with-sql)): the gateway then runs `CREATE SCHEMA` in the
+client's own session, so the client's grants decide, and the gateway uses no right of its own.
+
+The blocks below are exactly what the project's own tests run: every integration test, Cucumber scenario, and
+end-to-end scenario applies them through `FreshDatabaseSetup`, as a DBA without superuser, with names of its own. A
+placeholder `${NAME}` is a name you choose.
+
+## The DBA
+
+A managed PostgreSQL gives you an administrator that is not a superuser, such as the master user of Amazon RDS. On a
+self-hosted PostgreSQL, create one like it once, as the superuser:
+
+<!-- fresh-database-setup:dba -->
+```sql
+CREATE ROLE ${DBA} LOGIN PASSWORD '${PASSWORD}' CREATEROLE;
+ALTER ROLE ${DBA} SET createrole_self_grant = 'set, inherit';
+GRANT CREATE, TEMPORARY ON DATABASE ${DATABASE} TO ${DBA} WITH GRANT OPTION;
+GRANT USAGE, CREATE ON SCHEMA public TO ${DBA} WITH GRANT OPTION
+```
+
+`createrole_self_grant` lets the DBA act as the roles it creates, for example to drop what they own.
+
+## The gateway's own user
+
+The gateway logs into its configuration database with a user of its own, which owns only the configuration schema:
+
+<!-- fresh-database-setup:gateway-user -->
+```sql
+CREATE ROLE ${GATEWAY_USER} LOGIN PASSWORD '${PASSWORD}';
+CREATE SCHEMA ${CONFIGURATION_SCHEMA} AUTHORIZATION ${GATEWAY_USER}
+```
+
+Rotate its password in the database first, then in the secret store; open connections keep working (see
+[Secrets](README.md#secrets)):
+
+<!-- fresh-database-setup:rotate-password -->
+```sql
+ALTER ROLE ${ROLE} PASSWORD '${PASSWORD}'
+```
+
+## Each client's login
+
+A client that logs in with a database password:
+
+<!-- fresh-database-setup:client-login-with-password -->
+```sql
+CREATE ROLE ${ROLE} LOGIN PASSWORD '${PASSWORD}'
+```
+
+A client that logs in with its OpenID token gets a role without a password, and the lines of `pg_hba.conf` and
+`pg_ident.conf` of [Log in with an OpenID token](log-in-with-an-openid-token.md#the-dbas-setup):
+
+<!-- fresh-database-setup:client-login-with-token -->
+```sql
+CREATE ROLE ${ROLE} LOGIN
+```
+
+No gateway user is a member of a client's role. The DBA is: PostgreSQL makes the role that creates a role its member
+with `ADMIN OPTION`.
+
+## Each client's schema and grants
+
+A schema the DBA owns:
+
+<!-- fresh-database-setup:client-schema -->
+```sql
+CREATE SCHEMA ${SCHEMA}
+```
+
+A schema the client owns, which the client may then declare with `CREATE GATEWAY SCHEMA`:
+
+<!-- fresh-database-setup:client-owned-schema -->
+```sql
+CREATE SCHEMA ${SCHEMA} AUTHORIZATION ${ROLE}
+```
+
+A client that reads and writes the rows of a schema, also of the tables the DBA creates later:
+
+<!-- fresh-database-setup:client-writes -->
+```sql
+GRANT USAGE ON SCHEMA ${SCHEMA} TO ${ROLE};
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${SCHEMA} TO ${ROLE};
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA ${SCHEMA} TO ${ROLE};
+ALTER DEFAULT PRIVILEGES IN SCHEMA ${SCHEMA} GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${ROLE};
+ALTER DEFAULT PRIVILEGES IN SCHEMA ${SCHEMA} GRANT USAGE ON SEQUENCES TO ${ROLE}
+```
+
+A client that only reads them:
+
+<!-- fresh-database-setup:client-reads -->
+```sql
+GRANT USAGE ON SCHEMA ${SCHEMA} TO ${ROLE};
+GRANT SELECT ON ALL TABLES IN SCHEMA ${SCHEMA} TO ${ROLE};
+ALTER DEFAULT PRIVILEGES IN SCHEMA ${SCHEMA} GRANT SELECT ON TABLES TO ${ROLE}
+```
+
+A client that reads one table only:
+
+<!-- fresh-database-setup:client-reads-table -->
+```sql
+GRANT SELECT ON ${TABLE} TO ${ROLE}
+```
+
+A client that may see a schema's objects, but reads nothing it was not granted:
+
+<!-- fresh-database-setup:client-uses-schema -->
+```sql
+GRANT USAGE ON SCHEMA ${SCHEMA} TO ${ROLE}
+```
+
+A client that creates schemas of its own, for example through `CREATE GATEWAY SCHEMA`:
+
+<!-- fresh-database-setup:client-creates-schemas -->
+```sql
+GRANT CREATE ON DATABASE ${DATABASE} TO ${ROLE}
+```
+
+A client that creates tables in the schema `public`:
+
+<!-- fresh-database-setup:client-creates-in-public -->
+```sql
+GRANT USAGE, CREATE ON SCHEMA public TO ${ROLE}
+```
+
+A client that uses temporary tables:
+
+<!-- fresh-database-setup:client-temporary-tables -->
+```sql
+GRANT TEMPORARY ON DATABASE ${DATABASE} TO ${ROLE}
+```
+
+## Managed PostgreSQL
+
+The gateway needs no superuser, no `ALTER SYSTEM`, no access to the server's files, and no server key
+(`constr~managed-postgresql-supported~1`). The DBA sets the server's settings through the provider:
+
+| Provider | Administrator | Server settings | Logical replication, for replicable schemas |
+|---|---|---|---|
+| Amazon RDS and Aurora | the master user (`rds_superuser`) | the DB parameter group | `rds.logical_replication = 1`, and the role `rds_replication` |
+| Google Cloud SQL | the `postgres` user (`cloudsqlsuperuser`) | database flags | `cloudsql.logical_decoding = on`, and `ALTER ROLE ... WITH REPLICATION` |
+| Azure Database for PostgreSQL | the administrator (`azure_pg_admin`) | server parameters | `wal_level = logical`, and `ALTER ROLE ... WITH REPLICATION` |
+| Self-hosted | the DBA above | `postgresql.conf` | `wal_level = logical`, and `ALTER ROLE ... WITH REPLICATION` |
+
+Token logins need PostgreSQL 18 with an OpenID validator module; a managed service offers them only where it lets you
+load a validator (see [Log in with an OpenID token](log-in-with-an-openid-token.md)).

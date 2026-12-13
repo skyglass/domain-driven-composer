@@ -851,7 +851,7 @@ Needs: impl, utest, itest
 #### ADR-79: The PostgreSQL plugin targets PostgreSQL 18 and is pinned by study tests
 `dsn~postgresql-18-target~1`
 
-The plugin's integration tests run on the PostgreSQL 18 image of `SharedTestDatabase`; a behavior the plugin depends on is pinned by a `*StudyIT` and recorded in `doc/design/database_issues.md` (`document-database-issue`).
+The plugin's integration tests run on the PostgreSQL 18 image of `SharedTestDatabase`; a behavior the plugin depends on is pinned by a `*StudyIT` and recorded in `doc/design/postgresql_database_issues.md` (`document-database-issue`).
 
 Status: proposed
 
@@ -1831,13 +1831,20 @@ Needs: impl, utest, itest
 #### ADR-59: The DBA provides every database identity
 `dsn~dba-provides-identities~1`
 
-Roles, logins, grants, and the OpenID subject mapping are the DBA's; tests do the DBA's part in fixtures of their own.
+Roles, logins, grants, the clients' schemas, their migrations, and the OpenID subject mapping are the DBA's; the gateway
+creates no role and no grant, changes no server setting, and needs no superuser. The user guide's page "Set up the
+database" lists everything the DBA provides, as SQL blocks; tests do the DBA's part in fixtures of their own, which apply
+exactly those blocks through `FreshDatabaseSetup` as a DBA without superuser, with names of their own. A client may
+create a schema of its own through `CREATE GATEWAY SCHEMA`: the gateway runs `CREATE SCHEMA` in the client's own
+session, so the client's grants decide, and the gateway uses no right of its own (maintainer, 2026-12-13).
 
-Status: proposed
+Status: draft
 
 Covers:
 - `constr~gateway-acts-for-no-one~1`
 - `constr~managed-postgresql-supported~1`
+
+Needs: utest, itest
 
 #### ADR-60: Readiness compares the needed grants with the database and never repairs them
 `dsn~readiness-checks-grants~1`

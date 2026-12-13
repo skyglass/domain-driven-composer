@@ -1,13 +1,12 @@
 package io.github.skyglass.ddc.gateway.study;
 
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
 
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import io.github.skyglass.ddc.testsupport.SharedTestDatabase;
 
@@ -41,8 +40,9 @@ record RewindBankBenchmarkData(int accounts, int transfers, String password) {
      */
     void create() throws SQLException {
         drop();
-        asDba("CREATE ROLE " + ROLE + " LOGIN PASSWORD '" + this.password + "'",
-                "CREATE SCHEMA " + SCHEMA,
+        SharedTestDatabase.applySetup("client-login-with-password", Map.of("ROLE", ROLE, "PASSWORD", this.password));
+        SharedTestDatabase.applySetup("client-schema", Map.of("SCHEMA", SCHEMA));
+        asTheDba(
                 "CREATE TABLE " + SCHEMA + ".account_state (account_id bigint PRIMARY KEY, owner text NOT NULL, "
                         + "balance numeric(14, 2) NOT NULL, opened date NOT NULL)",
                 "CREATE TABLE " + SCHEMA + ".transfer (transfer_id bigserial PRIMARY KEY, from_account bigint NOT NULL, "
@@ -58,10 +58,8 @@ record RewindBankBenchmarkData(int accounts, int transfers, String password) {
                         + "TIMESTAMPTZ '2026-01-01 00:00:00+00' + id * INTERVAL '1 second' FROM generate_series(1, "
                         + this.transfers + ") AS id",
                 "ANALYZE " + SCHEMA + ".account_state",
-                "ANALYZE " + SCHEMA + ".transfer",
-                "GRANT USAGE ON SCHEMA " + SCHEMA + " TO " + ROLE,
-                "GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA " + SCHEMA + " TO " + ROLE,
-                "GRANT USAGE ON ALL SEQUENCES IN SCHEMA " + SCHEMA + " TO " + ROLE);
+                "ANALYZE " + SCHEMA + ".transfer");
+        SharedTestDatabase.applySetup("client-writes", Map.of("SCHEMA", SCHEMA, "ROLE", ROLE));
     }
 
     /**
@@ -70,7 +68,8 @@ record RewindBankBenchmarkData(int accounts, int transfers, String password) {
      * @throws SQLException if the database refuses a statement
      */
     void drop() throws SQLException {
-        asDba("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE", "DO $$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE "
+        SharedTestDatabase.dropSchemas(SCHEMA);
+        asTheDba("DO $$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE "
                 + "rolname = '" + ROLE + "') THEN DROP OWNED BY " + ROLE + "; DROP ROLE " + ROLE + "; END IF; END $$");
     }
 
@@ -82,13 +81,11 @@ record RewindBankBenchmarkData(int accounts, int transfers, String password) {
         return login;
     }
 
-    private static void asDba(final String... statements) throws SQLException {
-        final PostgreSQLContainer container = SharedTestDatabase.container();
-        try (Connection connection = DriverManager.getConnection(SharedTestDatabase.verifiedJdbcUrl(),
-                container.getUsername(), container.getPassword()); Statement statement = connection.createStatement()) {
+    /** Runs statements as the DBA without superuser: the benchmark's tables and rows, and dropping them. */
+    private static void asTheDba(final String... statements) throws SQLException {
+        try (Connection connection = SharedTestDatabase.asDba(); Statement statement = connection.createStatement()) {
             for (final String sql : statements) {
                 statement.execute(sql);
             }
         }
-    }
-}
+    }}

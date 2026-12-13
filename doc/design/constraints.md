@@ -223,7 +223,7 @@ Rationale:
 Most customers run PostgreSQL as a managed service (review of Cloud Application Architecture Patterns, chapter 7,
 maintainer, 2026-12-08); a gateway that needs a superuser or the server's key cannot run in front of it.
 
-Status: proposed
+Status: draft
 
 Needs: dsn
 

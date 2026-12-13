@@ -39,7 +39,7 @@ protocol that logs in with Keycloak and works the same for every database provid
   interfaces the driver implements is implemented or declared unsupported (`SQLFeatureNotSupportedException`), so a
   new Java version cannot leave a method silently undecided.
 * **Differences recorded:** every difference the conformance corpus finds that is not fixed is a `DB-` entry in
-  `doc/design/database_issues.md` (`document-database-issue`); a prepared statement keeps its parameters after a run,
+  `doc/design/postgresql_database_issues.md` (`document-database-issue`); a prepared statement keeps its parameters after a run,
   as PostgreSQL's driver does.
 * **Zero difference:** a conformance corpus runs through PostgreSQL's own driver directly on PostgreSQL and through this
   driver on the gateway, and the build fails on any difference in rows, types, update counts, warnings, or SQLSTATEs.

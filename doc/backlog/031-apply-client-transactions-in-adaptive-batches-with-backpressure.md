@@ -77,7 +77,7 @@ Keep throughput high and steady when many clients write at once, on the ordered 
     queries stay correct (ADR-56).
   * Study tests on PostgreSQL 18 pin the behavior with `EXPLAIN` (ADR-79): pruning for one account, parallel append
     and partition-wise aggregation for a bank-wide sum, and partition-wise joins between an account's current table
-    and its links. A surprise goes to `doc/design/database_issues.md` (`document-database-issue`).
+    and its links. A surprise goes to `doc/design/postgresql_database_issues.md` (`document-database-issue`).
 
 * **Signals.** The partition metrics gain the batch size, the wait for a batch, batch retries, and refusals by
   backpressure (`constr~no-internal-telemetry~1`).

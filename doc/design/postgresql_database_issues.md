@@ -122,3 +122,18 @@ versions and steps to reproduce (`document-database-issue`). Entries are `DB-<n>
   so that `ddc-jdbc` answers as that driver does.
 * **Depends on it:** `JdbcProviderSession`, `PostgresqlDatabaseProvider`, ADR-153, the conformance corpus of
   `connect-with-the-jdbc-driver`.
+
+### DB-10 A superuser's `DROP OWNED BY` keeps a database privilege another grantor gave (SURPRISE)
+
+* **Versions:** PostgreSQL 18.7 (`postgres:18`); 2026-12-13.
+* **What happens:** a DBA without superuser, holding `CREATE, TEMPORARY ON DATABASE ddc` with grant option, grants
+  `CREATE ON DATABASE ddc` to a role it created. The superuser's `DROP OWNED BY` of that role leaves the privilege
+  (`teller=C/ddc_dba` in `datacl`), and `DROP ROLE` then fails: `role "teller" cannot be dropped because some objects
+  depend on it`, `privileges for database ddc`. The superuser's `REVOKE ... GRANTED BY ddc_dba` is refused with
+  `grantor must be current user`. We assumed that the superuser's `DROP OWNED BY` revokes every privilege of the role.
+* **Reproduce:** as the DBA of the block `dba` of the user guide's page "Set up the database", apply
+  `client-login-with-password` and `client-creates-schemas`; then, as the superuser, `DROP OWNED BY <role>` and
+  `DROP ROLE <role>`.
+* **Workaround:** the DBA who granted the privileges drops the role: its `DROP OWNED BY` revokes them, since it acts as
+  the roles it created (`createrole_self_grant`). Every DBA fixture drops what it created as that DBA.
+* **Depends on it:** `FreshDatabaseSetup`, `SharedTestDatabase.asDba`, every DBA fixture, ADR-59.

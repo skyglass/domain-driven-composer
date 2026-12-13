@@ -12,7 +12,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import org.testcontainers.Testcontainers;
@@ -37,6 +39,9 @@ public final class SharedTestDatabase {
     /** The container's name on {@link TestNetwork}, for containers that connect to it. */
     public static final String NETWORK_ALIAS = "ddc-postgresql";
 
+    /** The DBA of the shared container, without superuser, as a managed PostgreSQL's administrator (ADR-59). */
+    public static final String DBA = "ddc_dba";
+
     private static final Path BUILD = Path.of("target").toAbsolutePath();
 
     /** TLS only: plain-text connections over the network are refused; the image's own scripts use the socket. */
@@ -60,6 +65,48 @@ public final class SharedTestDatabase {
      */
     public static PostgreSQLContainer container() {
         return Holder.CONTAINER;
+    }
+
+    /**
+     * Opens a connection of the shared container's DBA, who is no superuser (ADR-59).
+     *
+     * @return the connection; the caller closes it
+     * @throws SQLException if the DBA cannot log in
+     */
+    public static Connection asDba() throws SQLException {
+        final PostgreSQLContainer container = container();
+        return DriverManager.getConnection(container.getJdbcUrl(), DBA, container.getPassword());
+    }
+
+    /**
+     * Applies a part of the user guide's database setup as the shared container's DBA, in a DBA fixture of a test.
+     *
+     * @param part   the part of the page {@link FreshDatabaseSetup#PAGE}
+     * @param values the value of each placeholder; {@code DATABASE} is the shared container's database unless given
+     * @throws SQLException if PostgreSQL refuses a statement
+     */
+    public static void applySetup(final String part, final Map<String, String> values) throws SQLException {
+        final Map<String, String> filled = new HashMap<>(values);
+        filled.putIfAbsent("DATABASE", container().getDatabaseName());
+        try (Connection connection = asDba()) {
+            FreshDatabaseSetup.guide().apply(connection, part, filled);
+        }
+    }
+
+    /**
+     * Drops schemas with what they hold, whoever owns them, as the container's superuser: a test JVM of another build
+     * may have left one. A fixture's roles are dropped by the DBA who created them, who alone can revoke what it granted
+     * (DB-10).
+     *
+     * @param schemas the schemas
+     * @throws SQLException if PostgreSQL refuses
+     */
+    public static void dropSchemas(final String... schemas) throws SQLException {
+        final PostgreSQLContainer container = container();
+        try (Connection connection = DriverManager.getConnection(container.getJdbcUrl(), container.getUsername(),
+                container.getPassword())) {
+            DatabaseCollisions.execute(connection, "DROP SCHEMA IF EXISTS " + String.join(", ", schemas) + " CASCADE");
+        }
     }
 
     /**
@@ -193,7 +240,22 @@ public final class SharedTestDatabase {
                     throw new IllegalStateException("The shared test database cannot be purged.", exception);
                 }
             });
+            BuildLock.whileHolding(Path.of(System.getProperty("java.io.tmpdir"), "ddc-shared-test-database-dba.lock"),
+                    () -> createTheDba(container));
             return container;
+        }
+
+        /** Creates the DBA by the user guide's block {@code dba} when a purge or a new container left none. */
+        private static void createTheDba(final PostgreSQLContainer container) {
+            try (Connection connection = DriverManager.getConnection(container.getJdbcUrl(), container.getUsername(),
+                    container.getPassword())) {
+                if (names(connection, "SELECT rolname FROM pg_roles WHERE rolname = '" + DBA + "'").isEmpty()) {
+                    FreshDatabaseSetup.guide().apply(connection, "dba", Map.of("DBA", DBA, "PASSWORD",
+                            container.getPassword(), "DATABASE", container.getDatabaseName()));
+                }
+            } catch (final SQLException exception) {
+                throw new IllegalStateException("The shared test database's DBA cannot be created.", exception);
+            }
         }
     }
 }

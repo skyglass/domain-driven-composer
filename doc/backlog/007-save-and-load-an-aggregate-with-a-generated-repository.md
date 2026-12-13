@@ -95,7 +95,7 @@ done, and the demo slice, which ran directly on PostgreSQL, now needs the gatewa
 Sources read: `AGENTS.md`, `PLAN.md`, this changeset, `doc/design/domain/composition/requirements/save-an-aggregate-with-a-generated-repository/`
 and `load-an-aggregate-from-its-events/` (requirements and scenarios), `doc/design/domain/composition/model.md`,
 `doc/design/architecture_decisions.md` (ADR-2, ADR-43, ADR-69, ADR-70, ADR-71, ADR-72, ADR-81, ADR-176),
-`doc/design/database_issues.md` (DB-7), `doc/demo/rewind-bank/model.md` and its scenarios `save-every-change-as-events`
+`doc/design/postgresql_database_issues.md` (DB-7), `doc/demo/rewind-bank/model.md` and its scenarios `save-every-change-as-events`
 and `manage-accounts`, the GH-21 changeset, and the composer and dialect code.
 
 | Gate | Kind | Status | Why | Fix target |

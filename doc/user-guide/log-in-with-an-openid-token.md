@@ -41,8 +41,8 @@ never sees the password. With the gateway's own certificate, the default, the cl
    ddc 9a3d55e1-...-payments-feed-subject payments_feed
    ```
 
-4. **Each client's role.** `CREATE ROLE bank_app LOGIN;` without a password, and the grants it needs. No gateway user
-   is a member of a client's role.
+4. **Each client's role.** `CREATE ROLE bank_app LOGIN;` without a password, and the grants it needs, as
+   [Set up the database](set-up-the-database.md) lists them. No gateway user is a member of a client's role.
 
 ## The gateway's settings
 
