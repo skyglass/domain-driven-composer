@@ -201,6 +201,9 @@ operator's dashboard shows each objective, its error budget, and the deliberate 
 - [ ] Extend ADR-193 with the same-run comparison, the number of repeats, and the load profile of a judged threshold.
 - [ ] Judge the parallel throughput of `measure-the-gateways-throughput-against-direct-connections`'s harness on the
   production-like profile.
+- [ ] Run the object storage contract test against Amazon S3 on the production-like profile
+      (`AmazonS3ObjectStorageContractIT`, developer guide "Object storage") and record the result (GH-49's review, P1,
+      maintainer, 2026-12-13).
 - [ ] Update the `## Quality Goal Review` with the measurements (`question-the-architecture-against-the-quality-goals`).
 - [ ] Update the user guide and `doc/design/quality_requirements.md`.
 - [ ] Keep the security assessment current (`maintain-security-requirements`).

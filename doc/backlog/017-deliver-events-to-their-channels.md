@@ -38,7 +38,7 @@ Deliver each event to the channels its annotation names, in stream order, at lea
 ## Trace Targets
 
 * req~deliver-events-to-their-channels~1
-* dsn~channels-through-a-transactional-outbox~1
+* dsn~channels-read-the-event-log-by-position~1
 
 ## Planning Audit
 

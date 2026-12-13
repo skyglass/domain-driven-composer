@@ -108,7 +108,6 @@ Keep throughput high and steady when many clients write at once, on the ordered 
 * `correct-an-event-by-rewinding-and-replaying`
 * `measure-the-gateways-throughput-against-direct-connections`
 * `run-several-gateway-instances-with-one-replication-leader`
-* `maintain-the-time-partitions-of-event-tables`
 
 ## Demo Slice (Rewind Bank)
 

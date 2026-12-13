@@ -7,6 +7,7 @@
 | `ddc-database-postgresql` | the PostgreSQL provider, the first of the pluggable database providers | `ddc-database-spi` |
 | `ddc-database-postgresql-transaction-logs` (planned, created by `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`) | the PostgreSQL adapters of both transaction log formats, part of the PostgreSQL provider's distribution (ADR-156) | `ddc-database-spi` |
 | `ddc-identity-spi`, `ddc-identity-keycloak` | token validation, subject mapping | `ddc-errors` |
+| `ddc-object-storage` | `ObjectStorage`, one port to keep objects in S3-compatible storage with a conditional create: a directory for tests, and S3 for SeaweedFS and Amazon S3 (ADR-155) | `ddc-errors` |
 | `ddc-model` | annotations, `AggregateLifecycle`, domain schema, event envelope, REST model | |
 | `ddc-composer` | annotation processor: model from specification, domain schema, repositories, DDL | `ddc-model`, `ddc-database-spi` |
 | `ddc-jdbc` | JDBC driver `jdbc:ddc://`: a thin driver over the gateway's WebSocket protocol, failover, Keycloak login, messages (ADR-153) | `ddc-errors` |

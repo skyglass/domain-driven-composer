@@ -96,7 +96,7 @@ Needs: dsn
 ### Event-Sourcing Integrity
 `constr~event-sourcing-integrity~1`
 
-Events are the only source of truth: the event table is append-only and immutable; the state is derived from the events in the same transaction and can always be rebuilt by replaying them, now or as of any past time.
+Events are the only source of truth: the event log is append-only and immutable; the state is applied from the events exactly once, with the log position it reached, and can always be rebuilt by replaying them, now or as of any past time.
 
 Rationale:
 
@@ -104,7 +104,7 @@ Going back in time, replaying, and correcting are only trustworthy when history 
 
 Status: proposed
 
-Needs: dsn
+Needs: dsn, thrt
 
 ### Personal Data Can Be Forgotten
 `constr~personal-data-can-be-forgotten~1`

@@ -627,6 +627,12 @@ on the apply sessions of ADR-180, recording the applied position in the same tra
 its error, and a read after an asynchronous commit waits for its apply (`buffer-asynchronous-writes-of-a-schema-in-the-gateway`)
 (maintainer, 2026-12-09: "confirm all", after the reference project).
 
+Two write modes, chosen per buffered schema, as Kafka offers diskless and replicated topics side by side (maintainer,
+2026-12-13: "confirm all"): `object-storage`, the default, answers once the chunk is in object storage and its Raft
+entry is committed, durable on disks in several zones, with nothing but metadata crossing zones; `replicated` answers
+once a majority of the Raft peers hold the chunk, in milliseconds, at the price of the chunk's traffic between zones,
+and uploads it to object storage afterwards.
+
 Status: proposed
 
 Covers:
@@ -876,10 +882,18 @@ Covers:
 
 Needs: impl, utest, itest
 
-#### ADR-71: The state is written in the events' transaction
-`dsn~state-in-the-events-transaction~1`
+Since ADR-204 the events leave PostgreSQL: `remove-the-event-and-outbox-tables-from-the-generated-ddl` removes this
+table from the generated DDL and replaces this decision.
 
-`<aggregate>_state` has one typed column per field, the version, and the validity period `valid tstzrange`; a save closes the previous period and opens the new one in the same transaction, so a reader always sees the state of its own writes, and `WHERE valid @> t` answers as of `t`.
+#### ADR-71: The state is applied from the event log, with the position it reached
+`dsn~state-applied-from-the-event-log~1`
+
+`<aggregate>_state` has one typed column per field, the version, and the validity period `valid tstzrange`. The applier
+of ADR-204 closes the previous period and opens the new one for every save of a batch, and records the log position it
+applied in the same transaction (ADR-118), so a crash re-applies from that position, once, and `WHERE valid @> t`
+answers as of `t`. A client reads its own writes because a read after a save waits for the save's position to be
+applied (ADR-204). Until 2026-12-13 the state was written in the events' SQL transaction; the events left PostgreSQL
+(maintainer, 2026-12-13).
 
 Status: proposed
 
@@ -968,20 +982,28 @@ Status: proposed
 Covers:
 - `constr~event-sourcing-integrity~1`
 
-#### ADR-76: The database itself keeps the event table append-only
-`dsn~append-only-event-table-enforced-by-database~1`
+#### ADR-76: Object storage keeps the event log append-only
+`dsn~append-only-event-log-enforced-by-object-storage~1`
 
-The generated DDL adds a trigger that refuses `UPDATE`, `DELETE`, and `TRUNCATE` on event tables, and the DBA grants clients only `INSERT` and `SELECT` on them. Since ADR-179 the event table holds the hot partitions of a two-tier history: a day partition older than the hot window is persisted as an immutable Parquet file in object storage, written by a conditional create with credentials that cannot delete, and only then is the partition detached and dropped by the persisting job; no row is ever updated or deleted.
+The events live in batch objects of the aggregate's log in object storage (ADR-204) and later in its Iceberg table
+(ADR-179); neither is ever changed. A batch object is written once, with a conditional create (`If-None-Match: *`,
+ADR-155), with credentials that can create and read but not delete; only the compacting job of ADR-179 may remove a
+batch object, and only after its events are committed to the Iceberg table, whose data files are immutable too. No
+event is ever updated or deleted. Until 2026-12-13 a trigger refused `UPDATE`, `DELETE`, and `TRUNCATE` on a PostgreSQL
+event table; that table goes away with `remove-the-event-and-outbox-tables-from-the-generated-ddl`.
 
 Status: proposed
 
 Covers:
 - `constr~event-sourcing-integrity~1`
 
-#### ADR-78: Channels are fed from a transactional outbox
-`dsn~channels-through-a-transactional-outbox~1`
+#### ADR-78: Channels read the event log by position, as Kafka consumers do
+`dsn~channels-read-the-event-log-by-position~1`
 
-A save writes one outbox row per channel of each event; a channel notifier of the plugin (LISTEN/NOTIFY for PostgreSQL) wakes consumers, which read after their confirmed position, at least once, in stream order.
+A channel's consumers read the aggregate's log after their confirmed position, at least once, in stream order, as
+Kafka consumers read a topic; a save writes no outbox row, because its events are in the log once it is answered
+(ADR-204). The applier of ADR-204 wakes the consumers when it applied a batch. Until 2026-12-13 a save wrote one
+outbox row per channel of each event in PostgreSQL.
 
 Status: proposed
 
@@ -1441,49 +1463,53 @@ Covers:
 Needs: impl, utest
 
 
-#### ADR-179: Event history in two tiers, as time-series databases keep it: a hot tail in PostgreSQL, Apache Iceberg in object storage
+#### ADR-179: Event history in two tiers, both in object storage, as time-series databases keep it: Kafka-style batch objects for the hot tail, Apache Iceberg for the cold
 `dsn~event-history-in-object-storage~1`
 
 Every composer aggregate, the application's and the gateway's own, keeps one append-only event history in the layout
 established by time-series databases (for example InfluxDB 3: a write buffer for the leading edge, day partitions
 persisted as sorted, compressed Apache Parquet files in object storage, a catalog in a PostgreSQL-compatible database,
 and a compactor), each part where it is fastest (maintainer, 2026-12-09: "event history should be in S3-compatible
-storage and checkpoints + current state in postgresql"; "it must be generic ... production feature"; "use the most
-efficient combination of S3 and postgresql storage to make the process as fast as possible"; "use the established
-patterns of the time-series database, dont reinvent the wheel"):
+storage and checkpoints + current state in postgresql"; "use the established patterns of the time-series database,
+dont reinvent the wheel"; 2026-12-13: "we must use posrtgresql for checkpoints and current state, but not for
+append-only logs!"):
 
 | Part | Where | Why |
 |---|---|---|
-| Appending a save's events, the leading edge | PostgreSQL, the time-partitioned event table (ADR-76's partitioning) | a commit takes about a millisecond; one SQL transaction with the state keeps `constr~event-sourcing-integrity~1`; the unique key on stream and version is the optimistic concurrency check |
-| Current state, bitemporal history, checkpoints (ADR-110) | PostgreSQL | read on every load and query; small and indexed; a load is the latest checkpoint plus the events after it |
-| Day partitions older than the hot window | an Apache Iceberg table per aggregate in object storage (ADR-155: SeaweedFS locally and in tests, S3 on AWS), partitioned by day and by a bucket of the stream key, its data files Parquet sorted by stream and position | one Iceberg commit per day partition instead of one request per save; cheap to keep forever; readable by Flink, Trino, Spark, DuckDB, and every Iceberg reader (ADR-154) |
-| Which file holds which events | Iceberg's JDBC catalog in PostgreSQL and Iceberg's manifests with their column statistics | a scan prunes by partition and by each file's minimum and maximum values without listing the bucket |
-| Deep travels back in time, rebuilds, analytics | the nearest checkpoint, then an Iceberg scan filtered by stream and position, then the hot partitions | only the cold part reads object storage, in large sequential reads |
+| Appending a save's events, the leading edge | object storage: the aggregate's log, one immutable batch object per flush of an instance (ADR-204) | PostgreSQL carries no append; throughput grows with the instances; the conditional create and the Raft leader's expected-version check keep it exact |
+| Current state, bitemporal history, checkpoints (ADR-110) | PostgreSQL, applied from the log with the position it reached (ADR-71) | read on every load and query; small and indexed; a load is the latest checkpoint and the state as applied, then the log after it |
+| Days older than the hot window | an Apache Iceberg table per aggregate in object storage (ADR-155: SeaweedFS locally and in tests, S3 on AWS), partitioned by day and by a bucket of the stream key, its data files Parquet sorted by stream and position | one Iceberg commit per day instead of many small objects; cheap to keep forever; readable by Flink, Trino, Spark, DuckDB, and every Iceberg reader (ADR-154) |
+| Which object holds which events | the Raft group's entries (position range, object key, checksum, ADR-196) for the hot tail; Iceberg's JDBC catalog in PostgreSQL and its manifests with their column statistics for the cold tier | a read finds its objects without listing the bucket |
+| Deep travels back in time, rebuilds, analytics | the nearest checkpoint, then an Iceberg scan filtered by stream and position, then the hot batch objects | large sequential reads of object storage |
 
-* **Persisting moves, never rewrites:** a leader-only job (`run-scheduled-jobs-on-the-leader-only`) persists a day
-  partition once it is older than the hot window: first a checkpoint for every stream whose latest checkpoint is older
-  than the partition, so no load ever reads object storage; then one Iceberg append of the partition's events, its
-  checksum chained to the previous append's (ADR-80) in the snapshot's summary; only then is the PostgreSQL partition
-  detached and dropped. No row is updated or deleted (ADR-76); a crash between the steps is finished by the next run.
+* **Compacting moves, never rewrites:** a leader-only job (`run-scheduled-jobs-on-the-leader-only`) compacts a day of
+  batch objects once it is older than the hot window and applied: first a checkpoint for every stream whose latest
+  checkpoint is older than that day, so no load reads the cold tier; then one Iceberg append of the day's events,
+  sorted by stream and position, its checksum chained to the previous append's (ADR-80) in the snapshot's summary; only
+  then are the day's batch objects removed. No event is changed (ADR-76); a crash between the steps is finished by the
+  next run.
 * **Iceberg maintains the cold tier:** its built-in actions rewrite small data files, expire old snapshots, and remove
   orphan files after a grace period, so a replay reading an older snapshot finishes; nothing of this is our own code.
-* **One history:** the hot partitions and the files are one log: positions and checksums continue across them, and a
+* **One history:** the batch objects and the files are one log: positions and checksums continue across them, and a
   reader of a range merges both. Every event is bitemporal: its valid time (business time) and its transaction time
   (recorded time); corrections (ADR-74) and process upgrades (ADR-174) are appended facts with a later transaction time.
-* **After OS-1** (maintainer, 2026-12-09, option B: "confirm b"): OS-1 keeps the whole history in the time-partitioned event table in
-  PostgreSQL; the Iceberg tier comes with `keep-each-aggregates-event-history-in-s3-compatible-object-storage` and
-  changes no API, query, or data model.
-* **PostgreSQL can be rebuilt** from the files and the hot partitions; the hot window is a setting (default 7 days) so
-  that running processes, their rewinds, and their replays stay on the hot partitions.
+* **In OS-1** (maintainer, 2026-12-13: "OS-1 phase 3 too"): phase 3 writes the hot tail
+  (`save-and-load-an-aggregate-with-a-generated-repository`) and keeps every batch object; the Iceberg tier comes with
+  `keep-each-aggregates-event-history-in-s3-compatible-object-storage` in OS-2 and changes no API, query, or data model.
+* **PostgreSQL can be rebuilt** from the log alone; the hot window is a setting (default 7 days) so that running
+  processes, their rewinds, and their replays read batch objects, not Iceberg scans.
 
 Considered alternatives:
 
-1. Everything in PostgreSQL (the plan until 2026-12-09): fastest writes, but the whole history grows in the most
-   expensive storage and competes with the state for the database.
-2. Every save as an object in object storage: one request of tens of milliseconds, and one billed request, per save;
-   writes become the slowest part of the product.
-3. A format, catalog, and compactor of our own: no analytics engine reads it, and it reinvents what Iceberg provides.
-4. DuckLake (Parquet with a SQL catalog): simpler, but Java reaches it only through the embedded DuckDB engine, and
+1. Everything in PostgreSQL (the plan until 2026-12-09): the whole history in the most expensive storage, competing
+   with the state for the database.
+2. A hot tail in PostgreSQL's time-partitioned event table (this decision from 2026-12-09 to 2026-12-13): a commit
+   per save, and the events' WAL, indexes, and vacuum on the primary, which saturates long before a million events a
+   second; rejected by the maintainer on 2026-12-13.
+3. Every save as its own object: about 4 ms and one billed request per save (`doc/experiments/object-storage-appends.md`).
+4. A format, catalog, and compactor of our own for the cold tier: no analytics engine reads it, and it reinvents what
+   Iceberg provides.
+5. DuckLake (Parquet with a SQL catalog): simpler, but Java reaches it only through the embedded DuckDB engine, and
    fewer engines read it.
 
 Status: proposed
@@ -2055,6 +2081,59 @@ Covers:
 
 Needs: impl, utest
 
+#### ADR-204: An aggregate's events are appended to a log in object storage, batched as Kafka batches records
+`dsn~events-appended-to-a-log-in-object-storage~1`
+
+Every save of a composer aggregate, the application's and the gateway's own (ADR-77), appends its events to the log of
+its aggregate type in S3-compatible object storage (ADR-155), never to a table of PostgreSQL; PostgreSQL keeps only
+the state, its history, and the checkpoints, applied from the log (ADR-71) (maintainer, 2026-12-13: "we are talking
+about 1 000 000 per seconds, and this would overload postgresql. We must put inserts as batches in transaction log
+stored in S3-compatible format -- if it is too slow, we must make it faster"; "we must use the same patterns that kafka
+use for batching data into files"):
+
+* **Zone-local intake, as Kafka's diskless topics:** Traefik sends a client to a gateway instance in its own
+  availability zone, and any instance takes a save for any stream, so no client traffic crosses zones (maintainer,
+  2026-12-13: "confirm all").
+* **Batches, as a Kafka producer builds them:** each gateway instance gathers the events of the saves it receives, of
+  every stream and every aggregate type, into one mixed batch, and writes it as one immutable object under
+  `intake/` (ADR-156's layout) with a conditional create when its linger time since its first save passed or it reached its size, whichever comes first
+  (Kafka's `linger.ms` and `batch.size`), with a few batches in flight (`max.in.flight.requests`). The defaults come
+  from measurement, starting at 5 ms, 1 MiB, and 4 in flight (`doc/experiments/object-storage-appends.md`); the writer
+  is the one of ADR-149.
+* **Order and the expected version, as the batch coordinator of Kafka's diskless topics:** the leader of the Raft
+  group (ADR-196) gives each batch its position range and checks each save's expected version (ADR-69) and idempotency
+  key against the stream versions in the group's replicated state; its Raft entry holds only metadata (the object's key,
+  the positions, the checksum of ADR-80, and the refused saves), never the events, and every peer rebuilds the stream
+  versions by reading the object from object storage in its own zone (ADR-196). A save whose expected version no longer holds is refused with a
+  concurrency conflict, and the other saves of its batch take effect.
+* **The answer:** a save is answered once its batch's object is written and its Raft entry is committed by a majority;
+  its `SaveResult` names its position.
+* **Applying:** a leader-only applier per aggregate type reads the batches in position order and applies many saves to
+  the state, its history, and the checkpoints in one PostgreSQL transaction, with the applied position (ADR-71,
+  ADR-118).
+* **Reading one's own writes:** a load reads the latest checkpoint and the state as applied, then the log after the
+  applied position; a query after a save waits until the save's position is applied, as a read after an asynchronous
+  commit does (ADR-149).
+* **Channels** read the log by position (ADR-78); the batch objects are the hot tail of ADR-179.
+
+Measured on one laptop (2026-12-13, SeaweedFS 4.57, events of 200 bytes, `doc/experiments/object-storage-appends.md`):
+one instance appended about 440,000 events a second with 4 batches in flight, a save waiting 18 ms (p50) for its
+batch; PostgreSQL committed about 36,500 single-row saves a second with 64 connections, at 1.2 ms each. The price is
+the answer time of a save; the gain is that PostgreSQL carries no append at all, and the log grows with the instances.
+
+Considered alternatives:
+
+1. A hot tail in PostgreSQL (ADR-179 from 2026-12-09 to 2026-12-13): a commit per save, and the events' WAL, indexes,
+   and vacuum on the primary.
+2. One object per save: about 4 ms and one billed request per save.
+3. A Kafka cluster as the log: a second system to operate, without the conditional create and the chained checksum of
+   the transaction logs (ADR-156).
+
+Status: proposed
+
+Covers:
+- `constr~event-sourcing-integrity~1`
+
 #### ADR-192: The WebSocket connector serves any host name, and the client verifies the certificate
 `dsn~websocket-connector-serves-any-host-name~1`
 
@@ -2368,9 +2447,14 @@ The gateway's instances agree on leadership and order through Raft (Apache Ratis
 through a lock, a lease row, or an external coordinator (maintainer, 2026-12-11: "gateway itself must be scalable and
 have leader-follower election as in raft"):
 
-* **What Raft holds.** Leadership, the order of entries, and references: a Raft entry carries a small header (position,
-  idempotency key, object key, checksum), and the data stays in object storage (ADR-155, ADR-156). Raft never holds the
-  gateway's configuration either, which stays in event-sourced aggregates (ADR-77).
+* **What Raft holds.** Leadership, the order of entries, and references: a Raft entry carries metadata only (the object
+  key, the position range and byte range of each log in the object, the idempotency keys, the checksum, and the saves
+  it refused), and the data stays in object storage (ADR-155, ADR-156). Only this metadata crosses availability zones,
+  a few hundred bytes per batch, as the batch coordinator of Kafka's diskless topics keeps it (maintainer, 2026-12-13:
+  "the problem with kafka approach is that it would require high traffic between zones for replication"; "confirm
+  all"). State that the entries imply, such as the stream versions of ADR-204, every peer rebuilds by reading the
+  referenced objects from object storage in its own zone. Raft never holds the gateway's configuration either, which
+  stays in event-sourced aggregates (ADR-77).
 * **One group over every instance, from OS-1 on.** Every instance of an installation is a peer of the same Raft group;
   the group elects one leader, the others forward to it. The demo and the multi-instance tests run three peers; one
   peer is for a single-instance development setup only.
@@ -2543,10 +2627,23 @@ way as the reference path): write an object with a conditional create (`If-None-
 Considered alternatives: MinIO, under AGPLv3, with its community edition in maintenance mode without official images
 since October 2025; a store only in containers, which makes every simple test start a container.
 
-Status: proposed
+* **Where it lives:** its own module, `ddc-object-storage`, so the gateway and a client application's event history
+  use the same port (maintainer, 2026-12-12); it knows no secret store and takes the credentials as suppliers, asked
+  at each call, which the gateway backs with secret references.
+* **Only `412` is a lost race:** Amazon S3's `409 ConditionalRequestConflict` is retried with a growing pause, and one
+  that persists makes the store unavailable; a missing bucket and refused credentials are errors with a code and a
+  mitigation; a listing follows the continuation token and never reads `KeyCount`, which SeaweedFS omits.
+* **Who may use the bucket** (`thrt~others-than-the-gateway-use-its-bucket~1`): credentials per deployment, from
+  secret references, never on a command line; a bucket policy that grants only the gateway; no object is ever
+  overwritten; Amazon S3 encrypts every new object by default, and SeaweedFS holds only test and demo data.
+
+Status: draft
 
 Covers:
 - `constr~database-neutral-core~1`
+- `thrt~others-than-the-gateway-use-its-bucket~1`
+
+Needs: impl, utest, itest
 
 #### ADR-156: The transaction log of replicable schemas lives in object storage, in one of two formats
 `dsn~transaction-log-in-object-storage~1`
@@ -2556,9 +2653,23 @@ and an exclusive replicable virtual schema (ADR-154) alike, keep their transacti
 gateway's `replication` module, on the storage port of ADR-155 (maintainer, 2026-12-07). It supersedes ADR-62.
 
 * **Proprietary format, the first:** each batch of entries is a new, immutable object written with a conditional create
-  (`If-None-Match: *`) at the key of its first position, so two writers can never both claim a position; the object holds
-  the entries, their position range, and their chained checksums. The leader of the Raft group orders the batches, and
-  its Raft entry holds only the batch's object key and checksum (ADR-196).
+  (`If-None-Match: *`); the object holds the entries and their chained checksums. The leader of the Raft group orders
+  the batches, and its Raft entry holds the batch's object key, positions, and checksum (ADR-196).
+* **One bucket per installation, three prefixes** (maintainer, 2026-12-13: "confirm all"):
+
+  ```text
+  intake/<instance-id>/<raft-term>/<sequence>   mixed batch objects of one instance, written once, removed after compaction
+  logs/<log-id>/<first-position>                per-log objects with positions and chained checksums
+  iceberg/<namespace>/<table>/...               the cold tier (ADR-179)
+  ```
+
+  An instance uploads a mixed batch, of every log it received writes for, under `intake/` before its positions exist;
+  the Raft entry gives it its positions, so its key is unique per instance, term, and sequence, and a former leader's
+  term never claims a key of the current one. Compaction rewrites committed `intake/` objects into per-log objects
+  under `logs/`, keyed by their first position, so two compactors can never both claim a position. A `<log-id>` is a
+  replicable schema's transaction log, a buffered schema's write log (ADR-149), or an aggregate type's event log
+  (ADR-204). The bucket is regional: object storage spreads it over the zones, and the instances never copy data to
+  each other.
 * **Apache Iceberg, the cold tier of every log (maintainer, 2026-12-09: "include Iceberg as S3-compatible storage, with
   seaweedfs locally"):** the entries are rows of an append-only Iceberg table in object storage (SeaweedFS locally and in
   tests, S3 on AWS), readable by any Iceberg reader. Its catalog is Iceberg's own JDBC catalog in the gateway's

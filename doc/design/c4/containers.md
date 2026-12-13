@@ -21,6 +21,7 @@ C4Container
         Container(postgresql, "ddc-database-postgresql", "Provider", "PostgreSQL, the first database provider")
         Container(idspi, "ddc-identity-spi", "Library", "Token validation ports")
         Container(keycloak, "ddc-identity-keycloak", "Plugin", "Keycloak")
+        Container(objectstorage, "ddc-object-storage", "Library", "Object storage port: a directory, SeaweedFS, Amazon S3")
         Container(testsupport, "ddc-test-support", "Test library", "Shared test database, fixtures")
         Container(coverage, "ddc-coverage", "Build report", "Combined test coverage of every product module, never shipped")
     }

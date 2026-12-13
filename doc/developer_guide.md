@@ -116,10 +116,12 @@ A backlog issue that is not yet started carries `Overall: PENDING`; the issue's 
 * `ddc-errors/`: error codes with mitigations (ADR-48).
 * `ddc-database-spi/`: the database-neutral ports (ADR-56). `ddc-database-postgresql/` is the PostgreSQL plugin.
 * `ddc-identity-spi/`: the OpenID Connect ports (ADR-61). `ddc-identity-keycloak/` is the Keycloak plugin.
+* `ddc-object-storage/`: one port to keep objects in S3-compatible storage, a directory in tests (ADR-155; "Object
+  storage" below).
 * `ddc-model/`: the domain annotations, the JSON domain schema, the event envelope, and the REST API model (ADR-22).
 * `ddc-composer/`: the annotation processor that generates domain schemas, repositories, and DDL (ADR-72).
 * `ddc-client/`: the Java client of the gateway's admin and event APIs.
-* `ddc-test-support/`: the shared PostgreSQL container of every test JVM (ADR-35).
+* `ddc-test-support/`: the shared PostgreSQL and SeaweedFS containers of every test JVM (ADR-35).
 * `ddc-gateway/`: the Spring Boot gateway. Its Spring Modulith modules are `intake`, `access`, `operations`, and
   `replication` (ADR-4), and its own aggregates are event-sourced with the composer (ADR-77).
 * `ddc-demo/`: Rewind Bank, the demo (accounts, transfers, interest, corrections), run with a reference and a subscriber database.
@@ -219,6 +221,33 @@ export KC_BOOTSTRAP_ADMIN_USERNAME=admin KC_BOOTSTRAP_ADMIN_PASSWORD=... DDC_GAT
 export BANK_APP_SECRET=... PAYMENTS_FEED_SECRET=... STATEMENT_WORKER_SECRET=... REPORTING_JOB_SECRET=...
 export DDC_GATEWAY_ADMISSION_SECRET=... ADA_PASSWORD=... OLGA_PASSWORD=... ARIA_PASSWORD=... BEN_PASSWORD=... NOEL_PASSWORD=...
 docker compose -f config/keycloak/compose.yml up -d
+```
+
+## Object storage
+
+`ddc-object-storage` keeps objects behind one port (ADR-155): `FileSystemObjectStorage` in a directory, and
+`S3ObjectStorage` for SeaweedFS and Amazon S3. One contract test runs the same cases against all three places:
+
+* the directory: `FileSystemObjectStorageTest`, a unit test;
+* SeaweedFS: `S3ObjectStorageContractIT`, on the build's shared `SeaweedFsFixture` (`ddc-test-support`), a container
+  reused like the shared database, each test in a bucket of its own;
+* Amazon S3, by hand in the AWS run: `AmazonS3ObjectStorageContractIT`, skipped unless its bucket is set. The
+  credentials come from the environment, never from the command line; each test works under a key prefix of its own
+  and deletes its objects afterwards:
+
+```shell
+export DDC_TEST_S3_BUCKET=<an existing bucket> DDC_TEST_S3_REGION=<its region>
+export AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=...
+./mvnw -pl ddc-object-storage -am verify -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false \
+    -Dit.test=AmazonS3ObjectStorageContractIT
+```
+
+`config/seaweedfs/compose.yml` runs SeaweedFS of the demo on port 8333, pinned to the fixture's image, with one
+identity from the environment and no usage report:
+
+```shell
+export SEAWEEDFS_ACCESS_KEY_ID=... SEAWEEDFS_SECRET_ACCESS_KEY=...
+docker compose -f config/seaweedfs/compose.yml up -d
 ```
 
 ## Architecture rules

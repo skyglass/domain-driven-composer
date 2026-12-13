@@ -73,7 +73,9 @@ fi
 echo "$$|$kind|$PWD|$(date +%H:%M:%S)|$*" >> "$holders"
 note "$kind holds the lock after $((SECONDS - started)) s"
 set +e
-"$@"
+# The command runs without the lock's descriptor: a process it leaves running, such as a VM, must not keep holding the
+# lock after the command ended. This script holds the lock until the command returns.
+"$@" 9<&-
 code=$?
 set -e
 grep -v "^$$|" "$holders" > "$holders.tmp" || true

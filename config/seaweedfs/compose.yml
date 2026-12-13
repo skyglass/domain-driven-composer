@@ -1,0 +1,32 @@
+# SeaweedFS, the S3-compatible object storage of the Rewind Bank demo and of local use (ADR-155), beside PostgreSQL and
+# Keycloak. The image is pinned by its digest (SeaweedFS 4.57), the same one SeaweedFsFixture starts in the tests. Its one
+# identity comes from the environment, and a missing secret fails; it sends no usage report
+# (constr~no-internal-telemetry~1). Create the gateway's bucket once with any S3 client, for example
+# `aws --endpoint-url http://localhost:8333 s3 mb s3://ddc-gateway`.
+services:
+  seaweedfs:
+    image: chrislusf/seaweedfs@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f
+    command:
+      - server
+      - -s3
+      - -dir=/data
+      - -master.volumeSizeLimitMB=64
+      - -master.telemetry=false
+    ports:
+      - "8333:8333"
+    environment:
+      AWS_ACCESS_KEY_ID: ${SEAWEEDFS_ACCESS_KEY_ID:?}
+      AWS_SECRET_ACCESS_KEY: ${SEAWEEDFS_SECRET_ACCESS_KEY:?}
+    volumes:
+      - seaweedfs-data:/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          wget -q -O /dev/null -S http://localhost:8333/ 2>&1 | grep -q "HTTP/1.1 403"
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+volumes:
+  seaweedfs-data:
