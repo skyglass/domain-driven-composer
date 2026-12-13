@@ -3,11 +3,11 @@ package io.github.skyglass.ddc.testsupport;
 import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.nio.file.Path;
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Locale;
-import java.util.concurrent.ThreadLocalRandom;
 
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
@@ -47,7 +47,7 @@ public final class SeaweedFsFixture {
     public static final String REGION = "us-east-1";
 
     private static final int S3_PORT = 8333;
-    private static final String RUN = HexFormat.of().toHexDigits(ThreadLocalRandom.current().nextInt());
+    private static final String RUN = HexFormat.of().toHexDigits(new SecureRandom().nextInt());
     private static final Duration STARTUP = Duration.ofMinutes(2);
     private static final Duration RETRY_PAUSE = Duration.ofMillis(200);
     /** No AWS profile file of the machine applies to the tests. */

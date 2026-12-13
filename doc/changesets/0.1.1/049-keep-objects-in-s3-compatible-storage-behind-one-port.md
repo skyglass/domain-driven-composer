@@ -1,4 +1,4 @@
-# Keep Objects in S3-Compatible Storage Behind One Port
+# GH-49 Keep Objects in S3-Compatible Storage Behind One Port
 
 **Milestone:** OS-1
 
@@ -98,7 +98,8 @@ The Compose environment starts SeaweedFS beside PostgreSQL and Keycloak, and the
 - [x] Add the threat to the security assessment with its decision (`thrt~others-than-the-gateway-use-its-bucket~1`, T14).
 - [x] Promote ADR-155 to `draft` with its evidence.
 - [x] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
+- [x] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence
+      (2026-12-13: the scoped check passed; Sonar 0 issues and 0 hotspots after fixing 5, unit coverage 95.3%).
 
 ## Acceptance Evidence
 

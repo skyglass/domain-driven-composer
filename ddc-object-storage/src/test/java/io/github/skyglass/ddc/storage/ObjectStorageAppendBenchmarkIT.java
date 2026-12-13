@@ -3,7 +3,6 @@ package io.github.skyglass.ddc.storage;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -102,8 +101,12 @@ class ObjectStorageAppendBenchmarkIT {
     }
 
     private void batches(final ObjectStorage storage) throws Exception {
-        this.report.append("## Kafka-style batches: linger or size, whichever comes first\n\n"
-                + "| Linger | save p50 | save p99 | saves/s | objects | events per object |\n|---|---|---|---|---|---|\n");
+        this.report.append("""
+                ## Kafka-style batches: linger or size, whichever comes first
+
+                | Linger | save p50 | save p99 | saves/s | objects | events per object |
+                |---|---|---|---|---|---|
+                """);
         for (final int linger : LINGER_MILLIS) {
             try (Batcher batcher = new Batcher(storage, "linger-" + linger, Duration.ofMillis(linger), BATCH_BYTES, 1)) {
                 final Run run = run(WRITERS, EVENTS_PER_WRITER, batcher::append);
@@ -117,9 +120,12 @@ class ObjectStorageAppendBenchmarkIT {
     // Many writers at once, as at a million events a second: one instance's throughput into the store.
     private void throughput(final ObjectStorage storage) throws Exception {
         this.report.append("## Throughput of one instance: ").append(MANY_WRITERS)
-                .append(" writers, linger 5 ms, batches in flight\n\n"
-                        + "| Batches in flight | save p50 | save p99 | saves/s | MiB/s | objects | events per object |\n"
-                        + "|---|---|---|---|---|---|---|\n");
+                .append("""
+                         writers, linger 5 ms, batches in flight
+
+                        | Batches in flight | save p50 | save p99 | saves/s | MiB/s | objects | events per object |
+                        |---|---|---|---|---|---|---|
+                        """);
         for (final int inFlight : IN_FLIGHT) {
             try (Batcher batcher = new Batcher(storage, "in-flight-" + inFlight, Duration.ofMillis(5), BATCH_BYTES,
                     inFlight)) {
@@ -153,8 +159,12 @@ class ObjectStorageAppendBenchmarkIT {
                     final AtomicLong version = new AtomicLong();
                     return event -> insert(connection, writer, (int) version.incrementAndGet(), event);
                 });
-                this.report.append("## PostgreSQL: one row and one durable commit per save\n\n"
-                        + "| save p50 | save p99 | saves/s |\n|---|---|---|\n");
+                this.report.append("""
+                        ## PostgreSQL: one row and one durable commit per save
+
+                        | save p50 | save p99 | saves/s |
+                        |---|---|---|
+                        """);
                 this.report.append(String.format(Locale.ROOT, "| %.1f | %.1f | %.0f |%n", run.p50(), run.p99(),
                         run.perSecond()));
             } finally {
@@ -333,13 +343,17 @@ class ObjectStorageAppendBenchmarkIT {
         }
 
         @Override
-        public void close() throws InterruptedException {
+        public void close() {
             this.closed = true;
             synchronized (this.lock) {
                 this.lock.notifyAll();
             }
-            for (final Thread sender : this.senders) {
-                sender.join();
+            try {
+                for (final Thread sender : this.senders) {
+                    sender.join();
+                }
+            } catch (final InterruptedException _) {
+                Thread.currentThread().interrupt();
             }
         }
     }

@@ -44,6 +44,7 @@
 * GH-43: Log In with ddc-jdbc Through Traefik and Keycloak, and Reconnect
 * GH-45: Use DBeaver and CloudBeaver with ddc-jdbc
 * GH-47: Bring Large Results and Batches Through the Gateway Close to the Direct Baseline
+* GH-49: Keep Objects in S3-Compatible Storage Behind One Port
 
 ## Refactorings
 
@@ -59,6 +60,11 @@
 #### Compile Dependency Updates
 
 * Updated `io.github.skyglass.ddc:ddc-errors:0.1.0` to `0.1.1`
+* Added `io.github.skyglass.ddc:ddc-identity-spi:0.1.1`
+
+#### Test Dependency Updates
+
+* Added `com.h2database:h2:2.4.240`
 
 ### PostgreSQL database plugin
 
@@ -66,6 +72,7 @@
 
 * Updated `io.github.skyglass.ddc:ddc-database-spi:0.1.0` to `0.1.1`
 * Added `io.github.skyglass.ddc:ddc-errors:0.1.1`
+* Added `io.github.skyglass.ddc:ddc-identity-spi:0.1.1`
 * Added `org.antlr:antlr4-runtime:4.13.2`
 
 #### Test Dependency Updates
@@ -84,7 +91,54 @@
 
 #### Compile Dependency Updates
 
+* Added `com.nimbusds:nimbus-jose-jwt:10.11`
+* Added `io.github.skyglass.ddc:ddc-errors:0.1.1`
 * Updated `io.github.skyglass.ddc:ddc-identity-spi:0.1.0` to `0.1.1`
+
+### Object Storage
+
+#### Compile Dependency Updates
+
+* Added `io.github.skyglass.ddc:ddc-errors:0.1.1`
+* Added `software.amazon.awssdk:auth:2.60.4`
+* Added `software.amazon.awssdk:aws-core:2.60.4`
+* Added `software.amazon.awssdk:http-client-spi:2.60.4`
+* Added `software.amazon.awssdk:profiles:2.60.4`
+* Added `software.amazon.awssdk:regions:2.60.4`
+* Added `software.amazon.awssdk:s3:2.60.4`
+* Added `software.amazon.awssdk:sdk-core:2.60.4`
+* Added `software.amazon.awssdk:url-connection-client:2.60.4`
+
+#### Test Dependency Updates
+
+* Added `ch.qos.logback:logback-classic:1.5.38`
+* Added `io.github.skyglass.ddc:ddc-test-support:0.1.1`
+* Added `org.assertj:assertj-core:3.27.7`
+* Added `org.junit.jupiter:junit-jupiter:6.0.3`
+* Added `org.postgresql:postgresql:42.7.14`
+* Added `org.testcontainers:testcontainers-postgresql:2.0.5`
+* Added `org.testcontainers:testcontainers:2.0.5`
+
+#### Plugin Dependency Updates
+
+* Added `org.antlr:antlr4-maven-plugin:4.13.2`
+* Added `org.apache.maven.plugins:maven-clean-plugin:3.5.0`
+* Added `org.apache.maven.plugins:maven-compiler-plugin:3.14.1`
+* Added `org.apache.maven.plugins:maven-dependency-plugin:3.11.0`
+* Added `org.apache.maven.plugins:maven-deploy-plugin:3.1.4`
+* Added `org.apache.maven.plugins:maven-enforcer-plugin:3.6.2`
+* Added `org.apache.maven.plugins:maven-failsafe-plugin:3.6.1`
+* Added `org.apache.maven.plugins:maven-install-plugin:3.1.4`
+* Added `org.apache.maven.plugins:maven-jar-plugin:3.4.2`
+* Added `org.apache.maven.plugins:maven-pmd-plugin:3.28.0`
+* Added `org.apache.maven.plugins:maven-resources-plugin:3.3.1`
+* Added `org.apache.maven.plugins:maven-site-plugin:3.21.0`
+* Added `org.apache.maven.plugins:maven-surefire-plugin:3.6.1`
+* Added `org.apache.maven.plugins:maven-toolchains-plugin:3.2.0`
+* Added `org.codehaus.mojo:flatten-maven-plugin:1.7.3`
+* Added `org.itsallcode:openfasttrace-maven-plugin:3.1.0`
+* Added `org.jacoco:jacoco-maven-plugin:0.8.15`
+* Added `org.springframework.boot:spring-boot-maven-plugin:4.1.2`
 
 ### API model
 
@@ -122,18 +176,68 @@
 
 #### Compile Dependency Updates
 
-* Updated `io.github.skyglass.ddc:ddc-database-spi:0.1.0` to `0.1.1`
+* Removed `io.github.skyglass.ddc:ddc-database-spi:0.1.0`
+* Added `io.github.skyglass.ddc:ddc-errors:0.1.1`
+* Added `tools.jackson.core:jackson-core:3.1.7`
+* Added `tools.jackson.core:jackson-databind:3.1.7`
+
+#### Test Dependency Updates
+
+* Added `ch.qos.logback:logback-classic:1.5.38`
+* Added `org.awaitility:awaitility:4.3.0`
+* Added `org.eclipse.jetty.websocket:jetty-websocket-jetty-api:12.1.14`
+* Added `org.eclipse.jetty.websocket:jetty-websocket-jetty-server:12.1.14`
+* Added `org.eclipse.jetty:jetty-server:12.1.14`
+* Added `org.eclipse.jetty:jetty-util:12.1.14`
+
+#### Plugin Dependency Updates
+
+* Added `org.apache.maven.plugins:maven-shade-plugin:3.6.0`
+
+### CloudBeaver plugin
+
+#### Plugin Dependency Updates
+
+* Added `org.antlr:antlr4-maven-plugin:4.13.2`
+* Added `org.apache.maven.plugins:maven-clean-plugin:3.5.0`
+* Added `org.apache.maven.plugins:maven-compiler-plugin:3.14.1`
+* Added `org.apache.maven.plugins:maven-dependency-plugin:3.11.0`
+* Added `org.apache.maven.plugins:maven-deploy-plugin:3.1.4`
+* Added `org.apache.maven.plugins:maven-enforcer-plugin:3.6.2`
+* Added `org.apache.maven.plugins:maven-failsafe-plugin:3.6.1`
+* Added `org.apache.maven.plugins:maven-install-plugin:3.1.4`
+* Added `org.apache.maven.plugins:maven-jar-plugin:3.4.2`
+* Added `org.apache.maven.plugins:maven-pmd-plugin:3.28.0`
+* Added `org.apache.maven.plugins:maven-resources-plugin:3.3.1`
+* Added `org.apache.maven.plugins:maven-site-plugin:3.21.0`
+* Added `org.apache.maven.plugins:maven-surefire-plugin:3.6.1`
+* Added `org.apache.maven.plugins:maven-toolchains-plugin:3.2.0`
+* Added `org.codehaus.mojo:flatten-maven-plugin:1.7.3`
+* Added `org.itsallcode:openfasttrace-maven-plugin:3.1.0`
+* Added `org.jacoco:jacoco-maven-plugin:0.8.15`
+* Added `org.springframework.boot:spring-boot-maven-plugin:4.1.2`
 
 ### Test support
 
 #### Compile Dependency Updates
 
 * Added `com.github.docker-java:docker-java-api:3.7.1`
+* Added `io.github.skyglass.ddc:ddc-database-spi:0.1.1`
+* Added `io.github.skyglass.ddc:ddc-identity-spi:0.1.1`
 * Added `org.assertj:assertj-core:3.27.7`
 * Added `org.bouncycastle:bcpkix-jdk18on:1.85`
 * Added `org.bouncycastle:bcprov-jdk18on:1.85`
+* Added `org.junit.jupiter:junit-jupiter-api:6.0.3`
 * Added `org.springframework.vault:spring-vault-core:4.1.2`
 * Added `org.testcontainers:testcontainers-vault:2.0.5`
+* Added `software.amazon.awssdk:auth:2.60.4`
+* Added `software.amazon.awssdk:aws-core:2.60.4`
+* Added `software.amazon.awssdk:http-client-spi:2.60.4`
+* Added `software.amazon.awssdk:profiles:2.60.4`
+* Added `software.amazon.awssdk:regions:2.60.4`
+* Added `software.amazon.awssdk:s3:2.60.4`
+* Added `software.amazon.awssdk:sdk-core:2.60.4`
+* Added `software.amazon.awssdk:url-connection-client:2.60.4`
 
 #### Runtime Dependency Updates
 
@@ -143,6 +247,7 @@
 
 * Added `ch.qos.logback:logback-classic:1.5.38`
 * Removed `org.assertj:assertj-core:3.27.7`
+* Removed `org.junit.jupiter:junit-jupiter:6.0.3`
 
 ### Gateway
 
@@ -153,14 +258,15 @@
 * Updated `io.github.skyglass.ddc:ddc-errors:0.1.0` to `0.1.1`
 * Updated `io.github.skyglass.ddc:ddc-identity-spi:0.1.0` to `0.1.1`
 * Updated `io.github.skyglass.ddc:ddc-model:0.1.0` to `0.1.1`
+* Added `io.github.skyglass.ddc:ddc-object-storage:0.1.1`
 * Added `io.micrometer:micrometer-core:1.17.2`
 * Added `io.swagger.core.v3:swagger-core-jakarta:2.2.55`
 * Added `io.swagger.core.v3:swagger-models-jakarta:2.2.55`
 * Added `org.antlr:antlr4-runtime:4.13.2`
-* Added `org.springdoc:springdoc-openapi-starter-common:3.1.1`
-* Added `org.eclipse.jetty:jetty-http:12.1.14`
 * Added `org.eclipse.jetty.websocket:jetty-websocket-jetty-api:12.1.14`
 * Added `org.eclipse.jetty.websocket:jetty-websocket-jetty-server:12.1.14`
+* Added `org.eclipse.jetty:jetty-http:12.1.14`
+* Added `org.springdoc:springdoc-openapi-starter-common:3.1.1`
 * Added `org.springframework.vault:spring-vault-core:4.1.2`
 * Added `tools.jackson.core:jackson-core:3.1.7`
 * Added `tools.jackson.core:jackson-databind:3.1.7`
@@ -176,6 +282,8 @@
 
 * Added `com.github.docker-java:docker-java-api:3.7.1`
 * Added `com.nimbusds:nimbus-jose-jwt:10.11`
+* Added `io.github.skyglass.ddc:ddc-cloudbeaver:0.1.1`
+* Added `io.github.skyglass.ddc:ddc-jdbc:0.1.1`
 * Updated `io.github.skyglass.ddc:ddc-test-support:0.1.0` to `0.1.1`
 * Added `org.awaitility:awaitility:4.3.0`
 * Added `org.junit.platform:junit-platform-suite-api:6.0.3`
@@ -204,6 +312,7 @@
 * Added `io.github.skyglass.ddc:ddc-identity-spi:0.1.1`
 * Added `io.github.skyglass.ddc:ddc-jdbc:0.1.1`
 * Added `io.github.skyglass.ddc:ddc-model:0.1.1`
+* Added `io.github.skyglass.ddc:ddc-object-storage:0.1.1`
 
 #### Plugin Dependency Updates
 
