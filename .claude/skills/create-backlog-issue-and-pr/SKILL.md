@@ -49,3 +49,7 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
    pull request.
 3. **Report** the backlog number, the issue and PR links, the final check
    status, and stop.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

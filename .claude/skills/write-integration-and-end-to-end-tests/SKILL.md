@@ -85,3 +85,7 @@ A test that changes a stored event, or that repairs state with an `UPDATE`, prov
 
 * A test that creates objects itself, as its DBA fixture, drops them in `@AfterEach` by its suffix.
 * After Slow or benchmark runs, delete their temporary files (`manage-test-docker`).
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

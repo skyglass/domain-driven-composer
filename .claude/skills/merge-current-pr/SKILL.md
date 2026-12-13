@@ -151,3 +151,7 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
     executable backlog issue ("Which issue is next?" in `manage-issues`), the one whose
     gap review step 4 already confirmed, with `create-pr-for-backlog-issue`: create its GitHub issue, branch, and
     pull request at once, with no changes on the branch (its step 3).
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

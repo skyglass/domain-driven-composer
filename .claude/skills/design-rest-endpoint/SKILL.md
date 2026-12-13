@@ -202,3 +202,7 @@ standard-method behavior or independent evolution, model separate resources.
 - [ ] The use case exists and has one name (ADR-15), and its scenarios cover a retry for a state-changing method.
 - [ ] `CustomMethodArchitectureTest`, `ChannelAdapterArchitectureTest`, and `ThinRestControllerArchitectureTest` pass.
 - [ ] The endpoint is in the backlog issue's scope, the user guide if producers see it, and the OpenAPI file.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

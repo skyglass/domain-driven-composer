@@ -202,3 +202,7 @@ changes a boundary, actor, or relationship shown in a diagram, also `reconcile-d
 
 Report the scenario-to-use-case-to-glue mapping, which scenarios were seen red and why, which are green, the command used,
 the scenarios left `@pending`, and any contract gap handed to a backlog issue.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

@@ -49,3 +49,7 @@ All three are OS-1, which ends with working demos.
 3. Event sourcing on top: the composer's annotations, generated repositories, and generated SQL.
 
 A finding never pulls phase-3 work before phases 1 and 2 are done.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

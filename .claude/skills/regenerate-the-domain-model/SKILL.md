@@ -43,3 +43,7 @@ Step 5 runs whenever step 3 finds a difference to a deployed schema; a model tha
 * **A deployed model is upgraded, never replaced:** a model that clients or stored events already use changes only
   through step 5; nothing is lost, nothing is applied twice, and every state can still be rebuilt by replay.
 * **Report** after each step what it generated and its open questions, before the next one starts.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

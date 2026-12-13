@@ -33,3 +33,7 @@ and mark it to be replaced; the Rewind Bank `Account` of `ddc-demo` is the refer
 
 The module builds with `ddc-composer` as an annotation processor; every refusal (`E-COMP-*`) is fixed in the model, not
 by weakening the annotation. Then run `compile-the-domain-schema`.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

@@ -66,3 +66,7 @@ Use the listed artifact categories as the pull-request change scope.
 ## Clarification and validation
 
 Return acceptance-reconciliation questions, implementation questions, and validation results to the user. Continue with the next phase after the current phase completes.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

@@ -46,3 +46,7 @@ skill.
 - delete any branch but the one of the merged pull request;
 - delete a branch of a pull request that was closed without a merge;
 - force a deletion that a check above refused.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

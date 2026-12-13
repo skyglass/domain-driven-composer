@@ -79,3 +79,7 @@ estimates, and assumptions. Report credible counterarguments and the uncertainty
 * pull OS-2 work into OS-1, or add infrastructure an ADR rejected without proposing a new ADR first;
 * name the reference project or other projects in the repository (Kafka, PostgreSQL, and S3 are named as yardsticks in
   the quality goals, maintainer, 2026-12-10).
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

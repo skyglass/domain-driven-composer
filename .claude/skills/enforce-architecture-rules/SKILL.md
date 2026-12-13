@@ -160,3 +160,7 @@ the same way with `*IT` tests). A finding on another item is named as a follow-u
 
 **Findings:** every class except `covered` is fixed before the merge (`merge-current-pr`, step 2); none is left as a
 warning. Writing a test for an `uncovered-rule` is offered, and done only when the user agrees.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.
