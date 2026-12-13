@@ -1,4 +1,4 @@
-# Probe Transaction Logs in Object Storage
+# GH-54 Probe Transaction Logs in Object Storage
 
 **Milestone:** OS-1
 
@@ -47,10 +47,18 @@ the maintainer's decision.
 
 ## Tasks
 
-- [ ] Write the probes of the proprietary format on SeaweedFS; write the experiment document.
-- [ ] Record the database issues found.
-- [ ] Run the product discovery review before committing a visible change.
-- [ ] Run the probe and the trace; record the acceptance evidence.
+- [x] Write the probes of the proprietary format on SeaweedFS; write the experiment document.
+- [x] Record the database issues found: none; SeaweedFS behaved as documented.
+- [x] Run the product discovery review before committing a visible change.
+- [x] Run the probe and the trace; record the acceptance evidence.
+
+## Acceptance Evidence
+
+| Acceptance criterion | Evidence | Status |
+|---|---|---|
+| The latency of a batch of 1 to 1,000 entries, uploaded and committed on one and on three peers, measured and recorded | `TransactionLogProbeIT.measuresTheLatencyOfABatchUploadedAndCommittedOnOneAndOnThreePeers` on SeaweedFS, 2026-12-13: p50 15 to 19 ms on one peer, 26 to 50 ms on three, with the load average (`doc/experiments/transaction-logs.md`) | Verified |
+| Mixed intake batches compacted into per-log objects, every entry once and in position order | `compactsMixedIntakeBatchesIntoPerLogObjectsEveryEntryOnceAndInOrder`: 12 batches of three instances, 36 per-log objects, every entry once, in order, with an unbroken checksum chain | Verified |
+| Two compactors racing for one position: exactly one wins, the other learns it lost, nothing is overwritten | `ofTwoCompactorsRacingForOnePositionExactlyOneWinsAndNothingIsOverwritten`: 20 positions, one `CREATED` and one `LOST_RACE` each, every object holds its winner's bytes | Verified |
 
 ## Trace Targets
 
