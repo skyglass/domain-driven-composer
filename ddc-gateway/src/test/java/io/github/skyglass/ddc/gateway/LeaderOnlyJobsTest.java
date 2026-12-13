@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -110,7 +111,7 @@ class LeaderOnlyJobsTest {
     }
 
     private double count(final String name, final String job) {
-        return Optional.ofNullable(registry.find(name).tag("job", job).counter()).map(c -> c.count()).orElse(0.0);
+        return Optional.ofNullable(registry.find(name).tag("job", job).counter()).map(Counter::count).orElse(0.0);
     }
 
     private static final class Election implements LeaderElection {

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.locks.LockSupport;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
@@ -114,10 +115,8 @@ class LeaderElectionIT {
 
     private void work(final String peer) {
         final long start = System.nanoTime();
-        try {
-            Thread.sleep(30);
-        } catch (final InterruptedException _) {
-            Thread.currentThread().interrupt();
+        LockSupport.parkNanos(Duration.ofMillis(30).toNanos());
+        if (Thread.currentThread().isInterrupted()) {
             return;
         }
         runs.add(new Run(peer, start, System.nanoTime()));

@@ -25,12 +25,12 @@ import io.github.skyglass.ddc.gateway.operations.domain.GroupEntry;
 @SecondaryAdapter
 public final class LeaderJobHeartbeats implements EntryApplier {
     /** The kind of a heartbeat entry. */
-    public static final String KIND = "leader-job-heartbeat";
+    private static final String ENTRY_KIND = "leader-job-heartbeat";
     private final Map<String, Long> successes = new ConcurrentHashMap<>();
 
     @Override
     public String kind() {
-        return KIND;
+        return ENTRY_KIND;
     }
 
     /**
@@ -47,7 +47,7 @@ public final class LeaderJobHeartbeats implements EntryApplier {
         } catch (final IOException exception) {
             throw new UncheckedIOException(exception);
         }
-        return new GroupEntry(KIND, KIND + ":" + job + ":" + micros, bytes.toByteArray());
+        return new GroupEntry(ENTRY_KIND, ENTRY_KIND + ":" + job + ":" + micros, bytes.toByteArray());
     }
 
     // [impl -> dsn~raft-groups-coordinate-the-gateway~1]

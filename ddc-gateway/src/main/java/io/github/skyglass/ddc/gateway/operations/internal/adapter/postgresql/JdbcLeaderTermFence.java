@@ -35,7 +35,7 @@ class JdbcLeaderTermFence implements LeaderTermFence {
                 + "AND term <= :term").param("term", term).update();
         if (admitted == 0) {
             final long newest = this.jdbc.sql("SELECT term FROM ddc.ddc_gateway_leader_term WHERE id = 1")
-                    .query(Long.class).single();
+                    .query(Long.class).list().stream().mapToLong(Long::longValue).findFirst().orElse(term);
             throw new IllegalStateException(ErrorMessage.error("E-GW-65")
                     .message("A leader job of term {{term}} may not write: a leader of term {{newest}} already wrote.",
                             term, newest)

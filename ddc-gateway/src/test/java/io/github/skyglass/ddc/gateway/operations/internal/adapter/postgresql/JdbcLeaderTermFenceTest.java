@@ -30,7 +30,7 @@ class JdbcLeaderTermFenceTest {
         assertThatCode(fence::admit).doesNotThrowAnyException();
 
         when(this.jdbc.sql(anyString()).param("term", 4L).update()).thenReturn(0);
-        when(this.jdbc.sql(anyString()).query(Long.class).single()).thenReturn(7L);
+        when(this.jdbc.sql(anyString()).query(Long.class).list()).thenReturn(java.util.List.of(7L));
         assertThatThrownBy(fence::admit).hasMessageContaining("E-GW-65").hasMessageContaining("term 4")
                 .hasMessageContaining("term 7");
     }

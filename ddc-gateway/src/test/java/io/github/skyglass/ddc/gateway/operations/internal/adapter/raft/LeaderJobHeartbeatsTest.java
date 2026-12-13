@@ -21,7 +21,7 @@ class LeaderJobHeartbeatsTest {
         heartbeats.apply(1, LeaderJobHeartbeats.entry("purge", LATER));
         heartbeats.apply(2, LeaderJobHeartbeats.entry("purge", FIRST));
         heartbeats.apply(3, LeaderJobHeartbeats.entry("sweep", FIRST));
-        assertThat(heartbeats.kind()).isEqualTo(LeaderJobHeartbeats.KIND);
+        assertThat(heartbeats.kind()).isEqualTo("leader-job-heartbeat");
         assertThat(heartbeats.lastSuccess("purge")).contains(LATER);
         assertThat(heartbeats.lastSuccess("other")).isEmpty();
         final LeaderJobHeartbeats restored = new LeaderJobHeartbeats();
@@ -39,7 +39,7 @@ class LeaderJobHeartbeatsTest {
     @Test
     void refusesATruncatedHeartbeatOrSnapshot() {
         final LeaderJobHeartbeats heartbeats = new LeaderJobHeartbeats();
-        final GroupEntry truncated = new GroupEntry(LeaderJobHeartbeats.KIND, "key", new byte[] { 0, 5 });
+        final GroupEntry truncated = new GroupEntry("leader-job-heartbeat", "key", new byte[] { 0, 5 });
         final byte[] trailing = { 0, 0, 0, 0, 1 };
         assertThatThrownBy(() -> heartbeats.apply(1, truncated)).hasMessageStartingWith("E-GW-72");
         assertThatThrownBy(() -> heartbeats.restore(trailing)).hasMessageStartingWith("E-GW-72");

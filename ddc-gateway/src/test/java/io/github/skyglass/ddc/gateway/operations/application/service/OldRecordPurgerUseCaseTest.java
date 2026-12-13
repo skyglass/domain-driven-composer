@@ -34,7 +34,7 @@ class OldRecordPurgerUseCaseTest {
                 Clock.fixed(NOW, ZoneOffset.UTC), () -> {
                     throw new IllegalStateException("E-GW-65: a later term already wrote");
                 });
-        assertThatThrownBy(() -> purge.purge()).hasMessageContaining("E-GW-65");
+        assertThatThrownBy(purge::purge).hasMessageContaining("E-GW-65");
         assertThat(calls).isEmpty();
     }
 
