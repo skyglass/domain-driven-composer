@@ -40,6 +40,9 @@ Journal every committed transaction of a replicable schema on the reference and 
 
 ## Acceptance Criteria
 
+* The schema's transaction log holds only what logical decoding captured from the reference's write-ahead log: a write
+  through the gateway is passed to the reference and never appended to the log by the gateway, and the log equals the
+  reference's committed transactions, in commit order (ADR-160, maintainer, 2026-12-13).
 * The scenarios of `subscriber-applier` pass with two PostgreSQL containers (`Slow`, `SecondDatabase`).
 * `DatabaseProviderCompatibilityKit` runs the cases of `NativeTransactionLogReader` against the PostgreSQL provider,
   and a reference whose provider lacks the port is refused with an error code and a mitigation.

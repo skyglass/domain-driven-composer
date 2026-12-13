@@ -70,6 +70,17 @@ class RatisInstanceGroupTest {
         }
     }
 
+    // [utest -> dsn~raft-groups-coordinate-the-gateway~1]
+    @Test
+    void transfersNoLeadershipWithoutAnotherPeer(@TempDir final Path directory) {
+        try (InstanceGroupPeers peers = InstanceGroupPeers.alone(directory).with(LeaderJobHeartbeats::new)) {
+            peers.startAll();
+            peers.awaitLeader(WAIT).orElseThrow();
+            assertThat(peers.leaderElection("gw-1").transferLeadership()).isFalse();
+            assertThat(peers.status("gw-1").role()).isEqualTo(PeerRole.LEADER);
+        }
+    }
+
     @Test
     void appliesAResentProposalOnce(@TempDir final Path directory) {
         try (InstanceGroupPeers peers = InstanceGroupPeers.alone(directory)) {

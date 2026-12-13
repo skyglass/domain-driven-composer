@@ -21,10 +21,21 @@ class OldRecordPurgerUseCaseTest {
     @Test
     void deletesOneBatchOfEveryKindThatEndedBeforeTheRetention() {
         final var purge = new OldRecordPurgerUseCase(List.of(records("completed", 3), records("marks", 0)),
-                Duration.ofDays(7), 100, Clock.fixed(NOW, ZoneOffset.UTC));
+                Duration.ofDays(7), 100, Clock.fixed(NOW, ZoneOffset.UTC), () -> calls.add("fenced"));
         assertThat(purge.purge()).containsExactly(java.util.Map.entry("completed", 3), java.util.Map.entry("marks", 0));
-        assertThat(calls).containsExactly("completed before 2026-11-30T12:00:00Z, at most 100",
+        assertThat(calls).containsExactly("fenced", "completed before 2026-11-30T12:00:00Z, at most 100",
                 "marks before 2026-11-30T12:00:00Z, at most 100");
+    }
+
+    // [utest -> dsn~restart-only-when-the-previous-execution-cannot-act~1]
+    @Test
+    void deletesNothingWhenTheFenceRefusesAFormerLeader() {
+        final var purge = new OldRecordPurgerUseCase(List.of(records("completed", 3)), Duration.ofDays(7), 100,
+                Clock.fixed(NOW, ZoneOffset.UTC), () -> {
+                    throw new IllegalStateException("E-GW-65: a later term already wrote");
+                });
+        assertThatThrownBy(() -> purge.purge()).hasMessageContaining("E-GW-65");
+        assertThat(calls).isEmpty();
     }
 
     @Test
@@ -32,7 +43,7 @@ class OldRecordPurgerUseCaseTest {
         final List<ExpiringRecords> none = List.of();
         final Duration week = Duration.ofDays(7);
         final Clock clock = Clock.systemUTC();
-        assertThatThrownBy(() -> new OldRecordPurgerUseCase(none, week, 0, clock))
+        assertThatThrownBy(() -> new OldRecordPurgerUseCase(none, week, 0, clock, () -> { }))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("at least 1");
     }
 

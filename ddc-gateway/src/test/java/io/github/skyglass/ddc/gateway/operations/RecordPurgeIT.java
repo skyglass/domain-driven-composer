@@ -1,6 +1,7 @@
 package io.github.skyglass.ddc.gateway.operations;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -15,6 +16,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -37,9 +40,34 @@ class RecordPurgeIT {
     @Autowired
     private JdbcClient jdbc;
 
+    @Autowired
+    private PlatformTransactionManager transactions;
+
     @DynamicPropertySource
     static void configurationDatabase(final DynamicPropertyRegistry registry) {
         TestConfigurationDatabase.register(registry);
+    }
+
+    /**
+     * A former leader's purge is refused in its own transaction once a later leader wrote, and deletes nothing. It runs in
+     * a transaction that is rolled back, so the shared term stays as other tests left it.
+     */
+    // [itest -> dsn~restart-only-when-the-previous-execution-cannot-act~1]
+    @Test
+    void refusesThePurgeOfAFormerLeaderInItsOwnTransaction() {
+        final UUID old = publication(OLD, "COMPLETED");
+        new TransactionTemplate(transactions).executeWithoutResult(transaction -> {
+            final long later = currentTerm() + 1_000;
+            jdbc.sql("UPDATE ddc.ddc_gateway_leader_term SET term = :term WHERE id = 1").param("term", later).update();
+            assertThatThrownBy(() -> purge.purge()).hasMessageContaining("E-GW-65")
+                    .hasMessageContaining("term " + later);
+            assertThat(publicationExists(old)).as("the refused purge deleted nothing").isTrue();
+            transaction.setRollbackOnly();
+        });
+    }
+
+    private long currentTerm() {
+        return jdbc.sql("SELECT term FROM ddc.ddc_gateway_leader_term WHERE id = 1").query(Long.class).single();
     }
 
     // [itest -> dsn~old-records-purged-after-their-retention~1]

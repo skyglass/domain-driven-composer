@@ -46,24 +46,6 @@ class SharedSchedulerJobsTest {
 
     // [utest -> dsn~background-jobs-through-registrars~1]
     @Test
-    void recordsAFailedRunOfALeaderJobAndRunsItAgain() {
-        final AtomicInteger runs = new AtomicInteger();
-        registrars.register(new LeaderJobSettings("purge", Duration.ofHours(1), Duration.ofHours(3), () -> {
-            if (runs.incrementAndGet() == 1) {
-                throw new IllegalStateException("the first run fails");
-            }
-        }));
-        final Runnable run = runScheduled(Duration.ofHours(1));
-        run.run();
-        final BackgroundJobs.Snapshot snapshot = jobs.snapshot("purge").orElseThrow();
-        assertThat(runs).hasValue(2);
-        assertThat(snapshot.kind()).isEqualTo(BackgroundJobs.Kind.LEADER);
-        assertThat(snapshot.lastFailureType()).contains(IllegalStateException.class.getName());
-        assertThat(snapshot.lastSuccess()).isPresent();
-    }
-
-    // [utest -> dsn~background-jobs-through-registrars~1]
-    @Test
     void stopsAJobWhenItsRegistrationCloses() throws Exception {
         registrars.register("cache-refresh", Duration.ofSeconds(30), Duration.ofMinutes(2), () -> {
         }).close();

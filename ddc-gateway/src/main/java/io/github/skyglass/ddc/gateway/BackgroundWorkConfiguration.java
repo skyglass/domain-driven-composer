@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.concurrent.Executor;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.task.SimpleAsyncTaskExecutorBuilder;
@@ -86,5 +87,19 @@ public class BackgroundWorkConfiguration {
     @Bean
     public SharedSchedulerJobs sharedSchedulerJobs(final BackgroundWork background) {
         return new SharedSchedulerJobs(background);
+    }
+
+    /**
+     * @param background the shared scheduler, executor, and registry of jobs
+     * @param election   the instance group's leadership; without a group the instance leads alone
+     * @param registry   where the jobs' alerts are counted
+     * @return the registrar of leader jobs
+     */
+    // [impl -> dsn~raft-groups-coordinate-the-gateway~1]
+    @Bean(destroyMethod = "close")
+    public LeaderOnlyJobs leaderOnlyJobs(final BackgroundWork background, final ObjectProvider<LeaderElection> election,
+            final MeterRegistry registry) {
+        return new LeaderOnlyJobs(background, election.getIfAvailable(LeaderElection::alone), Clock.systemUTC(),
+                registry);
     }
 }

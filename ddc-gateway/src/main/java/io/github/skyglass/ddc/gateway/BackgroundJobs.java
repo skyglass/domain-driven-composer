@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import java.util.concurrent.ConcurrentHashMap;
 
 import io.micrometer.core.instrument.Counter;
@@ -47,7 +48,8 @@ public final class BackgroundJobs {
      * @param nextDue when it runs next
      * @param overdue whether it has not succeeded within its overdue limit
      */
-    public record Snapshot(String name, Kind kind, Duration interval, Duration overdueLimit, Optional<Instant> lastStart,
+    public record Snapshot(String name, Kind kind, Duration interval, Duration overdueLimit, boolean active,
+            Optional<Instant> lastStart,
             Optional<Instant> lastSuccess, Optional<Instant> lastFailure, Optional<String> lastFailureType,
             Instant nextDue, boolean overdue) {
     }
@@ -70,10 +72,23 @@ public final class BackgroundJobs {
      */
     // [impl -> dsn~background-jobs-through-registrars~1]
     public Job register(final String name, final Kind kind, final Duration interval, final Duration overdueLimit) {
-        final Job job = new Job(name, kind, interval, overdueLimit, clock.instant());
+        return register(name, kind, interval, overdueLimit, () -> true);
+    }
+
+    /**
+     * @param name         the job's name, unique in the installation
+     * @param kind         where it runs
+     * @param interval     the wait between two runs
+     * @param overdueLimit how long after its last success, or its registration, it counts as overdue
+     * @param active       whether it runs on this instance now; a leader job runs only on the leader
+     * @return the job, which its runs report to
+     */
+    public Job register(final String name, final Kind kind, final Duration interval, final Duration overdueLimit,
+            final BooleanSupplier active) {
+        final Job job = new Job(name, kind, interval, overdueLimit, active, clock.instant());
         jobs.put(name, job);
         Gauge.builder("ddc.gateway.job.overdue", job, current -> current.snapshot().overdue() ? 1 : 0)
-                .description("Whether a periodic job has not succeeded within its overdue limit").tag("job", name)
+                .description("Whether a periodic job is active and has not succeeded within its overdue limit").tag("job", name)
                 .register(registry);
         return job;
     }
@@ -98,6 +113,7 @@ public final class BackgroundJobs {
         private final Duration interval;
         private final Duration overdueLimit;
         private final Instant registered;
+        private final BooleanSupplier active;
         private final Counter runs;
         private final Counter failures;
         private volatile Instant lastStart;
@@ -106,7 +122,8 @@ public final class BackgroundJobs {
         private volatile String lastFailureType;
 
         private Job(final String name, final Kind kind, final Duration interval, final Duration overdueLimit,
-                final Instant registered) {
+                final BooleanSupplier active, final Instant registered) {
+            this.active = Objects.requireNonNull(active, "active must not be null");
             this.name = Objects.requireNonNull(name, "name must not be null");
             this.kind = Objects.requireNonNull(kind, "kind must not be null");
             this.interval = Objects.requireNonNull(interval, "interval must not be null");
@@ -142,12 +159,13 @@ public final class BackgroundJobs {
         }
 
         Snapshot snapshot() {
+            final boolean running = active.getAsBoolean();
             final Instant since = lastSuccess == null ? registered : lastSuccess;
             final Instant base = lastStart == null ? registered : lastStart;
-            return new Snapshot(name, kind, interval, overdueLimit, Optional.ofNullable(lastStart),
+            return new Snapshot(name, kind, interval, overdueLimit, running, Optional.ofNullable(lastStart),
                     Optional.ofNullable(lastSuccess), Optional.ofNullable(lastFailure),
                     Optional.ofNullable(lastFailureType), base.plus(interval),
-                    clock.instant().isAfter(since.plus(overdueLimit)));
+                    running && clock.instant().isAfter(since.plus(overdueLimit)));
         }
     }
 }

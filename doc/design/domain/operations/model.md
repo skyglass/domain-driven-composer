@@ -23,3 +23,4 @@ See the [glossary](glossary.md) for every term and the [entity model](entity_mod
 | EntryApplier | `io.github.skyglass.ddc.gateway.operations.application.port.EntryApplier` | IMPLEMENTED | kind, apply, snapshot, restore |
 | CommittedEntry | `io.github.skyglass.ddc.gateway.operations.domain.CommittedEntry` | IMPLEMENTED | index, term |
 | PeerRole | `io.github.skyglass.ddc.gateway.operations.domain.PeerRole` | IMPLEMENTED | leader, follower, candidate, listener, stopped |
+| LeaderTermFence | `io.github.skyglass.ddc.gateway.operations.application.port.LeaderTermFence` | IMPLEMENTED | admit; refuses a leader job's write when a later term already wrote (ADR-201) |

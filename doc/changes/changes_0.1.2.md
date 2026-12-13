@@ -9,11 +9,16 @@
 * A DBA sets up the database from one page of the user guide, as SQL: the DBA without superuser, the gateway's own
   user, each client's login, schemas, and grants, and the settings of managed PostgreSQL; every test runs exactly
   those blocks, and the gateway needs no superuser and creates no role or grant.
+* A job that runs once in the installation, such as the record purge, runs only on the leader of the instance group:
+  stop the leader and another instance takes the job over within about one election timeout. Every instance sees
+  when a job last succeeded; a stuck run is restarted, a job that keeps failing locally moves the leadership, and a
+  former leader's writes are refused once its successor wrote.
 
 ## Features
 
 * GH-54: Probe Transaction Logs in Object Storage
 * GH-56: Return Database Administration to the DBA with Fixtures
+* GH-58: Run Scheduled Jobs on the Leader Only
 
 ## Bug Fixes
 

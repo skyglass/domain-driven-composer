@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayDeque;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -16,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
 import org.apache.ratis.proto.RaftProtos.LogEntryProto;
 import org.apache.ratis.protocol.Message;
@@ -48,6 +51,8 @@ final class InstanceGroupStateMachine extends BaseStateMachine {
     private static final int SNAPSHOT_FORMAT = 1;
 
     private final Map<String, EntryApplier> appliers = new LinkedHashMap<>();
+    private final List<Consumer<Boolean>> leadershipObservers = new CopyOnWriteArrayList<>();
+    private volatile boolean leaderReady;
     private final SimpleStateMachineStorage storage = new SimpleStateMachineStorage();
     private final Set<String> keys = new HashSet<>();
     private final Deque<String> keyOrder = new ArrayDeque<>();
@@ -80,6 +85,33 @@ final class InstanceGroupStateMachine extends BaseStateMachine {
     @Override
     public StateMachineStorage getStateMachineStorage() {
         return this.storage;
+    }
+
+    /** @param observer told at once, and at every change, whether this peer is the leader and ready to lead */
+    void observeLeadership(final Consumer<Boolean> observer) {
+        this.leadershipObservers.add(observer);
+        observer.accept(this.leaderReady);
+    }
+
+    // [impl -> dsn~raft-groups-coordinate-the-gateway~1]
+    @Override
+    public void notifyLeaderReady() {
+        leadershipChanged(true);
+    }
+
+    @Override
+    public void notifyNotLeader(final Collection<TransactionContext> pendingEntries) {
+        leadershipChanged(false);
+    }
+
+    /** This peer stops: it leads no more. */
+    void leadershipEnded() {
+        leadershipChanged(false);
+    }
+
+    private void leadershipChanged(final boolean leader) {
+        this.leaderReady = leader;
+        this.leadershipObservers.forEach(observer -> observer.accept(leader));
     }
 
     // [impl -> dsn~raft-groups-coordinate-the-gateway~1]

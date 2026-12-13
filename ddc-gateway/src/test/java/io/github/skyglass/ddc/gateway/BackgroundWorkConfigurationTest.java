@@ -7,6 +7,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.scheduling.concurrent.SimpleAsyncTaskScheduler;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -57,7 +58,10 @@ class BackgroundWorkConfigurationTest {
         assertThat(background.scheduler()).isSameAs(scheduler);
         assertThat(background.executor()).isSameAs(executor);
         assertThat(background.jobs()).isSameAs(jobs);
-        assertThat(configuration.sharedSchedulerJobs(background)).isInstanceOf(InstanceJobRegistrar.class)
-                .isInstanceOf(LeaderJobRegistrar.class);
+        assertThat(configuration.sharedSchedulerJobs(background)).isInstanceOf(InstanceJobRegistrar.class);
+        try (LeaderOnlyJobs leaderJobs = configuration.leaderOnlyJobs(background,
+                new StaticListableBeanFactory().getBeanProvider(LeaderElection.class), new SimpleMeterRegistry())) {
+            assertThat(leaderJobs).isInstanceOf(LeaderJobRegistrar.class);
+        }
     }
 }

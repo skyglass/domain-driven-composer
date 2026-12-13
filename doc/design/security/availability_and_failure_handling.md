@@ -16,6 +16,20 @@ Covers:
 
 Needs: dsn
 
+### A Former Leader Acts After Its Successor
+`thrt~a-former-leader-acts-after-its-successor~1`
+
+An instance that led the instance group may only be paused (a long garbage collection) or cut off from its peers, not
+stopped; when it resumes, its leader-only job would write to the configuration database while the new leader's job
+does the same, twice or out of order. Threat model: row T16.
+
+Status: proposed
+
+Covers:
+- `constr~horizontal-scalability~1`
+
+Needs: dsn
+
 ## Required Controls
 
 * fail closed, and keep what can work running when a dependency is down
@@ -24,6 +38,7 @@ Needs: dsn
 
 | Threat | Decisions |
 |---|---|
+| `thrt~a-former-leader-acts-after-its-successor~1` | ADR-196 `dsn~raft-groups-coordinate-the-gateway~1` (a job starts and stops with the leader notifications, and losing the leadership cancels its run), ADR-201 `dsn~restart-only-when-the-previous-execution-cannot-act~1` (the run's writes carry its term, and the configuration database refuses an earlier term in the same transaction, `E-GW-65`) |
 | `thrt~a-client-exhausts-the-gateways-resources~1` | ADR-86 `dsn~parallel-sessions-with-backpressure~1`, ADR-143 `dsn~credit-based-backpressure-for-client-transactions~1`, ADR-181 `dsn~postgresql-protocol-entry-point~1` (at most `ddc.gateway.protocol.max-sessions` protocol sessions per instance, one more refused with `53300`), ADR-186 `dsn~websocket-sessions-slow-a-fast-client-down~1`, ADR-187 `dsn~autocommit-results-stream-with-a-cursor~1` |
 
 ## Residual Risk and Open Threats

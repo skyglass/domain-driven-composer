@@ -50,6 +50,17 @@ class InstanceGroupConfiguration {
         }
     }
 
+    @Bean
+    LeaderJobHeartbeats leaderJobHeartbeats() {
+        return new LeaderJobHeartbeats();
+    }
+
+    @Bean
+    InstanceGroupLeaderElection instanceGroupLeaderElection(final RatisInstanceGroup group,
+            final LeaderJobHeartbeats heartbeats, final Environment settings) {
+        return new InstanceGroupLeaderElection(group, heartbeats, requestTimeout(settings));
+    }
+
     static InstanceGroupSettings settings(final Environment settings, final SecretStore secrets) {
         final String keystore = settings.getProperty(PREFIX + "keystore", "");
         final InstanceGroupSettings.Tls tls = keystore.isBlank() ? null
@@ -60,7 +71,7 @@ class InstanceGroupConfiguration {
                 settings.getProperty(PREFIX + "host", "127.0.0.1"), settings.getProperty(PREFIX + "port", Integer.class, 0),
                 Path.of(settings.getRequiredProperty(PREFIX + "directory")),
                 settings.getProperty(PREFIX + "election-timeout", Duration.class, Duration.ofSeconds(1)),
-                settings.getProperty(PREFIX + "request-timeout", Duration.class, Duration.ofSeconds(5)),
+                requestTimeout(settings),
                 settings.getProperty(PREFIX + "snapshot-entries", Long.class, 10_000L), tls);
     }
 
@@ -98,5 +109,9 @@ class InstanceGroupConfiguration {
             }
         }
         return managers[0];
+    }
+
+    private static Duration requestTimeout(final Environment settings) {
+        return settings.getProperty(PREFIX + "request-timeout", Duration.class, Duration.ofSeconds(5));
     }
 }
