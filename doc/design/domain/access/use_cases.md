@@ -36,3 +36,172 @@ Covers:
 - `act~dba~1`
 
 Needs: scn
+
+### client-authorizer
+
+`uc~access.client-authorizer~1`
+
+Status: proposed
+
+Covers:
+- `act~service-instance~1`
+
+Needs: scn
+
+### grant-snapshot-refresher
+
+`uc~access.grant-snapshot-refresher~1`
+
+Status: proposed
+
+Covers:
+- `act~service-instance~1`
+
+Needs: scn
+
+### read-query-authorizer
+
+`uc~access.read-query-authorizer~1`
+
+Status: proposed
+
+Covers:
+- `act~client-application~1`
+
+Needs: scn
+
+### repeated-refusal-alerter
+
+`uc~log-operations.repeated-refusal-alerter~1`
+
+Status: proposed
+
+Covers:
+- `act~service-instance~1`
+
+Needs: scn
+
+### statement-policy-evaluator
+
+`uc~access.statement-policy-evaluator~1`
+
+Status: proposed
+
+Covers:
+- `act~service-instance~1`
+
+Needs: scn
+
+### release-rollout-coordinator
+
+`uc~access.release-rollout-coordinator~1`
+
+Status: proposed
+
+Covers:
+- `act~service-instance~1`
+
+Needs: scn
+
+### dpop-token-verifier
+
+`uc~access.dpop-token-verifier~1`
+
+Status: proposed
+
+Covers:
+- `act~service-instance~1`
+
+Needs: scn
+
+### schema-client-viewer
+
+`uc~access.schema-client-viewer~1`
+
+Status: proposed
+
+Covers:
+- `act~administrator~1`
+
+Needs: scn
+
+### statement-policy-changer
+
+`uc~access.statement-policy-changer~1`
+
+Status: proposed
+
+Covers:
+- `act~administrator~1`
+
+Needs: scn
+
+### administrator-action-viewer
+
+`uc~access.administrator-action-viewer~1`
+
+Status: proposed
+
+Covers:
+- `act~auditor~1`
+
+Needs: scn
+
+### client-view-duty-checker
+
+`uc~access.client-view-duty-checker~1`
+
+Status: proposed
+
+Covers:
+- `act~administrator~1`
+
+Needs: scn
+
+### key-refresh-duty-checker
+
+`uc~access.key-refresh-duty-checker~1`
+
+Status: proposed
+
+Covers:
+- `act~administrator~1`
+- `act~service-instance~1`
+
+Needs: scn
+
+### policy-change-duty-checker
+
+`uc~access.policy-change-duty-checker~1`
+
+Status: proposed
+
+Covers:
+- `act~administrator~1`
+
+Needs: scn
+
+### signing-key-refresher
+
+`uc~access.signing-key-refresher~1`
+
+Status: proposed
+
+Covers:
+- `act~administrator~1`
+- `act~service-instance~1`
+
+Needs: scn
+
+### role-access-checker
+
+`uc~access.role-access-checker~1`
+
+Status: proposed
+
+Covers:
+- `act~administrator~1`
+- `act~client-application~1`
+
+Needs: scn
+

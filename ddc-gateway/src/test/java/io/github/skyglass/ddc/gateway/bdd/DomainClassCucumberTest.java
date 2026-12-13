@@ -22,7 +22,8 @@ import org.junit.platform.suite.api.Suite;
 @Suite
 @IncludeEngines("cucumber")
 @SelectDirectories({ "../doc/design/domain/access", "../doc/design/domain/operations", "../doc/design/domain/replication",
-        "../doc/design/domain/statement-intake" })
+        "../doc/design/domain/statement-intake", "../doc/design/domain/write-intake",
+        "../doc/design/domain/transaction-log", "../doc/design/domain/log-apply", "../doc/design/domain/log-operations" })
 @IncludeTags("domain")
 @ConfigurationParameter(key = GLUE_PROPERTY_NAME, value = "io.github.skyglass.ddc.gateway.intake.domain,io.github.skyglass.ddc.gateway.access.domain,"
         + "io.github.skyglass.ddc.gateway.operations.domain")
