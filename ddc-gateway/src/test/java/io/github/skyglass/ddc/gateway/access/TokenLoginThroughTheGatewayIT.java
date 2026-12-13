@@ -24,6 +24,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import io.github.skyglass.ddc.gateway.TestConfigurationDatabase;
 import io.github.skyglass.ddc.gateway.TestProtocolConnector;
 import io.github.skyglass.ddc.testsupport.KeycloakFixture;
+import io.github.skyglass.ddc.testsupport.SharedTestDatabase;
 
 /**
  * Token logins end to end: a client of the PostgreSQL JDBC driver logs in through the gateway's protocol connector with
@@ -55,7 +56,8 @@ class TokenLoginThroughTheGatewayIT {
             assertThat(catchThrowableOfType(SQLException.class,
                     () -> statement.executeQuery("SELECT count(*) FROM withheld")).getSQLState()).isEqualTo("42501");
             try (ResultSet members = statement.executeQuery("SELECT count(*) FROM pg_auth_members m JOIN pg_roles r "
-                    + "ON r.oid = m.roleid WHERE r.rolname IN ('bank_app', 'payments_feed')")) {
+                    + "ON r.oid = m.roleid WHERE r.rolname IN ('bank_app', 'payments_feed') AND m.member <> "
+                    + "(SELECT oid FROM pg_roles WHERE rolname = '" + SharedTestDatabase.DBA + "')")) {
                 members.next();
                 assertThat(members.getInt(1)).as("no gateway user is a member of a client role").isZero();
             }

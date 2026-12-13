@@ -2,6 +2,7 @@ package io.github.skyglass.ddc.gateway.study;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.skyglass.ddc.testsupport.FreshDatabaseSetup;
 import io.github.skyglass.ddc.testsupport.KeycloakFixture;
 import io.github.skyglass.ddc.testsupport.PostgresqlOpenidImage;
 import io.github.skyglass.ddc.testsupport.SharedTestDatabase;
@@ -53,14 +54,6 @@ class PostgresqlOpenidLoginProbeIT {
     private static final int SESSION_TOKEN_SECONDS = 60;
     /** The session case waits this long after its login, past its token's expiry, before its statements. */
     private static final int SESSION_WAIT_SECONDS = 70;
-    private static final String SETUP = """
-            create role bank_app login;
-            create role ben login;
-            create table granted (amount int);
-            create table withheld (amount int);
-            grant select on granted to bank_app, ben;
-            """;
-
     private final Map<String, String> results = new LinkedHashMap<>();
     /** The device-flow case whose client runs now, from its {@code STEP} line. */
     private volatile String deviceCase = "";
@@ -92,8 +85,19 @@ class PostgresqlOpenidLoginProbeIT {
         postgresql.start();
         RecordingPostgresqlProxy proxy = null;
         try {
+            final FreshDatabaseSetup setup = FreshDatabaseSetup.guide();
             assertThat(postgresql.execInContainer("psql", "-v", "ON_ERROR_STOP=1", "-U", postgresql.getUsername(),
-                    "-d", postgresql.getDatabaseName(), "-c", SETUP).getExitCode()).isZero();
+                    "-d", postgresql.getDatabaseName(), "-c", setup.script("dba", Map.of("DBA", SharedTestDatabase.DBA,
+                            "PASSWORD", postgresql.getPassword(), "DATABASE", postgresql.getDatabaseName())))
+                    .getExitCode()).isZero();
+            assertThat(postgresql.execInContainer("psql", "-v", "ON_ERROR_STOP=1", "-U", SharedTestDatabase.DBA,
+                    "-d", postgresql.getDatabaseName(), "-c", String.join("\n",
+                            setup.script("client-login-with-token", Map.of("ROLE", "bank_app")),
+                            setup.script("client-login-with-token", Map.of("ROLE", "ben")),
+                            "CREATE TABLE granted (amount int);", "CREATE TABLE withheld (amount int);",
+                            setup.script("client-reads-table", Map.of("TABLE", "granted", "ROLE", "bank_app")),
+                            setup.script("client-reads-table", Map.of("TABLE", "granted", "ROLE", "ben"))))
+                    .getExitCode()).isZero();
             proxy = RecordingPostgresqlProxy.start(postgresql.getHost(), postgresql.getMappedPort(5432),
                     authority.serverKeystore(), authority.keystorePassword(),
                     new RecordingPostgresqlProxy.Verification(authority.caCertificate(), "localhost"));

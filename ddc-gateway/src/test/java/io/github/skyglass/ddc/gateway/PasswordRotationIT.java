@@ -5,11 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -34,21 +34,23 @@ class PasswordRotationIT {
     void theNextConnectionUsesTheRotatedPasswordAndAnOpenOneKeepsWorking(@TempDir final Path folder) throws Exception {
         final var database = SharedTestDatabase.container();
         final Path passwordFile = Files.writeString(folder.resolve("password"), "Before-Rotation-1");
-        try (Connection dba = DriverManager.getConnection(database.getJdbcUrl(), database.getUsername(),
-                database.getPassword())) {
-            execute(dba, "CREATE ROLE " + role + " LOGIN PASSWORD 'Before-Rotation-1'");
+        try (Connection dba = SharedTestDatabase.asDba()) {
+            SharedTestDatabase.applySetup("gateway-user", Map.of("GATEWAY_USER", role, "PASSWORD", "Before-Rotation-1",
+                    "CONFIGURATION_SCHEMA", role));
             try (HikariDataSource pool = new ConfigurationDatabaseConfiguration().dataSource(database.getJdbcUrl(), role,
                     "file:" + passwordFile, new VaultSecretStore(Optional.empty(), false, new SimpleMeterRegistry()))) {
                 pool.setMaximumPoolSize(2);
                 try (Connection opened = pool.getConnection()) {
                     Files.writeString(passwordFile, "After-Rotation-2");
-                    execute(dba, "ALTER ROLE " + role + " PASSWORD 'After-Rotation-2'");
+                    SharedTestDatabase.applySetup("rotate-password", Map.of("ROLE", role, "PASSWORD",
+                            "After-Rotation-2"));
                     try (Connection next = pool.getConnection()) {
                         assertThat(currentUser(next)).as("the next connection logs in").isEqualTo(role);
                         assertThat(currentUser(opened)).as("the open connection keeps working").isEqualTo(role);
                     }
                 }
             } finally {
+                SharedTestDatabase.dropSchemas(role);
                 execute(dba, "DROP ROLE IF EXISTS " + role);
             }
         }

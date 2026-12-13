@@ -3,14 +3,17 @@ package io.github.skyglass.ddc.gateway.access;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.util.Map;
 
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.testcontainers.images.builder.Transferable;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
+import io.github.skyglass.ddc.testsupport.FreshDatabaseSetup;
 import io.github.skyglass.ddc.testsupport.KeycloakFixture;
 import io.github.skyglass.ddc.testsupport.PostgresqlOpenidImage;
+import io.github.skyglass.ddc.testsupport.SharedTestDatabase;
 import io.github.skyglass.ddc.testsupport.TestCertificateAuthority;
 import io.github.skyglass.ddc.testsupport.TestNetwork;
 
@@ -91,26 +94,40 @@ public final class OpenidReferenceDatabase {
                             "ssl_key_file=/var/lib/postgresql/server.key", "-c", "hba_file=/certs/pg_hba.conf", "-c",
                             "ident_file=/certs/pg_ident.conf", "-c", "oauth_validator_libraries=pg_oidc_validator");
             database.start();
-            final var setup = database.execInContainer("psql", "-v", "ON_ERROR_STOP=1", "-U", database.getUsername(),
-                    "-d", database.getDatabaseName(), "-c", """
-                            create role bank_app login;
-                            create role payments_feed login;
-                            create role ben login password '%s';
-                            create table granted (amount int);
-                            create table withheld (amount int);
-                            grant select on granted to bank_app, payments_feed, ben;
-                            create schema bank_app authorization bank_app;
-                            create schema ben authorization ben;
-                            """.formatted(BEN_PASSWORD));
-            if (setup.getExitCode() != 0) {
-                throw new IllegalStateException("The DBA's setup failed: " + setup.getStderr());
-            }
+            psql(database, database.getUsername(), setup("dba", Map.of("DBA", SharedTestDatabase.DBA, "PASSWORD",
+                    database.getPassword(), "DATABASE", database.getDatabaseName())));
+            psql(database, SharedTestDatabase.DBA, String.join("\n",
+                    setup("client-login-with-token", Map.of("ROLE", "bank_app")),
+                    setup("client-login-with-token", Map.of("ROLE", "payments_feed")),
+                    setup("client-login-with-password", Map.of("ROLE", "ben", "PASSWORD", BEN_PASSWORD)),
+                    "CREATE TABLE granted (amount int);",
+                    "CREATE TABLE withheld (amount int);",
+                    setup("client-reads-table", Map.of("TABLE", "granted", "ROLE", "bank_app")),
+                    setup("client-reads-table", Map.of("TABLE", "granted", "ROLE", "payments_feed")),
+                    setup("client-reads-table", Map.of("TABLE", "granted", "ROLE", "ben")),
+                    setup("client-owned-schema", Map.of("SCHEMA", "bank_app", "ROLE", "bank_app")),
+                    setup("client-owned-schema", Map.of("SCHEMA", "ben", "ROLE", "ben"))));
             return database;
         } catch (final IOException exception) {
             throw new UncheckedIOException(exception);
         } catch (final InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(exception);
+        }
+    }
+
+    /** The user guide's database setup, as the DBA runs it (ADR-59); the two tables are the test's own. */
+    // [itest -> dsn~dba-provides-identities~1]
+    private static String setup(final String part, final Map<String, String> values) {
+        return FreshDatabaseSetup.guide().script(part, values);
+    }
+
+    private static void psql(final PostgreSQLContainer database, final String user, final String sql)
+            throws IOException, InterruptedException {
+        final var run = database.execInContainer("psql", "-v", "ON_ERROR_STOP=1", "-U", user, "-d",
+                database.getDatabaseName(), "-c", sql);
+        if (run.getExitCode() != 0) {
+            throw new IllegalStateException("The DBA's setup failed: " + run.getStderr());
         }
     }
 
