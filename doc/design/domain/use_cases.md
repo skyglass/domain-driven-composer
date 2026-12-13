@@ -54,6 +54,7 @@ Every use case of every bounded context, with the global process that runs it. E
 | [Operations](operations/use_cases.md) | `configuration-event-recorder` | Administrator, Service instance | `bp~build-and-run-an-event-sourced-application~1` |
 | [Operations](operations/use_cases.md) | `administrator-action-recorder` | Administrator | `bp~build-and-run-an-event-sourced-application~1` |
 | [Operations](operations/use_cases.md) | `health-reporter` | Administrator, Service instance | `bp~build-and-run-an-event-sourced-application~1` |
+| [Operations](operations/use_cases.md) | `instance-leader-elector` | Service instance, Administrator | `bp~build-and-run-an-event-sourced-application~1` |
 | [Operations](operations/use_cases.md) | `error-answerer` | Administrator, Developer | `bp~build-and-run-an-event-sourced-application~1` |
 | [Replication](replication/use_cases.md) | `subscriber-applier` | Service instance | `bp~build-and-run-an-event-sourced-application~1` |
 | [Replication](replication/use_cases.md) | `transaction-checksum-verifier` | Service instance, Administrator | `bp~build-and-run-an-event-sourced-application~1` |

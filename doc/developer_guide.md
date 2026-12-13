@@ -250,6 +250,18 @@ export SEAWEEDFS_ACCESS_KEY_ID=... SEAWEEDFS_SECRET_ACCESS_KEY=...
 docker compose -f config/seaweedfs/compose.yml up -d
 ```
 
+`config/gateway/compose.yml` runs three gateway instances as one instance group (ADR-196) with their configuration
+database. The peers talk mutual TLS with the installation's certificate, which `scripts/instance-group-certificates.sh`
+creates in `config/gateway/certificates` (ignored by git); readiness shows the leader on ports 8081, 8082, and 8083:
+
+```shell
+export DDC_CONFIGURATION_DATABASE_PASSWORD=... INSTANCE_GROUP_KEYSTORE_PASSWORD=...
+./mvnw -pl ddc-gateway -am package -DskipTests
+scripts/instance-group-certificates.sh
+docker compose -f config/gateway/compose.yml up -d
+curl -s localhost:8081/actuator/health/readiness
+```
+
 ## Architecture rules
 
 | Test | Rule |

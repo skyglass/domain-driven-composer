@@ -10,6 +10,7 @@ The use cases of the operations bounded context ([model](model.md)), with their 
 | [Operations](model.md) (`operations`) | `administration` | `configuration-event-recorder` | Administrator, Service instance |
 | [Operations](model.md) (`operations`) | `administration` | `administrator-action-recorder` | Administrator |
 | [Operations](model.md) (`operations`) | `monitoring` | `health-reporter` | Administrator, Service instance |
+| [Operations](model.md) (`operations`) | `operations` | `instance-leader-elector` | Service instance, Administrator |
 | [Operations](model.md) (`operations`) | `administration` | `error-answerer` | Administrator, Developer |
 
 ## Use Case Items
@@ -102,5 +103,18 @@ Covers:
 - `bp~build-and-run-an-event-sourced-application~1`
 - `act~administrator~1`
 - `act~developer~1`
+
+Needs: scn
+
+### instance-leader-elector
+
+`uc~operations.instance-leader-elector~1`
+
+Status: proposed
+
+Covers:
+- `bp~build-and-run-an-event-sourced-application~1`
+- `act~service-instance~1`
+- `act~administrator~1`
 
 Needs: scn

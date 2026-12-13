@@ -41,7 +41,7 @@ import io.github.skyglass.ddc.testsupport.SeaweedFsFixture;
  * durable settings ({@code fsync} and {@code synchronous_commit} on), unlike the build's shared database.</li>
  * </ul>
  *
- * It runs only on demand, under {@code scripts/machine-lock.sh benchmark}; the results go to
+ * It runs only on demand; the results go to
  * {@code target/object-storage-benchmark/results.md}.
  */
 @Tag("Benchmark")

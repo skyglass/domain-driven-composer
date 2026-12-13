@@ -34,10 +34,18 @@
             <artifactId>docker-java-api</artifactId>
         </dependency>
         <dependency>
-            <!-- The log of Testcontainers in this module's own integration tests. -->
+            <!-- CapturedLog records a library's log for a test to assert, and the log of Testcontainers in this
+                 module's own integration tests. -->
             <groupId>ch.qos.logback</groupId>
             <artifactId>logback-classic</artifactId>
-            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>ch.qos.logback</groupId>
+            <artifactId>logback-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
         </dependency>
         <dependency>
             <groupId>org.postgresql</groupId>

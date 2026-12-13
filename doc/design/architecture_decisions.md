@@ -2469,10 +2469,17 @@ Considered and rejected: a PostgreSQL advisory lock or a lease row in the config
 coordination to one database and do not order a log; an external coordinator (ZooKeeper, etcd, Kubernetes leader
 election), another system to operate; Raft entries that carry the data, which make every write pass through every peer.
 
-Status: proposed
+* **Peers trust only the installation (`thrt~a-foreign-process-joins-the-instance-group~1`):** the peers talk gRPC
+  with mutual TLS, each presenting the installation's certificate and trusting only it; the peers are listed in the
+  configuration, and their port is reachable only from the installation's instances.
+
+Status: draft
 
 Covers:
 - `constr~horizontal-scalability~1`
+- `thrt~a-foreign-process-joins-the-instance-group~1`
+
+Needs: impl, utest, itest
 
 #### ADR-197: Partitions are grouped into Raft partition groups whose leaders are spread over the instances
 `dsn~raft-partition-groups~1`

@@ -57,6 +57,7 @@ public final class TestCertificateAuthority {
     public static final List<String> SERVER_NAMES = List.of("localhost", "host.testcontainers.internal",
             SharedTestDatabase.NETWORK_ALIAS, KeycloakFixture.NETWORK_ALIAS, "ddc-gateway");
     private static final String NAMES_FILE = "server-names";
+    private static final String TEMPORARY_DIRECTORY = "java.io.tmpdir";
 
     private static final Duration VALIDITY = Duration.ofDays(730);
     private static final Duration RENEW_BEFORE = Duration.ofDays(30);
@@ -92,10 +93,24 @@ public final class TestCertificateAuthority {
         return Holder.GATEWAYS;
     }
 
+    /**
+     * Returns a third authority of the machine, for the gateway's instances among themselves: its certificate serves
+     * both ends of a connection, so the peers of the instance group authenticate each other with mutual TLS (ADR-196).
+     *
+     * @return the instances' authority
+     */
+    public static TestCertificateAuthority instances() {
+        return Holder.INSTANCES;
+    }
+
     static TestCertificateAuthority in(final Path directory) {
+        return in(directory, false);
+    }
+
+    private static TestCertificateAuthority in(final Path directory, final boolean bothEnds) {
         BuildLock.whileHolding(directory.resolveSibling(directory.getFileName() + ".lock"), () -> {
             if (!current(directory)) {
-                create(directory);
+                create(directory, bothEnds);
             }
         });
         return new TestCertificateAuthority(directory);
@@ -168,13 +183,14 @@ public final class TestCertificateAuthority {
         }
     }
 
-    private static void create(final Path directory) {
+    private static void create(final Path directory, final boolean bothEnds) {
         try {
             Files.createDirectories(directory);
             final KeyPair authorityKeys = keyPair();
             final X509Certificate authority = authorityCertificate(authorityKeys, "CN=DDC Test CA");
             final KeyPair serverKeys = keyPair();
-            final X509Certificate server = serverCertificate(serverKeys, authority, authorityKeys.getPrivate());
+            final X509Certificate server = serverCertificate(serverKeys, authority, authorityKeys.getPrivate(),
+                    bothEnds);
             write(directory, "ca.pem", pem(authority));
             write(directory, "server.pem", pem(server));
             write(directory, "server.key", pem(serverKeys.getPrivate()));
@@ -230,7 +246,7 @@ public final class TestCertificateAuthority {
     }
 
     private static X509Certificate serverCertificate(final KeyPair keys, final X509Certificate authority,
-            final PrivateKey authorityKey) throws GeneralSecurityException, OperatorCreationException, IOException {
+            final PrivateKey authorityKey, final boolean bothEnds) throws GeneralSecurityException, OperatorCreationException, IOException {
         final Instant now = Instant.now();
         final X509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(
                 X500Name.getInstance(authority.getSubjectX500Principal().getEncoded()), serial(),
@@ -246,7 +262,9 @@ public final class TestCertificateAuthority {
         builder.addExtension(Extension.basicConstraints, true, new BasicConstraints(false));
         builder.addExtension(Extension.keyUsage, true,
                 new KeyUsage(KeyUsage.digitalSignature | KeyUsage.keyEncipherment));
-        builder.addExtension(Extension.extendedKeyUsage, false, new ExtendedKeyUsage(KeyPurposeId.id_kp_serverAuth));
+        builder.addExtension(Extension.extendedKeyUsage, false, bothEnds
+                ? new ExtendedKeyUsage(new KeyPurposeId[] { KeyPurposeId.id_kp_serverAuth, KeyPurposeId.id_kp_clientAuth })
+                : new ExtendedKeyUsage(KeyPurposeId.id_kp_serverAuth));
         builder.addExtension(Extension.authorityKeyIdentifier, false,
                 extensions.createAuthorityKeyIdentifier(authority));
         return sign(builder, authorityKey);
@@ -289,8 +307,10 @@ public final class TestCertificateAuthority {
 
     private static final class Holder {
         private static final TestCertificateAuthority SHARED = in(
-                Path.of(System.getProperty("java.io.tmpdir"), "ddc-test-ca"));
+                Path.of(System.getProperty(TEMPORARY_DIRECTORY), "ddc-test-ca"));
         private static final TestCertificateAuthority GATEWAYS = in(
-                Path.of(System.getProperty("java.io.tmpdir"), "ddc-test-gateway-ca"));
+                Path.of(System.getProperty(TEMPORARY_DIRECTORY), "ddc-test-gateway-ca"));
+        private static final TestCertificateAuthority INSTANCES = in(
+                Path.of(System.getProperty(TEMPORARY_DIRECTORY), "ddc-test-instances-ca"), true);
     }
 }

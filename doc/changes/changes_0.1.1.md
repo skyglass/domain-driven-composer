@@ -22,6 +22,9 @@
 * A client talks to the gateway in its own database-neutral protocol on WebSocket (`/ws/v1`), logging in with its own
   Keycloak token or database password, and runs SQL, batches, transactions, and large results in chunks as its own
   role; the protocol is documented message by message, and a fast client is slowed down instead of cut off.
+* The gateway's instances form one instance group: three instances elect one leader over mutual TLS, elect another
+  within three election timeouts when it stops, and show the leader, term, and peers in readiness and metrics; a
+  single instance runs alone in development.
 
 ## Documentation
 
@@ -45,6 +48,7 @@
 * GH-45: Use DBeaver and CloudBeaver with ddc-jdbc
 * GH-47: Bring Large Results and Batches Through the Gateway Close to the Direct Baseline
 * GH-49: Keep Objects in S3-Compatible Storage Behind One Port
+* GH-51: Run One Raft Group over the Gateway's Instances
 
 ## Refactorings
 
@@ -221,6 +225,8 @@
 
 #### Compile Dependency Updates
 
+* Added `ch.qos.logback:logback-classic:1.5.38`
+* Added `ch.qos.logback:logback-core:1.5.38`
 * Added `com.github.docker-java:docker-java-api:3.7.1`
 * Added `io.github.skyglass.ddc:ddc-database-spi:0.1.1`
 * Added `io.github.skyglass.ddc:ddc-identity-spi:0.1.1`
@@ -228,6 +234,7 @@
 * Added `org.bouncycastle:bcpkix-jdk18on:1.85`
 * Added `org.bouncycastle:bcprov-jdk18on:1.85`
 * Added `org.junit.jupiter:junit-jupiter-api:6.0.3`
+* Added `org.slf4j:slf4j-api:2.0.20`
 * Added `org.springframework.vault:spring-vault-core:4.1.2`
 * Added `org.testcontainers:testcontainers-vault:2.0.5`
 * Added `software.amazon.awssdk:auth:2.60.4`
@@ -245,7 +252,6 @@
 
 #### Test Dependency Updates
 
-* Added `ch.qos.logback:logback-classic:1.5.38`
 * Removed `org.assertj:assertj-core:3.27.7`
 * Removed `org.junit.jupiter:junit-jupiter:6.0.3`
 
@@ -263,6 +269,13 @@
 * Added `io.swagger.core.v3:swagger-core-jakarta:2.2.55`
 * Added `io.swagger.core.v3:swagger-models-jakarta:2.2.55`
 * Added `org.antlr:antlr4-runtime:4.13.2`
+* Added `org.apache.ratis:ratis-client:3.3.1`
+* Added `org.apache.ratis:ratis-common:3.3.1`
+* Added `org.apache.ratis:ratis-grpc:3.3.1`
+* Added `org.apache.ratis:ratis-proto:3.3.1`
+* Added `org.apache.ratis:ratis-server-api:3.3.1`
+* Added `org.apache.ratis:ratis-server:3.3.1`
+* Added `org.apache.ratis:ratis-thirdparty-misc:1.1.1`
 * Added `org.eclipse.jetty.websocket:jetty-websocket-jetty-api:12.1.14`
 * Added `org.eclipse.jetty.websocket:jetty-websocket-jetty-server:12.1.14`
 * Added `org.eclipse.jetty:jetty-http:12.1.14`
@@ -276,6 +289,7 @@
 * Added `com.github.therapi:therapi-runtime-javadoc:0.15.0`
 * Updated `io.github.skyglass.ddc:ddc-database-postgresql:0.1.0` to `0.1.1`
 * Updated `io.github.skyglass.ddc:ddc-identity-keycloak:0.1.0` to `0.1.1`
+* Added `org.apache.ratis:ratis-metrics-default:3.3.1`
 * Added `org.springdoc:springdoc-openapi-starter-webmvc-ui:3.1.1`
 
 #### Test Dependency Updates

@@ -482,3 +482,56 @@ Give the gateway a bucket of its own, with credentials of its own and a bucket p
 (`thrt~others-than-the-gateway-use-its-bucket~1`). The gateway never overwrites an object: a write that finds its key
 taken loses to the first writer. A refusal names its cause and what to do: `E-OBJ-5` with refused credentials (check
 the key and the bucket policy), a missing bucket (create it), or an unreachable store (check the endpoint).
+
+## The instance group
+
+The instances of an installation elect one leader among themselves and agree on one order of their entries, in one
+Raft group embedded in each instance (ADR-196). Nothing proposes entries yet; the transaction log will be the first.
+The group is on when `ddc.gateway.instance-group.instance-id` is set. One instance without peers runs alone, as in
+development:
+
+```properties
+ddc.gateway.instance-group.instance-id=gw-1
+ddc.gateway.instance-group.directory=/var/lib/ddc-gateway/instance-group
+```
+
+An installation of three instances lists every peer on each instance, the same list everywhere, and gives each its own
+`instance-id`. The peers talk gRPC with mutual TLS: each presents the installation's certificate, and trusts only the
+installation's CA, so a process without that certificate can neither join nor read an entry
+(`thrt~a-foreign-process-joins-the-instance-group~1`). The certificate needs both server and client authentication
+among its extended key usages, and its names must cover every peer's host:
+
+```properties
+ddc.gateway.instance-group.instance-id=gw-1
+ddc.gateway.instance-group.peers=gw-1@gw-1.internal:9871,gw-2@gw-2.internal:9871,gw-3@gw-3.internal:9871
+ddc.gateway.instance-group.host=0.0.0.0
+ddc.gateway.instance-group.port=9871
+ddc.gateway.instance-group.directory=/var/lib/ddc-gateway/instance-group
+ddc.gateway.instance-group.keystore=vault:secret/ddc-gateway/instance-group#keystore
+ddc.gateway.instance-group.keystore-password=vault:secret/ddc-gateway/instance-group#keystore-password
+ddc.gateway.instance-group.trusted-certificates=vault:secret/ddc-gateway/instance-group#ca
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `ddc.gateway.instance-group.instance-id` | none: no group | this instance's peer |
+| `ddc.gateway.instance-group.peers` | none: alone | every peer of the installation, this one included, as `<id>@<host>:<port>`, comma-separated |
+| `ddc.gateway.instance-group.host` | `127.0.0.1` | where this peer listens |
+| `ddc.gateway.instance-group.port` | `0`: any free port | its port; open it only between the instances |
+| `ddc.gateway.instance-group.directory` | required | where the peer keeps the group's log and snapshots; on a volume of its own |
+| `ddc.gateway.instance-group.election-timeout` | `1s` | how long a follower waits for its leader before it asks for votes, at most twice as long |
+| `ddc.gateway.instance-group.request-timeout` | `5s` | how long a proposal waits for its acknowledgement |
+| `ddc.gateway.instance-group.snapshot-entries` | `10000` | after how many entries a peer takes a snapshot |
+| `ddc.gateway.instance-group.keystore` | required with peers | a secret reference to the installation's PKCS12 key store, base64-encoded |
+| `ddc.gateway.instance-group.keystore-password` | required with peers | a secret reference to its password |
+| `ddc.gateway.instance-group.trusted-certificates` | required with peers | a secret reference to the PEM certificate of the installation's CA |
+
+Readiness shows the group as `instanceGroup`: the leader, the term, the peers, and this peer's role. An instance that
+knows no leader is out of service, because nothing it proposes can be acknowledged; start enough instances that a
+majority of the peers runs. The gauges `ddc.gateway.instance-group.term`, `.leader`, `.peers`, and `.ready` show the
+same. A peer whose storage is lost rejoins the running group as a listener and votes again only once it caught up.
+Start the JVM with `--sun-misc-unsafe-memory-access=allow`: the group's gRPC transport uses `sun.misc.Unsafe`. A
+refusal names its cause and what to do: `E-GW-59` for an entry above 64 KiB (keep the data in object storage),
+`E-GW-60` when no majority acknowledged an entry, `E-GW-61` for invalid settings, `E-GW-64` for a key store
+without its password or trusted certificates, `E-GW-62` for unreadable TLS material, and `E-GW-63` when the peer
+cannot start.
