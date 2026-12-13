@@ -81,7 +81,7 @@ public final class SharedTestDatabase {
     /**
      * Applies a part of the user guide's database setup as the shared container's DBA, in a DBA fixture of a test.
      *
-     * @param part   the part of the page {@link FreshDatabaseSetup#GUIDE}
+     * @param part   the part of the page {@link FreshDatabaseSetup#PAGE}
      * @param values the value of each placeholder; {@code DATABASE} is the shared container's database unless given
      * @throws SQLException if PostgreSQL refuses a statement
      */

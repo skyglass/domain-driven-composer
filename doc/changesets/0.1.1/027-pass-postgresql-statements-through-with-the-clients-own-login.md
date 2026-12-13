@@ -130,7 +130,7 @@ Overall: PASS
 
 Sources read: `AGENTS.md`, `PLAN.md`, this changeset, `doc/changesets/0.1.1/015-probe-which-protocol-postgresql-drivers-speak.md`,
 `doc/changesets/0.1.1/017-probe-postgresqls-openid-login.md`, `doc/experiments/driver-protocol.md`,
-`doc/experiments/postgresql-openid-login.md`, `doc/design/database_issues.md`, `doc/design/domain/use_cases.md`,
+`doc/experiments/postgresql-openid-login.md`, `doc/design/postgresql_database_issues.md`, `doc/design/domain/use_cases.md`,
 `doc/backlog/007-save-and-load-an-aggregate-with-a-generated-repository.md`,
 `doc/changesets/0.1.1/025-declare-each-schemas-configuration-and-route-statements-by-it.md`, the reference project's
 transparent pass-through changeset; the trace targets in `doc/design/architecture_decisions.md` and

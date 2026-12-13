@@ -52,8 +52,11 @@ class DbaProvidesIdentitiesArchitectureTest {
     @Test
     void detectsARoleAGrantAndASchemaInProductionCode(@TempDir final Path sources) throws IOException {
         Files.writeString(sources.resolve("Roles.java"), "class Roles { String sql = \"create role teller login\"; }");
-        Files.writeString(sources.resolve("Grants.java"), "class Grants { String sql = \"\"\"\n"
-                + "    GRANT SELECT, INSERT ON accounts.account TO teller\n    \"\"\"; }");
+        Files.writeString(sources.resolve("Grants.java"), """
+                class Grants { String sql = \"""
+                    GRANT SELECT, INSERT ON accounts.account TO teller
+                    \"""; }
+                """);
         Files.writeString(sources.resolve("Schemas.java"), "class Schemas { String sql = \"CREATE SCHEMA x\"; }");
         Files.writeString(sources.resolve("Mitigation.java"),
                 "class Mitigation { String text = \"Ask the DBA to grant the role what it needs.\"; }");

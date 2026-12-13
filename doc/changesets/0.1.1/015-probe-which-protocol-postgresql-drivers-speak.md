@@ -24,7 +24,7 @@ driver, psycopg (libpq), pgx, and `psql`, against PostgreSQL 18.
   (`python:3.12-slim` with psycopg 3, `golang:1.25` with pgx v5, `postgres:18` for `psql`), the PostgreSQL JDBC driver
   in the test JVM, and containers reach the proxy on the host through `SharedTestDatabase.exposeHostPorts`; PostgreSQL
   runs in a disposable container with `ssl=on`, because the shared one has no TLS and its settings never change. The results, with each driver's version and the date of the run, go to
-  `doc/experiments/driver-protocol.md`, and every surprise to `doc/design/database_issues.md`.
+  `doc/experiments/driver-protocol.md`, and every surprise to `doc/design/postgresql_database_issues.md`.
 * The probe decides what `pass-postgresql-statements-through-with-the-clients-own-login` must build, in particular how
   channel binding works when TLS ends at the gateway.
 

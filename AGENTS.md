@@ -160,7 +160,7 @@ Domain-Driven Composer turns an annotated Java domain model into event-sourced p
   `source scripts/testcontainers-env.sh`, and clean up afterwards with `manage-test-docker`.
 * Before a partial commit, check `git diff --cached`: `git rm` stages its deletions at once.
 * When a database, its driver, or its image behaves differently from its documentation or from what a design assumed,
-  record it in `doc/design/database_issues.md` (`document-database-issue`).
+  record it in `doc/design/postgresql_database_issues.md` (`document-database-issue`).
 
 ## Backlog and changesets
 

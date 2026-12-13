@@ -22,7 +22,7 @@ class FreshDatabaseSetupTest {
     // [utest -> dsn~dba-provides-identities~1]
     @Test
     void everyPartOfTheUserGuideFillsAllItsPlaceholders() throws IOException {
-        final String page = Files.readString(RepositoryFiles.resolve(FreshDatabaseSetup.GUIDE));
+        final String page = Files.readString(RepositoryFiles.resolve(FreshDatabaseSetup.PAGE));
         final Map<String, String> values = new HashMap<>();
         final Matcher placeholder = PLACEHOLDER.matcher(page);
         while (placeholder.find()) {

@@ -56,7 +56,7 @@ goal is never assumed to be reachable, it is argued, measured, or reported as at
    that covers the quality goal (`AGENTS.md`, "Traceable decisions"); a missing measurement becomes a task or a backlog
    issue (`create-backlog-issue`, only after confirmation). A goal that stays `at risk` gets a row in
    `doc/design/risks_and_technical_debt.md` with its owner issue. An assumption a database or storage contradicts goes
-   to `doc/design/database_issues.md` (`document-database-issue`).
+   to `doc/design/postgresql_database_issues.md` (`document-database-issue`).
 5. **Record the result** in the changeset as `## Quality Goal Review`: one row per goal, and wait for the maintainer's
    confirmation before changing the backlog, an ADR, or a target.
 

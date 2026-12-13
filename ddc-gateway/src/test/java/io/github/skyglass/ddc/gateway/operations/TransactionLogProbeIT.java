@@ -215,7 +215,7 @@ class TransactionLogProbeIT {
         final Map<String, Integer> counts = new LinkedHashMap<>();
         entries.forEach(entry -> counts.merge(entry.log(), 1, Integer::sum));
         final byte[] metadata = Metadata.encode(key, counts);
-        assertThat(metadata.length).isLessThan(GroupEntry.MAX_METADATA_BYTES);
+        assertThat(metadata).hasSizeLessThan(GroupEntry.MAX_METADATA_BYTES);
         return peers.propose(instance, KIND, key, metadata).thenApply(committed -> batch.length);
     }
 
@@ -252,7 +252,7 @@ class TransactionLogProbeIT {
             final List<CreateOutcome> outcomes) {
         try {
             start.await();
-        } catch (final InterruptedException exception) {
+        } catch (final InterruptedException _) {
             Thread.currentThread().interrupt();
             return;
         }

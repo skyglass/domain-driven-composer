@@ -20,7 +20,7 @@ locally and in tests (ADR-155).
   the batch's metadata committed in the Raft group of `run-one-raft-group-over-the-gateways-instances` (ADR-196) on one
   and on three peers; mixed batches of several logs under `intake/` and their compaction into `logs/` (ADR-156's
   layout); two compactors racing for one position.
-* Results to `doc/experiments/transaction-logs.md` and `doc/design/database_issues.md`. A failed result stops the work
+* Results to `doc/experiments/transaction-logs.md` and `doc/design/postgresql_database_issues.md`. A failed result stops the work
   for the maintainer's decision.
 
 ## Dependencies

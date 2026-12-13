@@ -22,17 +22,17 @@ import java.util.regex.Pattern;
  */
 public final class FreshDatabaseSetup {
     /** The user guide page, relative to the repository's root. */
-    public static final String GUIDE = "doc/user-guide/set-up-the-database.md";
+    public static final String PAGE = "doc/user-guide/set-up-the-database.md";
     private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([A-Z_]+)}");
-    private final String page;
+    private final String text;
 
-    private FreshDatabaseSetup(final String page) {
-        this.page = page;
+    private FreshDatabaseSetup(final String text) {
+        this.text = text;
     }
 
     /** @return the setup of the user guide's page */
     public static FreshDatabaseSetup guide() {
-        return of(RepositoryFiles.resolve(GUIDE));
+        return of(RepositoryFiles.resolve(PAGE));
     }
 
     /**
@@ -55,16 +55,16 @@ public final class FreshDatabaseSetup {
      */
     public List<String> statements(final String part, final Map<String, String> values) {
         final String marker = "<!-- fresh-database-setup:" + part + " -->";
-        final int start = this.page.indexOf(marker);
+        final int start = this.text.indexOf(marker);
         if (start < 0) {
             throw new IllegalArgumentException("The user guide has no setup part '" + part + "'.");
         }
-        final int open = this.page.indexOf("```sql\n", start);
-        final int close = open < 0 ? -1 : this.page.indexOf("\n```", open + 1);
+        final int open = this.text.indexOf("```sql\n", start);
+        final int close = open < 0 ? -1 : this.text.indexOf("\n```", open + 1);
         if (open < 0 || close < 0 || open != start + marker.length() + 1) {
             throw new IllegalArgumentException("The setup part '" + part + "' has no sql block right after its marker.");
         }
-        final String block = fill(this.page.substring(open + "```sql\n".length(), close), values, part);
+        final String block = fill(this.text.substring(open + "```sql\n".length(), close), values, part);
         return Arrays.stream(block.split(";\\s*(\\n|$)")).filter(statement -> !statement.isBlank()).map(String::strip)
                 .toList();
     }

@@ -67,8 +67,7 @@ final class SqlLiterals {
         try {
             final Matcher literal = LITERAL.matcher(Files.readString(file));
             while (literal.find()) {
-                final String text = literal.group(1) != null ? literal.group(1) : literal.group(2);
-                if (pattern.matcher(text).find()) {
+                if (pattern.matcher(literal.group(literal.group(1) != null ? 1 : 2)).find()) {
                     return true;
                 }
             }

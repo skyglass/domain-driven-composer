@@ -851,7 +851,7 @@ Needs: impl, utest, itest
 #### ADR-79: The PostgreSQL plugin targets PostgreSQL 18 and is pinned by study tests
 `dsn~postgresql-18-target~1`
 
-The plugin's integration tests run on the PostgreSQL 18 image of `SharedTestDatabase`; a behavior the plugin depends on is pinned by a `*StudyIT` and recorded in `doc/design/database_issues.md` (`document-database-issue`).
+The plugin's integration tests run on the PostgreSQL 18 image of `SharedTestDatabase`; a behavior the plugin depends on is pinned by a `*StudyIT` and recorded in `doc/design/postgresql_database_issues.md` (`document-database-issue`).
 
 Status: proposed
 

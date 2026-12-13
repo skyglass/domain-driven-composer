@@ -34,7 +34,7 @@ cannot do it as documented, the work stops and the maintainer decides.
   Otherwise the product writes a small one. It ships with the PostgreSQL provider's distribution (ADR-151).
 * The image: `postgres:18` with the validator built in a test image of its own, built once and tagged by the hash of its
   Dockerfile, so later runs and test JVMs reuse it.
-* Results to `doc/experiments/postgresql-openid-login.md` and `doc/design/database_issues.md`.
+* Results to `doc/experiments/postgresql-openid-login.md` and `doc/design/postgresql_database_issues.md`.
 * **The validator (maintainer, 2026-12-08):** Percona's `pg_oidc_validator` (Apache-2.0): it verifies the signature by
   `kid` from the issuer's JWKS, the issuer, the expiry, and the scope, but not the audience, so the realm `ddc` gets a
   database-only scope (`ddc-database`) that only clients allowed to log in to the database receive; a token without it
@@ -94,7 +94,7 @@ cannot do it as documented, the work stops and the maintainer decides.
 
 Overall: PASS
 
-Sources read: `AGENTS.md`, `PLAN.md`, this changeset, `doc/experiments/driver-protocol.md`, `doc/design/database_issues.md`,
+Sources read: `AGENTS.md`, `PLAN.md`, this changeset, `doc/experiments/driver-protocol.md`, `doc/design/postgresql_database_issues.md`,
 `doc/design/constraints.md` (`constr~managed-postgresql-supported~1`), `doc/design/architecture_decisions.md`
 (ADR-58, ADR-61, ADR-145, ADR-151, ADR-161), `doc/changesets/0.1.1/031-log-in-with-an-openid-token-through-the-postgresql-protocol.md`,
 `doc/changesets/0.1.1/015-probe-which-protocol-postgresql-drivers-speak.md`.
