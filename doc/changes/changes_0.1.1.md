@@ -1,4 +1,6 @@
-# Domain-Driven Composer 0.1.1, released ????-??-??
+# Domain-Driven Composer 0.1.1, released 2026-12-13
+
+Code name: Your Own Login Through the Gateway
 
 ## Summary
 
@@ -19,14 +21,24 @@
 * A database plugin is a jar on the gateway's class path: the gateway finds every installed provider at start, shows
   them in readiness, and refuses to start with a clear error when one is missing, fails, or is installed twice; the
   user guide shows how to write one and check it with the compatibility kit.
+* A PostgreSQL client works through the gateway as with PostgreSQL: the gateway serves the wire protocol, opens each
+  session with the client's own login, password or OpenID token, and passes every statement through unchanged;
+  PostgreSQL authenticates the login and its role's grants decide, while Keycloak only issues tokens. In production the
+  protocol runs through Traefik with TLS passed through, a bounded number of sessions, and a readiness drain.
 * A client talks to the gateway in its own database-neutral protocol on WebSocket (`/ws/v1`), logging in with its own
   Keycloak token or database password, and runs SQL, batches, transactions, and large results in chunks as its own
   role; the protocol is documented message by message, and a fast client is slowed down instead of cut off.
+* Java applications and JDBC tools use `ddc-jdbc`, the gateway's own JDBC driver: it logs in with Keycloak through
+  Traefik, renews its token, reconnects after a dropped connection or to another host when one drains, and works in
+  DBeaver and CloudBeaver with a connection template.
+* What the gateway costs is measured against PostgreSQL's own driver on Rewind Bank data, and the defects found were
+  fixed: large results and batches reach 70% to 93% of the direct baseline on most paths; three paths stay below 70%
+  with their measured cause, handed to OS-2 (`doc/experiments/ddc-jdbc-benchmark.md`).
+* Files are kept in S3-compatible object storage behind one port, on SeaweedFS locally and S3 on AWS, with conditional
+  creates so that two writers never overwrite each other.
 * The gateway's instances form one instance group: three instances elect one leader over mutual TLS, elect another
   within three election timeouts when it stops, and show the leader, term, and peers in readiness and metrics; a
   single instance runs alone in development.
-
-## Documentation
 
 ## Features
 
