@@ -217,3 +217,7 @@ pull request is only handed over with a green build.
     Clean up afterwards with the `manage-test-docker` skill.
 10. **Report** the final status of every check, every fix that was pushed,
    and the warnings that remain with their reason.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

@@ -36,3 +36,7 @@ views); this skill keeps a diagram and its sources in agreement.
    no pinned Mermaid renderer; inspect changed Mermaid in the Markdown viewer and report that as a validation gap.
 
 Report the synchronized diagrams and any view deliberately left out.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

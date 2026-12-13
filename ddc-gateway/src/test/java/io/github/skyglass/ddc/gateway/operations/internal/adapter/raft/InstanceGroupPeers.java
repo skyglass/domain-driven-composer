@@ -170,6 +170,16 @@ public final class InstanceGroupPeers implements AutoCloseable {
         }
     }
 
+    /**
+     * @param id a running peer started {@link #with(Supplier)} {@link LeaderJobHeartbeats}
+     * @return its leadership, as its leader-only jobs follow it
+     */
+    public InstanceGroupLeaderElection leaderElection(final String id) {
+        return new InstanceGroupLeaderElection(running(id).group(), (LeaderJobHeartbeats) running(id).other(),
+                REQUEST_TIMEOUT);
+    }
+
+
     /** @param id the peer to stop */
     public void stop(final String id) {
         final Running peer;

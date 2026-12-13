@@ -613,3 +613,7 @@ one commit.
 
 The root package keeps the shared database infrastructure (`ConfigurationDatabaseSettings`,
 the plugin's `SqlDialect` and connection support, ...), which adapters use and the domain and application must not.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

@@ -10,6 +10,9 @@ The ubiquitous language of the operations bounded context (naming: ADR-23). Acto
 | Instance group | The Raft group of all the installation's gateway instances (ADR-196): it elects one leader and orders its entries. |
 | Peer | One instance's member of the instance group, with its own storage of the group's log and snapshots. |
 | Leader | The one peer that orders the entries in a term; the others forward their proposals to it. |
+| Leader-only job | A job that runs once in the whole installation: only on the leader, started and stopped by its leadership; its last success is a committed heartbeat (ADR-196). |
+| Leader job failure | A failed run of a leader-only job, local (three in a row transfer the leadership) or of a dependency (only alerts). |
+| Leader term fence | The newest term a leader-only job wrote with, kept in the configuration database; a write with an earlier term is refused in its own transaction (ADR-201). |
 | Term | The number of an election; a later term ends the leadership of every earlier one (ADR-201). |
 | Group entry | A proposal of at most 64 KiB of metadata, acknowledged once a majority of the peers stored it; the data it refers to stays in object storage. |
 | Entry applier | A registered state machine that applies the committed entries of its kind in order, once, and restores itself from its snapshot. |

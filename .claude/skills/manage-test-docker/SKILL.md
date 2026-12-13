@@ -87,3 +87,7 @@ integration tests one after another for debugging.
    rules above before rerunning.
 4. **Reused container broken:** look at `docker logs --tail 50 <name>`, then remove that one container and let the
    next run create a new one.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

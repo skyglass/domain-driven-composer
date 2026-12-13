@@ -38,3 +38,7 @@ Implement the acceptance contract after `reconcile-acceptance-tests` completes. 
 ## Clarification
 
 Pause implementation and ask Socratic questions when scenario behavior, fixture meaning, public method signatures, response fields, or error results need a product decision. Resume with the approved decision.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

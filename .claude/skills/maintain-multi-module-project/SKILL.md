@@ -119,3 +119,7 @@ Run when the user asks, when Grype reports a vulnerable dependency, before a rel
 4. Report each finding with the rule it violates and the proposed fix
    (extract, move, or invert the dependency). Fix only what the user
    approves; larger changes become backlog issues (`create-backlog-issue`).
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

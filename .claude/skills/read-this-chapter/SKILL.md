@@ -61,3 +61,7 @@ this workflow's analysis step. Ask the user to confirm the identified items
 before applying any suggestion. After confirmation, follow
 `review-reference-material`'s Apply section and the backlog numbering and
 dependency-closure rules in `manage-issues`.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

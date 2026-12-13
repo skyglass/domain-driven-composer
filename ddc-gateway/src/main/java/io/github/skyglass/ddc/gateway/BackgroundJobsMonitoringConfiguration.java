@@ -135,14 +135,15 @@ public class BackgroundJobsMonitoringConfiguration {
          * @param kind {@code LEADER} or {@code INSTANCE}
          * @param interval how often it runs, as an ISO-8601 duration
          * @param overdueLimit how long after its last success it counts as overdue
+         * @param active whether it runs on this instance now; a leader job runs only on the leader
          * @param lastStart its last start, or {@code null}
          * @param lastSuccess its last success, or {@code null}
          * @param lastFailure its last failure, or {@code null}
          * @param lastFailureType the exception type of its last failure, or {@code null}
          * @param nextDue when it runs next
-         * @param overdue whether it has not succeeded within its overdue limit
+         * @param overdue whether it is active and has not succeeded within its overdue limit
          */
-        public record Job(String name, String kind, String interval, String overdueLimit, String lastStart,
+        public record Job(String name, String kind, String interval, String overdueLimit, boolean active, String lastStart,
                 String lastSuccess, String lastFailure, String lastFailureType, String nextDue, boolean overdue) {
         }
 
@@ -152,7 +153,7 @@ public class BackgroundJobsMonitoringConfiguration {
         public List<Job> jobs() {
             return jobs.snapshot().stream()
                     .map(job -> new Job(job.name(), job.kind().name(), job.interval().toString(),
-                            job.overdueLimit().toString(), text(job.lastStart()), text(job.lastSuccess()),
+                            job.overdueLimit().toString(), job.active(), text(job.lastStart()), text(job.lastSuccess()),
                             text(job.lastFailure()), job.lastFailureType().orElse(null), job.nextDue().toString(),
                             job.overdue()))
                     .toList();

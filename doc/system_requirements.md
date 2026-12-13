@@ -131,3 +131,4 @@ and mitigations are in [Security Considerations](design/security_considerations.
 * [`req~check-the-provided-grants-at-readiness~1`](design/domain/access/requirements/check-the-provided-grants-at-readiness/requirement.md)
 * [`req~audit-administrator-actions~1`](design/domain/operations/requirements/audit-administrator-actions/requirement.md)
 * [`req~verify-every-replicated-transaction-by-its-checksum~1`](design/domain/replication/requirements/verify-every-replicated-transaction-by-its-checksum/requirement.md)
+* [`req~secure-database-connections~1`](design/domain/requirements/security/secure-database-connections/requirement.md)

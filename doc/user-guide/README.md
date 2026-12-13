@@ -381,7 +381,7 @@ Every periodic job of an instance runs on its one shared scheduler. `/actuator/j
 
 ```shell
 curl http://gateway:8080/actuator/jobs
-[{"name":"record-purge","kind":"LEADER","interval":"PT1H",...,"overdue":false},
+[{"name":"record-purge","kind":"LEADER","interval":"PT1H",...,"active":true,...,"overdue":false},
  {"name":"scheduler-heartbeat","kind":"INSTANCE","interval":"PT5S",...,"overdue":false}]
 ```
 
@@ -391,6 +391,23 @@ curl http://gateway:8080/actuator/jobs
   without taking the instance out of traffic.
 * **Metrics:** `ddc.gateway.job.runs`, `ddc.gateway.job.failures`, and `ddc.gateway.job.overdue` per job, and
   `ddc.gateway.scheduler.heartbeat.age` in seconds.
+
+A `LEADER` job runs only on the leader of the instance group (see "The instance group" below): it starts when the
+instance becomes the leader and stops at once when it loses the leadership, so stopping the leader moves its jobs to the
+instance elected next, within about one election timeout. `active` in `/actuator/jobs` shows where it runs; only an
+active job counts as overdue.
+
+* **Heartbeat:** each success is committed through the instance group, so every instance knows when a job last
+  succeeded, also after a restart or a change of leader. A job that has not succeeded within its overdue limit raises
+  `W-GW-66` and the counter `ddc.gateway.leader-job.overdue`.
+* **A stuck run** past its run timeout (by default `ddc.gateway.instance-group.request-timeout`) is cancelled and
+  started again on the same instance.
+* **Failures:** a failure of a dependency, such as the configuration database being down, only alerts (`W-GW-67`),
+  because every instance sees the same outage. A local failure (`W-GW-68`) three times in a row transfers the
+  leadership to another peer, at most once a minute; with no healthy peer it warns `W-GW-69`. The counters
+  `ddc.gateway.leader-job.dependency-failures`, `.local-failures`, and `.transfers` count them per job.
+* **Fencing:** a job's writes to the configuration database carry the leader's term and are refused once a later
+  leader wrote (`E-GW-65`), so a former leader that was only paused changes nothing.
 
 The record purge deletes, every hour, what ended longer than the retention ago: completed module event publications,
 failed publications (each named in the log first), and processed marks. Two consequences of the retention:

@@ -115,3 +115,7 @@ Then, only when there are findings, a table of at most five:
   commit only after the answer (confirm-verdicts rule).
 
 Never repeat a finding the maintainer already declined; note it as declined instead.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

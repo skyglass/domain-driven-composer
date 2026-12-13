@@ -123,3 +123,7 @@ runner bind its own glue. Grow each issue's Rewind Bank slice first (its `## Dem
 * `DomainClassCucumberTest`, `DomainClassSpecificationArchitectureTest`, `SpecificationLayoutTest`, and the unit tests.
 * The trace: `./mvnw -q -o verify -DskipUnitTests=true -DskipITs -DossindexSkip=true`.
 * Report the files, the IDs, the trace result, and which unit tests were removed or kept and why.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

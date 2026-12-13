@@ -87,3 +87,7 @@ A test tagged `pending` must not stay green by being empty: never remove its fai
 | A global process has no scenario | Add it. A domain process needs none |
 
 Never make it pass by removing a scenario that still describes real behavior.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

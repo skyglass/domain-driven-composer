@@ -1,0 +1,42 @@
+# Log Apply Glossary
+
+The ubiquitous language of the log apply bounded context ([model](model.md)). Terms of this context; the shared kernel is in the global [Glossary](../glossary.md).
+
+| Term | Meaning |
+|------|---------|
+| Apply Target | A database the log is applied to: only the apply master applies it, a subscriber stays behind the reference, and a halted target applies nothing until its transaction is skipped (`APPLY_TARGET`, [`dom~apply-target~1`](domain/apply_target.md)). |
+| Target | An PostgreSQL database registered to receive journal apply. A target is the reference database, a subscriber, or a replay target. |
+| Reference database | The designated authoritative PostgreSQL target. It applies each eligible position before subscribers, supplies reference-first gating and comparison, and may be replaced only through the recorded promotion procedure. |
+| Subscriber | A non-reference target that receives the transaction log after the reference database has applied the same position. It never becomes authoritative merely by applying entries. |
+| Log applier | The dialect port (`LogApplier`) with one method, `apply`: it runs one log transaction and moves the applied position in one target transaction. |
+| Apply outcome | The result of the log applier for one transaction: `APPLIED`, or `ALREADY_APPLIED` when the position was already reached. |
+| Apply failure reason | Why the log applier failed: `CONCURRENT_PROGRESS` (another worker moved the position), `SESSION_MISMATCH`, `MISSING_PRIVILEGE`, `MISSING_SCHEMA`, or `STATEMENT_FAILED`. |
+| Apply | Executing log transactions on a target in position order. |
+| Apply period | The configured interval at which every instance runs the apply scheduler. |
+| Apply master | The service instance that leads the global-log group and applies every target. |
+| Apply worker | The apply master's worker for one target. |
+| Apply run | One execution of the apply for one target: a range of log positions and an outcome: `APPLIED`, `FAILED`, `HALTED`, or `RECOVERED` when a run is recorded after a crash for work the target had already committed. |
+| Session settings mismatch | `SESSION_SETTINGS_MISMATCH`: a target's system-only value differs from the session parameters declaration, so the target pauses with the parameter and both values. |
+| Batch | Consecutive batchable log transactions applied in one PostgreSQL transaction, up to the maximum batch size. |
+| Applied position | The position of the last log entry applied to a target, stored in the target's `APPLY_POSITION` table in the same transaction as the work. |
+| Lag | Log head minus a target's applied position. |
+| Halted | State of a target whose next log transaction failed with a non-transient error; nothing more is applied until the transaction is skipped. |
+| Failure category | `TRANSIENT` (retried in the next period), `AUTHORIZATION` or `REJECTED` (target halted). |
+| Redacted failure reason | Failure text with SQL text, parameters, and credentials removed; PostgreSQL error codes are kept. |
+| Replay target | A target registered later with a baseline position, for example a restored backup or a disaster-recovery database. |
+| Baseline position | The applied position at which a replay target's data starts; the replay applies the log after it. |
+| Rebaseline | The recorded recovery procedure that establishes a target from a new baseline at position P and resumes apply from P + 1. It is required when retained history is insufficient or a target's identity or state is inconsistent; it never silently fills a gap. |
+| NEEDS_REBASELINE | Target state in which apply cannot resume until an administrator completes a rebaseline, for example after its retention hold exceeded the permitted age. |
+| Replay equivalence | Two targets that applied the same log from the same baseline have the same table contents. |
+| Error class | The category of an apply error (`DATA`, `SCHEMA`, `TRANSIENT`, `TIMEOUT`, `AUTHORIZATION`, `FENCED`, `UNKNOWN`), which decides whether a transaction is retried, dead-lettered, or halts its target. |
+| Data error policy | Per table: `DEAD_LETTER` (default, the failing transaction goes to the dead-letter queue and the target continues) or `HALT` (the target stops until the transaction is skipped). |
+| Dead letter | A transaction that failed with a data error, kept in the dead-letter queue with its reason until it is retried or discarded. |
+| Parked transaction | `PARKED`: a later transaction on the same partition value as a dead letter, waiting behind it so the per-key order holds. |
+| Scope | Whether a skip or dead letter applies to every target and replay (`GLOBAL`, a failure on the reference). A failure only on a subscriber is no dead letter: it rolls back and blocks the subscriber's tables. |
+| Diverged | `DIVERGED`: the state of a subscriber's tables whose contents are known to differ from the reference, after a failure only there, a row count or checksum that differs, or a check at a moment of a design decision. A diverged table is blocked until it is repaired. |
+| Blocked table | A table of a subscriber that takes no further transaction until it is repaired from a snapshot of the reference and checksums prove it equal; a later transaction that writes or reads it waits as a whole, and the tables it writes join the blocked set. Its state is kept in the applied position. |
+| Version conflict | `VERSION_CONFLICT`: a versioned write whose stated versions differ from the reference's; it is refused for every target and replay, never dead-lettered, and its producer learns the refusal. |
+| Result fingerprint | The count and order-independent hash of what a transaction changes, which each database computes in the same PostgreSQL transaction and a subscriber compares with the reference's before it commits; chained per table, it shows that a table has the same history up to a position. |
+| Migration failed | `MIGRATION_FAILED`: a subscription paused at a marker, because a Flyway script failed there or its history differs from the marker's release. |
+| Schema error | `SCHEMA_ERROR`: a subscriber paused at a transaction, because an object or column was not found or a type did not fit, so an administrator has to look at it. |
+| Reference first | The rule that subscribers never apply beyond the reference database's applied position. |

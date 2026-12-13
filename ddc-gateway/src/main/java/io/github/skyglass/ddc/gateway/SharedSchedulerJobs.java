@@ -9,11 +9,10 @@ import java.util.concurrent.ScheduledFuture;
 import io.github.skyglass.ddc.errors.ErrorMessage;
 
 /**
- * Both registrars on the shared scheduler (ADR-55, ADR-158): every run reports to {@link BackgroundJobs}, and a failed
- * run is logged and recorded while the next one still runs. Leader jobs run on every instance until
- * {@code run-scheduled-jobs-on-the-leader-only} elects a leader.
+ * The registrar of instance jobs on the shared scheduler (ADR-55, ADR-158): every run reports to {@link BackgroundJobs}, and a failed
+ * run is logged and recorded while the next one still runs. Leader jobs run on {@link LeaderOnlyJobs}.
  */
-public final class SharedSchedulerJobs implements InstanceJobRegistrar, LeaderJobRegistrar {
+public final class SharedSchedulerJobs implements InstanceJobRegistrar {
     private static final Logger LOG = System.getLogger(SharedSchedulerJobs.class.getName());
     private final BackgroundWork background;
 
@@ -30,12 +29,6 @@ public final class SharedSchedulerJobs implements InstanceJobRegistrar, LeaderJo
     }
 
     // [impl -> dsn~background-jobs-through-registrars~1]
-    @Override
-    public AutoCloseable register(final LeaderJobSettings settings) {
-        return schedule(settings.name(), BackgroundJobs.Kind.LEADER, settings.interval(), settings.overdueLimit(),
-                settings.job());
-    }
-
     private AutoCloseable schedule(final String name, final BackgroundJobs.Kind kind, final Duration interval,
             final Duration overdueLimit, final Runnable job) {
         final BackgroundJobs.Job reported = background.jobs().register(name, kind, interval, overdueLimit);

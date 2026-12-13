@@ -51,6 +51,7 @@ Domain-Driven Composer turns an annotated Java domain model into event-sourced p
 
 ## Asking and acting (maintainer's standing rules)
 
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.
 * Ask before any decision of your own: renaming, restructuring, keeping or removing more than the request says.
   Apply explicit requests exactly as given. Ask only real decisions, briefly, in plain text.
 * Chain commit, push, and merge with `&&`, never `;`: a failed commit stops the push and the merge.

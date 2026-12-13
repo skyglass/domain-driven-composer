@@ -68,3 +68,7 @@ After the GitHub release exists:
    and an empty `## Summary`, add it at the top of `doc/changes/changelog.md`, and create `doc/changesets/<version>/`.
 3. Run `scripts/project-files.py generate-poms` and `./mvnw verify`, commit, and open a pull request
    `Start development of <version>`.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

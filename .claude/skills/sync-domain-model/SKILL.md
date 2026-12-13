@@ -512,3 +512,7 @@ reasoning.
 > it, proven by `<DomainClass>DomainAcceptanceTest` in the class's own test package, on domain objects, without Spring;
 > follow `specify-domain-classes`. A rule a client sees through a use case keeps its use-case scenario too, and unit tests
 > stay for technical details.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

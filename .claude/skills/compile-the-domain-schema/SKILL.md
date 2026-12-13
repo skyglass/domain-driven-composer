@@ -29,3 +29,7 @@ When the context is deployed, compare the new schema with the one of the deploye
 ## Report
 
 The schema's aggregates, events, and channels, and the classified changes; the schema file is the evidence of the step.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

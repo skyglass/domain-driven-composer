@@ -1,0 +1,22 @@
+# Log Apply
+
+`feat~log-apply~1`
+
+Applies the transaction log to every registered PostgreSQL target in position order, exactly once, the reference database first, and replays it onto targets registered later from a baseline.
+
+Status: proposed
+
+Covers:
+- `feat~domain-driven-composer~1`
+
+Needs: req
+
+## Requirements
+
+| Requirement | Scenarios (use case) |
+|-------------|----------------------|
+| [`req~apply-each-transaction-exactly-once~1`](requirements/apply-each-transaction-exactly-once/requirement.md) | [exactly-once-applier](requirements/apply-each-transaction-exactly-once/exactly-once-applier/scenarios.feature) |
+| [`req~data-error-policy~2`](requirements/data-error-policy/requirement.md) | [data-error-policy-applier](requirements/data-error-policy/data-error-policy-applier/scenarios.feature), [partition-value-releaser](requirements/data-error-policy/partition-value-releaser/scenarios.feature), [refused-write-reporter](requirements/data-error-policy/refused-write-reporter/scenarios.feature), [target-resumer](requirements/data-error-policy/target-resumer/scenarios.feature) |
+| [`req~journal-only-writer~1`](requirements/journal-only-writer/requirement.md) | [direct-change-recorder](requirements/journal-only-writer/direct-change-recorder/scenarios.feature), [journal-only-write-guard](requirements/journal-only-writer/journal-only-write-guard/scenarios.feature) |
+| [`req~periodic-ordered-apply~1`](requirements/periodic-ordered-apply/requirement.md) | [periodic-log-applier](requirements/periodic-ordered-apply/periodic-log-applier/scenarios.feature) |
+| [`req~replay-transaction-log~3`](requirements/replay-transaction-log/requirement.md) | [baseline-retention-holder](requirements/replay-transaction-log/baseline-retention-holder/scenarios.feature), [transaction-log-replayer](requirements/replay-transaction-log/transaction-log-replayer/scenarios.feature) |

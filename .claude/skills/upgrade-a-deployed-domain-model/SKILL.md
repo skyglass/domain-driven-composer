@@ -47,3 +47,7 @@ process sends it, an event or field other clients or analysts read, an outside s
   again.
 * A travel back in time shows each instance as it was before and after the upgrade (ADR-95).
 * The demos prove it on real clients (`upgrade-both-deployed-demos-to-a-changed-domain-model`).
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

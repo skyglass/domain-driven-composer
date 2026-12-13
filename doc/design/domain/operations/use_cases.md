@@ -118,3 +118,62 @@ Covers:
 - `act~administrator~1`
 
 Needs: scn
+
+### job-rerunner
+
+`uc~operations.job-rerunner~1`
+
+Status: proposed
+
+Covers:
+- `act~administrator~1`
+- `act~service-instance~1`
+
+Needs: scn
+
+### refusal-status-chooser
+
+`uc~operations.refusal-status-chooser~1`
+
+Status: proposed
+
+Covers:
+- `act~client-application~1`
+- `act~administrator~1`
+
+Needs: scn
+
+### api-contract-keeper
+
+`uc~operations.api-contract-keeper~1`
+
+Status: proposed
+
+Covers:
+- `act~developer~1`
+- `act~administrator~1`
+
+Needs: scn
+
+### operation-tracker
+
+`uc~operations.operation-tracker~1`
+
+Status: proposed
+
+Covers:
+- `act~administrator~1`
+
+Needs: scn
+
+### database-connection-securer
+
+`uc~operations.database-connection-securer~1`
+
+Status: proposed
+
+Covers:
+- `act~service-instance~1`
+
+Needs: scn
+

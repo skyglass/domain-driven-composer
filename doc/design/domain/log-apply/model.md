@@ -1,0 +1,130 @@
+# Log Apply Context Model
+
+Bounded context of the `apply` module (spec capability `log-apply`).
+Status: specified; the implementation follows in
+`implement-apply-transaction-log-use-case` and
+`implement-replay-transaction-log-use-case`. See the
+[Context Map](../context_map.md) for its relationships.
+
+## Purpose and Module API
+
+Applies the transaction log to every registered PostgreSQL target in position
+order, exactly once, the reference database first, and replays it onto
+targets registered later from a baseline.
+
+* Inbound: the apply scheduler of every instance (each apply period);
+  `POST /api/v1/admin/targets` (role `DDC_GATEWAY_OPERATOR`, a design decision).
+* Outbound: `TransactionLogApi.read` (conformist); the `LogApplier`
+  dialect port to PostgreSQL (anticorruption layer).
+* Module API for log operations: the state of every target.
+
+## Aggregates, Entities, and Value Objects
+
+* **APPLY_TARGET** (aggregate root): a registered target with its kind,
+  baseline, state, and halt cause.
+* **APPLY_RUN** (aggregate root): one apply attempt over a position range
+  with its outcome; the authoritative record that the apply history is
+  rebuilt from.
+* **APPLY_POSITION** (entity in each PostgreSQL target): the applied position,
+  written in the same PostgreSQL transaction as the applied work. The PostgreSQL
+  `LogApplier` creates the table in `journal.apply.schema` (default
+  `DDC_GATEWAY_APPLY`) and the target's row at position 0 on first use,
+  skips a transaction at or before the stored position (exactly once), and
+  sets the declared session values of the transaction's declaration version on
+  the target connection; it pauses a target whose system-only value differs
+  (`SESSION_SETTINGS_MISMATCH`) and reports any other difference.
+* **Failure** (value object): failure category, error class, and redacted
+  reason.
+* **Blocked table** and **Result fingerprint** (value objects, planned, a design decision, a design decision): a subscriber's table that waits
+  for its repair, and the count and hash of what a transaction changes.
+
+## Invariants
+
+* Each target applies entries in position order, each log transaction
+  exactly once: the applied position is stored in the target in the same
+  transaction as the work (`req~apply-each-transaction-exactly-once~1`, `req~periodic-ordered-apply~1`).
+* Subscribers never apply beyond the reference database's applied
+  position (reference first, `req~apply-global-log-to-subscribers~1`).
+* Only the apply master, the leader of the global-log group, applies a
+  target; a worker whose position was changed by another is fenced and rolls
+  back.
+* A halted target applies nothing until the failing transaction is
+  skipped; a skip applies to every target and replay.
+* Replaying the same log from the same baseline gives the same table
+  contents (replay equivalence, `req~replay-transaction-log~3`).
+* The transaction log is the only writer of replicated tables
+  (`req~journal-only-writer~1`).
+* A batch of log transactions is one PostgreSQL transaction with the applied position: a failure rolls back all of it, the
+  log records the failing transaction's exclusion, and the rest is applied again in order.
+* A subscriber commits a transaction only when its result fingerprint, its row counts and checksum, equals the
+  reference's; otherwise it rolls back and blocks the tables the transaction writes. A statement stored
+  as rows applies its row changes or key set as stored, and its expected fingerprint comes with the entry.
+* A blocked table takes no transaction until it is repaired from a snapshot of the reference at a known position and
+  checksums prove it equal; transactions older than the snapshot skip it, and a later transaction that writes or reads
+  it waits as a whole.
+
+
+Business rules of the domain classes, each specified by its dom item:
+
+* each log transaction is applied exactly once, in position order, with its applied position (`dom~apply-position~1`);
+* a subscriber never applies beyond the reference (`dom~apply-target~1`);
+* only the apply master applies a target, and a fenced worker rolls back (`dom~apply-target~1`);
+* a halted target applies nothing until its transaction is skipped (`dom~apply-target~1`);
+* a failed batch is applied again without the excluded transaction (`dom~apply-run~1`);
+* a blocked table takes no transaction until it is proven equal (`dom~blocked-table~1`).
+
+## Lifecycle
+
+* Target: registered (`baseline ≤ head`) → `APPLYING` ⇄ retrying
+  (`TRANSIENT`) → `HALTED` (`REJECTED`, `AUTHORIZATION`, or a data error
+  under `HALT`) → `APPLYING` after a skip; `NEEDS_REBASELINE` → rebaseline
+  → `APPLYING`.
+* Apply run: started → `APPLIED`, `FAILED`, or `HALTED`.
+* Table of a subscriber (planned): applying → `DIVERGED` and blocked (a differing result, or a check at a moment of
+  a design decision) → repairing from a snapshot of the reference → applying again once checksums prove it equal.
+
+## Domain Events
+
+* Published: `LogTransactionsApplied`, `ApplyRunFailed`, `LogApplyHalted`,
+  `ReplayTargetRegistered`.
+* Consumed: none; the scheduler reads the log at every period instead of
+  waiting for events, so a new entry or a skip entry takes effect at the next period.
+
+## Commands
+
+Every command of the context's EventStorming diagrams, with the actor that issues it, the aggregate
+it changes, the published events it leads to, and the failures it ends in.
+`CommandArchitectureTest` keeps this table, the diagrams in [use cases](use_cases.md), the
+[actors](../actors.md), the published events, and the code the same.
+
+| Command | Issued by | Use case | Aggregate | Events | Fails with |
+|---|---|---|---|---|---|
+| `ApplyTransactionLog` | Service instance | `periodic-log-applier` | `APPLY_TARGET` | `LogTransactionsApplied`, `ApplyRunFailed`, `LogApplyHalted` | — |
+| `RegisterReplayTarget` | Administrator | `transaction-log-replayer` | `APPLY_TARGET` | `ReplayTargetRegistered` | `InvalidBaseline`, `AccessDenied` |
+
+## Policies
+
+None yet: apply reacts to the transaction log's committed transactions inside the transaction log's state machine, not to a
+published event; its event-driven reactions arrive with `implement-apply-transaction-log-use-case`.
+
+## Code Mapping
+
+`DomainModelSynchronizationArchitectureTest` compares this table with the code (ADR-18). The backlog issue that implements an element adds its row.
+
+| Model element | Java type | Status | Attributes outside the type |
+|---------------|-----------|--------|-----------------------------|
+
+## Specifications and Requirements
+
+* Requirements and the scenarios that prove them: [feature](feature.md) (`feat~log-apply~1`).
+* Use cases, actors, and their scenarios: [use cases](use_cases.md).
+* Notes: `req~same-session-values-everywhere~2` is owned here for setting the declared session values on the target
+  connection.
+
+## Glossary, Entity Model, and Use Cases
+
+* [Glossary](glossary.md): the ubiquitous language of this context.
+* [Entity Model](entity_model_relationship.md): its ER diagram and entity
+  attributes.
+* [Use Cases](use_cases.md): its use cases with their EventStorming
+  diagrams and specifications.

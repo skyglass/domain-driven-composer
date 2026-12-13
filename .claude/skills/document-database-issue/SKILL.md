@@ -30,3 +30,7 @@ restating them.
    data of the project or its users.
 
 An entry that no longer reproduces gets `Resolved in <version>` and stays for the record.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

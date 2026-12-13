@@ -10,12 +10,14 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.Consumer;
 
 import org.apache.ratis.RaftConfigKeys;
 import org.apache.ratis.client.RaftClient;
@@ -333,9 +335,37 @@ public final class RatisInstanceGroup implements InstanceGroup, AutoCloseable {
         }
     }
 
+    /**
+     * Transfers the leadership to another current peer, because a leader-only job of this instance keeps failing
+     * locally (ADR-196); the other peers then elect among themselves if the transfer does not complete.
+     *
+     * @return whether another peer leads now; false when there is no other peer or the transfer failed
+     */
+    // [impl -> dsn~raft-groups-coordinate-the-gateway~1]
+    public boolean transferLeadership() {
+        final GroupStatus status = status();
+        final String self = this.settings.instanceId();
+        final Optional<String> next = status.peers().stream().filter(peer -> !peer.equals(self)).findFirst();
+        if (status.role() != PeerRole.LEADER || next.isEmpty()) {
+            return false;
+        }
+        try {
+            return this.client.admin().transferLeadership(RaftPeerId.valueOf(next.get()),
+                    this.settings.requestTimeout().toMillis()).isSuccess();
+        } catch (final IOException _) {
+            return false;
+        }
+    }
+
+    /** @param observer told at once, and at every change, whether this peer leads */
+    public void observeLeadership(final Consumer<Boolean> observer) {
+        this.stateMachine.observeLeadership(observer);
+    }
+
     @Override
     public void close() throws IOException {
         this.closed = true;
+        this.stateMachine.leadershipEnded();
         if (this.client != null) {
             this.client.close();
         }

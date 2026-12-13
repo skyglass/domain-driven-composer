@@ -43,3 +43,7 @@ default, a new event version with its upcast (ADR-73), a new step of a process v
 
 The added and changed elements per criterion, the criteria no element serves, and the open questions. Stop for the
 maintainer's answer before the next step.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

@@ -71,3 +71,33 @@ One running gateway instance; several run at once and share the configuration da
 Status: proposed
 
 Needs: uc
+
+## Operator
+
+`act~operator~1`
+
+Observes the transaction log's status and each database's apply history, and changes nothing. Role `DDC_GATEWAY_OPERATOR`.
+
+Status: proposed
+
+Needs: uc
+
+## Auditor
+
+`act~auditor~1`
+
+Reads what administrators did, and changes nothing. Role `DDC_GATEWAY_AUDITOR`.
+
+Status: proposed
+
+Needs: uc
+
+## Anonymous caller
+
+`act~anonymous-caller~1`
+
+A request without a valid bearer token; always answered with `401`.
+
+Status: proposed
+
+Needs: uc

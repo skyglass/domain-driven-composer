@@ -12,6 +12,7 @@ import java.util.Objects;
 
 import io.github.skyglass.ddc.ddd.ApplicationService;
 import io.github.skyglass.ddc.gateway.ExpiringRecords;
+import io.github.skyglass.ddc.gateway.operations.application.port.LeaderTermFence;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.skyglass.ddc.errors.ErrorMessage;
@@ -19,7 +20,7 @@ import io.github.skyglass.ddc.errors.ErrorMessage;
 /**
  * Purges the operational records that ended longer than the retention ago (ADR-159): every {@link ExpiringRecords} a
  * module offers, at most one batch of each per run, so a run is one short transaction and a large backlog shrinks over
- * the next runs.
+ * the next runs. It runs on the leader only, and its transaction is fenced by the leader's term (ADR-201).
  */
 @ApplicationService
 public class OldRecordPurgerUseCase {
@@ -28,15 +29,17 @@ public class OldRecordPurgerUseCase {
     private final Duration retention;
     private final int batchSize;
     private final Clock clock;
+    private final LeaderTermFence fence;
 
     /**
      * @param records every kind of record that expires
      * @param retention how long a record stays after it ended
      * @param batchSize most records of each kind deleted in one run
      * @param clock the time the retention counts from
+     * @param fence refuses the run of a former leader
      */
     public OldRecordPurgerUseCase(final List<ExpiringRecords> records, final Duration retention, final int batchSize,
-            final Clock clock) {
+            final Clock clock, final LeaderTermFence fence) {
         this.records = List.copyOf(records);
         this.retention = Objects.requireNonNull(retention, "retention must not be null");
         if (batchSize < 1) {
@@ -46,12 +49,14 @@ public class OldRecordPurgerUseCase {
         }
         this.batchSize = batchSize;
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this.fence = Objects.requireNonNull(fence, "fence must not be null");
     }
 
     /** @return how many records of each kind were deleted */
     // [impl -> dsn~old-records-purged-after-their-retention~1]
     @Transactional
     public Map<String, Integer> purge() {
+        this.fence.admit();
         final Instant cutoff = clock.instant().minus(retention);
         final Map<String, Integer> deleted = new LinkedHashMap<>();
         for (final ExpiringRecords kind : records) {

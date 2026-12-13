@@ -52,3 +52,7 @@ by -- ..." (`create-backlog-issue-and-pr`).
 > constraint nothing; a covered item lists the covering type in its `Needs`; a draft ADR needs `utest` or `itest`, and
 > `impl` only where production code carries it. Requirements file by ADR-9; behavior a client sees is a requirement
 > with scenarios, and code and test tags never point at a `req~`.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

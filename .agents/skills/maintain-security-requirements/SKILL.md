@@ -102,3 +102,7 @@ Each has this shape, checked by `SecurityAssessmentArchitectureTest`:
 * write an ADR that covers nothing;
 * restate a decision's rule in a skill or backlog issue: refer to its ID;
 * name other projects in these documents.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

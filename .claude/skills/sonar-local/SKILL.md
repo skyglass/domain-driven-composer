@@ -60,3 +60,7 @@ build of the current code (the recheck's `clean verify`), otherwise Sonar logs "
 
 6. Summarize which rules were fixed where, and anything left for the user to
    decide. `scripts/sonar-local.sh --stop` stops the container when asked.
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

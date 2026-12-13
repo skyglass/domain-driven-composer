@@ -28,3 +28,7 @@ the tables the schema needs and stops.
 * A migration only adds: a new column has a default, a new table is empty; a removed element is contracted only in a later
   release, after `upgrade-a-deployed-domain-model` moved every reader away from it.
 * Every state table is derived: a test rebuilds it by replaying the event table and compares (ADR-95).
+
+## Agents
+
+* **Agents only with permission (maintainer, 2026-12-13):** never start a subagent or parallel agents on your own; ask the maintainer each time and start one only after an explicit yes. Do the work yourself otherwise.

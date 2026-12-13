@@ -2465,8 +2465,12 @@ have leader-follower election as in raft"):
 * **One group over every instance, from OS-1 on.** Every instance of an installation is a peer of the same Raft group;
   the group elects one leader, the others forward to it. The demo and the multi-instance tests run three peers; one
   peer is for a single-instance development setup only.
-* **Leader-only jobs run on Raft leadership.** A job that must run once in the installation runs only on the leader;
-  its heartbeat is a committed entry, and a job that stops making progress hands the leadership to another peer.
+* **Leader-only jobs run on Raft leadership.** A job that must run once in the installation runs only on the leader,
+  started and stopped by the leader notifications of the group. Each job has a stable kind and records its last success
+  as a committed heartbeat entry, which every peer reads for the overdue alert. A run past its time limit is cancelled
+  and restarted; a job that keeps failing for a local reason makes the leader transfer the leadership to a healthy
+  peer, with a pause between transfers; a failure of a dependency only alerts, because every instance sees the same
+  outage. No production class uses `@Scheduled`.
 * **Acknowledged means committed by a majority.** An entry is acknowledged after a majority of the peers stored it, so a
   lost minority loses nothing acknowledged. An instance is ready only when it knows its group's leader; a peer that was
   lost rejoins as a listener and catches up before it votes again.
@@ -2485,6 +2489,7 @@ Status: draft
 Covers:
 - `constr~horizontal-scalability~1`
 - `thrt~a-foreign-process-joins-the-instance-group~1`
+- `thrt~a-former-leader-acts-after-its-successor~1`
 
 Needs: impl, utest, itest
 
@@ -2573,10 +2578,17 @@ paused, or slow cannot act after its successor started, and when no epoch can fe
 of risking two executions (maintainer, 2026-12-11, after Dijkstra's *A Discipline of Programming*: "a disconnected
 process is not necessarily a dead process").
 
-Status: proposed
+The first holder it fences is the leader-only job: its writes carry the term this instance leads in, and the
+configuration database's `ddc_gateway_leader_term` admits a term only when no later one wrote, in the job's own
+transaction (`run-scheduled-jobs-on-the-leader-only`).
+
+Status: draft
+
+Needs: impl, utest, itest
 
 Covers:
 - `constr~horizontal-scalability~1`
+- `thrt~a-former-leader-acts-after-its-successor~1`
 
 #### ADR-202: Every transaction log carries its identity, and a foreign one is refused
 `dsn~a-transaction-log-carries-its-identity~1`
@@ -2793,7 +2805,10 @@ the event history that every database follows (maintainer, 2026-12-07):
   `NativeTransactionLogReader` (for PostgreSQL: logical decoding of the write-ahead log, `pgoutput`, a publication and
   a replication slot), translates it into canonical rows, appends it to the schema's transaction log with its
   checksum chained to the previous entry (ADR-80), and applies it to every subscriber exactly once
-  (`replicate-a-replicable-schema-to-a-subscriber-database`).
+  (`replicate-a-replicable-schema-to-a-subscriber-database`). The gateway never writes this schema's transaction log
+  itself: a write through the gateway goes to the reference like any other client's, and reaches the log only as the
+  reference's write-ahead log reports it, so the log stays synchronized with what the reference committed (maintainer,
+  2026-12-13). It is part of OS-1.
 * **Exclusive replicable virtual schema.** Only the gateway writes it, and the log commit is the transaction's commit
   (ADR-154). It may start from an Iceberg namespace or from an existing PostgreSQL schema.
 * **The native transaction log is pluggable.** `NativeTransactionLogReader` in `ddc-database-spi` is the one port
