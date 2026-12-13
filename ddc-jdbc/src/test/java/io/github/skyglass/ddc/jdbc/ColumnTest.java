@@ -29,8 +29,8 @@ class ColumnTest {
         assertThat(at.timestamp(tools.jackson.databind.node.JsonNodeFactory.instance.stringNode("2026-12-08T09:00Z"))
                 .toInstant()).isEqualTo(java.time.Instant.parse("2026-12-08T09:00:00Z"));
         final Column clock = new Column("clock", java.sql.JDBCType.TIME, "timetz", 21, 6, true);
-        assertThat(clock.time(tools.jackson.databind.node.JsonNodeFactory.instance.stringNode("09:59+01:00")))
-                .hasToString("09:59:00");
+        assertThat(clock.time(tools.jackson.databind.node.JsonNodeFactory.instance.stringNode("09:59+01:00"))
+                .getTime()).isEqualTo(java.time.Instant.parse("1970-01-01T08:59:00Z").toEpochMilli());
     }
 
     private static final tools.jackson.databind.node.JsonNodeFactory JSON = tools.jackson.databind.node.JsonNodeFactory.instance;

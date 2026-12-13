@@ -233,7 +233,7 @@ record Column(String name, JDBCType type, String typeName, int precision, int sc
         try {
             final String text = Values.text(value);
             if (text.length() > 5 && text.charAt(2) == ':' && hasOffset(text.substring(5))) {
-                return Time.valueOf(OffsetTime.parse(text).toLocalTime());
+                return new Time(OffsetTime.parse(text).atDate(LocalDate.EPOCH).toInstant().toEpochMilli());
             }
             if (text.length() > 10 && text.charAt(10) == 'T') {
                 return new Time(timestamp(value).getTime());

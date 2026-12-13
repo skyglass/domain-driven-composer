@@ -46,7 +46,8 @@ class KeycloakRealmIT {
                         "payments_feed")), proof(key)), "access_token"));
         assertRoles(feed, List.of("schema-writer:transfers"));
         assertThat(feed.getAudience()).contains(GATEWAY);
-        assertThat(feed.getExpirationTime().getTime() - feed.getIssueTime().getTime()).isEqualTo(300_000L);
+        // Keycloak takes the issue and the expiry time at different moments, so a second may pass between them.
+        assertThat(feed.getExpirationTime().getTime() - feed.getIssueTime().getTime()).isBetween(300_000L, 301_000L);
     }
 
     // [itest -> dsn~shared-test-database-container~1]

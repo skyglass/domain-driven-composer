@@ -2699,11 +2699,13 @@ storage (pre-1.0, a native Rust binding, key-value rather than a log, and no fas
 AutoMQ and Kafka with diskless topics (KIP-1150, Inkless), Kafka on object storage, and Apache Fluss, streaming storage
 tiered into Iceberg: each a separate cluster to run, with the same object-write latency on the answer path.
 
-Status: proposed
+Status: draft
 
 Covers:
 - `constr~horizontal-scalability~1`
 - `constr~database-neutral-core~1`
+
+Needs: itest
 
 ## Replication
 
