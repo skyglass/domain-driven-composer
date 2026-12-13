@@ -539,3 +539,19 @@ is too slow, we must make it faster"; "we must use the same patterns that kafka 
   ADR-70. Removed: `maintain-the-time-partitions-of-event-tables`, since no event table is left to maintain; the
   retention of `collect-time-series-in-a-time-series-schema` and the demand window of
   `run-tidal-market-a-second-demo-whose-prices-follow-demand` move to ADR-179's hot window.
+
+## Decided: the merge review of `keep-objects-in-s3-compatible-storage-behind-one-port` (2026-12-13)
+
+The maintainer confirmed every finding ("confirm all"):
+
+* **Next issue, `run-one-raft-group-over-the-gateways-instances`:** G1, a replicated state machine with snapshots; G2,
+  entries hold metadata only and the group's throughput is measured; G3, the term fencing moves to
+  `run-scheduled-jobs-on-the-leader-only`; G4, TLS between peers proven; G5, the leader in readiness and metrics.
+* **Plan:** P1, the contract test runs against Amazon S3 in `define-and-prove-the-products-quality-goals-on-load-profiles`;
+  P2, ADR-196 says what an entry holds.
+* **Diskless, after Kafka's diskless topics** (maintainer: "the problem with kafka approach is that it would require
+  high traffic between zones for replication"): clients write to an instance in their own zone; each instance uploads
+  mixed batch objects under `intake/`; Raft entries carry metadata only, and every peer rebuilds the stream versions
+  from the objects; a buffered schema chooses the write mode `object-storage` (default) or `replicated` (ADR-149,
+  ADR-156's bucket layout, ADR-196, ADR-204). Considered: classic replication between instances, Kafka's `acks=all`,
+  which sends every byte across zones; S3 Express One Zone, which keeps the data in one zone.

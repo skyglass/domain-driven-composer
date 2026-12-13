@@ -627,6 +627,12 @@ on the apply sessions of ADR-180, recording the applied position in the same tra
 its error, and a read after an asynchronous commit waits for its apply (`buffer-asynchronous-writes-of-a-schema-in-the-gateway`)
 (maintainer, 2026-12-09: "confirm all", after the reference project).
 
+Two write modes, chosen per buffered schema, as Kafka offers diskless and replicated topics side by side (maintainer,
+2026-12-13: "confirm all"): `object-storage`, the default, answers once the chunk is in object storage and its Raft
+entry is committed, durable on disks in several zones, with nothing but metadata crossing zones; `replicated` answers
+once a majority of the Raft peers hold the chunk, in milliseconds, at the price of the chunk's traffic between zones,
+and uploads it to object storage afterwards.
+
 Status: proposed
 
 Covers:
@@ -2085,16 +2091,20 @@ about 1 000 000 per seconds, and this would overload postgresql. We must put ins
 stored in S3-compatible format -- if it is too slow, we must make it faster"; "we must use the same patterns that kafka
 use for batching data into files"):
 
+* **Zone-local intake, as Kafka's diskless topics:** Traefik sends a client to a gateway instance in its own
+  availability zone, and any instance takes a save for any stream, so no client traffic crosses zones (maintainer,
+  2026-12-13: "confirm all").
 * **Batches, as a Kafka producer builds them:** each gateway instance gathers the events of the saves it receives, of
-  every stream, into one batch, and writes it as one immutable object of ADR-156's proprietary format with a
-  conditional create when its linger time since its first save passed or it reached its size, whichever comes first
+  every stream and every aggregate type, into one mixed batch, and writes it as one immutable object under
+  `intake/` (ADR-156's layout) with a conditional create when its linger time since its first save passed or it reached its size, whichever comes first
   (Kafka's `linger.ms` and `batch.size`), with a few batches in flight (`max.in.flight.requests`). The defaults come
   from measurement, starting at 5 ms, 1 MiB, and 4 in flight (`doc/experiments/object-storage-appends.md`); the writer
   is the one of ADR-149.
 * **Order and the expected version, as the batch coordinator of Kafka's diskless topics:** the leader of the Raft
   group (ADR-196) gives each batch its position range and checks each save's expected version (ADR-69) and idempotency
-  key against the stream versions in the group's replicated state; its Raft entry holds the object's key, the positions,
-  and the checksum (ADR-80), never the events. A save whose expected version no longer holds is refused with a
+  key against the stream versions in the group's replicated state; its Raft entry holds only metadata (the object's key,
+  the positions, the checksum of ADR-80, and the refused saves), never the events, and every peer rebuilds the stream
+  versions by reading the object from object storage in its own zone (ADR-196). A save whose expected version no longer holds is refused with a
   concurrency conflict, and the other saves of its batch take effect.
 * **The answer:** a save is answered once its batch's object is written and its Raft entry is committed by a majority;
   its `SaveResult` names its position.
@@ -2437,9 +2447,14 @@ The gateway's instances agree on leadership and order through Raft (Apache Ratis
 through a lock, a lease row, or an external coordinator (maintainer, 2026-12-11: "gateway itself must be scalable and
 have leader-follower election as in raft"):
 
-* **What Raft holds.** Leadership, the order of entries, and references: a Raft entry carries a small header (position,
-  idempotency key, object key, checksum), and the data stays in object storage (ADR-155, ADR-156). Raft never holds the
-  gateway's configuration either, which stays in event-sourced aggregates (ADR-77).
+* **What Raft holds.** Leadership, the order of entries, and references: a Raft entry carries metadata only (the object
+  key, the position range and byte range of each log in the object, the idempotency keys, the checksum, and the saves
+  it refused), and the data stays in object storage (ADR-155, ADR-156). Only this metadata crosses availability zones,
+  a few hundred bytes per batch, as the batch coordinator of Kafka's diskless topics keeps it (maintainer, 2026-12-13:
+  "the problem with kafka approach is that it would require high traffic between zones for replication"; "confirm
+  all"). State that the entries imply, such as the stream versions of ADR-204, every peer rebuilds by reading the
+  referenced objects from object storage in its own zone. Raft never holds the gateway's configuration either, which
+  stays in event-sourced aggregates (ADR-77).
 * **One group over every instance, from OS-1 on.** Every instance of an installation is a peer of the same Raft group;
   the group elects one leader, the others forward to it. The demo and the multi-instance tests run three peers; one
   peer is for a single-instance development setup only.
@@ -2638,9 +2653,23 @@ and an exclusive replicable virtual schema (ADR-154) alike, keep their transacti
 gateway's `replication` module, on the storage port of ADR-155 (maintainer, 2026-12-07). It supersedes ADR-62.
 
 * **Proprietary format, the first:** each batch of entries is a new, immutable object written with a conditional create
-  (`If-None-Match: *`) at the key of its first position, so two writers can never both claim a position; the object holds
-  the entries, their position range, and their chained checksums. The leader of the Raft group orders the batches, and
-  its Raft entry holds only the batch's object key and checksum (ADR-196).
+  (`If-None-Match: *`); the object holds the entries and their chained checksums. The leader of the Raft group orders
+  the batches, and its Raft entry holds the batch's object key, positions, and checksum (ADR-196).
+* **One bucket per installation, three prefixes** (maintainer, 2026-12-13: "confirm all"):
+
+  ```text
+  intake/<instance-id>/<raft-term>/<sequence>   mixed batch objects of one instance, written once, removed after compaction
+  logs/<log-id>/<first-position>                per-log objects with positions and chained checksums
+  iceberg/<namespace>/<table>/...               the cold tier (ADR-179)
+  ```
+
+  An instance uploads a mixed batch, of every log it received writes for, under `intake/` before its positions exist;
+  the Raft entry gives it its positions, so its key is unique per instance, term, and sequence, and a former leader's
+  term never claims a key of the current one. Compaction rewrites committed `intake/` objects into per-log objects
+  under `logs/`, keyed by their first position, so two compactors can never both claim a position. A `<log-id>` is a
+  replicable schema's transaction log, a buffered schema's write log (ADR-149), or an aggregate type's event log
+  (ADR-204). The bucket is regional: object storage spreads it over the zones, and the instances never copy data to
+  each other.
 * **Apache Iceberg, the cold tier of every log (maintainer, 2026-12-09: "include Iceberg as S3-compatible storage, with
   seaweedfs locally"):** the entries are rows of an append-only Iceberg table in object storage (SeaweedFS locally and in
   tests, S3 on AWS), readable by any Iceberg reader. Its catalog is Iceberg's own JDBC catalog in the gateway's
