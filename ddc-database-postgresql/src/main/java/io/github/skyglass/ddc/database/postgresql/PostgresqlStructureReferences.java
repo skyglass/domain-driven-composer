@@ -16,6 +16,7 @@ import io.github.skyglass.ddc.database.postgresql.grammar.PostgresqlStatementBas
 import io.github.skyglass.ddc.database.postgresql.grammar.PostgresqlStatementParser;
 import io.github.skyglass.ddc.database.spi.RelationName;
 import io.github.skyglass.ddc.database.spi.StructureReferences;
+import io.github.skyglass.ddc.database.spi.StructureReferences.Assignment;
 import io.github.skyglass.ddc.database.spi.StructureReferences.ColumnReference;
 import io.github.skyglass.ddc.database.spi.StructureReferences.FunctionReference;
 import io.github.skyglass.ddc.database.spi.StructureReferences.ScopeItem;
@@ -41,6 +42,7 @@ final class PostgresqlStructureReferences {
     private final Set<String> mergedColumns = new HashSet<>();
     private final List<ColumnReference> columns = new ArrayList<>();
     private final List<FunctionReference> functions = new ArrayList<>();
+    private final List<Assignment> assignments = new ArrayList<>();
     private final Set<String> commonTableExpressions = new HashSet<>();
 
     private PostgresqlStructureReferences() {
@@ -73,7 +75,7 @@ final class PostgresqlStructureReferences {
 
     private StructureReferences references() {
         return new StructureReferences(this.resolvable, this.target, this.targetColumns, this.scope,
-                this.mergedColumns, this.columns, this.functions);
+                this.mergedColumns, this.columns, this.functions, this.assignments);
     }
 
     private void insert(final PostgresqlStatementParser.InsertStatementContext insert) {
@@ -81,6 +83,14 @@ final class PostgresqlStructureReferences {
         target(insert.relation(), Optional.ofNullable(insert.identifier()).map(PostgresqlStatementAnalyzer::fold));
         if (insert.columnList() != null) {
             insert.columnList().identifier().forEach(column -> this.targetColumns.add(fold(column)));
+            values(insert.insertSource()).ifPresent(rows -> rows.forEach(row -> {
+                if (row.expr().size() == this.targetColumns.size()) {
+                    for (int index = 0; index < row.expr().size(); index++) {
+                        this.assignments.add(new Assignment(this.targetColumns.get(index),
+                                PostgresqlValueExpressions.of(row.expr().get(index))));
+                    }
+                }
+            }));
         }
         if (insert.onConflict() != null) {
             this.resolvable = false;
@@ -97,7 +107,12 @@ final class PostgresqlStructureReferences {
             if (assignment.columnList() != null) {
                 assignment.columnList().identifier().forEach(column -> this.targetColumns.add(fold(column)));
             } else if (assignment.qualifiedName().identifier().size() == 1) {
-                this.targetColumns.add(fold(assignment.qualifiedName().identifier().getFirst()));
+                final String column = fold(assignment.qualifiedName().identifier().getFirst());
+                this.targetColumns.add(column);
+                if (assignment.LBRACKET() == null) {
+                    this.assignments.add(new Assignment(column, PostgresqlValueExpressions.of(assignment.expr()
+                            .getLast())));
+                }
             }
             assignment.expr().forEach(this::collect);
         }
@@ -110,6 +125,21 @@ final class PostgresqlStructureReferences {
         if (update.returning() != null) {
             collect(update.returning());
         }
+    }
+
+    /** @return the rows of an insert's source when it is a plain {@code VALUES} list */
+    private static Optional<List<PostgresqlStatementParser.ExprListContext>> values(
+            final PostgresqlStatementParser.InsertSourceContext source) {
+        final PostgresqlStatementParser.QueryStatementContext query = source.queryStatement();
+        if (query == null || query.withClause() != null) {
+            return Optional.empty();
+        }
+        final PostgresqlStatementParser.QueryExpressionContext expression = query.queryExpression();
+        if (expression.queryTerm().size() != 1 || expression.orderBy() != null || !expression.limitClause().isEmpty()
+                || expression.queryTerm().getFirst().valuesClause() == null) {
+            return Optional.empty();
+        }
+        return Optional.of(expression.queryTerm().getFirst().valuesClause().exprList());
     }
 
     private void delete(final PostgresqlStatementParser.DeleteStatementContext delete) {

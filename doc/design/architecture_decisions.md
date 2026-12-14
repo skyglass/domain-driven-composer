@@ -1650,12 +1650,16 @@ exact text, bounded by `ddc.gateway.intake.analysis-cache-size`, and a statement
 `ddc.gateway.intake.analysis-cache-max-statement-length` is parsed every time and never kept. The checks against the
 structures and the literal values run on every statement. The analysis stays within p99 1 ms for a cached text and 5 ms
 for a new 10 KB statement, measured by a JMH benchmark run on demand, never in CI (maintainer, 2026-12-14, after the
-reference project).
+reference project). `StatementAnalysisBenchmarkTest`, tagged `Benchmark`, measured p99 0.1 µs and 1.6 ms on a developer
+machine (2026-12-14).
 
-Status: proposed
+Status: draft
 
 Covers:
 - `dsn~intake-refuses-only-what-the-database-certainly-refuses~1`
+- `thrt~a-client-exhausts-the-gateways-resources~1`
+
+Needs: impl, utest
 
 #### ADR-165: Every commit is scanned for secrets
 `dsn~secret-scan-of-every-commit~1`

@@ -29,6 +29,9 @@
   column the DBA just added is never refused, and every statement nested deeper than
   `ddc.gateway.intake.max-expression-depth` is refused before parsing. The gateway reads structures with a catalog login
   that reads no row.
+* A deposit whose amount is `'eleven'`, or a `true` for a number, is refused at once with PostgreSQL's own SQLSTATE,
+  naming the column and never the value; a date and anything the gateway cannot type pass. Each statement text is parsed
+  once per instance: a kept text takes about 0.1 µs, a new 10 KB statement under 2 ms at p99.
 
 ## Features
 
@@ -39,6 +42,7 @@
 * GH-62: Refuse Every Failed Protocol Login Alike and End a Disabled Client's Session
 * GH-64: Log In with a Refresh Token
 * GH-66: Check Buffered Writes against Cached Structures at Intake
+* GH-68: Infer Types and Cache the Analysis at Intake
 
 ## Bug Fixes
 

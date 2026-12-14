@@ -13,8 +13,10 @@ import org.junit.jupiter.api.Test;
 import io.github.skyglass.ddc.database.spi.RelationName;
 import io.github.skyglass.ddc.database.spi.SessionSearchPath;
 import io.github.skyglass.ddc.database.spi.StatementTooComplexException;
+import io.github.skyglass.ddc.database.spi.StructureCatalog.ColumnType;
 import io.github.skyglass.ddc.database.spi.StructureCatalog.FunctionArity;
 import io.github.skyglass.ddc.database.spi.StructureCatalog.RelationStructure;
+import io.github.skyglass.ddc.database.spi.StructureCatalog.TypeAssignments;
 import io.github.skyglass.ddc.database.spi.StructureReferences;
 import io.github.skyglass.ddc.database.spi.StructureReferences.ScopeItem;
 import io.github.skyglass.ddc.gateway.writeintake.application.port.CatalogStructures;
@@ -122,6 +124,16 @@ class IntakeValidatorUseCaseTest {
                 @Override
                 public StructureLookup<Boolean> type(final String schema, final String name) {
                     return StructureLookup.missing();
+                }
+
+                @Override
+                public StructureLookup<TypeAssignments> assignments() {
+                    return StructureLookup.unknown();
+                }
+
+                @Override
+                public java.util.Optional<String> literalRefusal(final ColumnType column, final String literal) {
+                    return java.util.Optional.empty();
                 }
             };
         }

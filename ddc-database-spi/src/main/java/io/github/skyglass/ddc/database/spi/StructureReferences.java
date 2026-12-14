@@ -21,7 +21,7 @@ import java.util.Set;
  */
 public record StructureReferences(boolean resolvable, Optional<ScopeItem> target, List<String> targetColumns,
         List<ScopeItem> scope, Set<String> mergedColumns, List<ColumnReference> columns,
-        List<FunctionReference> functions) {
+        List<FunctionReference> functions, List<Assignment> assignments) {
 
     /** Copies the lists, so the references cannot change. */
     public StructureReferences {
@@ -30,11 +30,83 @@ public record StructureReferences(boolean resolvable, Optional<ScopeItem> target
         mergedColumns = Set.copyOf(mergedColumns);
         columns = List.copyOf(columns);
         functions = List.copyOf(functions);
+        assignments = List.copyOf(assignments);
+    }
+
+    /**
+     * @param resolvable    whether the grammar resolves the statement's names
+     * @param target        the relation the statement writes
+     * @param targetColumns the columns it names in the target
+     * @param scope         the relations whose columns its expressions may name
+     * @param mergedColumns the columns a join merges
+     * @param columns       the columns its expressions name
+     * @param functions     the functions it calls
+     */
+    public StructureReferences(final boolean resolvable, final Optional<ScopeItem> target,
+            final List<String> targetColumns, final List<ScopeItem> scope, final Set<String> mergedColumns,
+            final List<ColumnReference> columns, final List<FunctionReference> functions) {
+        this(resolvable, target, targetColumns, scope, mergedColumns, columns, functions, List.of());
     }
 
     /** @return the references of a statement whose names the grammar does not resolve */
     public static StructureReferences none() {
         return new StructureReferences(false, Optional.empty(), List.of(), List.of(), Set.of(), List.of(), List.of());
+    }
+
+    /**
+     * A value the statement writes to a column of its target.
+     *
+     * @param column the column
+     * @param value  what the grammar knows of the value
+     */
+    public record Assignment(String column, ValueExpression value) {
+    }
+
+    /** What the grammar knows of a value, without the structures. */
+    public sealed interface ValueExpression {
+        /**
+         * A literal without a type, which the database converts with the column's input syntax.
+         *
+         * @param text the literal's text, without quotes
+         */
+        record Literal(String text) implements ValueExpression {
+        }
+
+        /**
+         * An expression of a known type.
+         *
+         * @param type the type's name with its schema
+         */
+        record Typed(String type) implements ValueExpression {
+        }
+
+        /**
+         * A column's value.
+         *
+         * @param column the column's name
+         */
+        record ColumnValue(ColumnReference column) implements ValueExpression {
+        }
+
+        /**
+         * Arithmetic, whose result is a number when all its operands are numbers.
+         *
+         * @param operands its operands
+         */
+        record Arithmetic(List<ValueExpression> operands) implements ValueExpression {
+            /** Copies the operands. */
+            public Arithmetic {
+                operands = List.copyOf(operands);
+            }
+        }
+
+        /** {@code NULL}, which every column type takes. */
+        record Null() implements ValueExpression {
+        }
+
+        /** An expression the grammar does not type. */
+        record Unknown() implements ValueExpression {
+        }
     }
 
     /**

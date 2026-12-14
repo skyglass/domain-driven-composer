@@ -7,6 +7,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.OptionalInt;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -17,8 +18,11 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import io.github.skyglass.ddc.database.spi.JdbcProviderSession;
 import io.github.skyglass.ddc.database.spi.ProviderSession;
+import io.github.skyglass.ddc.database.spi.StructureCatalog.ColumnType;
 import io.github.skyglass.ddc.database.spi.StructureCatalog.FunctionArity;
 import io.github.skyglass.ddc.database.spi.StructureCatalog.RelationStructure;
+import io.github.skyglass.ddc.database.spi.StructureCatalog.TypeAssignments;
+import io.github.skyglass.ddc.database.spi.StructureCatalog.TypeCategory;
 import io.github.skyglass.ddc.testsupport.SharedTestDatabase;
 
 /**
@@ -47,6 +51,12 @@ class PostgresqlStructureCatalogIT {
         execute("CREATE FUNCTION " + this.schema + ".total(VARIADIC amounts numeric[]) RETURNS numeric "
                 + "LANGUAGE sql AS 'SELECT sum(a) FROM unnest(amounts) a'");
         execute("CREATE TYPE " + this.schema + ".currency AS ENUM ('EUR', 'USD')");
+        execute("CREATE DOMAIN " + this.schema + ".amount AS numeric(12, 2) CHECK (VALUE >= 0)");
+        execute("CREATE DOMAIN " + this.schema + ".code AS varchar(3)");
+        execute("CREATE DOMAIN " + this.schema + ".short_code AS " + this.schema + ".code");
+        execute("CREATE TABLE " + this.schema + ".card (id bigint, iban char(4), fee " + this.schema
+                + ".amount, code " + this.schema + ".code, short " + this.schema + ".short_code, active boolean, "
+                + "opened timestamptz, currency " + this.schema + ".currency)");
         SharedTestDatabase.applySetup("catalog-login", java.util.Map.of("ROLE", this.catalogLogin, "PASSWORD",
                 this.password));
     }
@@ -69,7 +79,11 @@ class PostgresqlStructureCatalogIT {
             assertThat(this.catalog.schemaExists(session, "no_such_schema")).isFalse();
             assertThat(this.catalog.relation(session, this.schema, "transfer"))
                     .contains(new RelationStructure(this.schema, "transfer", java.util.Set.of("id", "amount", "payee"),
-                            java.util.Set.of("payee")));
+                            java.util.Set.of("payee"), java.util.Map.of(
+                                    "id", builtIn("int4", TypeCategory.NUMERIC, OptionalInt.empty()),
+                                    "amount", builtIn("numeric", TypeCategory.NUMERIC, OptionalInt.empty()),
+                                    "payee", new ColumnType(this.schema, "party", TypeCategory.OTHER,
+                                            OptionalInt.empty()))));
             assertThat(this.catalog.relation(session, this.schema, "transfr")).isEmpty();
             assertThat(this.catalog.functions(session, this.schema, "fee")).containsExactly(new FunctionArity(2, 1,
                     false));
@@ -79,11 +93,32 @@ class PostgresqlStructureCatalogIT {
             assertThat(this.catalog.functions(session, this.schema, "roundd")).isEmpty();
             assertThat(this.catalog.typeExists(session, this.schema, "currency")).isTrue();
             assertThat(this.catalog.typeExists(session, this.schema, "colour")).isFalse();
+            assertThat(this.catalog.relation(session, this.schema, "card")).hasValueSatisfying(card -> assertThat(
+                    card.types()).containsExactlyInAnyOrderEntriesOf(java.util.Map.of(
+                    "id", builtIn("int8", TypeCategory.NUMERIC, OptionalInt.empty()),
+                    "iban", builtIn("bpchar", TypeCategory.STRING, OptionalInt.of(4)),
+                    "fee", builtIn("numeric", TypeCategory.NUMERIC, OptionalInt.empty()),
+                    "code", builtIn("varchar", TypeCategory.STRING, OptionalInt.of(3)),
+                    "active", builtIn("bool", TypeCategory.BOOLEAN, OptionalInt.empty()),
+                    "opened", builtIn("timestamptz", TypeCategory.DATETIME, OptionalInt.empty()),
+                    "currency", new ColumnType(this.schema, "currency", TypeCategory.OTHER, OptionalInt.empty()))));
+            assertThat(this.catalog.assignments(session)).hasValueSatisfying(rules -> {
+                assertThat(rules.casts()).contains(new TypeAssignments.Cast("pg_catalog.int4", "pg_catalog.numeric"),
+                        new TypeAssignments.Cast("pg_catalog.timestamptz", "pg_catalog.date"));
+                assertThat(rules.casts()).doesNotContain(new TypeAssignments.Cast("pg_catalog.bool",
+                        "pg_catalog.int4"));
+                assertThat(rules.numericTypes()).contains("pg_catalog.int2", "pg_catalog.numeric",
+                        "pg_catalog.float8");
+            });
             try (Statement statement = connection.createStatement()) {
                 assertThatThrownBy(() -> statement.executeQuery("SELECT * FROM " + this.schema + ".transfer"))
                         .isInstanceOf(SQLException.class).hasMessageContaining("permission denied");
             }
         }
+    }
+
+    private static ColumnType builtIn(final String name, final TypeCategory category, final OptionalInt length) {
+        return new ColumnType("pg_catalog", name, category, length);
     }
 
     private static Connection connect(final String user, final String password) throws SQLException {

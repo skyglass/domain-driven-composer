@@ -23,8 +23,10 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 import io.github.skyglass.ddc.database.spi.ProviderException;
+import io.github.skyglass.ddc.database.spi.StructureCatalog.ColumnType;
 import io.github.skyglass.ddc.database.spi.StructureCatalog.FunctionArity;
 import io.github.skyglass.ddc.database.spi.StructureCatalog.RelationStructure;
+import io.github.skyglass.ddc.database.spi.StructureCatalog.TypeAssignments;
 import io.github.skyglass.ddc.errors.ErrorMessage;
 import io.github.skyglass.ddc.gateway.BackgroundWork;
 import io.github.skyglass.ddc.gateway.ReferenceCatalogs;
@@ -158,7 +160,7 @@ class CachedCatalogStructures implements CatalogStructures, AutoCloseable {
 
     /** What a lookup asks the catalog. */
     enum Kind {
-        RELATION, FUNCTIONS, TYPE
+        RELATION, FUNCTIONS, TYPE, ASSIGNMENTS
     }
 
     /**
@@ -217,6 +219,17 @@ class CachedCatalogStructures implements CatalogStructures, AutoCloseable {
             return lookup(new Key(this.reference, Kind.TYPE, schema, name), this.readBefore);
         }
 
+        @Override
+        public StructureLookup<TypeAssignments> assignments() {
+            return lookup(new Key(this.reference, Kind.ASSIGNMENTS, "", ""), this.readBefore);
+        }
+
+        @Override
+        public Optional<String> literalRefusal(final ColumnType column, final String literal) {
+            return Optional.ofNullable(CachedCatalogStructures.this.sessions.get(this.reference))
+                    .flatMap(open -> open.catalog().literalRefusal(column, literal));
+        }
+
         private StructureLookup<?> read(final Key key) {
             final Optional<CatalogSession> open = session(key.reference());
             if (open.isEmpty()) {
@@ -234,6 +247,8 @@ class CachedCatalogStructures implements CatalogStructures, AutoCloseable {
                         case TYPE -> open.get().catalog().typeExists(open.get().session(), key.schema(), key.name())
                                 ? StructureLookup.found(Boolean.TRUE)
                                 : StructureLookup.missing();
+                        case ASSIGNMENTS -> open.get().catalog().assignments(open.get().session())
+                                .<StructureLookup<?>>map(StructureLookup::found).orElseGet(StructureLookup::unknown);
                     };
                 } catch (final ProviderException | RuntimeException exception) {
                     CachedCatalogStructures.this.sessions.remove(key.reference(), open.get());

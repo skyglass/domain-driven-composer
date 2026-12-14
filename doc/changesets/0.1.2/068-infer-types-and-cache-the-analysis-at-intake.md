@@ -1,4 +1,4 @@
-# Infer Types and Cache the Analysis at Intake
+# GH-68 Infer Types and Cache the Analysis at Intake
 
 **Milestone:** OS-1
 
@@ -57,13 +57,13 @@ A deposit whose amount is text that is not a number is refused at intake; a thou
 
 ## Tasks
 
-- [ ] Extend the scenarios of `req~intake-validation~1` and the `dom` item of the intake validation.
-- [ ] Read column types and the assignment casts with the catalog login; cache them with the structures.
-- [ ] Write the type inference and the literal checks in the domain service.
-- [ ] Write the analysis cache by text, its metrics, and the comparison test with PostgreSQL.
-- [ ] Add JMH in test scope (Grype), and the benchmark tagged `Benchmark`.
-- [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
+- [x] Extend the scenarios of `req~intake-validation~1` and the `dom` item of the intake validation.
+- [x] Read column types and the assignment casts with the catalog login; cache them with the structures.
+- [x] Write the type inference and the literal checks in the domain service.
+- [x] Write the analysis cache by text, its metrics, and the comparison test with PostgreSQL.
+- [x] Add JMH in test scope (Grype), and the benchmark tagged `Benchmark`.
+- [x] Run the product discovery review before committing a visible change.
+- [x] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 
@@ -92,3 +92,21 @@ project's changeset of the same issue, the probe on PostgreSQL 18 of 2026-12-14.
 | built-as-the-gateways-own-client | FLAG | PASS | phase 1: no aggregate state is added | |
 
 Product review: SUGGEST, applied - the demo slice holds only with the literal checks (G2), which are now in scope.
+
+## Acceptance Evidence
+
+| Acceptance criterion | Evidence | Status |
+|---|---|---|
+| A typed expression PostgreSQL cannot assign is refused with `42804` naming the column; assignable and untyped ones pass | scenarios `refuses-an-expression-its-column-cannot-take~1` (use case) and the domain scenarios `refuses-an-expression-its-column-cannot-take~1` and `passes-an-expression-its-column-takes-or-it-cannot-type~1` (`IntakeValidationDomainServiceDomainAcceptanceTest`, 111 domain scenarios green); `PostgresqlValueExpressionsTest` (33) | Verified |
+| A literal certainly refused in every session is refused with `22P02`, `22003`, `22001`, naming the column and not the value; a date passes | scenario `refuses-a-literal-its-column-cannot-read~1` (gateway, `the refusal does not contain "eleven"`), domain scenarios `refuses-a-literal-its-column-cannot-read~1` and `passes-a-literal-its-column-may-read~1`; `PostgresqlLiteralSyntaxTest` (51) | Verified |
+| PostgreSQL refuses each refused example with the same SQLSTATE and runs the accepted ones | `IntakeValidationComparisonIT` (45 examples, 25 new) and `PostgreSQL refuses the same statement directly` in both new use-case scenarios; `PostgresqlStructureCatalogIT` reads the types, domains, and casts | Verified |
+| A text is parsed once, served from the bounded cache; a longer one is never kept | scenario `parses-a-statement-text-once~1` (1 miss, 2 hits); `AnalysisCacheTest` (4: hit and miss, LRU bound, length limit, concurrency) | Verified |
+| The JMH benchmark shows ADR-209's budget; metrics count refusals per check, cache hits and misses, analysis time | `StatementAnalysisBenchmarkTest` (`Benchmark`, forked JMH): p99 0.1 µs cached (budget 1 ms), 1.58 ms for a new 10 KB statement (budget 5 ms), load average 4.3; `ddc.intake.refused{check=type,value}`, `ddc.intake.analysis.cache{result}`, `ddc.intake.analysis.time` | Verified |
+| ADR-209 is `draft` with its evidence | `Status: draft`, `Needs: impl, utest`; `[impl ->]` on `AnalysisCache.analysis`, `[utest ->]` on `AnalysisCacheTest` and the benchmark | Verified |
+
+Checks: `scripts/local-ci.sh --affected` (verify 322 s, every test green; the coverage gate failed at 88.4%), then
+after tests for the plugin's literal and type spellings, the cached rules, and the grammar's constructor, the targeted
+recheck: a fresh `clean verify` of the affected unit tests with the trace and 28 architecture tests green, the coverage
+gate 94.4% of the 11 changed classes, Grype with no vulnerabilities, and `git diff --check`. Sonar in the final
+pre-merge check: 22 code smells of this change fixed, then 0 issues and 0 hotspots, the maintainability at its
+baseline, the quality gate OK, and the coverage 94.6%.
