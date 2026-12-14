@@ -81,6 +81,8 @@ Needs: dsn
   token expires, at most the token's lifetime (5 minutes in the test realm); a client-secret session ends at its next
   renewal, and a password session at the next admission check of its instance (`admission-interval`, 5 minutes by
   default). While Keycloak cannot be asked, open password sessions stay open, and new password logins are refused.
+  A token issued before its account was disabled is admitted until it expires, until
+  `refuse-a-disabled-accounts-token-before-it-expires` (OS-2) closes it without a Keycloak round trip per login.
 * The gateway holds one more secret, the admission client's, whose service account may only view users
   (`view-users`); it reads accounts and changes none.
 * Token logins rest on a validator module that is still marked experimental (`probe-postgresqls-openid-login`).
