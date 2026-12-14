@@ -1573,6 +1573,19 @@ Status: proposed
 Covers:
 - `thrt~a-token-issued-for-another-purpose-logs-in~1`
 
+#### ADR-205: The identity provider plugin tells a refresh token from an access token
+`dsn~identity-provider-classifies-a-token~1`
+
+A password that logs in as a token role is an access token or a refresh token. Only the identity provider knows its
+own tokens, so its plugin classifies the password through the identity SPI, from the unverified token type (for
+Keycloak, `typ` `Bearer` against `Refresh` or `Offline`); the provider verifies the token when the gateway uses it. The
+core needs no marker and no setting, and stays provider-neutral (maintainer, 2026-12-14, `log-in-with-a-refresh-token`).
+
+Status: proposed
+
+Covers:
+- `constr~database-neutral-core~1`
+
 #### ADR-165: Every commit is scanned for secrets
 `dsn~secret-scan-of-every-commit~1`
 
