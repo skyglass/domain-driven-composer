@@ -38,9 +38,10 @@ transaction. Nothing is executed in PostgreSQL while a request is answered.
   statements with their typed parameters, the declaration version of the session context, and the
   producer from the token.
 * **SCHEMA CONFIGURATION** (value object, `dom~schema-configuration~1`): `JOURNALED`, `BUFFERED`, or `UNCONFIGURED`, with
-  the default write mode, read through the logged scope: a replicable virtual schema is a replicable virtual schema declared with
+  no default write mode (maintainer, 2026-12-14), read through the logged scope: a replicable virtual schema is a replicable virtual schema declared with
   `CREATE REPLICABLE VIRTUAL SCHEMA` in the transaction log, `RECONCILING` until the reference matches it; a buffered
-  schema is declared in the access model, as the accepted writes are; a schema declared neither way is unconfigured
+  schema is declared by no statement: the gateway registers a schema the client may write at its first asynchronous
+  write (ADR-149); a schema declared neither way is unconfigured
   (delegate only, synchronous); a replicable virtual schema is asynchronous by default until the synchronous answer exists.
 * **Replicable schema statement** (value object, an earlier issue): a parsed `CREATE` or `DROP REPLICABLE VIRTUAL SCHEMA`, with
   its schema, its connections (the reference first), and whether it carries `/* ddc: async */`.
@@ -70,9 +71,10 @@ transaction. Nothing is executed in PostgreSQL while a request is answered.
   and its size in bytes (`buffer-asynchronous-writes-of-a-schema-in-the-gateway`).
 * **Asynchronous write acceptance** (domain service, `dom~asynchronous-write-acceptance~1`): decides whether intake
   takes a write asynchronously: only `INSERT`, `UPDATE`, `DELETE`, and `MERGE` with literals or parameters, no view,
-  within `ddc.gateway.buffer.max-transaction-size`, the write mode of the transaction's first write, and a schema whose
-  backlog is below `ddc.gateway.buffer.max-backlog`; each refusal has its SQLSTATE and error code (`E-DDC-93` to
-  `E-DDC-95`), after the intake validation's checks of names, types, and values, bound parameters included.
+  within `ddc.gateway.buffer.max-transaction-size`, the write mode of the transaction's first write, a schema that
+  exists and whose tables the apply login may write (registered at its first asynchronous write; otherwise `42501`
+  and `E-DDC-98`, one refusal for both), and a backlog below `ddc.gateway.buffer.max-backlog`; each refusal has its SQLSTATE and error code (`E-DDC-93` to
+  `E-DDC-95`, `E-DDC-98`), after the intake validation's checks of names, types, and values, bound parameters included.
 * **Buffer acceptance** (value object): what a client is answered: the transaction's ID in the write log and whether it
   was a resend of an earlier key, which gets the first answer again.
 * **Buffered write log** (port): takes a batch of asynchronous transactions of any schemas and answers once the batch is
@@ -85,6 +87,9 @@ transaction. Nothing is executed in PostgreSQL while a request is answered.
   refused with `ROUTE_NOT_AVAILABLE`. Its input is a **routed statement** per statement (classification, the configurations
   of the schemas it names, marker); its result is a **route decision**: the **route path** (the route with the write mode) or the
   refusal with the refused statement's position.
+* **Buffered schema registration** (value object): the gateway's internal record of a schema it buffers, made at the
+  schema's first asynchronous write in `ddc_gateway_schema` with mode `BUFFERED`, once, also when two instances make
+  it at the same time; it is never declared by a statement (ADR-173), and `SHOW GATEWAY SCHEMAS` lists it.
 * **CLASSIFICATION** (value object): a route (`JOURNAL`, `DELEGATE`, `BUFFER`, or `REJECT`) and
   a statement class, per statement and per transaction (glossary); only
   `BATCHABLE` and `ORDERED` are logged, and only `REJECTED`, `DDL`, `DEFINITION`, and `SYSTEM` are refused: DDL and

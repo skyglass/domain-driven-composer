@@ -1,12 +1,11 @@
 @pending
 Feature: asynchronous-write-acceptor
-  A client that writes into a buffered schema is answered as soon as its transaction is durable in the gateway's write
+  A client that writes asynchronously into a schema it may write is answered as soon as its transaction is durable in the gateway's write
   log, and PostgreSQL applies it later; what cannot be taken asynchronously is refused at once.
 
   Background:
     Given the DBA created role "teller" with a password and its grants on schemas "accounts" and "transfers"
     And the gateway's apply login may write the schema "transfers" of reference "rewind-bank"
-    And the schema owner declared "CREATE BUFFERED SCHEMA transfers AT \"rewind-bank\""
     And the DBA gave the gateway the catalog login of reference "rewind-bank"
 
   @id:scn~write-intake.asynchronous-write-acceptor-answers-once-the-batch-is-committed~1
@@ -17,6 +16,28 @@ Feature: asynchronous-write-acceptor
     Then the gateway answers "INSERT 0 0" with a notice of warning code "W-DDC-96" and a transaction ID
     And the gateway opened no connection to "rewind-bank" for it
     And the row 7 of "transfers.transfer" exists once the gateway applied the log
+
+  @id:scn~write-intake.asynchronous-write-acceptor-registers-the-schema-at-its-first-asynchronous-write~1
+  # Covers: req~write-asynchronously-into-a-buffered-schema~1
+  # Covers: uc~write-intake.asynchronous-write-acceptor~1
+  Scenario: Register a schema nobody declared at its first asynchronous write
+    Given no statement declared the schema "transfers"
+    When the teller sends "INSERT /* ddc: async */ INTO transfers.transfer (id, amount) VALUES (11, 10)" through the gateway
+    Then the gateway answers "INSERT 0 0" with a notice of warning code "W-DDC-96" and a transaction ID
+    And "SHOW GATEWAY SCHEMAS" lists "transfers" as buffered on reference "rewind-bank"
+
+  @id:scn~write-intake.asynchronous-write-acceptor-refuses-a-schema-it-cannot-buffer~1
+  # Covers: req~write-asynchronously-into-a-buffered-schema~1
+  # Covers: uc~write-intake.asynchronous-write-acceptor~1
+  Scenario Outline: Refuse a schema that does not exist and one the apply login may not write with the same refusal
+    When the teller sends "INSERT /* ddc: async */ INTO <schema>.transfer (id, amount) VALUES (12, 10)" through the gateway
+    Then it is refused with SQLSTATE "42501" and error code "E-DDC-98"
+    And "SHOW GATEWAY SCHEMAS" does not list "<schema>"
+
+    Examples:
+      | schema   | why                                   |
+      | archive  | the DBA created no such schema        |
+      | accounts | the apply login may not write it      |
 
   @id:scn~write-intake.asynchronous-write-acceptor-applies-a-resend-once~1
   # Covers: req~write-asynchronously-into-a-buffered-schema~1

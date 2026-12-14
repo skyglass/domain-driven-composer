@@ -6,7 +6,6 @@ Feature: buffered-batch-applier
   Background:
     Given the DBA created role "teller" with a password and its grants on schemas "accounts" and "transfers"
     And the gateway's apply login may write the schema "transfers" of reference "rewind-bank"
-    And the schema owner declared "CREATE BUFFERED SCHEMA transfers AT \"rewind-bank\" WITH DEFAULT_WRITE_MODE = 'ASYNCHRONOUS'"
 
   @id:scn~log-apply.buffered-batch-applier-applies-many-transactions-in-one-commit~1
   # Covers: req~apply-buffered-writes-in-batches~1

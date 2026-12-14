@@ -2,9 +2,13 @@
 
 `req~write-asynchronously-into-a-buffered-schema~1`
 
-A client that writes many small transactions into a buffered schema must be able to choose, per transaction, to be
-answered as soon as the transaction is durable in the gateway's write log, before PostgreSQL applies it: the first
-write carries `/* ddc: async */`, or the session sets `ddc.write_mode`, or the schema's default write mode applies. The
+A client that writes many small transactions into any schema it may write, outside a replicable one, must be able to
+choose, per transaction, to be answered as soon as the transaction is durable in the gateway's write log, before
+PostgreSQL applies it: the first write carries `/* ddc: async */`, or the session sets `ddc.write_mode`; otherwise the
+transaction is synchronous. No statement declares a buffered schema: the gateway registers the schema itself at its
+first asynchronous write, once the schema exists and the DBA granted the gateway's apply login the writes on its
+tables; a missing schema and a missing grant of the apply login get the same refusal as a missing privilege, so a
+client cannot tell whether the schema exists. The
 answer comes once the transaction's batch is committed in the log, with 0 rows in its command tag and a notice with a
 warning code and the transaction's ID; intake opens no PostgreSQL connection for it. A resend with the same idempotency
 key is answered with the first answer and applied once. Only `INSERT`, `UPDATE`, `DELETE`, and `MERGE` with literals or

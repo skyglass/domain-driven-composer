@@ -617,7 +617,7 @@ Covers:
 #### ADR-149: A buffered schema answers asynchronous writes once their batch is durable in object storage
 `dsn~buffered-asynchronous-writes~1`
 
-On a schema whose write mode is `buffered`, asynchronous transactions are gathered for at most
+On any schema the client may write, outside a replicable one, asynchronous transactions are gathered for at most
 `ddc.gateway.buffer.flush-interval` and written as one immutable chunk of the schema's write log in S3-compatible
 object storage in ADR-156's proprietary format as GH-54 measured it: each instance uploads its batch as one immutable
 object with a conditional create, commits the batch's metadata in the instance group, which gives the transactions their
@@ -638,6 +638,13 @@ entry is committed, durable on disks in several zones, with nothing but metadata
 once a majority of the Raft peers hold the chunk, in milliseconds, at the price of the chunk's traffic between zones,
 and uploads it to object storage afterwards.
 
+No statement declares a buffered schema (maintainer, 2026-12-14): the first asynchronous transaction on a schema
+checks that it exists and that the DBA granted the apply login the writes on its tables, then registers it internally,
+with its write log, in `ddc_gateway_schema`, and goes on; a missing schema and a missing grant of the apply login get
+one refusal, like a missing privilege (`42501`, `E-DDC-98`, ADR-173), whose mitigation names both of the DBA's steps,
+so a client cannot tell whether the schema exists. A replicable schema is never
+buffered: its asynchronous writes go to its transaction log.
+
 Status: proposed
 
 Covers:
@@ -646,7 +653,7 @@ Covers:
 #### ADR-150: The client chooses synchronous or asynchronous writes per transaction
 `dsn~write-mode-chosen-per-transaction~1`
 
-The first write of a transaction carries `/* ddc: async */` or `/* ddc: sync */`, or the session sets `ddc.write_mode`; without either the schema's default applies, and a later write with the other choice is refused. Without the gateway the marker is a comment. An asynchronous transaction's idempotency key comes with the marker, `/* ddc: async key='pay-4711' */`, or, for a driver that strips comments, from `SET LOCAL ddc.idempotency_key` inside the transaction; a resend with the same key is answered with the first answer and applied once, and a transaction without a key is not deduplicated. An asynchronous write reports 0 rows in its command tag and a notice with a warning code and the transaction's ID, because its rows are known only at apply (maintainer, 2026-12-14).
+The first write of a transaction carries `/* ddc: async */` or `/* ddc: sync */`, or the session sets `ddc.write_mode`; without either the transaction is synchronous, since a schema has no default write mode (maintainer, 2026-12-14), and a later write with the other choice is refused. Without the gateway the marker is a comment. An asynchronous transaction's idempotency key comes with the marker, `/* ddc: async key='pay-4711' */`, or, for a driver that strips comments, from `SET LOCAL ddc.idempotency_key` inside the transaction; a resend with the same key is answered with the first answer and applied once, and a transaction without a key is not deduplicated. An asynchronous write reports 0 rows in its command tag and a notice with a warning code and the transaction's ID, because its rows are known only at apply (maintainer, 2026-12-14).
 
 Status: proposed
 
@@ -909,9 +916,13 @@ Covers:
 `dsn~schemas-declared-only-with-sql~1`
 
 How the gateway treats a schema is declared only with SQL statements of the gateway, sent through it like any statement
-(ADR-66): `CREATE GATEWAY SCHEMA` (pass-through on a named reference database), `CREATE BUFFERED SCHEMA`, `CREATE
-REPLICABLE SCHEMA`, and `CREATE EXCLUSIVE REPLICABLE VIRTUAL SCHEMA`, with their `ALTER` and `DROP`. No file or
-property of the release declares a schema; an undeclared schema passes through to the default reference. Only the
+(ADR-66), and only for the schemas that need a declaration: `CREATE REPLICABLE VIRTUAL SCHEMA` and `CREATE EXCLUSIVE
+REPLICABLE VIRTUAL SCHEMA`, with their `DROP`. Every other schema needs none: it passes through to its reference, and
+any schema the client may write takes asynchronous writes, for which the gateway registers it internally at its first
+asynchronous write (ADR-149). No statement declares a buffered schema, and `CREATE GATEWAY SCHEMA` and `DROP GATEWAY
+SCHEMA` are removed by `require-an-existing-schema-for-every-declaration`, while `SHOW GATEWAY SCHEMAS` stays as a
+read-only view of the declarations and registrations (maintainer, 2026-12-14: "we should only support explicit
+'creation' of replicable and exclusive replicable schemas"). No file or property of the release declares a schema. Only the
 schema's owner or the DBA may declare it, as PostgreSQL decides in the client's own session (`pg_has_role` on the
 schema's owner: the owner, a member of its owner role, or a superuser). A declaration never creates a schema, of any
 kind, the virtual ones included (on PostgreSQL: replicable and exclusive replicable; it has no materialized or external
@@ -1960,9 +1971,9 @@ Needs: impl, utest, itest
 Roles, logins, grants, the clients' schemas, their migrations, and the OpenID subject mapping are the DBA's; the gateway
 creates no role and no grant, changes no server setting, and needs no superuser. The user guide's page "Set up the
 database" lists everything the DBA provides, as SQL blocks; tests do the DBA's part in fixtures of their own, which apply
-exactly those blocks through `FreshDatabaseSetup` as a DBA without superuser, with names of their own. A client may
-create a schema of its own through `CREATE GATEWAY SCHEMA`: the gateway runs `CREATE SCHEMA` in the client's own
-session, so the client's grants decide, and the gateway uses no right of its own (maintainer, 2026-12-13).
+exactly those blocks through `FreshDatabaseSetup` as a DBA without superuser, with names of their own. A client creates no schema through the gateway: the DBA creates every schema
+with its roles and grants, and a declaration only checks and registers it (ADR-173, maintainer, 2026-12-14, replacing
+the decision of 2026-12-13 that `CREATE GATEWAY SCHEMA` ran `CREATE SCHEMA` in the client's own session).
 
 Status: draft
 
@@ -2411,7 +2422,9 @@ Needs: utest, itest
 `dsn~antlr-grammar-for-extension-statements~1`
 
 The gateway's own ANTLR grammar, outside any database plugin, recognises only the gateway's statements, first the schema
-declarations of ADR-173 (`CREATE GATEWAY SCHEMA`, `DROP GATEWAY SCHEMA`, `SHOW GATEWAY SCHEMAS`), later the
+declarations of ADR-173 (`CREATE GATEWAY SCHEMA`, `DROP GATEWAY SCHEMA`, and `SHOW GATEWAY SCHEMAS`, of which only
+`SHOW` stays after `require-an-existing-schema-for-every-declaration`; then `CREATE [EXCLUSIVE] REPLICABLE VIRTUAL
+SCHEMA`), later the
 event-sourcing syntax (for example `SELECT ... AS OF TIMESTAMP`), which it rewrites through the dialect; any other text
 is passed through unparsed. The plugin hands each statement of its protocol to the gateway (`ProtocolSession`) and
 writes the gateway's database-neutral answer in the database's own format, so a gateway statement never reaches the
