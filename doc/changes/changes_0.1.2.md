@@ -18,6 +18,9 @@
   is relayed, and every few minutes for open password sessions, which end when their account is disabled. A refused
   login looks like a wrong password; a client refused 20 times a minute raises one warning and a metric. Error codes of
   the gateway are now `E-DDC-<n>` and `W-DDC-<n>`.
+* A client-secret login that fails, for a wrong secret, an unknown client, or a disabled one, gets the same answer as a
+  wrong password, so nobody learns which clients exist; a client disabled in Keycloak loses its open session at its
+  next token renewal.
 
 ## Features
 
@@ -25,7 +28,10 @@
 * GH-56: Return Database Administration to the DBA with Fixtures
 * GH-58: Run Scheduled Jobs on the Leader Only
 * GH-60: Authorize Clients with Keycloak Roles and PostgreSQL Grants
+* GH-62: Refuse Every Failed Protocol Login Alike and End a Disabled Client's Session
 
 ## Bug Fixes
 
 * `ddc-jdbc` returned a `timetz` value in its own offset instead of the application's time zone.
+* The realm's own application clients were refused at token and client-secret logins after GH-60, because their
+  tokens lacked `ddc-gateway-client`; their scope mappings now carry it.

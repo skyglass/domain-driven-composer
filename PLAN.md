@@ -22,7 +22,7 @@ its test level (`doc/design/testing_strategy.md`). The OS-1 story ends with dead
 
 ## Delivery sequence
 
-**Next issues:** `refuse-every-failed-protocol-login-alike-and-end-a-disabled-clients-session`, `log-in-with-a-refresh-token`, `check-buffered-writes-against-cached-structures-at-intake`, `infer-types-and-cache-the-analysis-at-intake`, `buffer-asynchronous-writes-of-a-schema-in-the-gateway`, `order-buffered-writes-with-producer-sessions-and-deadlines`, `write-synchronously-and-asynchronously-with-three-clients`, `run-long-reads-asynchronously-and-fetch-their-results-later`, `prove-that-logical-decoding-reveals-every-change-of-a-postgresql-table`, `create-an-exclusive-replicable-virtual-schema`, `pin-non-deterministic-values-and-refuse-what-cannot-be-replicated`, `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`, `compact-the-transaction-log-into-day-objects`, `route-reads-and-run-the-exclusive-replicable-virtual-schema-demo`, `check-the-provided-grants-at-readiness-and-report-health`, `replicate-a-replicable-schema-to-a-subscriber-database`, `create-an-exclusive-replicable-virtual-schema-based-on-a-postgresql-schema`, `verify-every-replicated-transaction-by-a-chained-checksum`, `write-the-threat-model`, `define-degraded-operation-when-a-dependency-is-unavailable`, `build-the-rest-api-foundation-with-problem-details`, `secure-the-administration-api-with-keycloak-roles`, `accept-any-openid-connect-provider`, `prove-http2-through-traefik-on-jetty`, `rotate-secrets-and-keys-without-a-restart`, `log-the-gateways-own-users-in-with-tokens-and-guide-the-cutover`
+**Next issues:** `log-in-with-a-refresh-token`, `check-buffered-writes-against-cached-structures-at-intake`, `infer-types-and-cache-the-analysis-at-intake`, `buffer-asynchronous-writes-of-a-schema-in-the-gateway`, `order-buffered-writes-with-producer-sessions-and-deadlines`, `write-synchronously-and-asynchronously-with-three-clients`, `run-long-reads-asynchronously-and-fetch-their-results-later`, `prove-that-logical-decoding-reveals-every-change-of-a-postgresql-table`, `create-an-exclusive-replicable-virtual-schema`, `pin-non-deterministic-values-and-refuse-what-cannot-be-replicated`, `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`, `compact-the-transaction-log-into-day-objects`, `route-reads-and-run-the-exclusive-replicable-virtual-schema-demo`, `check-the-provided-grants-at-readiness-and-report-health`, `replicate-a-replicable-schema-to-a-subscriber-database`, `create-an-exclusive-replicable-virtual-schema-based-on-a-postgresql-schema`, `verify-every-replicated-transaction-by-a-chained-checksum`, `write-the-threat-model`, `define-degraded-operation-when-a-dependency-is-unavailable`, `build-the-rest-api-foundation-with-problem-details`, `secure-the-administration-api-with-keycloak-roles`, `accept-any-openid-connect-provider`, `prove-http2-through-traefik-on-jetty`, `rotate-secrets-and-keys-without-a-restart`, `log-the-gateways-own-users-in-with-tokens-and-guide-the-cutover`
 
 The line above names the next issues in order, in three phases, all three in OS-1, which ends with working demos
 (maintainer, 2026-12-09: "we should still have a working demo in OS-1"; "first you need a working
@@ -43,7 +43,7 @@ the foundation, and then build on top of it"):
 `find-where-a-large-results-chunk-waits-and-close-the-gap-to-direct`, before the partition groups and the sharding
 demos; benchmarks beyond a quick comparison run there, not on a development machine.
 
-Synchronized with the reference project's implemented issues on 2026-12-13 (`follow-the-reference-project`).
+Synchronized with the reference project's implemented issues on 2026-12-14 (`follow-the-reference-project`).
 
 **The JDBC driver first (maintainer, 2026-12-10):** `ddc-jdbc` is the main client, needed as soon as possible so that
 its defects are found early and real data is benchmarked before the demo; its chain (provider SPI, WebSocket protocol,
@@ -124,5 +124,7 @@ Kafka-style batches appended 440,000 events a second to SeaweedFS, which led to 
 object storage). GH-60 `authorize-clients-with-keycloak-roles-and-postgresql-grants` (Keycloak admits by
 `ddc-gateway-client` at token logins, renewals, and before a password login is relayed; each instance ends the open
 password sessions of a disabled account; refusals look like a wrong password; PostgreSQL's grants decide, ADR-145).
+GH-62 `refuse-every-failed-protocol-login-alike-and-end-a-disabled-clients-session` (every refused client-secret
+login answers like a wrong password, `E-DDC-81`; a disabled client's open session ends at its next renewal).
 
 Planned, in order: [`doc/backlog/`](doc/backlog/) `001` to `025` with their dotted issues for OS-1, then `026` to `030`; `031` to `044` later (`018.5`, time-series schemas, is OS-1).

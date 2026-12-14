@@ -1,4 +1,4 @@
-# Refuse Every Failed Protocol Login Alike and End a Disabled Client's Session
+# GH-62 Refuse Every Failed Protocol Login Alike and End a Disabled Client's Session
 
 **Milestone:** OS-1
 
