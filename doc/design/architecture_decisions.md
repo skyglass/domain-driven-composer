@@ -1581,7 +1581,9 @@ own tokens, so its plugin classifies the password through the identity SPI, from
 Keycloak, `typ` `Bearer` against `Refresh` or `Offline`); the provider verifies the token when the gateway uses it. The
 core needs no marker and no setting, and stays provider-neutral (maintainer, 2026-12-14, `log-in-with-a-refresh-token`).
 
-Status: proposed
+Status: draft
+
+Needs: impl, utest, itest
 
 Covers:
 - `constr~database-neutral-core~1`

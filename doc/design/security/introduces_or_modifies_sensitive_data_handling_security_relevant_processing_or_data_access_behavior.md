@@ -7,7 +7,7 @@ Yes. The gateway relays client statements and their rows, logins, and tokens, an
 ### Secrets or Personal Data Reach a Log
 `thrt~secrets-or-personal-data-reach-a-log~1`
 
-A credential, a token, a row value, or personal data written to a log, an exception message, or a metric would leave the database's protection; this includes a password inside a statement the gateway relays, such as `ALTER ROLE ... PASSWORD`, which the protocol relay never logs (`statement-forwarder`'s canary scenario). Threat model: row T3.
+A credential, a token, a row value, or personal data written to a log, an exception message, or a metric would leave the database's protection; this includes a password inside a statement the gateway relays, such as `ALTER ROLE ... PASSWORD`, which the protocol relay never logs (`statement-forwarder`'s canary scenario). A person's refresh token is a long-lived credential: the gateway holds it as `RefreshToken`, which prints as `***`, and keeps it only in the session's memory (`token-login-admitter`'s refresh-token scenario checks the log, the database, and the answer). Threat model: row T3.
 
 Status: proposed
 
@@ -44,4 +44,5 @@ Needs: dsn
 
 ## Residual Risk and Open Threats
 
-* None recorded.
+* A refresh-token session keeps the person's newest refresh token in the gateway's memory until the session ends, so a
+  memory dump of an instance could reveal it; it is never written to a log, a metric, an answer, or storage.

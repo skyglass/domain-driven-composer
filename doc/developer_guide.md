@@ -343,7 +343,7 @@ a change that cannot affect it.
 | An early step failed (workflow lint, JDK 27 build) | fix it, rerun that step's command, then the scoped check | |
 | A test of `verify` failed | fix it, rerun that test alone, then the **recheck** | the scoped check again |
 | A late step failed (coverage, Grype) | first the other late steps on the same build, to see every finding; fix them all in one round; then the **recheck** | a rerun per finding |
-| **Recheck** | `./mvnw clean verify` with the scoped unit tests and `-Dit.test=` naming only the integration tests the fixes can affect; then, on that build, the coverage gate of the changed classes and Grype | all integration tests again; Sonar |
+| **Recheck** | `./mvnw clean verify` with the scoped unit tests and `-Dit.test=` naming only the integration tests the fixes can affect, and `-Dcucumber.it.features` naming the changed glue's features; then, on that build, the coverage gate of the changed classes and Grype | all integration tests again; Sonar |
 | **Final pre-merge check**: every other check green, the pull request about to be reported ready | `scripts/sonar-local.sh --skip-build` on the last green build; after a finding, fix every finding in one round, then the recheck and Sonar once more (maintainer, 2026-12-10) | Sonar in any earlier run |
 | Only documentation or skills changed since the last green run | `./mvnw -q verify -DskipUnitTests=true -DskipITs` (the trace) and `git diff --check` | any test run |
 | `Slow` tests | only when the user asks (`--slow`), otherwise the Daily CI | |

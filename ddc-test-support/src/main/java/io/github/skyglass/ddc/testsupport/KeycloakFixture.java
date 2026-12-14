@@ -311,6 +311,61 @@ public final class KeycloakFixture {
         return account;
     }
 
+    /**
+     * @param username a person of the realm
+     * @param password her password
+     * @return her refresh token from the public client {@code ddc-console}, with the database scope, as her tool gets it
+     */
+    public String refreshToken(final String username, final String password) {
+        return refreshToken("ddc-console", username, password);
+    }
+
+    /**
+     * @param clientId a public client of the realm
+     * @param username a person of the realm
+     * @param password her password
+     * @return her refresh token from that client, with the database scope
+     */
+    public String refreshToken(final String clientId, final String username, final String password) {
+        return field(requestToken(Map.of("grant_type", PASSWORD, "client_id", clientId, "username", username,
+                PASSWORD, password, "scope", "openid ddc-database"), null), "refresh_token");
+    }
+
+    /**
+     * @param prefix        the start of the client's ID, followed by a random suffix
+     * @param tokenLifespan how long its access tokens live
+     * @return a new public client of the test's own, like {@code ddc-console}, whose people get refresh tokens with
+     *         their password; it has no secret
+     */
+    public ServiceClient newPublicClient(final String prefix, final Duration tokenLifespan) {
+        final String clientId = prefix + "-" + UUID.randomUUID().toString().substring(0, 8);
+        final String admin = adminToken();
+        expect(201, send(admin(CLIENTS, admin).header(CONTENT_TYPE, JSON).POST(HttpRequest.BodyPublishers.ofString(
+                "{\"clientId\":\"" + clientId + "\",\"enabled\":true,\"publicClient\":true,"
+                        + "\"directAccessGrantsEnabled\":true,\"standardFlowEnabled\":false,"
+                        + "\"attributes\":{\"access.token.lifespan\":\"" + tokenLifespan.toSeconds() + "\"},"
+                        + "\"defaultClientScopes\":[\"ddc-gateway-token\"],\"optionalClientScopes\":[\"ddc-database\"]}"))
+                .build()), "create the client " + clientId);
+        final Matcher id = ID.matcher(send(admin(CLIENTS + "?clientId=" + clientId, admin).GET().build()).body());
+        if (!id.find()) {
+            throw new IllegalStateException("The realm has no client " + clientId + ".");
+        }
+        return new ServiceClient(clientId, "", id.group(1));
+    }
+
+    /** @param account a person who logs out everywhere, which revokes her refresh tokens */
+    public void logOut(final Account account) {
+        expect(204, send(admin(USERS + account.subject() + "/logout", adminToken())
+                .POST(HttpRequest.BodyPublishers.noBody()).build()), "log out " + account.username());
+    }
+
+    /** @param rotate whether each refresh returns a new refresh token and invalidates the one it used */
+    public void rotateRefreshTokens(final boolean rotate) {
+        expect(204, send(admin("", adminToken()).header(CONTENT_TYPE, JSON).PUT(HttpRequest.BodyPublishers
+                .ofString("{\"revokeRefreshToken\":" + rotate + ",\"refreshTokenMaxReuse\":0}")).build()),
+                "rotate refresh tokens " + rotate);
+    }
+
     /** @param account an account of {@link #newAccount(String, String...)}, which the administrator disables */
     public void disable(final Account account) {
         expect(204, send(admin(USERS + account.subject(), adminToken()).header(CONTENT_TYPE, JSON)

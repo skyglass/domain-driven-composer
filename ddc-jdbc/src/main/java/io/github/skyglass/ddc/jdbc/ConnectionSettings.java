@@ -105,7 +105,8 @@ record ConnectionSettings(List<Address> hosts, String database, String provider,
         final List<Address> hosts = hosts(slash < 0 ? path : path.substring(0, slash), url);
         final String database = slash < 0 ? "" : decode(path.substring(slash + 1));
         final Optional<Supplier<String>> supplier = supplier(objects.get(TOKEN_SUPPLIER.toLowerCase(Locale.ROOT)));
-        final Optional<Secret> token = present(options.get("accesstoken")).map(Secret::of);
+        final Optional<Secret> token = present(options.get("accesstoken"))
+                .or(() -> present(options.get("refreshtoken"))).map(Secret::of);
         return new ConnectionSettings(hosts, database, options.getOrDefault("provider", "postgresql"),
                 login(options.get("login"), token.isPresent() || supplier.isPresent()), options.getOrDefault("user", ""),
                 Secret.of(options.get("password")), token, supplier,

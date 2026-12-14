@@ -22,6 +22,8 @@ Run two or more gateway instances on one configuration database, with the gatewa
 
 * Three instances serve clients, and every partition group has one leader; stopping a leader elects another within the election timeout, and no partition loses its order.
 * Leaders are balanced over the instances, and a fourth instance takes over leaders without a re-hash.
+* The property test of `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql` runs again with three real
+  peers, and its invariants hold (from the reference project, 2026-12-14).
 
 ## Tasks
 

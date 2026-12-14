@@ -67,6 +67,14 @@ final class StandInDatabase {
         return this.received.size() > 0;
     }
 
+    /**
+     * @param text a credential
+     * @return whether it reached the database
+     */
+    boolean received(final String text) {
+        return this.received.toString(StandardCharsets.UTF_8).contains(text);
+    }
+
     /** @return the role of the session the database opened, if it opened one */
     Optional<String> sessionRole() {
         return this.sessionRole;

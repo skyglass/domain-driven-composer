@@ -51,7 +51,8 @@ An answer that says a login was refused because the account is unknown, disabled
 let a caller find out which accounts exist and which may log in, and guess passwords only for those. Threat model: row T17. The gateway answers
 every refused login like a wrong password and writes the reason only to its own log: a password login (`E-DDC-74`), and a
 client-secret login whose secret is wrong, whose client is unknown or disabled, or whose account lacks the role
-(`E-DDC-81`, the same `28P01` answer for all). A client refused again and again is reported once a minute (`W-DDC-78`).
+(`E-DDC-81`, the same `28P01` answer for all), and a refresh-token login whose refresh token is expired, revoked, or
+unknown, or whose account is disabled or lacks the role (`E-DDC-82`). A client refused again and again is reported once a minute (`W-DDC-78`).
 
 Status: proposed
 

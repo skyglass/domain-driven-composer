@@ -103,3 +103,61 @@ Feature: token-login-admitter
     And client "payments_feed" logged in through the gateway with its client secret, and its first token expires in 5 seconds
     When the administrator disables client "payments_feed" and the first token expires
     Then the gateway ends the session with an error code whose mitigation names the client's secret and its account
+
+  @id:scn~access.token-login-admitter-exchanges-a-refresh-token~1
+  # Covers: req~log-in-with-an-openid-token~1
+  # Covers: uc~access.token-login-admitter~1
+  # Needs: at
+  Scenario: Exchange a person's refresh token for her own access token
+    Given the DBA mapped the subject of person "aria" to role "aria"
+    When "aria" logs in through the gateway as "aria" with her refresh token as the password
+    Then the session runs as "aria"
+    And the refresh token reached neither the database nor the gateway's log
+
+  @id:scn~access.token-login-admitter-renews-with-the-newest-refresh-token~1
+  # Covers: req~log-in-with-an-openid-token~1
+  # Covers: uc~access.token-login-admitter~1
+  # Needs: at
+  Scenario: Renew with the newest refresh token when the provider rotates them
+    Given the identity provider rotates refresh tokens, and its access tokens expire in 10 seconds
+    And the DBA mapped the subject of person "aria" to role "aria"
+    And "aria" logged in through the gateway as "aria" with her refresh token
+    When her access token is renewed twice
+    Then each renewal used the refresh token the one before returned, and the session still runs as "aria"
+
+  @id:scn~access.token-login-admitter-refuses-every-failed-refresh-token-like-a-wrong-password~1
+  # Covers: req~log-in-with-an-openid-token~1
+  # Covers: uc~access.token-login-admitter~1
+  # Needs: at
+  Scenario Outline: Refuse a revoked refresh token, a disabled account, and an account without the role alike
+    Given the DBA mapped the subject of person "aria" to role "aria"
+    And <state>
+    When "aria" logs in through the gateway as "aria" with her refresh token as the password
+    Then the login is refused with SQLSTATE "28P01" and "password authentication failed for user", which does not say why
+    And the gateway's log names the role and why it was refused, but not the refresh token
+
+    Examples:
+      | case                 | state                                                            |
+      | revoked              | aria logged out of the identity provider                        |
+      | disabled account     | the administrator disabled aria's account                        |
+      | without the role     | aria's account lacks "ddc-gateway-client"                        |
+
+  @id:scn~access.token-login-admitter-ends-a-refresh-token-session-the-provider-refuses~1
+  # Covers: req~log-in-with-an-openid-token~1
+  # Covers: uc~access.token-login-admitter~1
+  # Needs: at
+  Scenario: End a refresh-token session when the provider refuses its renewal
+    Given the identity provider's access tokens expire in 10 seconds
+    And the DBA mapped the subject of person "aria" to role "aria"
+    And "aria" logged in through the gateway as "aria" with her refresh token
+    When aria logs out of the identity provider and her access token is due for renewal
+    Then the gateway ends the session with an error code whose mitigation asks for a new refresh token
+
+  @id:scn~access.token-login-admitter-refuses-a-bound-refresh-token~1
+  # Covers: req~log-in-with-an-openid-token~1
+  # Covers: uc~access.token-login-admitter~1
+  # Needs: at
+  Scenario: Refuse a refresh token bound to the tool's own key
+    Given the DBA mapped the subject of person "aria" to role "aria"
+    When "aria" logs in through the gateway as "aria" with a refresh token bound with DPoP to her tool's key
+    Then the login is refused with an error code whose mitigation asks for a refresh token of a client without DPoP

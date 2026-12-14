@@ -82,6 +82,9 @@ class ConnectionSettingsTest {
         assertThat(parse("jdbc:ddc://gw/bank", properties(ConnectionSettings.TOKEN_SUPPLIER, supplier, "accessToken",
                 "property")).token()).isEqualTo("supplied");
         assertThat(parse("jdbc:ddc://gw/bank", properties("accessToken", "property")).token()).isEqualTo("property");
+        assertThat(parse("jdbc:ddc://gw/bank", properties("refreshToken", "refresh")).token()).isEqualTo("refresh");
+        assertThat(parse("jdbc:ddc://gw/bank", properties("refreshToken", "refresh")).login())
+                .isEqualTo(ConnectionSettings.Login.TOKEN);
         assertThat(parse("jdbc:ddc://gw/bank?login=token", properties("password", "in-password")).token())
                 .isEqualTo("in-password");
         final ConnectionSettings withoutToken = parse("jdbc:ddc://gw/bank?login=token", null);

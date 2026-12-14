@@ -120,6 +120,18 @@ class ClientAuthorizationWithDdcJdbcThroughTraefikIT {
         }
     }
 
+    // [itest -> dsn~identity-provider-classifies-a-token~1]
+    @Test
+    void aPersonLogsInWithHerRefreshTokenThroughDdcJdbc() throws SQLException {
+        final KeycloakFixture.Account person = OpenidReferenceDatabase.newTokenPerson();
+        try (Connection session = DriverManager.getConnection(throughTraefik(""), login("user", person.username(),
+                "refreshToken", this.keycloak.refreshToken(person.username(), person.password())))) {
+            assertThat(session.isValid(5)).isTrue();
+        } finally {
+            this.keycloak.deleteAccount(person);
+        }
+    }
+
     private static SQLException secretRefusal(final String client, final String secret) {
         return catchThrowableOfType(SQLException.class, () -> logIn(throughTraefik("&login=client-secret"),
                 login("user", client, "password", secret)));

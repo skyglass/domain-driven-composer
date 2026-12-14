@@ -88,6 +88,24 @@ PostgreSQL checks a token only at login, so the gateway ends a session when its 
 In `client-secret` mode the gateway renews the client's token before it expires, 30 seconds before or halfway there for
 a shorter token, and the session goes on; when the realm refuses the renewal, the session ends with `E-DDC-36`.
 
+## Log in with a refresh token
+
+A person's tool, such as DBeaver or `psql`, can give her refresh token as the password instead of a short-lived access
+token, and her session outlives one access token without a stored password. The gateway exchanges the refresh token at
+the realm for her own access token, logs in to PostgreSQL with it, and renews it the same way, always with the newest
+refresh token the realm returned. The refresh token stays in the session's memory only; no log, metric, or answer
+carries it.
+
+* Request the refresh token from a public client of the realm, such as `ddc-console`, with the scope
+  `openid ddc-database`; the access token the gateway gets for it then carries the database scope. A confidential
+  client's refresh token does not work, because the exchange would need the client's secret.
+* `psql`: give the refresh token as the password, `PGPASSWORD="$REFRESH_TOKEN" psql "host=gateway dbname=… user=aria"`.
+  `ddc-jdbc`: the connection property `refreshToken`.
+* The session ends with `E-DDC-83` when the realm refuses a renewal: the refresh token expired, was revoked, or the
+  person logged out. Log in again with a new refresh token.
+* A refresh token bound with DPoP to the tool's own key cannot be renewed by the gateway, which lacks that key: it is
+  refused at login with `E-DDC-84`.
+
 ## Refusals
 
 | Refused when | SQLSTATE | Error code |
@@ -97,6 +115,9 @@ a shorter token, and the session goes on; when the realm refuses the renewal, th
 | PostgreSQL refuses the token: it lacks the scope `ddc-database`, or its subject is not mapped to the role | `28000` | `E-PG-8` |
 | the token of a session expired | `08006` | `E-DDC-35` |
 | the realm refused to renew a client-secret session's token | `08006` | `E-DDC-36`, with the realm's reason in the gateway's log (`W-DDC-40`) |
+| a refresh token is expired, revoked, or unknown, or its account is disabled or lacks `ddc-gateway-client`: the answer of a wrong password, the same for all | `28P01` | `E-DDC-82`, with the reason in the gateway's log |
+| the realm refused to renew a refresh-token session's token | `08006` | `E-DDC-83` |
+| a refresh token is bound with DPoP to the tool's key | `28000` | `E-DDC-84` |
 | token logins are not configured | `28000` | `E-DDC-34`, with `E-DDC-39` in the gateway's log and readiness |
 | the token's account lacks `ddc-gateway-client` | `28000` | `E-DDC-34` |
 | a password login's account is unknown, disabled, or lacks `ddc-gateway-client` | `28P01` | `E-DDC-74`, the answer of a wrong password |

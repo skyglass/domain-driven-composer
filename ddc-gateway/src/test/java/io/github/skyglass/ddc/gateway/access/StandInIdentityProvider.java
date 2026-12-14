@@ -2,8 +2,10 @@ package io.github.skyglass.ddc.gateway.access;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -15,6 +17,9 @@ import io.github.skyglass.ddc.identity.spi.ClientAccount;
 import io.github.skyglass.ddc.identity.spi.IdentityProvider;
 import io.github.skyglass.ddc.identity.spi.IdentityProviderUnavailableException;
 import io.github.skyglass.ddc.identity.spi.IssuedToken;
+import io.github.skyglass.ddc.identity.spi.RefreshToken;
+import io.github.skyglass.ddc.identity.spi.RefreshedToken;
+import io.github.skyglass.ddc.identity.spi.TokenKind;
 import io.github.skyglass.ddc.identity.spi.TokenRefusedException;
 import io.github.skyglass.ddc.identity.spi.ValidatedToken;
 import io.github.skyglass.ddc.identity.spi.AccessToken;
@@ -27,6 +32,8 @@ import io.github.skyglass.ddc.identity.spi.AccessToken;
 public final class StandInIdentityProvider implements IdentityProvider {
     /** The scope that admits a token to the database (ADR-164). */
     public static final String DATABASE_SCOPE = "ddc-database";
+    private static final String REFRESH = "stand-in-refresh-";
+    private static final String BOUND_REFRESH = "stand-in-bound-refresh-";
 
     private final Supplier<Instant> clock;
     private final Map<String, Client> clients = new HashMap<>();
@@ -37,6 +44,9 @@ public final class StandInIdentityProvider implements IdentityProvider {
     private final Map<String, Set<String>> rolesByName = new HashMap<>();
     private final Set<String> disabled = new HashSet<>();
     private boolean unavailable;
+    private final Map<String, String> refreshTokens = new HashMap<>();
+    private final List<String> refreshedWith = new ArrayList<>();
+    private boolean rotating;
 
     /** @param clock the time now, which decides a token's expiry */
     public StandInIdentityProvider(final Supplier<Instant> clock) {
@@ -140,6 +150,63 @@ public final class StandInIdentityProvider implements IdentityProvider {
     /** @return how often the gateway asked the stand-in anything */
     public int asked() {
         return this.asked.get();
+    }
+
+    /**
+     * @param name the person or client, created with a subject of its own the first time
+     * @return a new refresh token of its, with the database's scope, as its tool gets it from the realm
+     */
+    public String refreshToken(final String name) {
+        subjectOf(name);
+        final String token = REFRESH + UUID.randomUUID();
+        this.refreshTokens.put(token, name);
+        return token;
+    }
+
+    /** @return a refresh token bound with DPoP to the key of a tool, which nobody else can renew */
+    public String boundRefreshToken() {
+        return BOUND_REFRESH + UUID.randomUUID();
+    }
+
+    /** @param rotate whether each refresh returns a new refresh token and invalidates the one it used */
+    public void rotateRefreshTokens(final boolean rotate) {
+        this.rotating = rotate;
+    }
+
+    /** @param name the person who logs out, which revokes every refresh token of hers */
+    public void logOut(final String name) {
+        this.refreshTokens.values().removeIf(name::equals);
+    }
+
+    /** @return the refresh tokens the gateway refreshed with, in order */
+    public List<String> refreshedWith() {
+        return List.copyOf(this.refreshedWith);
+    }
+
+    @Override
+    public TokenKind kind(final String password) {
+        if (password.startsWith(BOUND_REFRESH)) {
+            return TokenKind.BOUND_REFRESH_TOKEN;
+        }
+        return password.startsWith(REFRESH) ? TokenKind.REFRESH_TOKEN : TokenKind.ACCESS_TOKEN;
+    }
+
+    @Override
+    public RefreshedToken refresh(final RefreshToken refreshToken) throws TokenRefusedException {
+        this.asked.incrementAndGet();
+        this.refreshedWith.add(refreshToken.value());
+        final String name = this.refreshTokens.get(refreshToken.value());
+        if (name == null || this.disabled.contains(name)) {
+            throw new TokenRefusedException("E-IDP-13: The realm refused the refresh token.");
+        }
+        String next = refreshToken.value();
+        if (this.rotating) {
+            this.refreshTokens.remove(next);
+            next = refreshToken(name);
+        }
+        final Token token = issue(subjectOf(name), Set.of(DATABASE_SCOPE));
+        return new RefreshedToken(new IssuedToken(AccessToken.of(token.token()), token.subject(), token.expiry(),
+                rolesOfSubject(token.subject())), RefreshToken.of(next));
     }
 
     @Override

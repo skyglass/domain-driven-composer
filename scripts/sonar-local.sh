@@ -235,6 +235,10 @@ run_analysis "$token"
 status=0
 report_findings "$token" || status=1
 compare_maintainability "$token" || status=1
+# The server's quality gate measures the whole version's new code, not the pull request's: it is reported, never gated.
+gate="$(sonar_api "$token:" -- -G "$SONAR_URL/api/qualitygates/project_status" \
+    --data-urlencode "projectKey=$PROJECT_KEY" | jq -r .projectStatus.status 2> /dev/null || true)"
+echo "Server quality gate (whole version, reported only): ${gate:-unknown}"
 # The scoped pre-merge check (scripts/local-ci.sh --affected) gates only the changed classes, or nothing when no
 # production class changed, because its test run covers only the touched bounded contexts.
 if [[ "${COVERAGE_GATE:-all}" == skip ]]; then

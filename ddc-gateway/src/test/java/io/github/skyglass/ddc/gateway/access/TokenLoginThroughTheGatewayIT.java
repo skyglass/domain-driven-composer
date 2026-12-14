@@ -109,6 +109,42 @@ class TokenLoginThroughTheGatewayIT {
         }
     }
 
+    // [itest -> dsn~identity-provider-classifies-a-token~1]
+    @Test
+    void aPersonLogsInWithHerRefreshTokenAsHerOwnRole() throws SQLException {
+        final KeycloakFixture.Account person = OpenidReferenceDatabase.newTokenPerson();
+        try (Connection session = logIn(person.username(), this.keycloak.refreshToken(person.username(),
+                person.password())); Statement statement = session.createStatement()) {
+            assertThat(currentUser(statement)).isEqualTo(person.username());
+            statement.executeQuery("SELECT count(*) FROM granted").close();
+        } finally {
+            this.keycloak.deleteAccount(person);
+        }
+    }
+
+    // [itest -> dsn~gateway-ends-token-sessions~1]
+    @Test
+    void renewsARefreshTokenSessionAndEndsItWhenThePersonLogsOut() throws SQLException {
+        final KeycloakFixture.ServiceClient tool = this.keycloak.newPublicClient("tool", Duration.ofSeconds(10));
+        final KeycloakFixture.Account person = OpenidReferenceDatabase.newTokenPerson();
+        try (Connection session = logIn(person.username(), this.keycloak.refreshToken(tool.clientId(),
+                person.username(), person.password())); Statement statement = session.createStatement()) {
+            // a statement every second past the first renewal, 5 seconds in
+            await().during(Duration.ofSeconds(12)).atMost(Duration.ofSeconds(14)).pollInterval(Duration.ofSeconds(1))
+                    .until(() -> person.username().equals(currentUser(statement)));
+            this.keycloak.logOut(person);
+            await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
+                final SQLException ended = catchThrowableOfType(SQLException.class, () -> currentUser(statement));
+                assertThat((Throwable) ended).isNotNull();
+                assertThat(ended.getSQLState()).startsWith("08");
+                assertThat(ended.getMessage()).contains("E-DDC-83").contains("new refresh token");
+            });
+        } finally {
+            this.keycloak.deleteAccount(person);
+            this.keycloak.deleteClient(tool);
+        }
+    }
+
     private String tokenWithTheScope(final String client) {
         return KeycloakFixture.field(this.keycloak.requestToken(Map.of("grant_type", "client_credentials",
                 "client_id", client, "client_secret", KeycloakFixture.clientSecret(client), "scope",

@@ -19,6 +19,8 @@ import io.github.skyglass.ddc.gateway.access.domain.TokenLogin;
 import io.github.skyglass.ddc.identity.spi.AccessToken;
 import io.github.skyglass.ddc.identity.spi.ClientCredentials;
 import io.github.skyglass.ddc.identity.spi.IssuedToken;
+import io.github.skyglass.ddc.identity.spi.RefreshToken;
+import io.github.skyglass.ddc.identity.spi.RefreshedToken;
 import io.github.skyglass.ddc.identity.spi.TokenRefusedException;
 import io.github.skyglass.ddc.identity.spi.TokenValidator;
 import io.github.skyglass.ddc.identity.spi.ValidatedToken;
@@ -127,6 +129,17 @@ public class TokenLoginAdmitterUseCase {
      */
     // [impl -> dsn~pluggable-openid-provider~1]
     public TokenAdmission admitAccessToken(final String role, final String token) {
+        switch (this.validator.kind(token)) {
+            case REFRESH_TOKEN -> {
+                return admitRefreshToken(role, RefreshToken.of(token));
+            }
+            case BOUND_REFRESH_TOKEN -> {
+                return refusedBoundRefreshToken(role);
+            }
+            case ACCESS_TOKEN -> {
+                // checked below
+            }
+        }
         try {
             final ValidatedToken validated = this.validator.validate(token);
             if (!admitted(validated.roles())) {
@@ -170,6 +183,53 @@ public class TokenLoginAdmitterUseCase {
                 .toString(), TokenAdmission.Refused.INVALID_PASSWORD);
     }
 
+    /**
+     * Exchanges a person's refresh token for her own access token, and renews it with the newest refresh token.
+     *
+     * @param role         the role the person logs in as
+     * @param refreshToken her refresh token
+     * @return her access token and when the session ends, or the answer of a wrong password
+     */
+    // [impl -> dsn~identity-provider-classifies-a-token~1]
+    private TokenAdmission admitRefreshToken(final String role, final RefreshToken refreshToken) {
+        try {
+            final RefreshedToken refreshed = this.credentials.refresh(refreshToken);
+            if (!admitted(refreshed.issued().roles())) {
+                return refusedRefreshToken(role, "its account lacks " + ClientAdmission.CLIENT_ROLE);
+            }
+            final AtomicReference<RefreshToken> newest = new AtomicReference<>(refreshed.refreshToken());
+            return renewed(role, refreshed.issued(), () -> {
+                final RefreshedToken next = this.credentials.refresh(newest.get());
+                newest.set(next.refreshToken());
+                return next.issued();
+            }, Renewal.REFRESH_TOKEN);
+        } catch (final TokenRefusedException exception) {
+            return refusedRefreshToken(role, exception.getMessage());
+        }
+    }
+
+    /** A refused refresh token answers like a wrong password, whatever the reason, which only the log names. */
+    // [impl -> dsn~postgresql-authorizes-keycloak-admits~1]
+    private TokenAdmission refusedRefreshToken(final String role, final String reason) {
+        this.log.log(Level.INFO, "The gateway refused the refresh-token login of role {0}: {1}", role, reason);
+        return new TokenAdmission.Refused(ErrorMessage.error("E-DDC-82")
+                .message("password authentication failed for user {{role}}", role)
+                .mitigation("Log in with a new refresh token of the configured realm, requested with the scope "
+                        + "ddc-database, and ask the administrator whether your account may log in through the "
+                        + "gateway.")
+                .toString(), TokenAdmission.Refused.INVALID_PASSWORD);
+    }
+
+    private TokenAdmission refusedBoundRefreshToken(final String role) {
+        this.log.log(Level.INFO, "The gateway refused the DPoP-bound refresh token of role {0}", role);
+        return new TokenAdmission.Refused(ErrorMessage.error("E-DDC-84")
+                .message("The refresh token given as the password of role {{role}} is bound with DPoP to the key of "
+                        + "the tool that requested it, so the gateway cannot renew it.", role)
+                .mitigation("Request the refresh token from a client of the realm that does not bind tokens with "
+                        + "DPoP, such as ddc-console, or log in with an access token.")
+                .toString());
+    }
+
     /** Whether the identity provider admits the token's subject; a token is only issued to an enabled account. */
     // [impl -> dsn~postgresql-authorizes-keycloak-admits~1]
     private boolean admitted(final Set<String> roles) {
@@ -199,20 +259,25 @@ public class TokenLoginAdmitterUseCase {
     }
 
     private TokenAdmission exchanged(final String role, final String secret, final IssuedToken issued) {
+        return renewed(role, issued, () -> this.credentials.tokenFor(role, secret), Renewal.CLIENT_SECRET);
+    }
+
+    private TokenAdmission renewed(final String role, final IssuedToken issued, final Renewer renewer,
+            final Renewal renewal) {
         final TokenLogin login = new TokenLogin(issued.subject(), role, issued.expiry(), true);
         final CompletableFuture<String> sessionEnd = new CompletableFuture<>();
         final AtomicReference<Runnable> cancel = new AtomicReference<>();
-        renewBefore(login, secret, sessionEnd, cancel);
+        renewBefore(login, renewer, renewal, sessionEnd, cancel);
         sessionEnd.whenComplete((message, ended) -> cancel.get().run());
         return new TokenAdmission.Admitted(issued.token(), sessionEnd, () -> refusedByDatabase(login));
     }
 
     // [impl -> dsn~gateway-ends-token-sessions~1]
-    private void renewBefore(final TokenLogin login, final String secret, final CompletableFuture<String> sessionEnd,
-            final AtomicReference<Runnable> cancel) {
+    private void renewBefore(final TokenLogin login, final Renewer renewer, final Renewal renewal,
+            final CompletableFuture<String> sessionEnd, final AtomicReference<Runnable> cancel) {
         cancel.set(this.timer.at(login.renewalAt(this.timer.now()), () -> {
             try {
-                final IssuedToken renewed = this.credentials.tokenFor(login.role(), secret);
+                final IssuedToken renewed = renewer.renew();
                 if (!admitted(renewed.roles())) {
                     sessionEnd.complete(ErrorMessage.error("E-DDC-80")
                             .message("The account of role {{role}} may no longer log in through the gateway, so the "
@@ -221,24 +286,54 @@ public class TokenLoginAdmitterUseCase {
                                     + "then log in again.")
                             .toString());
                 } else if (!sessionEnd.isDone()) {
-                    renewBefore(new TokenLogin(renewed.subject(), login.role(), renewed.expiry(), true), secret,
-                            sessionEnd, cancel);
+                    renewBefore(new TokenLogin(renewed.subject(), login.role(), renewed.expiry(), true), renewer,
+                            renewal, sessionEnd, cancel);
                 }
             } catch (final TokenRefusedException exception) {
-                this.log.log(Level.WARNING, ErrorMessage.warning("W-DDC-40")
+                sessionEnd.complete(renewal.refused(this.log, login.role(), exception.getMessage()));
+            }
+        }));
+    }
+
+    /** Gets a renewable session its next access token. */
+    @FunctionalInterface
+    private interface Renewer {
+        IssuedToken renew() throws TokenRefusedException;
+    }
+
+    /** What renews a session's token, and what the operator and the client learn when the provider refuses it. */
+    private enum Renewal {
+        CLIENT_SECRET {
+            @Override
+            String refused(final System.Logger log, final String role, final String reason) {
+                log.log(Level.WARNING, ErrorMessage.warning("W-DDC-40")
                         .message("The identity provider refused to renew the token of client {{client}}: {{reason}}",
-                                login.role(), exception.getMessage())
+                                role, reason)
                         .mitigation("Check that the client is enabled in the identity provider and that its secret "
                                 + "is current.")
                         .toString());
-                sessionEnd.complete(ErrorMessage.error("E-DDC-36")
+                return ErrorMessage.error("E-DDC-36")
                         .message("The identity provider refused to renew the token of client {{client}}, so the gateway "
-                                + "ended the session.", login.role())
+                                + "ended the session.", role)
                         .mitigation("Check that the client is enabled in the identity provider and that its secret "
                                 + "is current, then log in again.")
-                        .toString());
+                        .toString();
             }
-        }));
+        },
+        REFRESH_TOKEN {
+            @Override
+            String refused(final System.Logger log, final String role, final String reason) {
+                log.log(Level.INFO, "The identity provider refused to renew the token of role {0}: {1}", role, reason);
+                return ErrorMessage.error("E-DDC-83")
+                        .message("The identity provider refused the refresh token of role {{role}}, so the gateway "
+                                + "ended the session.", role)
+                        .mitigation("The refresh token expired, was revoked, or its session at the identity provider "
+                                + "ended: log in again with a new refresh token.")
+                        .toString();
+            }
+        };
+
+        abstract String refused(System.Logger log, String role, String reason);
     }
 
     private void refusedByDatabase(final TokenLogin login) {

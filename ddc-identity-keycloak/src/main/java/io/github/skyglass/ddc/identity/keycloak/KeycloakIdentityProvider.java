@@ -38,6 +38,7 @@ import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jose.util.JSONArrayUtils;
 import com.nimbusds.jose.util.JSONObjectUtils;
 import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.JWTParser;
 import com.nimbusds.jwt.SignedJWT;
 
 import io.github.skyglass.ddc.errors.ErrorMessage;
@@ -47,6 +48,9 @@ import io.github.skyglass.ddc.identity.spi.IdentityProvider;
 import io.github.skyglass.ddc.identity.spi.IdentityProviderSettings.AdmissionClient;
 import io.github.skyglass.ddc.identity.spi.IdentityProviderUnavailableException;
 import io.github.skyglass.ddc.identity.spi.IssuedToken;
+import io.github.skyglass.ddc.identity.spi.RefreshToken;
+import io.github.skyglass.ddc.identity.spi.RefreshedToken;
+import io.github.skyglass.ddc.identity.spi.TokenKind;
 import io.github.skyglass.ddc.identity.spi.TokenRefusedException;
 import io.github.skyglass.ddc.identity.spi.ValidatedToken;
 
@@ -191,6 +195,63 @@ public final class KeycloakIdentityProvider implements IdentityProvider {
                     realmRoles(claims));
         } catch (final ParseException exception) {
             throw unreachable(exception);
+        }
+    }
+
+    @Override
+    // [impl -> dsn~identity-provider-classifies-a-token~1]
+    public TokenKind kind(final String password) {
+        try {
+            final JWTClaimsSet claims = JWTParser.parse(password).getJWTClaimsSet();
+            final Object type = claims.getClaim("typ");
+            if (!"Refresh".equals(type) && !"Offline".equals(type)) {
+                return TokenKind.ACCESS_TOKEN;
+            }
+            return claims.getClaim("cnf") == null ? TokenKind.REFRESH_TOKEN : TokenKind.BOUND_REFRESH_TOKEN;
+        } catch (final ParseException _) {
+            return TokenKind.ACCESS_TOKEN;
+        }
+    }
+
+    @Override
+    // [impl -> dsn~identity-provider-classifies-a-token~1]
+    public RefreshedToken refresh(final RefreshToken refreshToken) throws TokenRefusedException {
+        final String client = issuingClient(refreshToken);
+        if (client == null) {
+            throw refused("E-IDP-14", "The refresh token names no client of the realm.", null);
+        }
+        final String form = "grant_type=refresh_token&client_id=" + URLEncoder.encode(client, StandardCharsets.UTF_8)
+                + "&refresh_token=" + URLEncoder.encode(refreshToken.value(), StandardCharsets.UTF_8);
+        final HttpResponse<String> response = send(HttpRequest.newBuilder(endpoint("token")).timeout(REQUEST_TIMEOUT)
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(form)).build());
+        if (response.statusCode() != OK) {
+            throw new TokenRefusedException(ErrorMessage.error("E-IDP-13")
+                    .message("Keycloak refused the refresh token of client {{client}} with status {{status}}.", client,
+                            response.statusCode())
+                    .mitigation("Log in again with a new refresh token: this one expired, was revoked, or its session "
+                            + "ended, or its account is disabled.")
+                    .toString());
+        }
+        try {
+            final Map<String, Object> body = JSONObjectUtils.parse(response.body());
+            final String token = JSONObjectUtils.getString(body, "access_token");
+            final String next = JSONObjectUtils.getString(body, "refresh_token");
+            final JWTClaimsSet claims = SignedJWT.parse(token).getJWTClaimsSet();
+            return new RefreshedToken(new IssuedToken(AccessToken.of(token), claims.getSubject(),
+                    claims.getExpirationTime().toInstant(), realmRoles(claims)),
+                    next == null ? refreshToken : RefreshToken.of(next));
+        } catch (final ParseException exception) {
+            throw unreachable(exception);
+        }
+    }
+
+    /** @return the client that issued the refresh token, from its unverified {@code azp}, or {@code null} */
+    private static String issuingClient(final RefreshToken refreshToken) {
+        try {
+            return JWTParser.parse(refreshToken.value()).getJWTClaimsSet().getStringClaim("azp");
+        } catch (final ParseException _) {
+            return null;
         }
     }
 

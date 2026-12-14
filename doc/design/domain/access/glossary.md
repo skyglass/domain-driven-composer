@@ -6,6 +6,7 @@ The ubiquitous language of the access bounded context (naming: ADR-23). Actors a
 |---|---|
 | Identity provider | The OpenID Connect server that issues tokens, behind the identity SPI (Keycloak for now). |
 | Token login | A login with an OpenID access token, which the client gives as its password and the gateway sends to the database with its OAuth method (SASL OAUTHBEARER). |
+| Refresh-token login | A token login with a person's refresh token instead of an access token: the gateway exchanges it at the identity provider for her own access token, renews that token with the newest refresh token before its expiry, and keeps the refresh token only in the session's memory. |
 | Password logins | What a password means for a role that logs in with tokens, one kind per installation: an access token (`postgresql`, the default) or a client secret that the gateway exchanges for the client's token (`client-secret`). |
 | Client-secret login | A login whose password is the client's secret: the gateway gets the client's token from the identity provider, with the user as the client ID, and renews it while the session lasts. |
 | Token session | A client session that logged in with a token: it ends when its token expires, unless the gateway renews the token of a client-secret login. |

@@ -10,6 +10,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.time.Duration;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +44,8 @@ class GatewayApplicationIT {
     static void configurationDatabase(final DynamicPropertyRegistry registry) {
         TestConfigurationDatabase.register(registry);
         TestProtocolConnector.register(registry);
+        // shorter than the protocol's idle timeout, so a session that outlives it keeps its own
+        registry.add("server.jetty.connection-idle-timeout", () -> "1s");
     }
 
     // [itest -> dsn~wire-protocol-through-plugin~1]
@@ -55,6 +58,20 @@ class GatewayApplicationIT {
             assertThat(session.next()).isTrue();
             assertThat(session.getString(1)).isEqualTo(database.getUsername());
             assertThat(session.getString(2)).isEqualTo(database.getDatabaseName());
+        }
+    }
+
+    // [itest -> dsn~wire-protocol-through-plugin~1]
+    @Test
+    void keepsAnIdleProtocolSessionOpenPastTheHttpIdleTimeout() throws Exception {
+        final var database = SharedTestDatabase.container();
+        try (Connection connection = DriverManager.getConnection(TestProtocolConnector.jdbcUrl("rewind-bank", ""),
+                database.getUsername(), database.getPassword()); Statement statement = connection.createStatement()) {
+            Thread.sleep(Duration.ofSeconds(2));
+            try (ResultSet session = statement.executeQuery("SELECT current_user")) {
+                assertThat(session.next()).isTrue();
+                assertThat(session.getString(1)).isEqualTo(database.getUsername());
+            }
         }
     }
 
