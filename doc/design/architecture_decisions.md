@@ -1460,7 +1460,7 @@ Status: draft
 Covers:
 - `constr~database-neutral-core~1`
 
-Needs: impl, utest
+Needs: impl, utest, dsn
 
 
 #### ADR-179: Event history in two tiers, both in object storage, as time-series databases keep it: Kafka-style batch objects for the hot tail, Apache Iceberg for the cold
@@ -1587,6 +1587,51 @@ Needs: impl, utest, itest
 
 Covers:
 - `constr~database-neutral-core~1`
+
+#### ADR-206: The gateway reads a reference's structures with a catalog login that has no data rights
+`dsn~catalog-login-without-data-rights~1`
+
+The intake checks need the tables, columns, and functions of a reference database before any client connection exists.
+The DBA provides one login per reference with `CONNECT` only: PostgreSQL's catalog is readable without data grants, so
+the login can read structures and no row. The gateway reads its password through a secret reference (ADR-137) and acts
+for no client with it (maintainer, 2026-12-14, `check-buffered-writes-against-cached-structures-at-intake`).
+
+Considered alternatives:
+
+1. The client's own session: asynchronous intake opens no database connection (ADR-149).
+2. The gateway's configuration login: it reaches the configuration database, not the reference.
+
+Status: proposed
+
+Covers:
+- `constr~gateway-acts-for-no-one~1`
+- `thrt~a-compromised-gateway-takes-the-secrets-it-holds~1`
+
+#### ADR-207: A statement nested beyond a limit is refused before it is parsed
+`dsn~statement-nesting-limit-before-parsing~1`
+
+A scan of a statement's tokens counts its nesting (brackets and `CASE ... END`) without recursion, and a statement
+deeper than `ddc.gateway.intake.max-expression-depth` is refused before the parser runs, with SQLSTATE `54001`, so no
+statement can overflow the parser's stack on a protocol thread. The default is measured against the configured stack,
+minus a margin (maintainer, 2026-12-14, after the reference project).
+
+Status: proposed
+
+Covers:
+- `thrt~a-client-exhausts-the-gateways-resources~1`
+
+#### ADR-208: Intake refuses only what the database certainly refuses
+`dsn~intake-refuses-only-what-the-database-certainly-refuses~1`
+
+An intake check refuses a statement only when the database would certainly refuse it, with the database's own SQLSTATE;
+a statement the analysis cannot resolve (an unknown construct, a scope it does not model, a search path it does not
+know) passes, and the database decides at apply. A name the cached structures do not know is looked up again in the
+catalog before it is refused (maintainer, 2026-12-14, after the reference project).
+
+Status: proposed
+
+Covers:
+- `dsn~postgresql-grammar-behind-a-statement-analyzer~1`
 
 #### ADR-165: Every commit is scanned for secrets
 `dsn~secret-scan-of-every-commit~1`

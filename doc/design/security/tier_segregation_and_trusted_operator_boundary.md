@@ -57,7 +57,7 @@ Needs: dsn
 
 | Threat | Decisions |
 |---|---|
-| `thrt~a-compromised-gateway-takes-the-secrets-it-holds~1` | ADR-182 `dsn~gateway-holds-no-reusable-secret~1`, ADR-184 `dsn~hardened-isolated-gateway-instances~1` |
+| `thrt~a-compromised-gateway-takes-the-secrets-it-holds~1` | ADR-206 `dsn~catalog-login-without-data-rights~1` (the catalog login reads structures, never a row), ADR-182 `dsn~gateway-holds-no-reusable-secret~1`, ADR-184 `dsn~hardened-isolated-gateway-instances~1` |
 | `thrt~a-compromised-gateway-misuses-live-sessions~1` | ADR-183 `dsn~database-bounds-client-sessions~1`, ADR-184 `dsn~hardened-isolated-gateway-instances~1` |
 | `thrt~a-foreign-process-joins-the-instance-group~1` | ADR-196 `dsn~raft-groups-coordinate-the-gateway~1`: mutual TLS between the peers with the installation's certificate, the peers listed in the configuration, the peers' port reachable only from the installation's instances |
 
