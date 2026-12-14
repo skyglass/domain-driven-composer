@@ -107,7 +107,7 @@ class PostgresqlWireProtocolServerTest {
     void answersARefusedQueryWithItsErrorJustBeforeTheReadyForQuery() throws IOException {
         try (Client client = Client.connect(port(), "bank", "secret")) {
             client.login();
-            assertThat(client.query("INSERT INTO transfers.transfer VALUES (1)")).containsExactly("E 0A000 E-GW-20: no",
+            assertThat(client.query("INSERT INTO transfers.transfer VALUES (1)")).containsExactly("E 0A000 E-DDC-20: no",
                     "Z");
             assertThat(client.query("SELECT 1")).containsExactly("C", "Z");
         }
@@ -135,7 +135,7 @@ class PostgresqlWireProtocolServerTest {
             client.send('B', new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
             client.send('E', new byte[] { 0, 0, 0, 0, 0 });
             client.send('S');
-            assertThat(client.answersUntilReady()).containsExactly("E 0A000 E-GW-20: no", "Z");
+            assertThat(client.answersUntilReady()).containsExactly("E 0A000 E-DDC-20: no", "Z");
             client.send('P', text("", "SELECT 1"), new byte[] { 0, 0 });
             client.send('S');
             assertThat(client.answersUntilReady()).containsExactly("1", "Z");
@@ -195,8 +195,8 @@ class PostgresqlWireProtocolServerTest {
         try (Client client = Client.connect(port(), "bank", "the-clients-token")) {
             assertThat(client.login()).containsSubsequence("R", "R", "S", "K", "Z");
             assertThat(client.query("SELECT 1")).containsExactly("C", "Z");
-            sessionEnd.complete("E-GW-35: The access token of role teller expired");
-            assertThat(client.answersUntilEnd()).contains("E 08006 E-GW-35: The access token of role teller expired");
+            sessionEnd.complete("E-DDC-35: The access token of role teller expired");
+            assertThat(client.answersUntilEnd()).contains("E 08006 E-DDC-35: The access token of role teller expired");
         }
         assertThat(this.tokenLogins).containsExactly("teller the-clients-token");
         assertLoginsEnded("TOKEN true");
@@ -207,9 +207,9 @@ class PostgresqlWireProtocolServerTest {
     @Test
     void refusesATokenLoginTheGatewayRefusesBeforeTheDatabaseSeesIt() throws IOException {
         this.database.letLogInWithTokens();
-        this.tokenAdmission = new TokenAdmission.Refused("E-GW-34: refused");
+        this.tokenAdmission = new TokenAdmission.Refused("E-DDC-34: refused");
         try (Client client = Client.connect(port(), "bank", "expired")) {
-            assertThat(client.login()).contains("E 28000 E-GW-34: refused");
+            assertThat(client.login()).contains("E 28000 E-DDC-34: refused");
         }
         assertThat(this.database.received()).noneMatch(message -> message.startsWith("p bearer"));
         assertLoginsEnded("TOKEN false");
@@ -235,10 +235,10 @@ class PostgresqlWireProtocolServerTest {
     @Test
     void refusesASessionTheGatewayDoesNotLeaseBeforeItConnectsToTheDatabase() throws IOException {
         final RecordingLease refused = new RecordingLease(
-                Optional.of(new GatewayAnswer.Refused("53300", "E-GW-41: full")));
+                Optional.of(new GatewayAnswer.Refused("53300", "E-DDC-41: full")));
         this.lease = refused;
         try (Client client = Client.connect(port(), "bank", "secret")) {
-            assertThat(client.startupAnswer()).isEqualTo("E 53300 E-GW-41: full");
+            assertThat(client.startupAnswer()).isEqualTo("E 53300 E-DDC-41: full");
         }
         assertThat(this.database.received()).isEmpty();
         assertThat(refused.closed).isDone();
@@ -258,8 +258,8 @@ class PostgresqlWireProtocolServerTest {
             // the relay tells the lease right after the client has its ReadyForQuery
             assertThat(leased.idle).succeedsWithin(Duration.ofSeconds(5));
             assertThat(leased.states).containsExactly(true, false);
-            leased.end.complete(new GatewayAnswer.Refused("57P01", "E-GW-42: shutting down"));
-            assertThat(client.answersUntilEnd()).contains("E 57P01 E-GW-42: shutting down");
+            leased.end.complete(new GatewayAnswer.Refused("57P01", "E-DDC-42: shutting down"));
+            assertThat(client.answersUntilEnd()).contains("E 57P01 E-DDC-42: shutting down");
         }
         assertThat(leased.closed).succeedsWithin(Duration.ofSeconds(5));
     }
@@ -276,7 +276,7 @@ class PostgresqlWireProtocolServerTest {
     @Test
     void refusesADatabaseThatNoReferenceServes() throws IOException {
         try (Client client = Client.connect(port(), "unknown", "secret")) {
-            assertThat(client.startupAnswer()).isEqualTo("E 08006 E-GW-23: no reference");
+            assertThat(client.startupAnswer()).isEqualTo("E 08006 E-DDC-23: no reference");
         }
     }
 
@@ -580,7 +580,7 @@ class PostgresqlWireProtocolServerTest {
         @Override
         public ReferenceEndpoint open(final String name) {
             if (!"bank".equals(name)) {
-                throw new IllegalArgumentException("E-GW-23: no reference");
+                throw new IllegalArgumentException("E-DDC-23: no reference");
             }
             return new ReferenceEndpoint(name, PostgresqlWireProtocolServerTest.this.referenceHost,
                     PostgresqlWireProtocolServerTest.this.database.port(), "real_" + name);
@@ -597,7 +597,7 @@ class PostgresqlWireProtocolServerTest {
                 throw new IllegalStateException("the configuration database is down");
             }
             PostgresqlWireProtocolServerTest.this.routed.add(statement + " @ " + sessionSchema + " on " + reference);
-            return statement.startsWith("INSERT INTO transfers") ? Optional.of("E-GW-20: no") : Optional.empty();
+            return statement.startsWith("INSERT INTO transfers") ? Optional.of("E-DDC-20: no") : Optional.empty();
         }
 
         @Override

@@ -47,7 +47,7 @@ public final class SharedSchedulerJobs implements InstanceJobRegistrar {
             reported.succeeded();
         } catch (final RuntimeException failure) {
             reported.failed(failure);
-            LOG.log(Level.WARNING, () -> ErrorMessage.warning("W-GW-4")
+            LOG.log(Level.WARNING, () -> ErrorMessage.warning("W-DDC-4")
                     .message("A run of the job {{job}} failed with {{failure}}; it runs again after its interval.", name,
                             failure.getClass().getName())
                     .mitigation("See the job's last failure in /actuator/jobs and the job's own log entries.").toString());

@@ -23,7 +23,7 @@ public final class Secret {
     // [impl -> dsn~secrets-from-vault~1]
     public static Secret of(final String value) {
         if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException(ErrorMessage.error("E-GW-7").message("A secret value is blank.")
+            throw new IllegalArgumentException(ErrorMessage.error("E-DDC-7").message("A secret value is blank.")
                     .mitigation("Write the secret's value where its reference points.").toString());
         }
         return new Secret(value.toCharArray());

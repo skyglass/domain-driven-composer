@@ -22,7 +22,7 @@ its test level (`doc/design/testing_strategy.md`). The OS-1 story ends with dead
 
 ## Delivery sequence
 
-**Next issues:** `authorize-clients-with-keycloak-roles-and-postgresql-grants`, `refuse-every-failed-protocol-login-alike-and-end-a-disabled-clients-session`, `log-in-with-a-refresh-token`, `check-buffered-writes-against-cached-structures-at-intake`, `infer-types-and-cache-the-analysis-at-intake`, `buffer-asynchronous-writes-of-a-schema-in-the-gateway`, `order-buffered-writes-with-producer-sessions-and-deadlines`, `write-synchronously-and-asynchronously-with-three-clients`, `run-long-reads-asynchronously-and-fetch-their-results-later`, `prove-that-logical-decoding-reveals-every-change-of-a-postgresql-table`, `create-an-exclusive-replicable-virtual-schema`, `pin-non-deterministic-values-and-refuse-what-cannot-be-replicated`, `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`, `compact-the-transaction-log-into-day-objects`, `route-reads-and-run-the-exclusive-replicable-virtual-schema-demo`, `check-the-provided-grants-at-readiness-and-report-health`, `replicate-a-replicable-schema-to-a-subscriber-database`, `create-an-exclusive-replicable-virtual-schema-based-on-a-postgresql-schema`, `verify-every-replicated-transaction-by-a-chained-checksum`, `write-the-threat-model`, `define-degraded-operation-when-a-dependency-is-unavailable`, `build-the-rest-api-foundation-with-problem-details`, `secure-the-administration-api-with-keycloak-roles`, `accept-any-openid-connect-provider`, `prove-http2-through-traefik-on-jetty`, `rotate-secrets-and-keys-without-a-restart`, `log-the-gateways-own-users-in-with-tokens-and-guide-the-cutover`
+**Next issues:** `refuse-every-failed-protocol-login-alike-and-end-a-disabled-clients-session`, `log-in-with-a-refresh-token`, `check-buffered-writes-against-cached-structures-at-intake`, `infer-types-and-cache-the-analysis-at-intake`, `buffer-asynchronous-writes-of-a-schema-in-the-gateway`, `order-buffered-writes-with-producer-sessions-and-deadlines`, `write-synchronously-and-asynchronously-with-three-clients`, `run-long-reads-asynchronously-and-fetch-their-results-later`, `prove-that-logical-decoding-reveals-every-change-of-a-postgresql-table`, `create-an-exclusive-replicable-virtual-schema`, `pin-non-deterministic-values-and-refuse-what-cannot-be-replicated`, `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`, `compact-the-transaction-log-into-day-objects`, `route-reads-and-run-the-exclusive-replicable-virtual-schema-demo`, `check-the-provided-grants-at-readiness-and-report-health`, `replicate-a-replicable-schema-to-a-subscriber-database`, `create-an-exclusive-replicable-virtual-schema-based-on-a-postgresql-schema`, `verify-every-replicated-transaction-by-a-chained-checksum`, `write-the-threat-model`, `define-degraded-operation-when-a-dependency-is-unavailable`, `build-the-rest-api-foundation-with-problem-details`, `secure-the-administration-api-with-keycloak-roles`, `accept-any-openid-connect-provider`, `prove-http2-through-traefik-on-jetty`, `rotate-secrets-and-keys-without-a-restart`, `log-the-gateways-own-users-in-with-tokens-and-guide-the-cutover`
 
 The line above names the next issues in order, in three phases, all three in OS-1, which ends with working demos
 (maintainer, 2026-12-09: "we should still have a working demo in OS-1"; "first you need a working
@@ -75,7 +75,7 @@ PostgreSQL plugin generate one migration per aggregate, `V1_<n>__ddc_<aggregate>
 table, the stream, state, idempotency, and outbox tables; Rewind Bank's `account` and `transfer`, ADR-56, ADR-70). GH-25
 `declare-each-schemas-configuration-and-route-statements-by-it` (one statement router decides every route from the
 schemas' configurations in `ddc_gateway_schema`, read on every transaction; the PostgreSQL plugin's own ANTLR grammar
-analyzes statements behind `StatementAnalyzer`; a route without its path is refused with `E-GW-20`, ADR-177, ADR-178).
+analyzes statements behind `StatementAnalyzer`; a route without its path is refused with `E-DDC-20`, ADR-177, ADR-178).
 GH-27 `pass-postgresql-statements-through-with-the-clients-own-login` (the PostgreSQL protocol on its own connector of
 the instance's Jetty server; the plugin relays each session with the client's own login to the reference its `database`
 names, ends TLS with the database's own certificate for channel binding, and refuses a statement without its path with
@@ -113,7 +113,7 @@ through Traefik and the real Keycloak, refusals that teach, reconnect only betwe
 through Traefik's health check, a statement in flight never sent twice, prepared statements and attributes restored,
 ADR-195). GH-45 `use-dbeaver-and-cloudbeaver-with-ddc-jdbc` (DBeaver with the user guide's template, checked by hand;
 CloudBeaver Community Edition through a plugin of our own, `ddc-cloudbeaver`, proven through its API with a password, a
-token, the navigator, a query, and a grid edit; a wrong password refused with `E-GW-58`; a lost commit reported as
+token, the navigator, a query, and a grid edit; a wrong password refused with `E-DDC-58`; a lost commit reported as
 `08007`, ADR-199). GH-47 `bring-large-results-and-batches-through-the-gateway-close-to-the-direct-baseline` (the gateway
 reads and encodes a result's next chunks ahead and answers a ready one at once, the driver keeps two fetches on their
 way, `fetchesAhead`, and reads rows as plain values; `ddc-jdbc`'s large result from 351 ms to 72 ms against 39 ms
@@ -121,6 +121,8 @@ direct, its batches at 82%; the rest of the gap goes to the production-like prof
 `ddc-object-storage`: one port with a conditional create that lets exactly one of two writers win, on a directory and
 on SeaweedFS or Amazon S3; one contract test for all three; credentials as secret references; SeaweedFS in Compose;
 Kafka-style batches appended 440,000 events a second to SeaweedFS, which led to ADR-204, the event history as a log in
-object storage).
+object storage). GH-60 `authorize-clients-with-keycloak-roles-and-postgresql-grants` (Keycloak admits by
+`ddc-gateway-client` at token logins, renewals, and before a password login is relayed; each instance ends the open
+password sessions of a disabled account; refusals look like a wrong password; PostgreSQL's grants decide, ADR-145).
 
 Planned, in order: [`doc/backlog/`](doc/backlog/) `001` to `025` with their dotted issues for OS-1, then `026` to `030`; `031` to `044` later (`018.5`, time-series schemas, is OS-1).

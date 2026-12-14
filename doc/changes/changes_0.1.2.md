@@ -13,12 +13,18 @@
   stop the leader and another instance takes the job over within about one election timeout. Every instance sees
   when a job last succeeded; a stuck run is restarted, a job that keeps failing locally moves the leadership, and a
   former leader's writes are refused once its successor wrote.
+* Keycloak admits, PostgreSQL authorizes: a client reaches the database through the gateway only while its Keycloak
+  account is enabled and holds `ddc-gateway-client`, checked at a token login and its renewals, before a password login
+  is relayed, and every few minutes for open password sessions, which end when their account is disabled. A refused
+  login looks like a wrong password; a client refused 20 times a minute raises one warning and a metric. Error codes of
+  the gateway are now `E-DDC-<n>` and `W-DDC-<n>`.
 
 ## Features
 
 * GH-54: Probe Transaction Logs in Object Storage
 * GH-56: Return Database Administration to the DBA with Fixtures
 * GH-58: Run Scheduled Jobs on the Leader Only
+* GH-60: Authorize Clients with Keycloak Roles and PostgreSQL Grants
 
 ## Bug Fixes
 

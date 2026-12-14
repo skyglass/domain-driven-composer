@@ -97,7 +97,7 @@ connection's driver list.
 `jdbc:ddc://gateway.example.com:443/bank?provider=postgresql`, and one of two logins:
 
 * **A PostgreSQL password:** your role as the user name and its password. A wrong password shows
-  `E-GW-58: The database refused the password of role 'ben'.` with what to check.
+  `E-DDC-58: The database refused the password of role 'ben'.` with what to check.
 * **A pasted token:** add `&login=token` to the URL, your role as the user name, and the access token as the
   password. The template keeps no secret unless you let the tool save it. When the token expires, the gateway ends the
   session with `E-JDBC-31`; paste a fresh token and connect again.
@@ -109,7 +109,7 @@ certificate>` to the URL.
 
 Name several instances in the URL, `jdbc:ddc://gw-1.bank.example,gw-2.bank.example/rewind-bank`, or one address with
 Traefik in front of them. The driver connects to the first instance that answers. When its connection drops, or when an
-instance drains (`E-GW-42`), is full (`E-GW-41`), or ends a session whose token expired, the driver connects again
+instance drains (`E-DDC-42`), is full (`E-DDC-41`), or ends a session whose token expired, the driver connects again
 before the next statement: to the next instance of the URL, or to the same address, where Traefik picks a running
 instance. The application sees no error, and the session's schema, read-only setting, and autocommit come along.
 

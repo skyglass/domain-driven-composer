@@ -45,7 +45,7 @@ public record NeutralProtocolAdmission(Set<String> allowedOrigins, SortedSet<Int
         if (origin.isEmpty() || this.allowedOrigins.contains(normalized(origin.get()))) {
             return Optional.empty();
         }
-        return Optional.of(new Refusal(REJECTED, ErrorMessage.error("E-GW-50")
+        return Optional.of(new Refusal(REJECTED, ErrorMessage.error("E-DDC-50")
                 .message("The gateway refused the WebSocket handshake of a web page of {{origin}}.", origin.get())
                 .mitigation("Connect with a database driver, which sends no browser origin, or ask the operator to "
                         + "add the origin to ddc.gateway.ws.allowed-origins (now: {{allowed|uq}}).", allowed())
@@ -61,7 +61,7 @@ public record NeutralProtocolAdmission(Set<String> allowedOrigins, SortedSet<Int
         if (this.servedVersions.contains(version)) {
             return Optional.empty();
         }
-        return Optional.of(new Refusal(REJECTED, ErrorMessage.error("E-GW-51")
+        return Optional.of(new Refusal(REJECTED, ErrorMessage.error("E-DDC-51")
                 .message("The gateway does not serve the protocol version {{version}}.", version)
                 .mitigation("Log in with one of the protocol versions {{served|uq}}, or update the client's driver.",
                         this.servedVersions.stream().map(String::valueOf).collect(Collectors.joining(", ")))
@@ -76,7 +76,7 @@ public record NeutralProtocolAdmission(Set<String> allowedOrigins, SortedSet<Int
         if (LOGIN_COMMAND.equals(command)) {
             return Optional.empty();
         }
-        return Optional.of(new Refusal(PROTOCOL_VIOLATION, ErrorMessage.error("E-GW-52")
+        return Optional.of(new Refusal(PROTOCOL_VIOLATION, ErrorMessage.error("E-DDC-52")
                 .message("The gateway received the command {{command}} before the session's login.", command)
                 .mitigation("Send the command login first, with the protocol version and the client's own login.")
                 .toString()));

@@ -10,10 +10,14 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.Status;
 
+import io.github.skyglass.ddc.database.spi.PasswordAdmission;
+import io.github.skyglass.ddc.gateway.access.domain.ClientAdmission;
+import io.github.skyglass.ddc.identity.spi.IdentityProviderUnavailableException;
 import io.github.skyglass.ddc.gateway.SecretStore;
 import io.github.skyglass.ddc.identity.spi.IdentityProvider;
 import io.github.skyglass.ddc.identity.spi.IdentityProviderPlugin;
@@ -62,12 +66,12 @@ class IdentityProviderConfigurationTest {
         final Health health = provider.health();
         assertThat(health.getStatus()).isEqualTo(Status.UP);
         assertThat(health.getDetails()).containsEntry("available", false);
-        assertThat((String) health.getDetails().get("reason")).startsWith("E-GW-39")
+        assertThat((String) health.getDetails().get("reason")).startsWith("E-DDC-39")
                 .contains("ddc.gateway.identity.issuer is not set").contains("database password");
         assertThatThrownBy(() -> provider.validate("token")).isInstanceOf(TokenRefusedException.class)
-                .hasMessageStartingWith("E-GW-39");
+                .hasMessageStartingWith("E-DDC-39");
         assertThatThrownBy(() -> provider.tokenFor("payments_feed", "secret"))
-                .isInstanceOf(TokenRefusedException.class).hasMessageStartingWith("E-GW-39");
+                .isInstanceOf(TokenRefusedException.class).hasMessageStartingWith("E-DDC-39");
     }
 
     @Test
@@ -82,8 +86,25 @@ class IdentityProviderConfigurationTest {
     void opensTheKeycloakPluginOfTheClassPathFromTheSettings() {
         final IdentityProviderConfiguration configuration = new IdentityProviderConfiguration();
         final var provider = configuration.tokenLoginProvider("keycloak", "https://keycloak/realms/ddc", "", "",
-                "ddc-database", mock(SecretStore.class));
+                "ddc-database", "ddc-gateway-admission", "env:DDC_GATEWAY_ADMISSION_SECRET", mock(SecretStore.class));
         assertThat(provider.health().getDetails()).containsEntry("available", true);
-        assertThat(configuration.tokenLoginsHealthIndicator(provider).health(true).getStatus()).isEqualTo(Status.UP);
+        assertThat(configuration.repeatedRefusalAlerterUseCase(new SimpleMeterRegistry())).isNotNull();
+        final var authorizer = configuration.clientAuthorizerUseCase(provider, "role");
+        assertThat(authorizer.admission()).isEqualTo(ClientAdmission.ROLE);
+        assertThat(configuration.tokenLoginsHealthIndicator(provider, authorizer).health(true).getDetails())
+                .containsEntry("admission", "role");
+    }
+
+    // [utest -> dsn~postgresql-authorizes-keycloak-admits~1]
+    @Test
+    void admitsEveryPasswordLoginWithoutAnIdentityProvider() throws Exception {
+        final IdentityProviderConfiguration configuration = new IdentityProviderConfiguration();
+        final var provider = configuration.tokenLoginProvider("keycloak", "", "", "", "ddc-database", "", "",
+                mock(SecretStore.class));
+        final var authorizer = configuration.clientAuthorizerUseCase(provider, "role");
+        assertThat(authorizer.admission()).isEqualTo(ClientAdmission.NONE);
+        assertThat(authorizer.admitPasswordLogin("ben")).isInstanceOf(PasswordAdmission.Admitted.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> provider.account("ben"))
+                .isInstanceOf(IdentityProviderUnavailableException.class).hasMessageContaining("E-DDC-39");
     }
 }

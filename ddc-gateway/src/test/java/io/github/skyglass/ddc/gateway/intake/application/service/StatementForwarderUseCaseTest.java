@@ -38,14 +38,14 @@ class StatementForwarderUseCaseTest {
     @Test
     void aWriteToABufferedSchemaIsRefusedAndCountedUnderItsRoute() {
         assertThat(forwarder("transfers").admit("any", new ClientSession("rewind-bank", "public")))
-                .hasValueSatisfying(refusal -> assertThat(refusal).startsWith("E-GW-20:"));
+                .hasValueSatisfying(refusal -> assertThat(refusal).startsWith("E-DDC-20:"));
         assertThat(this.counted).containsExactly("BUFFER transfers");
     }
 
     @Test
     void aStatementOnAnotherReferenceThanTheSessionsIsRefused() {
         assertThat(forwarder("accounts").admit("any", new ClientSession("reference", "public")))
-                .hasValueSatisfying(refusal -> assertThat(refusal).startsWith("E-GW-28:")
+                .hasValueSatisfying(refusal -> assertThat(refusal).startsWith("E-DDC-28:")
                         .contains("connected to 'reference'"));
     }
 }

@@ -19,13 +19,13 @@ exactly as with PostgreSQL.
   port, and database of the reference PostgreSQL), verified with `verify-full` against
   `ddc.gateway.protocol.upstream-trust`. A session connects to the reference its startup `database` parameter names,
   otherwise to `ddc.gateway.default-reference`; a statement whose route names another reference is refused with
-  `E-GW-21`.
+  `E-DDC-21`.
 * **The session's schema (G3):** after the login completes, and after every session statement that can change the
   search path (`SET` or `RESET search_path`, `DISCARD ALL`), the gateway asks the database itself with
   `SELECT current_schema()` and consumes that answer before it passes `ReadyForQuery` on; `StatementRouteResolverUseCase`
   routes every simple `Query` and every `Parse` with it.
 * **A refused route over the wire (G4):** a PostgreSQL `ErrorResponse` with SQLSTATE `0A000` (feature not supported),
-  the message carrying `E-GW-20` or `E-GW-21` and the hint its mitigation; in the extended protocol the gateway then
+  the message carrying `E-DDC-20` or `E-DDC-21` and the hint its mitigation; in the extended protocol the gateway then
   discards messages until `Sync`, as PostgreSQL does after an error.
 * **TLS:** a protocol connector of the instance's Jetty server, a `ConnectionFactory` on its own port
   (`ddc.gateway.protocol.port`, 5432 by default), answers `SSLRequest` and direct TLS with the reference database's own
@@ -70,7 +70,7 @@ in `save-and-load-an-aggregate-with-a-generated-repository`.
   writes, `current_user`, and a statement refused by the client's grants; the user guide's page "Works exactly as with
   PostgreSQL" lists every statement kind and driver feature.
 * After `SET search_path`, an unqualified statement is routed by the new schema (G3); a write to a `BUFFERED` schema is
-  refused with SQLSTATE `0A000` and `E-GW-20`, and the session goes on after `Sync` (G4).
+  refused with SQLSTATE `0A000` and `E-DDC-20`, and the session goes on after `Sync` (G4).
 * A session reaches the reference its `database` parameter names, otherwise the default reference (G2).
 * **No secret in any output (G7):** a canary as the password of `CREATE ROLE` and `ALTER ROLE`, and as a selected
   value, through the gateway to the real PostgreSQL, is absent from the console, the log, and the metrics.
@@ -100,8 +100,8 @@ in `save-and-load-an-aggregate-with-a-generated-repository`.
 | The scenarios of `statement-forwarder` and `client-session-opener` pass with the JDBC driver and `psql` | `GatewayCucumberIT`, 23 scenarios with the 8 of `statement-forwarder` and the 3 of `client-session-opener`, through the protocol connector on the instance's Jetty server, with the JDBC driver; `psql` runs the same paths in `StatementRoundTripIT` (decision 3 of 2026-12-09); `[at]` tags on `StatementForwarderUseCaseAcceptanceTest` and `ClientSessionOpenerUseCaseAcceptanceTest`; passed on 2026-12-09 | Verified |
 | `StatementRoundTripIT` runs the four clients with `verify-full` on both sides: prepared statements, batches and pipelines, `COPY`, a cancel, and an error | `StatementRoundTripIT` (`Slow`, `ReverseProxy`), 4 tests: the JDBC driver in the JVM, psycopg 3.3.9, pgx 5.13.0, and `psql` 18 in containers, each with `sslmode=verify-full` towards the gateway and the gateway with `verify-full` towards PostgreSQL; every feature `ok` through the gateway; passed on 2026-12-09 in 38 s | Verified |
 | Exactly as with PostgreSQL: one corpus directly and through the gateway, no difference | `conformance-corpus.sql` (types, `NULL`, `1/0`, a syntax error, a missing table, `SET` and `SHOW`, `search_path`, DDL, writes, `current_user`, `CREATE ROLE` refused by the client's grants with `42501`); each client's answers through the gateway equal its direct answers line by line; the user guide's page `works-exactly-as-with-postgresql.md`; passed on 2026-12-09 | Verified |
-| After `SET search_path` the next statement is routed by the new schema; a write to a `BUFFERED` schema is refused with `0A000` and `E-GW-20`, and the session goes on | the scenarios of `statement-forwarder`; `PostgresqlWireProtocolServerTest`, 16 relay tests (a refusal just before its `ReadyForQuery`, an extended query dropped until its `Sync`, the search path set in the simple and the extended protocol); `dom~statement-router-domain-service~1`, 13 scenarios with the session's reference (`E-GW-28`); passed on 2026-12-09 | Verified |
-| A session reaches the reference its `database` names, otherwise the default reference | the scenarios of `client-session-opener`; `ClientSessionOpenerUseCaseTest`, `SettingsReferenceDatabasesTest` (`E-GW-23`, `E-GW-24`); passed on 2026-12-09 | Verified |
+| After `SET search_path` the next statement is routed by the new schema; a write to a `BUFFERED` schema is refused with `0A000` and `E-DDC-20`, and the session goes on | the scenarios of `statement-forwarder`; `PostgresqlWireProtocolServerTest`, 16 relay tests (a refusal just before its `ReadyForQuery`, an extended query dropped until its `Sync`, the search path set in the simple and the extended protocol); `dom~statement-router-domain-service~1`, 13 scenarios with the session's reference (`E-DDC-28`); passed on 2026-12-09 | Verified |
+| A session reaches the reference its `database` names, otherwise the default reference | the scenarios of `client-session-opener`; `ClientSessionOpenerUseCaseTest`, `SettingsReferenceDatabasesTest` (`E-DDC-23`, `E-DDC-24`); passed on 2026-12-09 | Verified |
 | No secret in any output | the scenario of `statement-forwarder` with a canary as the password of `CREATE ROLE` and `ALTER ROLE` and as a selected value, absent from the console, the log, and the metrics; `SensitiveDataArchitectureTest`; passed on 2026-12-09 | Verified |
 | A database whose certificate does not match its CA or host name is refused with an error code and a mitigation | the scenario of `client-session-opener` with the reference `unverified`, refused with `E-PG-2`; `PostgresqlWireProtocolServerTest.refusesAReferenceWhoseCertificateDoesNotNameItsHost`; passed on 2026-12-09 | Verified |
 | The JDBC driver and `psql` log in with their default `channel_binding` and with `channel_binding=require` | the scenario outline of `client-session-opener` (`prefer`, `require`) and `StatementRoundTripIT` (`channelBinding=require` for the JDBC features; `psql`'s corpus with its default, its features with `channel_binding=require`); `ProtocolConnectorTest` (TLS after `SSLRequest` and direct TLS with ALPN `postgresql`, the database's certificate); passed on 2026-12-09 | Verified |

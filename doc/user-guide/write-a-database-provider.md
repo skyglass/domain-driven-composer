@@ -86,6 +86,6 @@ An instance refuses to start, and says what to do, when:
 
 | Code | Cause | What to do |
 |---|---|---|
-| `E-GW-47` | a provider's jar cannot be loaded, for example a class is missing or its constructor fails | replace the jar with one built for this gateway's version, or remove it |
-| `E-GW-48` | two providers share a name; the message names both jars | remove one of them |
-| `E-GW-49` | a reference's address names a provider that is not installed; the message lists the installed ones | install the provider, or correct `ddc.gateway.references.<name>.url` |
+| `E-DDC-47` | a provider's jar cannot be loaded, for example a class is missing or its constructor fails | replace the jar with one built for this gateway's version, or remove it |
+| `E-DDC-48` | two providers share a name; the message names both jars | remove one of them |
+| `E-DDC-49` | a reference's address names a provider that is not installed; the message lists the installed ones | install the provider, or correct `ddc.gateway.references.<name>.url` |

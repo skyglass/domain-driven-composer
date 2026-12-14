@@ -27,11 +27,11 @@ class SecretReferenceTest {
 
     @Test
     void refusesAnIncompleteReference() {
-        assertThatThrownBy(() -> SecretReference.parse(" ")).hasMessageStartingWith("E-GW-8");
-        assertThatThrownBy(() -> SecretReference.parse(null)).hasMessageStartingWith("E-GW-8");
-        assertThatThrownBy(() -> SecretReference.parse("env:")).hasMessageStartingWith("E-GW-9");
-        assertThatThrownBy(() -> SecretReference.parse("vault:secret#password")).hasMessageStartingWith("E-GW-10");
-        assertThatThrownBy(() -> SecretReference.parse("vault:secret/db")).hasMessageStartingWith("E-GW-10");
-        assertThatThrownBy(() -> SecretReference.parse("vault:secret/db#")).hasMessageStartingWith("E-GW-10");
+        assertThatThrownBy(() -> SecretReference.parse(" ")).hasMessageStartingWith("E-DDC-8");
+        assertThatThrownBy(() -> SecretReference.parse(null)).hasMessageStartingWith("E-DDC-8");
+        assertThatThrownBy(() -> SecretReference.parse("env:")).hasMessageStartingWith("E-DDC-9");
+        assertThatThrownBy(() -> SecretReference.parse("vault:secret#password")).hasMessageStartingWith("E-DDC-10");
+        assertThatThrownBy(() -> SecretReference.parse("vault:secret/db")).hasMessageStartingWith("E-DDC-10");
+        assertThatThrownBy(() -> SecretReference.parse("vault:secret/db#")).hasMessageStartingWith("E-DDC-10");
     }
 }

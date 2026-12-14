@@ -16,8 +16,8 @@ messages need ADR-48's codes, so this issue builds them first.
   `F-` codes; a text parameter is quoted, `{{name|uq}}` never; a message without a mitigation has no text.
 * `error_code_config.yml` names each module's prefix and highest index; `ErrorCatalogTest` scans every module's sources
   and refuses an unregistered, misplaced, or duplicate code and a highest index above the codes used.
-* Every message written before: `F-GW-1` (the charset check), `E-GW-2` (a serial queue's capacity), `E-GW-3` (the
-  purge's batch size), `W-GW-4` (a failed job run), `W-GW-5` (a failed serial task), `W-GW-6` (a failed publication
+* Every message written before: `F-DDC-1` (the charset check), `E-DDC-2` (a serial queue's capacity), `E-DDC-3` (the
+  purge's batch size), `W-DDC-4` (a failed job run), `W-DDC-5` (a failed serial task), `W-DDC-6` (a failed publication
   deleted after its retention).
 
 **Secrets:**
@@ -97,7 +97,7 @@ The demo's gateway reads its configuration database password from Vault in the C
 |---|---|---|
 | A message without a mitigation cannot be built | `ErrorMessageTest.aMessageWithoutAMitigationHasNoText` (`[utest -> dsn~error-codes-with-mitigations~1]`) | Verified |
 | A duplicate, unregistered, or misplaced code fails `ErrorCatalogTest` | `ErrorCatalogTest.reportsADuplicateAnUnregisteredAndAMisplacedCode`, and `everyCodeIsRegisteredOnceForTheModuleThatUsesIt` green on every module | Verified |
-| Every message written before this issue has its code and mitigation | `F-GW-1`, `E-GW-2`, `E-GW-3`, `W-GW-4` to `W-GW-6` in the sources; their texts in the scoped check's log | Verified |
+| Every message written before this issue has its code and mitigation | `F-DDC-1`, `E-DDC-2`, `E-DDC-3`, `W-DDC-4` to `W-DDC-6` in the sources; their texts in the scoped check's log | Verified |
 | The demo's error codes `E-DEMO-1` to `E-DEMO-4` are listed with their mitigations | `doc/demo/rewind-bank/model.md`, "Error codes" | Verified |
 | ADR-48 is `draft` with `Needs: impl, utest` and its tests traced | trace: no defects | Verified |
 | `VaultSecretReferenceIT`: AppRole with a secret ID file, a rotated field, a refused path, the value read last while Vault is down, a reference never read refused, no secret in the output | `VaultSecretReferenceIT.readsARotatedFieldWithTheAppRoleAndKeepsTheLastValueWhileVaultIsDown` (`Slow`, run locally: passed), `Canary.assertAbsent` | Verified |

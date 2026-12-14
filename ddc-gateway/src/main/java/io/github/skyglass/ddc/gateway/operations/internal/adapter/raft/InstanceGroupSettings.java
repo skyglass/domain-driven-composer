@@ -29,7 +29,7 @@ public record InstanceGroupSettings(String instanceId, List<Peer> peers, String 
         Duration electionTimeout, Duration requestTimeout, long snapshotEntries, Tls tls) {
 
     /**
-     * @throws IllegalArgumentException with {@code E-GW-61} when the peers do not list this instance, or when several
+     * @throws IllegalArgumentException with {@code E-DDC-61} when the peers do not list this instance, or when several
      *                                  peers have no TLS
      */
     public InstanceGroupSettings {
@@ -49,7 +49,7 @@ public record InstanceGroupSettings(String instanceId, List<Peer> peers, String 
     /**
      * @param peers the peers, as {@code <id>@<host>:<port>}, comma-separated
      * @return the peers
-     * @throws IllegalArgumentException with {@code E-GW-61} when a peer has another form
+     * @throws IllegalArgumentException with {@code E-DDC-61} when a peer has another form
      */
     public static List<Peer> parsePeers(final String peers) {
         final List<Peer> parsed = new ArrayList<>();
@@ -76,7 +76,7 @@ public record InstanceGroupSettings(String instanceId, List<Peer> peers, String 
     }
 
     private static IllegalArgumentException invalid(final String reason, final String mitigation) {
-        return new IllegalArgumentException(ErrorMessage.error("E-GW-61")
+        return new IllegalArgumentException(ErrorMessage.error("E-DDC-61")
                 .message("The instance group's settings are invalid: {{reason}}.", reason).mitigation(mitigation)
                 .toString());
     }

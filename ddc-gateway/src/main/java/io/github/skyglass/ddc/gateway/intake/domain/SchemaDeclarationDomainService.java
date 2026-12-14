@@ -37,7 +37,7 @@ public final class SchemaDeclarationDomainService {
     public SchemaDeclarationDecision decide(final GatewayStatement statement, final ClientSession session,
             final SessionFacts facts, final boolean declared) {
         if (facts.inTransaction()) {
-            return refused("25001", ErrorMessage.error("E-GW-30")
+            return refused("25001", ErrorMessage.error("E-DDC-30")
                     .message("A gateway statement cannot run inside a transaction: the gateway's configuration cannot "
                             + "join it.")
                     .mitigation("End the transaction with COMMIT or ROLLBACK, and run the statement outside a "
@@ -56,7 +56,7 @@ public final class SchemaDeclarationDomainService {
             final SessionFacts facts, final boolean declared) {
         final Optional<String> otherDatabase = declare.database().filter(name -> !name.equalsIgnoreCase(this.database));
         if (otherDatabase.isPresent()) {
-            return refused(NOT_SUPPORTED, ErrorMessage.error("E-GW-33")
+            return refused(NOT_SUPPORTED, ErrorMessage.error("E-DDC-33")
                     .message("The gateway serves the database {{gateway}}, not {{database}}.", this.database,
                             otherDatabase.get())
                     .mitigation("Write USING {{gateway}}, or leave USING out.", this.database.toUpperCase(
@@ -71,7 +71,7 @@ public final class SchemaDeclarationDomainService {
         }
         final String schema = declare.schema();
         if (declared) {
-            return refused("42710", ErrorMessage.error("E-GW-31")
+            return refused("42710", ErrorMessage.error("E-DDC-31")
                     .message("The schema {{schema}} is declared already.", schema)
                     .mitigation("End its declaration with DROP GATEWAY SCHEMA first, or list the declarations with "
                             + "SHOW GATEWAY SCHEMAS.")
@@ -88,7 +88,7 @@ public final class SchemaDeclarationDomainService {
     private static SchemaDeclarationDecision end(final String schema, final SessionFacts facts,
             final boolean declared) {
         if (!declared) {
-            return refused("3F000", ErrorMessage.error("E-GW-32")
+            return refused("3F000", ErrorMessage.error("E-DDC-32")
                     .message("The schema {{schema}} is not declared.", schema)
                     .mitigation("List the declarations with SHOW GATEWAY SCHEMAS.").toString());
         }
@@ -99,7 +99,7 @@ public final class SchemaDeclarationDomainService {
     }
 
     private static SchemaDeclarationDecision notAdministered(final String schema, final String role) {
-        return refused("42501", ErrorMessage.error("E-GW-29")
+        return refused("42501", ErrorMessage.error("E-DDC-29")
                 .message("The role {{role}} neither owns the schema {{schema}} nor is a member of its owner role.",
                         role, schema)
                 .mitigation("Ask the schema's owner or the DBA to declare it, or to grant you membership in the "

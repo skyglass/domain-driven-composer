@@ -30,13 +30,13 @@ class InstanceGroupSettingsTest {
     @Test
     void refusesAPeerOfAnotherForm() {
         assertThatIllegalArgumentException().isThrownBy(() -> InstanceGroupSettings.parsePeers("gw-1:9871"))
-                .withMessageStartingWith("E-GW-61:").withMessageContaining("<id>@<host>:<port>");
+                .withMessageStartingWith("E-DDC-61:").withMessageContaining("<id>@<host>:<port>");
     }
 
     @Test
     void refusesAPortThatIsNoNumber() {
         assertThatIllegalArgumentException().isThrownBy(() -> InstanceGroupSettings.parsePeers("gw-1@host:http"))
-                .withMessageStartingWith("E-GW-61:").withMessageContaining("not a number");
+                .withMessageStartingWith("E-DDC-61:").withMessageContaining("not a number");
     }
 
     @Test
@@ -47,14 +47,14 @@ class InstanceGroupSettingsTest {
     @Test
     void refusesPeersThatDoNotListThisInstance() {
         assertThatIllegalArgumentException().isThrownBy(() -> settings("gw-9", "gw-1@a:1", null))
-                .withMessageStartingWith("E-GW-61:").withMessageContaining("gw-9");
+                .withMessageStartingWith("E-DDC-61:").withMessageContaining("gw-9");
     }
 
     // [utest -> dsn~raft-groups-coordinate-the-gateway~1]
     @Test
     void refusesSeveralPeersWithoutTls() {
         assertThatIllegalArgumentException().isThrownBy(() -> settings("gw-1", "gw-1@a:1,gw-2@b:1", null))
-                .withMessageStartingWith("E-GW-61:").withMessageContaining("ddc.gateway.instance-group.keystore");
+                .withMessageStartingWith("E-DDC-61:").withMessageContaining("ddc.gateway.instance-group.keystore");
     }
 
     @Test

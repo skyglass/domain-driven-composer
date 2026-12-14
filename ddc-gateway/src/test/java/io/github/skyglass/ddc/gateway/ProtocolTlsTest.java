@@ -29,13 +29,13 @@ class ProtocolTlsTest {
     void refusesAKeyStoreItCannotRead() {
         assertThatIllegalStateException()
                 .isThrownBy(() -> ProtocolTls.server(Secret.of("bm90IGEga2V5IHN0b3Jl"), Secret.of("s3cr3t-value")))
-                .withMessageStartingWith("E-GW-25: The protocol connector's key store cannot be read")
+                .withMessageStartingWith("E-DDC-25: The protocol connector's key store cannot be read")
                 .withMessageNotContaining("s3cr3t-value");
     }
 
     @Test
     void refusesCaCertificatesItCannotRead() {
         assertThatIllegalStateException().isThrownBy(() -> ProtocolTls.trusting(Secret.of("not a certificate")))
-                .withMessageStartingWith("E-GW-26:");
+                .withMessageStartingWith("E-DDC-26:");
     }
 }

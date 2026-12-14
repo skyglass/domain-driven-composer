@@ -26,11 +26,11 @@ public enum PasswordLogins {
     /**
      * @param setting the value of {@code ddc.gateway.protocol.password-logins}
      * @return the kind it names
-     * @throws IllegalArgumentException with error code {@code E-GW-38} if it names none
+     * @throws IllegalArgumentException with error code {@code E-DDC-38} if it names none
      */
     public static PasswordLogins of(final String setting) {
         return Arrays.stream(values()).filter(kind -> kind.setting.equals(setting)).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException(ErrorMessage.error("E-GW-38")
+                .orElseThrow(() -> new IllegalArgumentException(ErrorMessage.error("E-DDC-38")
                         .message("ddc.gateway.protocol.password-logins is {{setting}}, which names no kind of password "
                                 + "login.", setting)
                         .mitigation("Set it to postgresql, where the password is the client's access token, or to "

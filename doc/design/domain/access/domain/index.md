@@ -6,3 +6,5 @@ The domain classes of access that hold business rules, each specified by a `dom`
 | Domain class | Item | Scenarios |
 |---|---|---|
 | [Token Login](token_login.md) | `dom~token-login~1` | [token_login.feature](token_login.feature) |
+| [Client Admission](client_admission.md) | `dom~client-admission~1` | [client_admission.feature](client_admission.feature) |
+| [Repeated Refusals](repeated_refusals.md) | `dom~repeated-refusals~1` | [repeated_refusals.feature](repeated_refusals.feature) |

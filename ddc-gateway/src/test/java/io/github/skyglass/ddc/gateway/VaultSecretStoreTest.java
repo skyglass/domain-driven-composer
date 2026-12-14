@@ -68,7 +68,7 @@ class VaultSecretStoreTest {
     void reportsAReferenceNeverReadUntilItIsRead() {
         final VaultSecretStore store = store(false);
         down.set(true);
-        assertThatThrownBy(() -> store.read(PASSWORD)).hasMessageStartingWith("E-GW-16")
+        assertThatThrownBy(() -> store.read(PASSWORD)).hasMessageStartingWith("E-DDC-16")
                 .hasMessageNotContaining("connection refused");
         assertThat(store.unreadable()).containsExactly("vault:secret/ddc/db#password");
         assertThat(SecretStoreConfiguration.health(store).getStatus().getCode()).isEqualTo("DOWN");
@@ -83,7 +83,7 @@ class VaultSecretStoreTest {
     @Test
     void refusesAFieldVaultHasNoValueFor() {
         final VaultSecretStore store = store(false);
-        assertThatThrownBy(() -> store.read(PASSWORD)).hasMessageStartingWith("E-GW-17");
+        assertThatThrownBy(() -> store.read(PASSWORD)).hasMessageStartingWith("E-DDC-17");
         assertThat(store.unreadable()).containsExactly("vault:secret/ddc/db#password");
     }
 
@@ -92,11 +92,11 @@ class VaultSecretStoreTest {
         final Path file = Files.writeString(folder.resolve("password"), " from-file \n");
         final VaultSecretStore store = new VaultSecretStore(Optional.empty(), false, metrics);
         assertThat(store.read(SecretReference.parse("file:" + file)).<String>use(String::new)).isEqualTo("from-file");
-        assertThatThrownBy(() -> store.read(PASSWORD)).hasMessageStartingWith("E-GW-12");
+        assertThatThrownBy(() -> store.read(PASSWORD)).hasMessageStartingWith("E-DDC-12");
         assertThatThrownBy(() -> store.read(SecretReference.parse("env:DDC_NO_SUCH_VARIABLE_7d41")))
-                .hasMessageStartingWith("E-GW-11");
+                .hasMessageStartingWith("E-DDC-11");
         assertThatThrownBy(() -> store.read(SecretReference.parse("file:" + folder.resolve("missing"))))
-                .hasMessageStartingWith("E-GW-11");
+                .hasMessageStartingWith("E-DDC-11");
     }
 
     // [utest -> dsn~secrets-from-vault~1]
@@ -107,8 +107,8 @@ class VaultSecretStoreTest {
         Files.setPosixFilePermissions(shared, PosixFilePermissions.fromString("rw-r--r--"));
         final Path own = Files.writeString(folder.resolve("own"), "value");
         Files.setPosixFilePermissions(own, PosixFilePermissions.fromString("r--------"));
-        assertThatThrownBy(() -> store.read(SecretReference.parse("env:PATH"))).hasMessageStartingWith("E-GW-13");
-        assertThatThrownBy(() -> store.read(SecretReference.parse("file:" + shared))).hasMessageStartingWith("E-GW-14");
+        assertThatThrownBy(() -> store.read(SecretReference.parse("env:PATH"))).hasMessageStartingWith("E-DDC-13");
+        assertThatThrownBy(() -> store.read(SecretReference.parse("file:" + shared))).hasMessageStartingWith("E-DDC-14");
         assertThat(store.read(SecretReference.parse("file:" + own)).<String>use(String::new)).isEqualTo("value");
     }
 

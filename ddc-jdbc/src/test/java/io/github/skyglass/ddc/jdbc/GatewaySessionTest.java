@@ -53,7 +53,7 @@ class GatewaySessionTest {
 
     @Test
     void triesTheNextHostWhenAnInstanceIsFull() throws SQLException {
-        final ScriptedTransport full = new ScriptedTransport().error("53300", "E-GW-41: the instance is full");
+        final ScriptedTransport full = new ScriptedTransport().error("53300", "E-DDC-41: the instance is full");
         final ScriptedTransport second = new ScriptedTransport().loggedIn();
         GatewaySession.logIn(settings(TWO_HOSTS, login("bank-app", "s")),
                 hosts(Map.of("gw-1", List.of(full), "gw-2", List.of(second))));
@@ -63,7 +63,7 @@ class GatewaySessionTest {
 
     @Test
     void reportsAFullInstanceWhenNoOtherHostTakesTheLogin() {
-        final ScriptedTransport full = new ScriptedTransport().error("53300", "E-GW-41: the instance is full");
+        final ScriptedTransport full = new ScriptedTransport().error("53300", "E-DDC-41: the instance is full");
         assertThatThrownBy(() -> GatewaySession.logIn(settings("jdbc:ddc://gw/bank", login("bank-app", "s")),
                 hosts(Map.of("gw", List.of(full))))).extracting("SQLState").isEqualTo("53300");
     }
@@ -214,7 +214,7 @@ class GatewaySessionTest {
         properties.setProperty("user", "bank_app");
         properties.setProperty("accessToken", "fixed");
         final ScriptedTransport first = new ScriptedTransport().loggedIn();
-        final ScriptedTransport again = new ScriptedTransport().error("28000", "E-GW-35: the token expired");
+        final ScriptedTransport again = new ScriptedTransport().error("28000", "E-DDC-35: the token expired");
         final GatewaySession session = GatewaySession.logIn(settings("jdbc:ddc://gw/bank?login=token", properties),
                 hosts(Map.of("gw", List.of(first, again))));
         first.close();
@@ -245,9 +245,9 @@ class GatewaySessionTest {
 
     @Test
     void passesOnTheGatewaysRefusalOfALoginWithItsSqlState() {
-        final ScriptedTransport first = new ScriptedTransport().ended("28000", "E-GW-35: the token expired");
+        final ScriptedTransport first = new ScriptedTransport().ended("28000", "E-DDC-35: the token expired");
         assertThatThrownBy(() -> GatewaySession.logIn(settings("jdbc:ddc://gw/bank", login("bank-app", "s")),
-                hosts(Map.of("gw", List.of(first))))).hasMessage("E-GW-35: the token expired")
+                hosts(Map.of("gw", List.of(first))))).hasMessage("E-DDC-35: the token expired")
                 .extracting("SQLState").isEqualTo("28000");
     }
 
@@ -275,12 +275,12 @@ class GatewaySessionTest {
 
     @Test
     void reportsEveryFullInstanceWhenNoneTakesTheLogin() {
-        final ScriptedTransport first = new ScriptedTransport().error("53300", "E-GW-41: gw-1 is full");
-        final ScriptedTransport second = new ScriptedTransport().error("53300", "E-GW-41: gw-2 is full");
+        final ScriptedTransport first = new ScriptedTransport().error("53300", "E-DDC-41: gw-1 is full");
+        final ScriptedTransport second = new ScriptedTransport().error("53300", "E-DDC-41: gw-2 is full");
         assertThatThrownBy(() -> GatewaySession.logIn(settings(TWO_HOSTS, login("bank-app", "s")),
-                hosts(Map.of("gw-1", List.of(first), "gw-2", List.of(second))))).hasMessage("E-GW-41: gw-1 is full")
+                hosts(Map.of("gw-1", List.of(first), "gw-2", List.of(second))))).hasMessage("E-DDC-41: gw-1 is full")
                 .satisfies(failure -> assertThat(failure.getSuppressed()).extracting(Throwable::getMessage)
-                        .containsExactly("E-GW-41: gw-2 is full"));
+                        .containsExactly("E-DDC-41: gw-2 is full"));
     }
 
     @Test
@@ -289,10 +289,10 @@ class GatewaySessionTest {
         properties.setProperty("user", "bank_app");
         properties.put("ddc.tokenSupplier", (Supplier<String>) () -> "fresh");
         final ScriptedTransport first = new ScriptedTransport().loggedIn();
-        final ScriptedTransport again = new ScriptedTransport().error("28000", "E-GW-34: refused");
+        final ScriptedTransport again = new ScriptedTransport().error("28000", "E-DDC-34: refused");
         final GatewaySession session = GatewaySession.logIn(settings("jdbc:ddc://gw/bank?login=token", properties),
                 hosts(Map.of("gw", List.of(first, again))));
         first.close();
-        assertThatThrownBy(() -> session.answer(execute())).hasMessage("E-GW-34: refused");
+        assertThatThrownBy(() -> session.answer(execute())).hasMessage("E-DDC-34: refused");
     }
 }

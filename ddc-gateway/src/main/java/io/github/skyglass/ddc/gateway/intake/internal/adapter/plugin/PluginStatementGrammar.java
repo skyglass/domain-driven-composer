@@ -34,7 +34,7 @@ class PluginStatementGrammar implements StatementGrammar {
             }
         }
         if (found == null) {
-            throw new IllegalStateException(ErrorMessage.error("E-GW-22")
+            throw new IllegalStateException(ErrorMessage.error("E-DDC-22")
                     .message("No database plugin {{database}} with a statement grammar is on the class path.", database)
                     .mitigation("Set {{property}} to the name of an installed database plugin, such as {{example}}.",
                             "ddc.gateway.database", "postgresql")

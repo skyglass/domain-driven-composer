@@ -55,6 +55,7 @@ public final class KeycloakFixture {
     static final Path CONFIG = Path.of("../config/keycloak");
 
     private static final String REALM_FILE = "realm-ddc.json";
+    private static final String USERS = "/users/";
     private static final int PORT = 8080;
     private static final int HTTPS_PORT = 8443;
     private static final String CERTIFICATE = "/opt/keycloak/conf/server.pem";
@@ -301,7 +302,7 @@ public final class KeycloakFixture {
         final Account account = new Account(username, password, subjectOf(username));
         for (final String role : roles) {
             final String representation = send(admin("/roles/" + role, admin).GET().build()).body();
-            expect(204, send(admin("/users/" + account.subject() + "/role-mappings/realm", admin)
+            expect(204, send(admin(USERS + account.subject() + "/role-mappings/realm", admin)
                     .header(CONTENT_TYPE, JSON)
                     .POST(HttpRequest.BodyPublishers.ofString("[" + representation + "]")).build()),
                     "grant " + role + " to " + username);
@@ -309,9 +310,16 @@ public final class KeycloakFixture {
         return account;
     }
 
+    /** @param account an account of {@link #newAccount(String, String...)}, which the administrator disables */
+    public void disable(final Account account) {
+        expect(204, send(admin(USERS + account.subject(), adminToken()).header(CONTENT_TYPE, JSON)
+                .PUT(HttpRequest.BodyPublishers.ofString("{\"enabled\":false}")).build()),
+                "disable " + account.username());
+    }
+
     /** @param account an account of {@link #newAccount(String, String...)}, removed from the realm */
     public void deleteAccount(final Account account) {
-        send(admin("/users/" + account.subject(), adminToken()).DELETE().build());
+        send(admin(USERS + account.subject(), adminToken()).DELETE().build());
     }
 
     /**

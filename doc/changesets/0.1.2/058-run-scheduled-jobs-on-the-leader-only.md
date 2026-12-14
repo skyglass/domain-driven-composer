@@ -24,7 +24,7 @@ exactly"):
 * **Registry:** a leader job is `active` in `/actuator/jobs` only on the leader, and only an active job is overdue.
 * **No `@Scheduled`:** `LeaderOnlyJobArchitectureTest` refuses it in production code.
 * **Fencing, beyond the reference:** the record purge writes to PostgreSQL, not to a log a stale leader cannot commit
-  to, so its transaction is fenced by the term (ADR-201, `ddc_gateway_leader_term`, `E-GW-65`).
+  to, so its transaction is fenced by the term (ADR-201, `ddc_gateway_leader_term`, `E-DDC-65`).
 * Without an instance group the instance leads alone (`LeaderElection.alone()`).
 * **Security:** availability (`thrt~a-former-leader-acts-after-its-successor~1`, threat model row T16, mitigated by
   ADR-196 and ADR-201).
@@ -88,7 +88,7 @@ its jobs to another within seconds; `/actuator/jobs` shows `active` on the insta
 | Repeated local failure transfers; no healthy peer only alerts; the pause holds | `LeaderOnlyJobRunnerTest.repeatedLocalFailureRequestsOneTransferDuringThePause`, `LeaderOnlyJobsTest.transfersTheLeadershipAfterThreeLocalFailuresAndAlertsOnADependencysFailure`, `LeaderElectionIT.transfersTheLeadershipWhenAJobKeepsFailingLocally`, `RatisInstanceGroupTest.transfersNoLeadershipWithoutAnotherPeer` | Verified |
 | The committed heartbeat is read everywhere; an unsuccessful run leaves it unchanged | `LeaderJobHeartbeatsTest`, `InstanceGroupLeaderElectionTest`, `LeaderElectionIT` (a follower reads it), `LeaderOnlyJobRunnerTest.timeoutDoesNotAdvanceTheDurableHeartbeat` | Verified |
 | No `@Scheduled` in production code | `LeaderOnlyJobArchitectureTest.productionCodeUsesNoSpringScheduledMethods` | Verified |
-| An earlier term's write is refused in the configuration database's transaction | `RecordPurgeIT.refusesThePurgeOfAFormerLeaderInItsOwnTransaction` (`E-GW-65`), `OldRecordPurgerUseCaseTest.deletesNothingWhenTheFenceRefusesAFormerLeader` | Verified |
+| An earlier term's write is refused in the configuration database's transaction | `RecordPurgeIT.refusesThePurgeOfAFormerLeaderInItsOwnTransaction` (`E-DDC-65`), `OldRecordPurgerUseCaseTest.deletesNothingWhenTheFenceRefusesAFormerLeader` | Verified |
 | The demo slice's documents are traced | the demo slice and the user guide's background jobs section; the trace step of `scripts/local-ci.sh --affected` | Verified |
 
 ## Trace Targets

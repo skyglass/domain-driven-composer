@@ -78,7 +78,7 @@ class InstanceGroupConfiguration {
     static InstanceGroupSettings.Tls tls(final SecretStore secrets, final String keystore, final String password,
             final String trustedCertificates) {
         if (password.isBlank() || trustedCertificates.isBlank()) {
-            throw new IllegalArgumentException(ErrorMessage.error("E-GW-64")
+            throw new IllegalArgumentException(ErrorMessage.error("E-DDC-64")
                     .message("The instance group's key store is set without its password or the certificates the "
                             + "peers trust.")
                     .mitigation("Set ddc.gateway.instance-group.keystore-password and "
@@ -92,7 +92,7 @@ class InstanceGroupConfiguration {
                     secrets.read(SecretReference.parse(trustedCertificates)), PREFIX + "trusted-certificates");
             return new InstanceGroupSettings.Tls(keys[0], firstX509(trust));
         } catch (final IllegalStateException exception) {
-            throw new IllegalStateException(ErrorMessage.error("E-GW-62")
+            throw new IllegalStateException(ErrorMessage.error("E-DDC-62")
                     .message("The instance group's TLS material cannot be read: {{cause}}.", exception.getMessage())
                     .mitigation("Store the installation's PKCS12 key store, base64-encoded, behind "
                             + "ddc.gateway.instance-group.keystore, its password behind "

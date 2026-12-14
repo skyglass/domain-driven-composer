@@ -51,7 +51,7 @@ class ServiceLoaderDatabaseProvidersTest {
         try (InstalledProviders installed = new InstalledProviders()) {
             installed.installABrokenProvider();
             assertThat(catchThrowableOfType(IllegalStateException.class, () -> installed.start(BANK)))
-                    .hasMessageStartingWith("E-GW-47").hasMessageContaining("com.example.MissingDatabaseProvider");
+                    .hasMessageStartingWith("E-DDC-47").hasMessageContaining("com.example.MissingDatabaseProvider");
         }
     }
 
@@ -60,7 +60,7 @@ class ServiceLoaderDatabaseProvidersTest {
         try (InstalledProviders installed = new InstalledProviders()) {
             installed.installAFailingProvider();
             assertThat(catchThrowableOfType(IllegalStateException.class, () -> installed.start(BANK)))
-                    .hasMessageStartingWith("E-GW-47").hasMessageContaining("because")
+                    .hasMessageStartingWith("E-DDC-47").hasMessageContaining("because")
                     .hasMessageContaining("the provider's configuration is missing");
         }
     }

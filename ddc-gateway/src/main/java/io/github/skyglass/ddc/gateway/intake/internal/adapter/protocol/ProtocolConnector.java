@@ -29,6 +29,7 @@ import io.github.skyglass.ddc.database.spi.LoginKind;
 import io.github.skyglass.ddc.database.spi.ProtocolSession;
 import io.github.skyglass.ddc.database.spi.ReferenceEndpoint;
 import io.github.skyglass.ddc.database.spi.SessionLease;
+import io.github.skyglass.ddc.database.spi.PasswordAdmission;
 import io.github.skyglass.ddc.database.spi.TokenAdmission;
 import io.github.skyglass.ddc.database.spi.TokenLogins;
 import io.github.skyglass.ddc.database.spi.WireProtocolServer;
@@ -134,7 +135,7 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
                 return plugin;
             }
         }
-        throw new IllegalStateException(ErrorMessage.error("E-GW-27")
+        throw new IllegalStateException(ErrorMessage.error("E-DDC-27")
                 .message("No database plugin serves the wire protocol of {{database}}.", database)
                 .mitigation("Put the plugin of {{database}} on the class path, or set ddc.gateway.database to the "
                         + "name of a plugin that is there.", database)
@@ -228,6 +229,11 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
     @Override
     public void loginEnded(final LoginKind kind, final boolean accepted) {
         this.keeper.loginEnded(this.protocol.name(), kind, accepted);
+    }
+
+    @Override
+    public PasswordAdmission admitPasswordLogin(final String user) {
+        return this.tokenLogins.admitPasswordLogin(user);
     }
 
     @Override

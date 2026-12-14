@@ -56,7 +56,7 @@ class SettingsReferenceDatabases implements ReferenceDatabases {
             return new ReferenceDatabase(name, uri.getHost(), uri.getPort() < 0 ? 5432 : uri.getPort(), database,
                     uri.getScheme().toLowerCase(java.util.Locale.ROOT));
         } catch (final IllegalArgumentException exception) {
-            throw new IllegalArgumentException(ErrorMessage.error("E-GW-24")
+            throw new IllegalArgumentException(ErrorMessage.error("E-DDC-24")
                     .message("The address {{url}} of reference {{reference}} is invalid: {{reason}}.", url, name,
                             exception.getMessage())
                     .mitigation("Write ddc.gateway.references.{{reference|uq}}.url as "

@@ -183,7 +183,7 @@ public class TokenLoginAdmitterUseCaseAcceptanceTest {
         assertThat(this.login.accepted()).isFalse();
         assertThat(this.database.sessionRole()).isEmpty();
         final String answer = clientAnswer();
-        assertThat(answer).contains("\u0000C" + sqlState + "\u0000").containsPattern("E-(GW|PG)-\\d+")
+        assertThat(answer).contains("\u0000C" + sqlState + "\u0000").containsPattern("E-(DDC|PG)-\\d+")
                 .contains("scope ddc-database").contains("expired").contains("subject to the role");
     }
 
@@ -194,7 +194,7 @@ public class TokenLoginAdmitterUseCaseAcceptanceTest {
 
     @Then("the gateway's log names the subject for the DBA to map, and the client's answer does not")
     public void theLogNamesTheSubject() {
-        assertThat(this.operatorLog).anySatisfy(entry -> assertThat(entry).contains("W-GW-37")
+        assertThat(this.operatorLog).anySatisfy(entry -> assertThat(entry).contains("W-DDC-37")
                 .contains(this.unmappedSubject).contains("pg_ident.conf"));
         assertThat(clientAnswer()).doesNotContain(this.unmappedSubject);
     }
@@ -213,7 +213,7 @@ public class TokenLoginAdmitterUseCaseAcceptanceTest {
     @Then("the gateway ends the session with an error code whose mitigation tells a pool to keep its connections' lifetime below the token's")
     public void theGatewayEndsTheSession() {
         assertThat(this.login.sessionEnd()).isCompleted();
-        assertThat(this.login.sessionEnd().join()).contains("E-GW-35")
+        assertThat(this.login.sessionEnd().join()).contains("E-DDC-35")
                 .contains("connection pool's maximum connection lifetime below the token's lifetime");
     }
 

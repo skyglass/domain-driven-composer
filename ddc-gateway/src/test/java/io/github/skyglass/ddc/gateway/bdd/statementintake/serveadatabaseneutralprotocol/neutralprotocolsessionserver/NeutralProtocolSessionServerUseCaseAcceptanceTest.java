@@ -388,14 +388,14 @@ public class NeutralProtocolSessionServerUseCaseAcceptanceTest {
 
     @Then("the login is refused with an error code whose mitigation names the protocol versions the gateway serves")
     public void theLoginIsRefusedForItsVersion() {
-        assertThat(errorText(this.login)).startsWith("E-GW-51:").contains("protocol versions 1");
+        assertThat(errorText(this.login)).startsWith("E-DDC-51:").contains("protocol versions 1");
     }
 
     @Then("the handshake from {string} is refused with HTTP status {int} and an error code whose mitigation names the allowed origins")
     public void theHandshakeIsRefused(final String origin, final int status) {
         final NeutralProtocolClient.Handshake handshake = this.handshakes.get(origin);
         assertThat(handshake.status()).isEqualTo(status);
-        assertThat(handshake.body()).contains("E-GW-50").contains("ddc.gateway.ws.allowed-origins")
+        assertThat(handshake.body()).contains("E-DDC-50").contains("ddc.gateway.ws.allowed-origins")
                 .contains(this.allowedOrigins.iterator().next());
     }
 
@@ -406,7 +406,7 @@ public class NeutralProtocolSessionServerUseCaseAcceptanceTest {
 
     @Then("the answer is an error code whose mitigation says to log in first, and the gateway closes the connection")
     public void theAnswerSaysToLogInFirst() {
-        assertThat(errorText(this.answer)).startsWith("E-GW-52:").contains("login first");
+        assertThat(errorText(this.answer)).startsWith("E-DDC-52:").contains("login first");
         assertThat(client(TELLER).closed(AT_ONCE).status()).isEqualTo(1008);
     }
 
@@ -415,7 +415,7 @@ public class NeutralProtocolSessionServerUseCaseAcceptanceTest {
         assertThat(status).isEqualTo("message too large");
         final NeutralProtocolClient.Closed closed = client(TELLER).closed(AT_ONCE);
         assertThat(closed.status()).isEqualTo(1009);
-        assertThat(closed.reason()).startsWith("E-GW-53");
+        assertThat(closed.reason()).startsWith("E-DDC-53");
     }
 
     @Then("the provider's session of the teller is closed")
@@ -436,7 +436,7 @@ public class NeutralProtocolSessionServerUseCaseAcceptanceTest {
     public void theResultIsClosed() {
         final int handle = this.chunks.getFirst().path("resultSetHandle").asInt();
         assertThat(errorText(client(TELLER).request(Map.of("command", "closeResultSet", "resultSetHandle", handle))))
-                .startsWith("E-GW-55:");
+                .startsWith("E-DDC-55:");
     }
 
     @Then("the batch answers the row counts {int} and {int}")

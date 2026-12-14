@@ -134,7 +134,7 @@ public class ProtocolSessionKeeperUseCaseAcceptanceTest {
     public void theLoginIsRefusedAboveTheLimit(final String sqlState) {
         assertThat((Throwable) this.refusal).isNotNull();
         assertThat(this.refusal.getSQLState()).isEqualTo(sqlState);
-        assertThat(this.refusal.getMessage()).contains("E-GW-41:").contains("run more gateway instances")
+        assertThat(this.refusal.getMessage()).contains("E-DDC-41:").contains("run more gateway instances")
                 .contains("ddc.gateway.protocol.max-sessions");
     }
 
@@ -150,7 +150,7 @@ public class ProtocolSessionKeeperUseCaseAcceptanceTest {
     public void theSessionEndsWithAMitigation(final String sqlState) {
         final SQLException ended = endOfTheSession(AT_ONCE);
         assertThat(ended.getSQLState()).isEqualTo(sqlState);
-        assertThat(ended.getMessage()).contains("E-GW-42:").contains("Reconnect");
+        assertThat(ended.getMessage()).contains("E-DDC-42:").contains("Reconnect");
     }
 
     @Then("the instance accepts no new session")

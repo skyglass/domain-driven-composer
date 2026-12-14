@@ -21,7 +21,7 @@ public sealed interface SecretReference
     // [impl -> dsn~secrets-from-vault~1]
     static SecretReference parse(final String text) {
         if (text == null || text.isBlank()) {
-            throw new IllegalArgumentException(ErrorMessage.error("E-GW-8").message("A secret reference is blank.")
+            throw new IllegalArgumentException(ErrorMessage.error("E-DDC-8").message("A secret reference is blank.")
                     .mitigation("Configure vault:<mount>/<path>#<field>, env:<NAME>, file:<path>, or the path of a "
                             + "mounted file.")
                     .toString());
@@ -55,7 +55,7 @@ public sealed interface SecretReference
         /** Validates the name. */
         public EnvironmentVariable {
             if (name == null || name.isBlank()) {
-                throw new IllegalArgumentException(ErrorMessage.error("E-GW-9")
+                throw new IllegalArgumentException(ErrorMessage.error("E-DDC-9")
                         .message("A secret reference names no environment variable.")
                         .mitigation("Write env:<NAME>, for example env:DDC_CONFIGURATION_DATABASE_PASSWORD.").toString());
             }
@@ -109,7 +109,7 @@ public sealed interface SecretReference
         /** Validates the parts. */
         public Vault {
             if (mount.isBlank() || path.isBlank() || field.isBlank()) {
-                throw new IllegalArgumentException(ErrorMessage.error("E-GW-10")
+                throw new IllegalArgumentException(ErrorMessage.error("E-DDC-10")
                         .message("A Vault secret reference needs a mount, a path, and a field.")
                         .mitigation("Write vault:<mount>/<path>#<field>, for example "
                                 + "vault:secret/ddc-gateway/configuration-database#password.")

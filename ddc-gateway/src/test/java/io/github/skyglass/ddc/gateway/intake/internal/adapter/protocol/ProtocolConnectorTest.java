@@ -161,7 +161,7 @@ class ProtocolConnectorTest {
                 .isInstanceOf(TwoByteProtocol.class);
         assertThatIllegalStateException()
                 .isThrownBy(() -> ProtocolConnector.plugin("oracle", List.of(new TwoByteProtocol())))
-                .withMessageStartingWith("E-GW-27: No database plugin serves the wire protocol of 'oracle'");
+                .withMessageStartingWith("E-DDC-27: No database plugin serves the wire protocol of 'oracle'");
     }
 
     // [utest -> dsn~wire-protocol-through-plugin~1]
@@ -295,13 +295,13 @@ class ProtocolConnectorTest {
         this.connector.referenceCertificate("other", other);
         this.connector.referenceCertificate("bank", own);
         this.connector.referenceCertificate("bank", own);
-        assertThat(this.operatorLog).singleElement().asString().startsWith("W-GW-45").contains("bank",
+        assertThat(this.operatorLog).singleElement().asString().startsWith("W-DDC-45").contains("bank",
                 "channel_binding=disable");
     }
 
     @Test
     void asksTheGatewaysTokenLoginsToAdmitATokenLogin() {
-        final TokenAdmission refused = new TokenAdmission.Refused("E-GW-34: refused");
+        final TokenAdmission refused = new TokenAdmission.Refused("E-DDC-34: refused");
         when(this.tokenLogins.admit("bank_app", "token")).thenReturn(refused);
         assertThat(this.connector.admitTokenLogin("bank_app", "token")).isSameAs(refused);
     }
@@ -312,12 +312,12 @@ class ProtocolConnectorTest {
         when(this.opener.open("rewind-bank")).thenReturn(bank);
         when(this.opener.references()).thenReturn(List.of(bank));
         when(this.forwarder.admit("INSERT", new ClientSession("rewind-bank", "transfers")))
-                .thenReturn(Optional.of("E-GW-20: no"));
+                .thenReturn(Optional.of("E-DDC-20: no"));
 
         final ReferenceEndpoint endpoint = new ReferenceEndpoint("rewind-bank", "db", 5432, "bank");
         assertThat(this.connector.open("rewind-bank")).isEqualTo(endpoint);
         assertThat(this.connector.references()).containsExactly(endpoint);
-        assertThat(this.connector.refusal("INSERT", "transfers", "rewind-bank")).contains("E-GW-20: no");
+        assertThat(this.connector.refusal("INSERT", "transfers", "rewind-bank")).contains("E-DDC-20: no");
         assertThat(this.connector.referenceTls()).isNotNull();
         assertThat(this.connector.loginTimeout()).isEqualTo(Duration.ofSeconds(3));
         assertThat(this.connector.threads()).isNotNull();

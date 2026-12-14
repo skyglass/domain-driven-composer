@@ -44,6 +44,21 @@ Covers:
 
 Needs: dsn
 
+### A Login Refusal Reveals Which Accounts Exist
+`thrt~a-login-refusal-reveals-accounts~1`
+
+An answer that says a login was refused because the account is unknown, disabled, or lacks `ddc-gateway-client` would
+let a caller find out which accounts exist and which may log in, and guess passwords only for those. Threat model: row T17. The gateway answers
+every refused login like a wrong password and writes the reason only to its own log; a client refused again and again is
+reported once a minute (`W-DDC-78`).
+
+Status: proposed
+
+Covers:
+- `constr~gateway-acts-for-no-one~1`
+
+Needs: dsn
+
 ## Required Controls
 
 * forward the client's own login; never hold a role that can act as a client
@@ -58,10 +73,14 @@ Needs: dsn
 | `thrt~gateway-acts-with-rights-of-its-own~1` | ADR-58 `dsn~forwarded-client-login~1`, ADR-145 `dsn~postgresql-authorizes-keycloak-admits~1` |
 | `thrt~a-token-issued-for-another-purpose-logs-in~1` | ADR-164 `dsn~database-only-scope-for-token-logins~1` |
 | `thrt~a-token-session-outlives-its-token~1` | ADR-169 `dsn~gateway-ends-token-sessions~1` |
+| `thrt~a-login-refusal-reveals-accounts~1` | ADR-145 `dsn~postgresql-authorizes-keycloak-admits~1` |
 
 ## Residual Risk and Open Threats
 
-* `thrt~a-token-session-outlives-its-token~1`: a client or person disabled in Keycloak keeps its session until its
-  token expires, at most the token's lifetime (5 minutes in the test realm), until
-  `authorize-clients-with-keycloak-roles-and-postgresql-grants` ends it at the admission check.
+* `thrt~a-token-session-outlives-its-token~1`: a client disabled in Keycloak keeps an access-token session until its
+  token expires, at most the token's lifetime (5 minutes in the test realm); a client-secret session ends at its next
+  renewal, and a password session at the next admission check of its instance (`admission-interval`, 5 minutes by
+  default). While Keycloak cannot be asked, open password sessions stay open, and new password logins are refused.
+* The gateway holds one more secret, the admission client's, whose service account may only view users
+  (`view-users`); it reads accounts and changes none.
 * Token logins rest on a validator module that is still marked experimental (`probe-postgresqls-openid-login`).

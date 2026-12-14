@@ -156,7 +156,7 @@ class ProtocolThroughTraefikIT {
             }
             final SQLException refusal = catchThrowableOfType(SQLException.class, this::benThroughTraefik);
             assertThat(refusal.getSQLState()).isEqualTo("53300");
-            assertThat(refusal.getMessage()).contains("E-GW-41");
+            assertThat(refusal.getMessage()).contains("E-DDC-41");
             assertThat(readiness()).isEqualTo(200);
         } finally {
             for (final Connection session : sessions) {
@@ -179,7 +179,7 @@ class ProtocolThroughTraefikIT {
             await().atMost(Duration.ofSeconds(3)).untilAsserted(() -> {
                 final SQLException ended = catchThrowableOfType(SQLException.class, () -> currentUser(idle));
                 assertThat((Throwable) ended).isNotNull();
-                assertThat(ended.getMessage()).contains("E-GW-42");
+                assertThat(ended.getMessage()).contains("E-DDC-42");
             });
             assertThat((Throwable) catchThrowableOfType(SQLException.class, this::benThroughTraefik))
                     .as("a draining instance takes no new session").isNotNull();

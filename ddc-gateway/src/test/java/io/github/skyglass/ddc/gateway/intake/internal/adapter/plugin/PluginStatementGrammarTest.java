@@ -20,7 +20,7 @@ class PluginStatementGrammarTest {
     @Test
     void aMissingPluginIsRefusedWithItsName() {
         assertThatIllegalStateException().isThrownBy(() -> new PluginStatementGrammar("oracle", List.of()))
-                .withMessageStartingWith("E-GW-22").withMessageContaining("oracle")
+                .withMessageStartingWith("E-DDC-22").withMessageContaining("oracle")
                 .withMessageContaining("ddc.gateway.database");
     }
 }

@@ -11,7 +11,7 @@ error-tags:
     highest-index: 9
   IDP:
     packages: [io.github.skyglass.ddc.identity]
-    highest-index: 9
+    highest-index: 11
   OBJ:
     packages: [io.github.skyglass.ddc.storage]
     highest-index: 6
@@ -27,9 +27,9 @@ error-tags:
   JDBC:
     packages: [io.github.skyglass.ddc.jdbc]
     highest-index: 33
-  GW:
+  DDC:
     packages: [io.github.skyglass.ddc.gateway]
-    highest-index: 73
+    highest-index: 80
   DEMO:
     packages: [io.github.skyglass.ddc.demo]
     highest-index: 0

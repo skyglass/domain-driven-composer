@@ -32,7 +32,7 @@ public final class NeutralSession implements AutoCloseable {
     public static final String CURRENT_SCHEMA = "currentSchema";
     /** The attribute that makes the session's transactions read-only. */
     public static final String READ_ONLY = "readOnly";
-    private static final String UNKNOWN_HANDLE = "E-GW-55";
+    private static final String UNKNOWN_HANDLE = "E-DDC-55";
 
     private final ProviderSession session;
     private final SessionLease lease;

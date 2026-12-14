@@ -26,7 +26,7 @@ class SecretTest {
 
     @Test
     void refusesABlankValue() {
-        assertThatThrownBy(() -> Secret.of(" ")).hasMessageStartingWith("E-GW-7");
-        assertThatThrownBy(() -> Secret.of(null)).hasMessageStartingWith("E-GW-7");
+        assertThatThrownBy(() -> Secret.of(" ")).hasMessageStartingWith("E-DDC-7");
+        assertThatThrownBy(() -> Secret.of(null)).hasMessageStartingWith("E-DDC-7");
     }
 }

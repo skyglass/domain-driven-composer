@@ -458,7 +458,8 @@
       "enabled": true,
       "serviceAccountClientId": "bank-app",
       "realmRoles": [
-        "DDC_GATEWAY_PRODUCER"
+        "DDC_GATEWAY_PRODUCER",
+        "ddc-gateway-client"
       ],
       "clientRoles": {
         "ddc-gateway": [
@@ -472,7 +473,8 @@
       "enabled": true,
       "serviceAccountClientId": "payments_feed",
       "realmRoles": [
-        "DDC_GATEWAY_PRODUCER"
+        "DDC_GATEWAY_PRODUCER",
+        "ddc-gateway-client"
       ],
       "clientRoles": {
         "ddc-gateway": [
@@ -485,7 +487,8 @@
       "enabled": true,
       "serviceAccountClientId": "statement-worker",
       "realmRoles": [
-        "DDC_GATEWAY_PRODUCER"
+        "DDC_GATEWAY_PRODUCER",
+        "ddc-gateway-client"
       ],
       "clientRoles": {
         "ddc-gateway": [
@@ -498,7 +501,8 @@
       "enabled": true,
       "serviceAccountClientId": "reporting-job",
       "realmRoles": [
-        "DDC_GATEWAY_PRODUCER"
+        "DDC_GATEWAY_PRODUCER",
+        "ddc-gateway-client"
       ],
       "clientRoles": {
         "ddc-gateway": [

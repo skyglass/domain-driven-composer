@@ -94,10 +94,10 @@ class SchemaDeclarerUseCaseTest {
         final SchemaDeclarerUseCase raced = new SchemaDeclarerUseCase(racing, "postgresql");
         assertThat(raced.run(declare("accounts"), SESSION, this.access)).isInstanceOfSatisfying(
                 SchemaDeclarerUseCase.Outcome.Refused.class, refused -> assertThat(refused.refusal().message())
-                        .startsWith("E-GW-31:"));
+                        .startsWith("E-DDC-31:"));
         assertThat(raced.run(new GatewayStatement.EndDeclaration("ledger"), SESSION, this.access))
                 .isInstanceOfSatisfying(SchemaDeclarerUseCase.Outcome.Refused.class,
-                        refused -> assertThat(refused.refusal().message()).startsWith("E-GW-32:"));
+                        refused -> assertThat(refused.refusal().message()).startsWith("E-DDC-32:"));
     }
 
     @Test

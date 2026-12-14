@@ -52,7 +52,7 @@ public class ModuleEventRecordsConfiguration {
             for (final UUID id : failed) {
                 final String listener = jdbc.sql("SELECT listener_id FROM ddc.event_publication WHERE id = ?")
                         .param(id).query(String.class).single();
-                LOG.log(Level.WARNING, () -> ErrorMessage.warning("W-GW-6")
+                LOG.log(Level.WARNING, () -> ErrorMessage.warning("W-DDC-6")
                         .message("The failed publication {{publication}} of listener {{listener}} passed its retention "
                                 + "unresolved and is deleted.", id, listener)
                         .mitigation("Resubmit failed publications within ddc.gateway.purge.retention.").toString());

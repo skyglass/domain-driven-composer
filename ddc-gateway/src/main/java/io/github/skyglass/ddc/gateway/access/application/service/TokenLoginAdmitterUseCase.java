@@ -1,6 +1,7 @@
 package io.github.skyglass.ddc.gateway.access.application.service;
 
 import java.lang.System.Logger.Level;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -12,6 +13,7 @@ import io.github.skyglass.ddc.database.spi.TokenAdmission;
 import io.github.skyglass.ddc.ddd.ApplicationService;
 import io.github.skyglass.ddc.errors.ErrorMessage;
 import io.github.skyglass.ddc.gateway.access.application.port.LoginTimer;
+import io.github.skyglass.ddc.gateway.access.domain.ClientAdmission;
 import io.github.skyglass.ddc.gateway.access.domain.PasswordLogins;
 import io.github.skyglass.ddc.gateway.access.domain.TokenLogin;
 import io.github.skyglass.ddc.identity.spi.AccessToken;
@@ -37,12 +39,14 @@ public class TokenLoginAdmitterUseCase {
     private final PasswordLogins passwordLogins;
     private final LoginTimer timer;
     private final System.Logger log;
+    private final ClientAdmission admission;
 
     @Autowired
     TokenLoginAdmitterUseCase(final TokenValidator validator, final ClientCredentials credentials,
             @Value("${ddc.gateway.protocol.password-logins:postgresql}") final String passwordLogins,
-            final LoginTimer timer) {
-        this(validator, credentials, PasswordLogins.of(passwordLogins), timer);
+            final LoginTimer timer, @Value("${ddc.gateway.protocol.admission:role}") final String admission) {
+        this(validator, credentials, PasswordLogins.of(passwordLogins), timer,
+                System.getLogger(TokenLoginAdmitterUseCase.class.getName()), ClientAdmission.of(admission));
     }
 
     /**
@@ -66,6 +70,21 @@ public class TokenLoginAdmitterUseCase {
      */
     public TokenLoginAdmitterUseCase(final TokenValidator validator, final ClientCredentials credentials,
             final PasswordLogins passwordLogins, final LoginTimer timer, final System.Logger log) {
+        this(validator, credentials, passwordLogins, timer, log, ClientAdmission.NONE);
+    }
+
+    /**
+     * @param validator      the identity provider's check of a token
+     * @param credentials    the identity provider's exchange of a client's secret for its token
+     * @param passwordLogins what a password means
+     * @param timer          when a token expires or is renewed
+     * @param log            where refusals are explained for the operator
+     * @param admission      which clients the identity provider admits (ADR-145)
+     */
+    public TokenLoginAdmitterUseCase(final TokenValidator validator, final ClientCredentials credentials,
+            final PasswordLogins passwordLogins, final LoginTimer timer, final System.Logger log,
+            final ClientAdmission admission) {
+        this.admission = admission;
         this.log = log;
         this.validator = validator;
         this.credentials = credentials;
@@ -79,7 +98,7 @@ public class TokenLoginAdmitterUseCase {
     /** Tells the operator at the start that clients' reusable secrets pass through the gateway (ADR-182). */
     // [impl -> dsn~database-certificate-at-the-gateway~1]
     private static void warnOfClientSecrets(final System.Logger log) {
-        log.log(Level.WARNING, ErrorMessage.warning("W-GW-46")
+        log.log(Level.WARNING, ErrorMessage.warning("W-DDC-46")
                 .message("ddc.gateway.protocol.password-logins is client-secret, so clients' reusable secrets pass "
                         + "through this instance; a compromised instance could log in as those clients from anywhere.")
                 .mitigation("Let clients log in with their own access tokens and set "
@@ -109,7 +128,12 @@ public class TokenLoginAdmitterUseCase {
     // [impl -> dsn~pluggable-openid-provider~1]
     public TokenAdmission admitAccessToken(final String role, final String token) {
         try {
-            return forwarded(role, token, this.validator.validate(token));
+            final ValidatedToken validated = this.validator.validate(token);
+            if (!admitted(validated.roles())) {
+                return refused(role, "access token", new TokenRefusedException("its subject " + validated.subject()
+                        + " lacks " + ClientAdmission.CLIENT_ROLE));
+            }
+            return forwarded(role, token, validated);
         } catch (final TokenRefusedException exception) {
             return refused(role, "access token", exception);
         }
@@ -122,15 +146,26 @@ public class TokenLoginAdmitterUseCase {
      */
     public TokenAdmission admitClientSecret(final String clientId, final String secret) {
         try {
-            return exchanged(clientId, secret, this.credentials.tokenFor(clientId, secret));
+            final IssuedToken issued = this.credentials.tokenFor(clientId, secret);
+            if (!admitted(issued.roles())) {
+                return refused(clientId, "client secret", new TokenRefusedException("its account lacks "
+                        + ClientAdmission.CLIENT_ROLE));
+            }
+            return exchanged(clientId, secret, issued);
         } catch (final TokenRefusedException exception) {
             return refused(clientId, "client secret", exception);
         }
     }
 
+    /** Whether the identity provider admits the token's subject; a token is only issued to an enabled account. */
+    // [impl -> dsn~postgresql-authorizes-keycloak-admits~1]
+    private boolean admitted(final Set<String> roles) {
+        return this.admission.admits(true, roles);
+    }
+
     private TokenAdmission refused(final String role, final String kind, final TokenRefusedException exception) {
         this.log.log(Level.INFO, "The gateway refused the token login of role {0}: {1}", role, exception.getMessage());
-        return new TokenAdmission.Refused(ErrorMessage.error("E-GW-34")
+        return new TokenAdmission.Refused(ErrorMessage.error("E-DDC-34")
                 .message("The gateway refused the {{kind}} given as the password of role {{role}}.", kind, role)
                 .mitigation("Log in with a fresh access token of the configured realm that carries the scope "
                         + "ddc-database and has not expired, and ask the DBA to map its subject to the role.")
@@ -141,7 +176,7 @@ public class TokenLoginAdmitterUseCase {
     private TokenAdmission forwarded(final String role, final String token, final ValidatedToken validated) {
         final TokenLogin login = new TokenLogin(validated.subject(), role, validated.expiry(), false);
         final CompletableFuture<String> sessionEnd = new CompletableFuture<>();
-        final Runnable cancel = this.timer.at(login.expiry(), () -> sessionEnd.complete(ErrorMessage.error("E-GW-35")
+        final Runnable cancel = this.timer.at(login.expiry(), () -> sessionEnd.complete(ErrorMessage.error("E-DDC-35")
                 .message("The access token of role {{role}} expired, so the gateway ended the session.", role)
                 .mitigation("Keep a connection pool's maximum connection lifetime below the token's lifetime, or log "
                         + "in with a client secret, whose token the gateway renews.")
@@ -165,18 +200,25 @@ public class TokenLoginAdmitterUseCase {
         cancel.set(this.timer.at(login.renewalAt(this.timer.now()), () -> {
             try {
                 final IssuedToken renewed = this.credentials.tokenFor(login.role(), secret);
-                if (!sessionEnd.isDone()) {
+                if (!admitted(renewed.roles())) {
+                    sessionEnd.complete(ErrorMessage.error("E-DDC-80")
+                            .message("The account of role {{role}} may no longer log in through the gateway, so the "
+                                    + "gateway ended the session.", login.role())
+                            .mitigation("Ask the administrator to enable the account and give it ddc-gateway-client, "
+                                    + "then log in again.")
+                            .toString());
+                } else if (!sessionEnd.isDone()) {
                     renewBefore(new TokenLogin(renewed.subject(), login.role(), renewed.expiry(), true), secret,
                             sessionEnd, cancel);
                 }
             } catch (final TokenRefusedException exception) {
-                this.log.log(Level.WARNING, ErrorMessage.warning("W-GW-40")
+                this.log.log(Level.WARNING, ErrorMessage.warning("W-DDC-40")
                         .message("The identity provider refused to renew the token of client {{client}}: {{reason}}",
                                 login.role(), exception.getMessage())
                         .mitigation("Check that the client is enabled in the identity provider and that its secret "
                                 + "is current.")
                         .toString());
-                sessionEnd.complete(ErrorMessage.error("E-GW-36")
+                sessionEnd.complete(ErrorMessage.error("E-DDC-36")
                         .message("The identity provider refused to renew the token of client {{client}}, so the gateway "
                                 + "ended the session.", login.role())
                         .mitigation("Check that the client is enabled in the identity provider and that its secret "
@@ -187,7 +229,7 @@ public class TokenLoginAdmitterUseCase {
     }
 
     private void refusedByDatabase(final TokenLogin login) {
-        this.log.log(Level.WARNING, ErrorMessage.warning("W-GW-37")
+        this.log.log(Level.WARNING, ErrorMessage.warning("W-DDC-37")
                 .message("PostgreSQL refused the token of subject {{subject}} for role {{role}}.", login.subject(),
                         login.role())
                 .mitigation("Map the subject to the role in pg_ident.conf, and check that the token carries the scope "

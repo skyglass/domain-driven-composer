@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -45,6 +46,7 @@ import io.github.skyglass.ddc.database.spi.ResultColumn;
 import io.github.skyglass.ddc.database.spi.ResultRows;
 import io.github.skyglass.ddc.database.spi.StatementResult;
 import io.github.skyglass.ddc.database.spi.TokenAdmission;
+import io.github.skyglass.ddc.database.spi.PasswordAdmission;
 import io.github.skyglass.ddc.database.spi.TokenLogins;
 import io.github.skyglass.ddc.gateway.ProtocolTls;
 import io.github.skyglass.ddc.gateway.Secret;
@@ -92,6 +94,7 @@ class WebSocketConnectorTest {
         final ProviderEndpoint endpoint = mock(ProviderEndpoint.class);
         when(endpoints.endpoint(BANK)).thenReturn(endpoint);
         final TokenLogins tokenLogins = mock(TokenLogins.class);
+        when(tokenLogins.admitPasswordLogin(anyString())).thenReturn(PasswordAdmission.admitted());
         when(tokenLogins.admitAccessToken("bank_app", "eyJ")).thenReturn(new TokenAdmission.Admitted(
                 AccessToken.of("eyJ"), this.tokenEnd, () -> { }));
         this.server = new NeutralProtocolSessionServerUseCase(
@@ -121,7 +124,7 @@ class WebSocketConnectorTest {
         final NeutralProtocolClient.Handshake refused = NeutralProtocolClient.handshake(this.connector.port(),
                 "https://evil.example");
         assertThat(refused.status()).isEqualTo(403);
-        assertThat(refused.body()).contains("E-GW-50").contains("https://teller.rewind-bank.example");
+        assertThat(refused.body()).contains("E-DDC-50").contains("https://teller.rewind-bank.example");
         assertThat(NeutralProtocolClient.handshake(this.connector.port(), "https://teller.rewind-bank.example")
                 .status()).isEqualTo(101);
         assertThat(NeutralProtocolClient.handshakeAt(this.connector.port(), "/other").status()).isEqualTo(404);
@@ -175,9 +178,9 @@ class WebSocketConnectorTest {
         when(this.providerSession.currentSchema()).thenReturn("accounts");
         final NeutralProtocolClient client = loggedIn();
         assertThat(error(client.request(Map.of("command", "fetch", "resultSetHandle", 9, "numRows", 10))))
-                .startsWith("E-GW-55");
+                .startsWith("E-DDC-55");
         assertThat(error(client.request(Map.of("command", "closeResultSet", "resultSetHandle", 9))))
-                .startsWith("E-GW-55");
+                .startsWith("E-DDC-55");
         assertThat(data(client.request(Map.of("command", "setAttributes", "attributes", Map.of("autocommit", false,
                 "currentSchema", "accounts")))).path("attributes").path("autocommit").booleanValue()).isFalse();
         assertThat(data(client.request(Map.of("command", "getAttributes"))).path("attributes")
@@ -188,7 +191,7 @@ class WebSocketConnectorTest {
                 "accounts"))).path("resultSet").path("rows").path(0).path(0).asString()).isEqualTo("account");
         assertThat(client.request(Map.of("command", "cancel")).path("status").asString()).isEqualTo("ok");
         verify(this.providerSession).cancel();
-        assertThat(error(client.request(Map.of("command", "execute")))).startsWith("E-GW-54")
+        assertThat(error(client.request(Map.of("command", "execute")))).startsWith("E-DDC-54")
                 .contains("sqlText");
         assertThat(error(client.request(Map.of("command", "login", "protocolVersion", 1, "user", "teller",
                 "password", "pw")))).contains("second login");
@@ -201,13 +204,13 @@ class WebSocketConnectorTest {
     void endsASessionWhoseFirstMessageIsNoLoginAndKeepsOneWithAMalformedMessage() {
         final NeutralProtocolClient early = connect();
         early.send("{\"command\":\"execute\",\"sqlText\":\"SELECT 1\"}");
-        assertThat(ended(early)).startsWith("E-GW-52");
+        assertThat(ended(early)).startsWith("E-DDC-52");
         assertThat(early.closed(AT_ONCE).status()).isEqualTo(1008);
         final NeutralProtocolClient careless = connect();
         careless.send("not json");
-        assertThat(error(careless.next(AT_ONCE))).startsWith("E-GW-54");
+        assertThat(error(careless.next(AT_ONCE))).startsWith("E-DDC-54");
         careless.send("{\"command\":\"login\",\"protocolVersion\":9,\"user\":\"teller\",\"password\":\"pw\"}");
-        assertThat(ended(careless)).startsWith("E-GW-51");
+        assertThat(ended(careless)).startsWith("E-DDC-51");
         assertThat(careless.closed(AT_ONCE).status()).isEqualTo(1008);
         assertThat(this.keeper.openSessions()).isZero();
     }
@@ -218,7 +221,7 @@ class WebSocketConnectorTest {
         client.send("{\"command\":\"execute\",\"sqlText\":\"" + "x".repeat(2_000) + "\"}");
         final NeutralProtocolClient.Closed closed = client.closed(AT_ONCE);
         assertThat(closed.status()).isEqualTo(1009);
-        assertThat(closed.reason()).startsWith("E-GW-53");
+        assertThat(closed.reason()).startsWith("E-DDC-53");
     }
 
     // [utest -> dsn~websocket-sessions-slow-a-fast-client-down~1]
@@ -247,11 +250,11 @@ class WebSocketConnectorTest {
         final NeutralProtocolClient token = connect();
         assertThat(token.request(Map.of("command", "login", "protocolVersion", 1, "database", "rewind-bank", "user",
                 "bank_app", "accessToken", "eyJ")).path("status").asString()).isEqualTo("ok");
-        this.tokenEnd.complete("E-GW-35: The token expired.");
-        assertThat(ended(token)).startsWith("E-GW-35");
+        this.tokenEnd.complete("E-DDC-35: The token expired.");
+        assertThat(ended(token)).startsWith("E-DDC-35");
         final NeutralProtocolClient idle = loggedIn();
         this.keeper.drain();
-        assertThat(ended(idle)).startsWith("E-GW-42");
+        assertThat(ended(idle)).startsWith("E-DDC-42");
         assertThat(idle.closed(AT_ONCE).status()).isEqualTo(1001);
     }
 

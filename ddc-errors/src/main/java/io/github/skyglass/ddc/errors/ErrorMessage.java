@@ -70,7 +70,7 @@ public final class ErrorMessage {
         return new ErrorMessage(this.code, this.message, all);
     }
 
-    /** @return the message's code, for example {@code E-GW-1} */
+    /** @return the message's code, for example {@code E-DDC-1} */
     public String code() {
         return this.code;
     }

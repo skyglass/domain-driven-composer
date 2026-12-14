@@ -3,6 +3,8 @@ package io.github.skyglass.ddc.gateway.access;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Map;
 
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -26,6 +28,7 @@ import io.github.skyglass.ddc.testsupport.TestNetwork;
  * it is.
  */
 public final class OpenidReferenceDatabase {
+    private static final String ADMISSION_CLIENT = "ddc-gateway-admission";
     /** The reference that names this database in the gateway's configuration. */
     public static final String REFERENCE = "tokens";
     /** The password of the role {@code ben}. */
@@ -45,6 +48,44 @@ public final class OpenidReferenceDatabase {
                 + database.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT) + "/" + database.getDatabaseName());
         registry.add("ddc.gateway.identity.issuer", KeycloakFixture::issuer);
         registry.add("ddc.gateway.identity.realm-url", () -> KeycloakFixture.shared().realm());
+        registry.add("ddc.gateway.identity.admission-client", () -> ADMISSION_CLIENT);
+        registry.add("ddc.gateway.identity.admission-secret", OpenidReferenceDatabase::admissionSecret);
+    }
+
+    /** @return a mounted file with the admission client's secret, readable by this user only */
+    private static String admissionSecret() {
+        try {
+            final Path file = Files.createTempFile("ddc-admission-", ".secret",
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+            file.toFile().deleteOnExit();
+            Files.writeString(file, KeycloakFixture.clientSecret(ADMISSION_CLIENT));
+            return "file:" + file;
+        } catch (final IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+
+    /**
+     * A person of the test's own who logs in with a database password: an account in the realm with the given roles,
+     * and a role of the same name and password that may read {@code granted} (the names start with {@code pat-}).
+     *
+     * @param roles the account's realm roles
+     * @return the account, whose name and password are the role's
+     */
+    public static KeycloakFixture.Account newPasswordPerson(final String... roles) {
+        final KeycloakFixture.Account account = KeycloakFixture.shared().newAccount("pat", roles);
+        final String role = '"' + account.username() + '"';
+        try {
+            psql(Holder.DATABASE, SharedTestDatabase.DBA, String.join("\n",
+                    setup("client-login-with-password", Map.of("ROLE", role, "PASSWORD", account.password())),
+                    setup("client-reads-table", Map.of("TABLE", "granted", "ROLE", role))));
+        } catch (final IOException exception) {
+            throw new UncheckedIOException(exception);
+        } catch (final InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(exception);
+        }
+        return account;
     }
 
     /**
@@ -136,6 +177,7 @@ public final class OpenidReferenceDatabase {
                 local all all trust
                 hostssl all test all scram-sha-256
                 hostssl all ben all scram-sha-256
+                hostssl all /^pat- all scram-sha-256
                 hostssl all all all oauth issuer=%s scope="%s" map=ddc
                 hostnossl all all all reject
                 """.formatted(KeycloakFixture.issuer(), DATABASE_SCOPE);

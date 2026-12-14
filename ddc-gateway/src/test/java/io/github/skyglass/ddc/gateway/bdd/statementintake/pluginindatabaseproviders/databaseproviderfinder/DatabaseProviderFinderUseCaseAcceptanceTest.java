@@ -91,20 +91,20 @@ public class DatabaseProviderFinderUseCaseAcceptanceTest {
     @Then("it refuses to start with an error code naming reference {string} and provider {string}, and a mitigation "
             + "to install the provider or correct the address")
     public void itRefusesAMissingProvider(final String reference, final String provider) {
-        assertRefused("E-GW-49").contains("'" + reference + "'", "'" + provider + "'",
+        assertRefused("E-DDC-49").contains("'" + reference + "'", "'" + provider + "'",
                 "Put the provider's jar on the gateway's class path", "ddc.gateway.references." + reference + ".url");
     }
 
     @Then("it refuses to start with an error code naming provider {string} and both providers, and a mitigation to "
             + "remove one of them")
     public void itRefusesTwoProvidersOfOneName(final String provider) {
-        assertRefused("E-GW-48").contains("'" + provider + "'", "PostgresqlDatabaseProvider", "SecondPostgresql",
+        assertRefused("E-DDC-48").contains("'" + provider + "'", "PostgresqlDatabaseProvider", "SecondPostgresql",
                 "second-postgresql-provider.jar", "Remove one of them");
     }
 
     @Then("it refuses to start with an error code naming the provider's reason, and a mitigation to replace its jar")
     public void itRefusesAProviderThatCannotBeLoaded() {
-        assertRefused("E-GW-47").contains("com.example.MissingDatabaseProvider", "Replace the provider's jar");
+        assertRefused("E-DDC-47").contains("com.example.MissingDatabaseProvider", "Replace the provider's jar");
     }
 
     private org.assertj.core.api.AbstractStringAssert<?> assertRefused(final String code) {

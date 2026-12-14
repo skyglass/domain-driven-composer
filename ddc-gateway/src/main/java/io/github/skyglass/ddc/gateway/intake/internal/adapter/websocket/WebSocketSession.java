@@ -220,7 +220,7 @@ public final class WebSocketSession implements Session.Listener {
     }
 
     private void endForTheSize() {
-        end("54000", ErrorMessage.error("E-GW-53")
+        end("54000", ErrorMessage.error("E-DDC-53")
                 .message("The client sent a message above the {{limit}} bytes the installation allows.",
                         this.maxMessageSize)
                 .mitigation("Send smaller messages, such as a batch split into parts, or ask the operator to raise "

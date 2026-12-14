@@ -22,7 +22,7 @@ public record LeaderJobSettings(String kind, Duration interval, Duration overdue
         Objects.requireNonNull(runTimeout, "run timeout must not be null");
         if (kind.isBlank() || interval.isZero() || interval.isNegative() || overdueLimit.isZero()
                 || overdueLimit.isNegative() || runTimeout.isNegative()) {
-            throw new IllegalArgumentException(ErrorMessage.error("E-GW-70")
+            throw new IllegalArgumentException(ErrorMessage.error("E-DDC-70")
                     .message("A leader job's kind and timing limits must be positive.")
                     .mitigation("Register the job with a kind, a positive interval and overdue limit, and a run "
                             + "timeout of zero or more.")

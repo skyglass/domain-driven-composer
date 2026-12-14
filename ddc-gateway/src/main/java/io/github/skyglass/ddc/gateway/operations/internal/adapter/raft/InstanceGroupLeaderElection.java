@@ -56,7 +56,7 @@ public final class InstanceGroupLeaderElection implements LeaderElection {
     }
 
     private static IllegalStateException notRecorded(final String kind, final Exception cause) {
-        return new IllegalStateException(ErrorMessage.error("E-GW-73")
+        return new IllegalStateException(ErrorMessage.error("E-DDC-73")
                 .message("The heartbeat of the leader job {{job}} was not committed: {{cause}}.", kind,
                         cause.getMessage())
                 .mitigation("Start enough instances that a majority of the instance group runs; the job's next success "

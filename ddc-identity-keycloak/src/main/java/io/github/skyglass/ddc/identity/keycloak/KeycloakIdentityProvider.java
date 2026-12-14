@@ -12,7 +12,11 @@ import java.text.ParseException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
@@ -31,13 +35,17 @@ import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.KeyType;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
+import com.nimbusds.jose.util.JSONArrayUtils;
 import com.nimbusds.jose.util.JSONObjectUtils;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 
 import io.github.skyglass.ddc.errors.ErrorMessage;
 import io.github.skyglass.ddc.identity.spi.AccessToken;
+import io.github.skyglass.ddc.identity.spi.ClientAccount;
 import io.github.skyglass.ddc.identity.spi.IdentityProvider;
+import io.github.skyglass.ddc.identity.spi.IdentityProviderSettings.AdmissionClient;
+import io.github.skyglass.ddc.identity.spi.IdentityProviderUnavailableException;
 import io.github.skyglass.ddc.identity.spi.IssuedToken;
 import io.github.skyglass.ddc.identity.spi.TokenRefusedException;
 import io.github.skyglass.ddc.identity.spi.ValidatedToken;
@@ -52,10 +60,14 @@ public final class KeycloakIdentityProvider implements IdentityProvider {
     private static final Duration REFETCH_INTERVAL = Duration.ofSeconds(10);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
     private static final int OK = 200;
+    private static final long RENEWAL_MARGIN_SECONDS = 30;
 
     private final String issuer;
     private final URI realm;
     private final String scope;
+    private final AdmissionClient admission;
+    private final AtomicReference<AdmissionToken> admissionToken = new AtomicReference<>(
+            new AdmissionToken(AccessToken.of(""), Instant.MIN));
     private final Clock clock;
     private final HttpClient http;
     private final AtomicReference<FetchedKeys> keys = new AtomicReference<>(new FetchedKeys(new JWKSet(), Instant.MIN));
@@ -69,6 +81,21 @@ public final class KeycloakIdentityProvider implements IdentityProvider {
      */
     public KeycloakIdentityProvider(final String issuer, final URI realm, final SSLContext tls, final String scope,
             final Clock clock) {
+        this(issuer, realm, tls, scope, clock, AdmissionClient.NONE);
+    }
+
+    /**
+     * @param issuer    the issuer the realm's tokens name
+     * @param realm     the realm's address, as the gateway reaches it, such as {@code https://keycloak:8443/realms/ddc}
+     * @param tls       the TLS that verifies Keycloak's certificate
+     * @param scope     the scope of the database, which a client's token is issued with
+     * @param clock     the clock that decides the expiry
+     * @param admission the gateway's client that looks client accounts up ({@code view-users} only)
+     */
+    @SuppressWarnings("java:S107") // one setting each
+    public KeycloakIdentityProvider(final String issuer, final URI realm, final SSLContext tls, final String scope,
+            final Clock clock, final AdmissionClient admission) {
+        this.admission = admission;
         this.issuer = issuer;
         this.realm = realm;
         this.scope = scope;
@@ -99,7 +126,7 @@ public final class KeycloakIdentityProvider implements IdentityProvider {
                     .message("The token of subject {{subject}} has expired.", claims.getSubject())
                     .mitigation("Get a new token before logging in.").toString());
         }
-        return new ValidatedToken(claims.getSubject(), expiry);
+        return new ValidatedToken(claims.getSubject(), expiry, realmRoles(claims));
     }
 
     private void verify(final SignedJWT jwt) throws TokenRefusedException {
@@ -160,7 +187,8 @@ public final class KeycloakIdentityProvider implements IdentityProvider {
         try {
             final String token = JSONObjectUtils.getString(JSONObjectUtils.parse(response.body()), "access_token");
             final JWTClaimsSet claims = SignedJWT.parse(token).getJWTClaimsSet();
-            return new IssuedToken(AccessToken.of(token), claims.getSubject(), claims.getExpirationTime().toInstant());
+            return new IssuedToken(AccessToken.of(token), claims.getSubject(), claims.getExpirationTime().toInstant(),
+                    realmRoles(claims));
         } catch (final ParseException exception) {
             throw unreachable(exception);
         }
@@ -206,6 +234,111 @@ public final class KeycloakIdentityProvider implements IdentityProvider {
         return new TokenRefusedException(ErrorMessage.error(code).message(message)
                 .mitigation("Get a token from the gateway's realm and give it unchanged as the password.").toString(),
                 cause);
+    }
+
+    /** @return the realm roles the token carries in {@code realm_access.roles} */
+    static Set<String> realmRoles(final JWTClaimsSet claims) {
+        try {
+            final Map<String, Object> access = claims.getJSONObjectClaim("realm_access");
+            final Object roles = access == null ? null : access.get("roles");
+            final Set<String> names = new HashSet<>();
+            if (roles instanceof final List<?> list) {
+                list.forEach(role -> names.add(String.valueOf(role)));
+            }
+            return names;
+        } catch (final ParseException _) {
+            return Set.of();
+        }
+    }
+
+    @Override
+    // [impl -> dsn~postgresql-authorizes-keycloak-admits~1]
+    public Optional<ClientAccount> account(final String name) throws IdentityProviderUnavailableException {
+        final URI admin = URI.create(this.realm.toString().replace("/realms/", "/admin/realms/"));
+        final List<Object> users = array(admin(URI.create(admin + "/users?exact=true&briefRepresentation=true&username="
+                + URLEncoder.encode(name, StandardCharsets.UTF_8))));
+        for (final Object user : users) {
+            if (user instanceof final Map<?, ?> found && name.equalsIgnoreCase(String.valueOf(found.get("username")))) {
+                final Set<String> roles = array(admin(URI.create(admin + "/users/" + found.get("id")
+                        + "/role-mappings/realm/composite"))).stream().filter(Map.class::isInstance)
+                        .map(role -> String.valueOf(((Map<?, ?>) role).get("name"))).collect(Collectors.toSet());
+                return Optional.of(new ClientAccount(name, Boolean.TRUE.equals(found.get("enabled")), roles));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private String admin(final URI uri) throws IdentityProviderUnavailableException {
+        final HttpResponse<String> response = sendAdmin(HttpRequest.newBuilder(uri).timeout(REQUEST_TIMEOUT)
+                .header("Authorization", "Bearer " + admissionToken()).GET().build());
+        if (response.statusCode() != OK) {
+            throw adminUnavailable("Keycloak answered the account lookup with status " + response.statusCode() + ".",
+                    null);
+        }
+        return response.body();
+    }
+
+    private String admissionToken() throws IdentityProviderUnavailableException {
+        if (!this.admission.configured()) {
+            throw adminUnavailable("No client to look accounts up with is configured.", null);
+        }
+        final AdmissionToken current = this.admissionToken.get();
+        if (current.renewAt().isAfter(this.clock.instant())) {
+            return current.token().value();
+        }
+        final String form = "grant_type=client_credentials&client_id="
+                + URLEncoder.encode(this.admission.clientId(), StandardCharsets.UTF_8) + "&client_secret="
+                + URLEncoder.encode(this.admission.secret().get(), StandardCharsets.UTF_8);
+        final HttpResponse<String> response = sendAdmin(HttpRequest.newBuilder(endpoint("token"))
+                .timeout(REQUEST_TIMEOUT).header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(form)).build());
+        if (response.statusCode() != OK) {
+            throw adminUnavailable("Keycloak refused the admission client with status " + response.statusCode() + ".",
+                    null);
+        }
+        try {
+            final Map<String, Object> body = JSONObjectUtils.parse(response.body());
+            final String token = JSONObjectUtils.getString(body, "access_token");
+            final long lifetime = JSONObjectUtils.getLong(body, "expires_in");
+            this.admissionToken.set(new AdmissionToken(AccessToken.of(token),
+                    this.clock.instant().plusSeconds(Math.max(0, lifetime - RENEWAL_MARGIN_SECONDS))));
+            return token;
+        } catch (final ParseException exception) {
+            throw adminUnavailable("Keycloak's token answer cannot be read.", exception);
+        }
+    }
+
+    private static List<Object> array(final String body) throws IdentityProviderUnavailableException {
+        try {
+            return JSONArrayUtils.parse(body);
+        } catch (final ParseException exception) {
+            throw new IdentityProviderUnavailableException(ErrorMessage.error("E-IDP-11")
+                    .message("Keycloak's account answer cannot be read.")
+                    .mitigation("Check that the gateway's realm address points at Keycloak.").toString(), exception);
+        }
+    }
+
+    private HttpResponse<String> sendAdmin(final HttpRequest request) throws IdentityProviderUnavailableException {
+        try {
+            return this.http.send(request, HttpResponse.BodyHandlers.ofString());
+        } catch (final IOException exception) {
+            throw adminUnavailable("Keycloak at " + this.realm + " cannot be asked.", exception);
+        } catch (final InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw adminUnavailable("The account lookup was interrupted.", exception);
+        }
+    }
+
+    private static IdentityProviderUnavailableException adminUnavailable(final String reason, final Exception cause) {
+        return new IdentityProviderUnavailableException(ErrorMessage.error("E-IDP-10")
+                .message("The gateway cannot look a client's account up: {{reason}}", reason)
+                .mitigation("Check that Keycloak runs, that ddc.gateway.identity.admission-client and its secret name "
+                        + "the gateway's admission client, and that its service account holds view-users.")
+                .toString(), cause);
+    }
+
+    /** The admission client's token and when to renew it. */
+    private record AdmissionToken(AccessToken token, Instant renewAt) {
     }
 
     /** The realm's keys and when they were fetched, replaced together. */

@@ -34,11 +34,11 @@ class SettingsReferenceDatabasesTest {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new SettingsReferenceDatabases(
                         Map.of("bank", new SettingsReferenceDatabases.Setting("postgresql://db.bank"))))
-                .withMessageStartingWith("E-GW-24: The address 'postgresql://db.bank' of reference 'bank' is invalid")
+                .withMessageStartingWith("E-DDC-24: The address 'postgresql://db.bank' of reference 'bank' is invalid")
                 .withMessageContaining("ddc.gateway.references.bank.url");
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new SettingsReferenceDatabases(Map.of("bank", new SettingsReferenceDatabases.Setting(null))))
-                .withMessageStartingWith("E-GW-24:");
+                .withMessageStartingWith("E-DDC-24:");
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new SettingsReferenceDatabases(
                         Map.of("bank", new SettingsReferenceDatabases.Setting("db.bank:5432/bank"))))

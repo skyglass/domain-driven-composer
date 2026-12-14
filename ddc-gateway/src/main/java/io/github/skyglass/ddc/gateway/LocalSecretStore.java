@@ -28,7 +28,7 @@ enum LocalSecretStore implements SecretStore {
                 throw unavailable(file, exception);
             }
         }
-        case final SecretReference.Vault vault -> throw new IllegalStateException(ErrorMessage.error("E-GW-12")
+        case final SecretReference.Vault vault -> throw new IllegalStateException(ErrorMessage.error("E-DDC-12")
                 .message("The secret {{location}} is in Vault, but no Vault is configured.", vault.location())
                 .mitigation("Set ddc.gateway.vault.uri, ddc.gateway.vault.app-role.role-id, and "
                         + "ddc.gateway.vault.app-role.secret-id-file.")
@@ -37,7 +37,7 @@ enum LocalSecretStore implements SecretStore {
     }
 
     private static IllegalStateException unavailable(final SecretReference reference, final Exception cause) {
-        return new IllegalStateException(ErrorMessage.error("E-GW-11")
+        return new IllegalStateException(ErrorMessage.error("E-DDC-11")
                 .message("The secret {{location}} is unavailable or blank.", reference.location())
                 .mitigation("Write the secret's value where its reference points, readable by the gateway's user.")
                 .toString(), cause);

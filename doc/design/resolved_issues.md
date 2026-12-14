@@ -228,7 +228,7 @@ The gap review of `pass-postgresql-statements-through-with-the-clients-own-login
 G8): its demo slice is plain SQL through the gateway, and `AggregateTransactionIT` through the gateway moves to 007;
 references are settings (`ddc.gateway.references.<name>.url`) chosen by the startup `database` parameter; the session's
 schema is asked from the database after the login and after every change of the search path; a refused route answers
-with SQLSTATE `0A000`, `E-GW-20` or `E-GW-21`, and discards until `Sync`; Traefik, the session limit and drain, key
+with SQLSTATE `0A000`, `E-DDC-20` or `E-DDC-21`, and discards until `Sync`; Traefik, the session limit and drain, key
 store rotation, and the `gateway` channel-binding mode move to the new 012.5
 `serve-the-postgresql-protocol-through-traefik-and-drain-it`, after 013; `FreshDatabaseSetup` and the managed-PostgreSQL
 settings move to 013.4; a canary test keeps secrets in statements out of every output, and one conformance corpus runs

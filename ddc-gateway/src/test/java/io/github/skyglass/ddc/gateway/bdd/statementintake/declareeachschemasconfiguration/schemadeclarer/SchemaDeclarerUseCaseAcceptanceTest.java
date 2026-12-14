@@ -89,7 +89,7 @@ public class SchemaDeclarerUseCaseAcceptanceTest {
     public void theStatementIsRefusedInsideATransaction(final String sqlState) {
         assertThat((Throwable) this.steps.error()).isNotNull();
         assertThat(this.steps.error().getSQLState()).isEqualTo(sqlState);
-        assertThat(this.steps.error().getMessage()).containsPattern("E-GW-\\d+").contains("outside a transaction");
+        assertThat(this.steps.error().getMessage()).containsPattern("E-DDC-\\d+").contains("outside a transaction");
     }
 
     @Then("the statement is refused with an error code {string} naming reference {string} and the session's reference {string}")

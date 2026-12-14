@@ -32,7 +32,7 @@ public final class SerialExecutor implements Executor {
         this.name = Objects.requireNonNull(name, "name must not be null");
         this.shared = Objects.requireNonNull(shared, "shared must not be null");
         if (capacity < 1) {
-            throw new IllegalArgumentException(ErrorMessage.error("E-GW-2")
+            throw new IllegalArgumentException(ErrorMessage.error("E-DDC-2")
                     .message("The queue of {{name}} needs a capacity of at least 1, but has {{capacity}}.", name, capacity)
                     .mitigation("Give the queue a capacity of 1 or more.").toString());
         }
@@ -94,7 +94,7 @@ public final class SerialExecutor implements Executor {
             try {
                 next.run();
             } catch (final RuntimeException exception) {
-                LOG.log(Level.WARNING, () -> ErrorMessage.warning("W-GW-5")
+                LOG.log(Level.WARNING, () -> ErrorMessage.warning("W-DDC-5")
                         .message("A task of {{name}} failed with {{failure}}; the next tasks still run.", name,
                                 exception.getClass().getName())
                         .mitigation("Look at the task's own log entries for the cause.").toString());

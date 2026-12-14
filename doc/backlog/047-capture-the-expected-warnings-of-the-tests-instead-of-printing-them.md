@@ -11,8 +11,8 @@ them caused by that pull request (maintainer, 2026-12-11: "confirm all", a backl
 ## Design (proposed, to be confirmed with the maintainer)
 
 * **Warnings the tests provoke on purpose** are captured and asserted by the test that provokes them, never printed:
-  `W-GW-4` (a job's run failed), `W-GW-5` (a task failed), `W-GW-6` (a failed publication passed its retention), and
-  `W-GW-15` (a secret cannot be read from Vault).
+  `W-DDC-4` (a job's run failed), `W-DDC-5` (a task failed), `W-DDC-6` (a failed publication passed its retention), and
+  `W-DDC-15` (a secret cannot be read from Vault).
 * **The isolation fixtures** `TaggedContainerIT` and `UntaggedContainerIT`, which an architecture test runs on purpose,
   are skipped in the ordinary run without a `[WARNING] Tests run: ... Skipped` line: left out of the Failsafe run by
   their tag instead of being skipped inside it.

@@ -56,7 +56,7 @@ talks to (`constr~database-neutral-core~1`, maintainer 2026-12-07).
 * `GuardedProviderSession` turns a provider's unchecked exception into `E-SPI-2` and ends only that session (N5); the
   gateway opens provider sessions through it from `serve-the-gateways-database-neutral-protocol-over-websocket` on.
 * `ReferenceDatabase` keeps its provider, the scheme of its address; `DatabaseProviderCatalog`
-  (`dom~database-provider-catalog~1`) decides the start with `E-GW-47`, `E-GW-48`, and `E-GW-49`, and readiness lists
+  (`dom~database-provider-catalog~1`) decides the start with `E-DDC-47`, `E-DDC-48`, and `E-DDC-49`, and readiness lists
   the providers under `databaseProviders`.
 * **Fresh Failsafe summaries (maintainer, 2026-12-10, after the reference project, which hit the same defect):**
   Failsafe adds each run to the summary files it finds, so a summary of an earlier run failed `verify` although the

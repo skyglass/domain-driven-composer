@@ -59,8 +59,8 @@ protocol that logs in with Keycloak and works the same for every database provid
   CloudBeaver makes (catalogs, schemas, tables, columns, primary keys, indexes, foreign keys, procedures, functions,
   and type info) return result sets, empty where the gateway has nothing, instead of throwing.
 * **One token login:** a token login and a client-secret login reuse the token login admitter of
-  `log-in-with-an-openid-token-through-the-postgresql-protocol`, with its refusals and session end (`E-GW-34`, `E-GW-35`,
-  `E-GW-36`), instead of a second implementation (P3, maintainer, 2026-12-10).
+  `log-in-with-an-openid-token-through-the-postgresql-protocol`, with its refusals and session end (`E-DDC-34`, `E-DDC-35`,
+  `E-DDC-36`), instead of a second implementation (P3, maintainer, 2026-12-10).
 
 ## Dependencies
 

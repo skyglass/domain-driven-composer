@@ -87,7 +87,7 @@ class WebSocketProtocolThroughTraefikIT {
         final NeutralProtocolClient.Handshake handshake = NeutralProtocolClient.handshake(traefik.port(),
                 "https://evil.example", CA);
         assertThat(handshake.status()).isEqualTo(403);
-        assertThat(handshake.body()).contains("E-GW-50");
+        assertThat(handshake.body()).contains("E-DDC-50");
     }
 
     private static String currentUser(final Map<String, Object> credentials) {

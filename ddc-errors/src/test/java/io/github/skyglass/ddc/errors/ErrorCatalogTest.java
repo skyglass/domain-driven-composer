@@ -46,17 +46,17 @@ class ErrorCatalogTest {
     // [utest -> dsn~error-codes-with-mitigations~1]
     @Test
     void reportsADuplicateAnUnregisteredAndAMisplacedCode() {
-        final List<Tag> tags = List.of(new Tag("GW", List.of("io.github.skyglass.ddc.gateway"), 1),
+        final List<Tag> tags = List.of(new Tag("DDC", List.of("io.github.skyglass.ddc.gateway"), 1),
                 new Tag("ERR", List.of("io.github.skyglass.ddc.errors"), 0),
                 new Tag("PG", List.of("io.github.skyglass.ddc.database.postgresql"), 2));
-        final List<Use> uses = List.of(use("E-GW-1", "io.github.skyglass.ddc.gateway"),
-                use("W-GW-1", "io.github.skyglass.ddc.gateway.access"), use("E-XY-1", "io.github.skyglass.ddc.gateway"),
-                use("E-ERR-1", "io.github.skyglass.ddc.gateway"), use("E-GW-2", "io.github.skyglass.ddc.gateway"));
+        final List<Use> uses = List.of(use("E-DDC-1", "io.github.skyglass.ddc.gateway"),
+                use("W-DDC-1", "io.github.skyglass.ddc.gateway.access"), use("E-XY-1", "io.github.skyglass.ddc.gateway"),
+                use("E-ERR-1", "io.github.skyglass.ddc.gateway"), use("E-DDC-2", "io.github.skyglass.ddc.gateway"));
         assertThat(problems(tags, uses)).containsExactly(
-                "GW-1 is used twice: A.java and A.java",
+                "DDC-1 is used twice: A.java and A.java",
                 "E-XY-1 in A.java has no prefix XY in error_code_config.yml",
-                "E-ERR-1 in A.java belongs to GW, the prefix of io.github.skyglass.ddc.gateway",
-                "E-GW-2 in A.java is above the highest index 1 of GW",
+                "E-ERR-1 in A.java belongs to DDC, the prefix of io.github.skyglass.ddc.gateway",
+                "E-DDC-2 in A.java is above the highest index 1 of DDC",
                 "PG has the highest index 2, but uses only 0");
     }
 
