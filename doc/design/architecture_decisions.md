@@ -646,7 +646,7 @@ Covers:
 #### ADR-150: The client chooses synchronous or asynchronous writes per transaction
 `dsn~write-mode-chosen-per-transaction~1`
 
-The first write of a transaction carries `/* ddc: async */` or `/* ddc: sync */`, or the session sets `ddc.write_mode`; without either the schema's default applies, and a later write with the other choice is refused. Without the gateway the marker is a comment.
+The first write of a transaction carries `/* ddc: async */` or `/* ddc: sync */`, or the session sets `ddc.write_mode`; without either the schema's default applies, and a later write with the other choice is refused. Without the gateway the marker is a comment. An asynchronous transaction's idempotency key comes with the marker, `/* ddc: async key='pay-4711' */`, or, for a driver that strips comments, from `SET LOCAL ddc.idempotency_key` inside the transaction; a resend with the same key is answered with the first answer and applied once, and a transaction without a key is not deduplicated. An asynchronous write reports 0 rows in its command tag and a notice with a warning code and the transaction's ID, because its rows are known only at apply (maintainer, 2026-12-14).
 
 Status: proposed
 

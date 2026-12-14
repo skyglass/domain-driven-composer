@@ -11,6 +11,7 @@ The use cases of the write intake bounded context ([model](model.md)), with thei
 | [Write Intake](model.md) (`write-intake`) | `write-intake` | `hidden-non-determinism-detector` | see its item |
 | [Write Intake](model.md) (`write-intake`) | `write-intake` | `reference-executor` | see its item |
 | [Write Intake](model.md) (`write-intake`) | `write-intake` | `intake-validator` | see its item |
+| [Write Intake](model.md) (`write-intake`) | `write-intake` | `asynchronous-write-acceptor` | see its item |
 | [Write Intake](model.md) (`write-intake`) | `write-intake` | `partition-change-marker-appender` | see its item |
 | [Write Intake](model.md) (`write-intake`) | `write-intake` | `partition-change-write-router` | see its item |
 | [Write Intake](model.md) (`write-intake`) | `write-intake` | `partition-column-declarer` | see its item |
@@ -93,6 +94,17 @@ Needs: scn
 ### reference-executor
 
 `uc~write-intake.reference-executor~1`
+
+Status: proposed
+
+Covers:
+- `act~client-application~1`
+
+Needs: scn
+
+### asynchronous-write-acceptor
+
+`uc~write-intake.asynchronous-write-acceptor~1`
 
 Status: proposed
 
