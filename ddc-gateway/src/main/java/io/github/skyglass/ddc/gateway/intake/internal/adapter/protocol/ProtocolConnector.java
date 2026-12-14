@@ -146,7 +146,8 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
     @Override
     // [impl -> dsn~wire-protocol-through-plugin~1]
     public void customize(final Server server) {
-        final ProtocolSessionConnection.Factory sessions = new ProtocolSessionConnection.Factory(this.protocol, this);
+        final ProtocolSessionConnection.Factory sessions = new ProtocolSessionConnection.Factory(this.protocol, this,
+                this.idleTimeout);
         final SslConnectionFactory tls = new SslConnectionFactory(
                 new ApplicationProtocolTls(this.clientTls, this.protocol.applicationProtocols()),
                 ProtocolSessionConnection.PROTOCOL);

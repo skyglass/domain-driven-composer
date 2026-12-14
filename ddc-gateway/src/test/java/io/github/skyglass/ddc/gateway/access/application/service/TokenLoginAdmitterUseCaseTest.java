@@ -205,4 +205,46 @@ class TokenLoginAdmitterUseCaseTest {
                 .admitClientSecret("payments_feed", this.realm.secretOf("payments_feed")))
                 .isInstanceOf(TokenAdmission.Admitted.class);
     }
+
+    // [utest -> dsn~identity-provider-classifies-a-token~1]
+    @Test
+    void exchangesARefreshTokenAndRenewsWithTheNewestOne() {
+        this.realm.issueTokensFor(Duration.ofSeconds(10));
+        this.realm.rotateRefreshTokens(true);
+        final String first = this.realm.refreshToken("aria");
+        final TokenAdmission admitted = admitter(this.realm, this.realm, PasswordLogins.POSTGRESQL).admit("aria", first);
+        assertThat(admitted).isInstanceOf(TokenAdmission.Admitted.class);
+        this.timer.pass(Duration.ofSeconds(5));
+        assertThat(this.realm.refreshedWith()).hasSize(2).doesNotHaveDuplicates().startsWith(first);
+        assertThat(((TokenAdmission.Admitted) admitted).sessionEnd()).isNotDone();
+        this.realm.logOut("aria");
+        this.timer.pass(Duration.ofSeconds(5));
+        assertThat(((TokenAdmission.Admitted) admitted).sessionEnd())
+                .isCompletedWithValueMatching(message -> message.startsWith("E-DDC-83"));
+        assertThat(this.operatorLog).noneSatisfy(entry -> assertThat(entry).contains(first));
+    }
+
+    // [utest -> dsn~postgresql-authorizes-keycloak-admits~1]
+    @Test
+    void refusesARevokedRefreshTokenAndOneWithoutTheRoleLikeAWrongPassword() {
+        final String revoked = this.realm.refreshToken("aria");
+        this.realm.logOut("aria");
+        assertThat(admitter(this.realm, this.realm, PasswordLogins.POSTGRESQL).admitAccessToken("aria", revoked))
+                .isEqualTo(new TokenAdmission.Refused(((TokenAdmission.Refused) admitter(this.realm, this.realm,
+                        PasswordLogins.POSTGRESQL).admitAccessToken("aria", revoked)).message(),
+                        TokenAdmission.Refused.INVALID_PASSWORD));
+        assertThat(roleAdmitter(PasswordLogins.POSTGRESQL).admitAccessToken("aria", this.realm.refreshToken("aria")))
+                .isInstanceOfSatisfying(TokenAdmission.Refused.class, refused -> assertThat(refused.message())
+                        .startsWith("E-DDC-82").contains("password authentication failed for user 'aria'"));
+        assertThat(this.operatorLog).anySatisfy(entry -> assertThat(entry).contains(ClientAdmission.CLIENT_ROLE));
+    }
+
+    @Test
+    void refusesARefreshTokenBoundToTheToolsKeyAndSaysWhatToDo() {
+        assertThat(admitter(this.realm, this.realm, PasswordLogins.POSTGRESQL).admitAccessToken("aria",
+                this.realm.boundRefreshToken())).isInstanceOfSatisfying(TokenAdmission.Refused.class, refused -> {
+                    assertThat(refused.message()).startsWith("E-DDC-84").contains("DPoP").contains("ddc-console");
+                    assertThat(refused.sqlState()).isEqualTo(TokenAdmission.Refused.INVALID_AUTHORIZATION);
+                });
+    }
 }

@@ -10,6 +10,9 @@ import org.junit.jupiter.api.Test;
 
 import io.github.skyglass.ddc.identity.spi.IdentityProvider;
 import io.github.skyglass.ddc.identity.spi.IssuedToken;
+import io.github.skyglass.ddc.identity.spi.RefreshToken;
+import io.github.skyglass.ddc.identity.spi.RefreshedToken;
+import io.github.skyglass.ddc.identity.spi.TokenKind;
 import io.github.skyglass.ddc.identity.spi.TokenRefusedException;
 import io.github.skyglass.ddc.identity.spi.ValidatedToken;
 
@@ -32,6 +35,27 @@ public abstract class IdentityProviderContractTest {
 
     /** @return the time now, as the realm sees it */
     protected abstract Instant now();
+
+    /** @return a new refresh token of a person who may log in, with the database scope */
+    protected abstract String refreshToken();
+
+    // [utest -> dsn~identity-provider-classifies-a-token~1]
+    @Test
+    void exchangesARefreshTokenForAnAccessTokenThatTheCheckAccepts() throws TokenRefusedException {
+        final String refreshToken = refreshToken();
+        assertThat(provider(Duration.ZERO).kind(refreshToken)).isEqualTo(TokenKind.REFRESH_TOKEN);
+        final RefreshedToken refreshed = provider(Duration.ZERO).refresh(RefreshToken.of(refreshToken));
+        final ValidatedToken validated = provider(Duration.ZERO).validate(refreshed.issued().token().value());
+        assertThat(validated.subject()).isEqualTo(refreshed.issued().subject()).isNotBlank();
+        assertThat(provider(Duration.ZERO).kind(refreshed.issued().token().value())).isEqualTo(TokenKind.ACCESS_TOKEN);
+        assertThat(refreshed.toString()).doesNotContain(refreshToken).doesNotContain(refreshed.refreshToken().value());
+    }
+
+    @Test
+    void refusesARefreshTokenItDoesNotKnow() {
+        assertThatThrownBy(() -> provider(Duration.ZERO).refresh(RefreshToken.of("not-a-refresh-token")))
+                .isInstanceOf(TokenRefusedException.class);
+    }
 
     // [utest -> dsn~pluggable-openid-provider~1]
     @Test

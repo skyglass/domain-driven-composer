@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
+import java.lang.reflect.Method;
 import java.util.List;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -23,6 +24,9 @@ import io.github.skyglass.ddc.identity.spi.IdentityProvider;
 import io.github.skyglass.ddc.identity.spi.IdentityProviderPlugin;
 import io.github.skyglass.ddc.identity.spi.IdentityProviderSettings;
 import io.github.skyglass.ddc.identity.spi.IssuedToken;
+import io.github.skyglass.ddc.identity.spi.RefreshToken;
+import io.github.skyglass.ddc.identity.spi.RefreshedToken;
+import io.github.skyglass.ddc.identity.spi.TokenKind;
 import io.github.skyglass.ddc.identity.spi.TokenRefusedException;
 import io.github.skyglass.ddc.identity.spi.ValidatedToken;
 import io.github.skyglass.ddc.identity.spi.AccessToken;
@@ -57,6 +61,43 @@ class IdentityProviderConfigurationTest {
         assertThat(provider.tokenFor("payments_feed", "secret").subject()).isEqualTo("subject");
         assertThat(provider.health().getStatus()).isEqualTo(Status.UP);
         assertThat(provider.health().getDetails()).containsEntry("available", true);
+    }
+
+    // [utest -> dsn~identity-provider-classifies-a-token~1]
+    @Test
+    void passesTheTokenKindAndTheRefreshGrantOnToThePlugin() throws TokenRefusedException {
+        final var provider = IdentityProviderConfiguration.open("keycloak", "https://realm", List.of(this.plugin),
+                () -> SETTINGS);
+        final RefreshToken refreshToken = RefreshToken.of("refresh");
+        final RefreshedToken refreshed = new RefreshedToken(new IssuedToken(AccessToken.of("token"), "aria", EXPIRY),
+                refreshToken);
+        when(this.plugged.kind("refresh")).thenReturn(TokenKind.REFRESH_TOKEN);
+        when(this.plugged.refresh(refreshToken)).thenReturn(refreshed);
+        assertThat(provider.kind("refresh")).isEqualTo(TokenKind.REFRESH_TOKEN);
+        assertThat(provider.refresh(refreshToken)).isSameAs(refreshed);
+        final var unconfigured = IdentityProviderConfiguration.open("keycloak", "", List.of(this.plugin),
+                () -> SETTINGS);
+        assertThat(unconfigured.kind("refresh")).isEqualTo(TokenKind.ACCESS_TOKEN);
+        assertThatThrownBy(() -> unconfigured.refresh(refreshToken)).isInstanceOf(TokenRefusedException.class)
+                .hasMessageStartingWith("E-DDC-39");
+    }
+
+    /** A method the SPI adds with a default would otherwise answer for every plugin, never reaching the plugin. */
+    @Test
+    void passesEveryMethodOfTheIdentityProviderOn() {
+        for (final Method method : IdentityProvider.class.getMethods()) {
+            assertThat(declares(method)).as(method.getName()).isTrue();
+        }
+    }
+
+    private static boolean declares(final Method method) {
+        try {
+            IdentityProviderConfiguration.TokenLoginProvider.class.getDeclaredMethod(method.getName(),
+                    method.getParameterTypes());
+            return true;
+        } catch (final NoSuchMethodException _) {
+            return false;
+        }
     }
 
     // [utest -> dsn~pluggable-openid-provider~1]

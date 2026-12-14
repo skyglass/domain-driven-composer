@@ -11,4 +11,15 @@ public interface TokenValidator {
      * @throws TokenRefusedException if the signature, the issuer, or the expiry is wrong, or the token is no token
      */
     ValidatedToken validate(String token) throws TokenRefusedException;
+
+    /**
+     * Tells what a password is, from its unverified form; the provider verifies it when the gateway uses it (ADR-205).
+     *
+     * @param password the password of a login as a token role
+     * @return what kind of token it is; an access token for anything the provider does not recognise
+     */
+    // [impl -> dsn~identity-provider-classifies-a-token~1]
+    default TokenKind kind(final String password) {
+        return TokenKind.ACCESS_TOKEN;
+    }
 }

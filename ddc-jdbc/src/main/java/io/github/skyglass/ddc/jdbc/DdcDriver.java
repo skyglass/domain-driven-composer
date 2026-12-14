@@ -22,7 +22,7 @@ public final class DdcDriver implements Driver {
     public static final String NAME = "Domain-Driven Composer JDBC Driver";
     /** The driver's version. */
     public static final String VERSION = version();
-    private static final String[] PROPERTIES = { "user", "password", "login", "accessToken", "provider",
+    private static final String[] PROPERTIES = { "user", "password", "login", "accessToken", "refreshToken", "provider",
             "currentSchema", "ApplicationName", "readOnly", "defaultRowFetchSize", "fetchesAhead", "loginTimeout", "sslmode",
             "sslrootcert", "sslfingerprint" };
 

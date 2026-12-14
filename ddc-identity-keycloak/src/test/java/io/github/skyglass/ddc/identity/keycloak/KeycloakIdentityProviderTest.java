@@ -37,6 +37,7 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.PlainJWT;
 import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -46,6 +47,9 @@ import io.github.skyglass.ddc.identity.spi.ClientAccount;
 import io.github.skyglass.ddc.identity.spi.IdentityProviderSettings;
 import io.github.skyglass.ddc.identity.spi.IdentityProviderUnavailableException;
 import io.github.skyglass.ddc.identity.spi.IssuedToken;
+import io.github.skyglass.ddc.identity.spi.RefreshToken;
+import io.github.skyglass.ddc.identity.spi.RefreshedToken;
+import io.github.skyglass.ddc.identity.spi.TokenKind;
 import io.github.skyglass.ddc.identity.spi.TokenRefusedException;
 
 /** The Keycloak provider on a scripted realm: its keys, its token endpoint, and every refusal. */
@@ -218,6 +222,59 @@ class KeycloakIdentityProviderTest {
         assertThat(proof.getHeader().getType().getType()).isEqualTo("dpop+jwt");
         assertThat(proof.getJWTClaimsSet().getStringClaim("htm")).isEqualTo("POST");
         assertThat(proof.getJWTClaimsSet().getStringClaim("htu")).endsWith("/protocol/openid-connect/token");
+    }
+
+    // [utest -> dsn~identity-provider-classifies-a-token~1]
+    @Test
+    void tellsARefreshTokenAnOfflineTokenAndABoundOneFromAnAccessToken() throws Exception {
+        assertThat(this.provider.kind(refreshToken("Refresh", null))).isEqualTo(TokenKind.REFRESH_TOKEN);
+        assertThat(this.provider.kind(refreshToken("Offline", null))).isEqualTo(TokenKind.REFRESH_TOKEN);
+        assertThat(this.provider.kind(refreshToken("Refresh", Map.of("jkt", "thumbprint"))))
+                .isEqualTo(TokenKind.BOUND_REFRESH_TOKEN);
+        assertThat(this.provider.kind(token(this.key, ISSUER, "s", NOW.plusSeconds(60))))
+                .isEqualTo(TokenKind.ACCESS_TOKEN);
+        assertThat(this.provider.kind("a-database-password")).isEqualTo(TokenKind.ACCESS_TOKEN);
+    }
+
+    // [utest -> dsn~identity-provider-classifies-a-token~1]
+    @Test
+    void exchangesARefreshTokenForItsClientAndKeepsTheNewestRefreshToken() throws Exception {
+        final String first = refreshToken("Refresh", null);
+        this.tokenBody = "{\"access_token\":\"" + token(this.key, ISSUER, "aria-subject", NOW.plusSeconds(300))
+                + "\",\"refresh_token\":\"next-refresh\"}";
+        final RefreshedToken refreshed = this.provider.refresh(RefreshToken.of(first));
+        assertThat(refreshed.issued().subject()).isEqualTo("aria-subject");
+        assertThat(refreshed.refreshToken().value()).isEqualTo("next-refresh");
+        assertThat(this.form.get()).contains("grant_type=refresh_token", "client_id=ddc-console",
+                "refresh_token=" + first);
+        assertThat(this.dpop.get()).isNull();
+        this.tokenBody = "{\"access_token\":\"" + token(this.key, ISSUER, "aria-subject", NOW.plusSeconds(300))
+                + "\"}";
+        assertThat(this.provider.refresh(RefreshToken.of(first)).refreshToken().value()).isEqualTo(first);
+    }
+
+    @Test
+    void refusesARefreshTokenTheRealmRefusesOrThatNamesNoClient() {
+        this.tokenStatus = 400;
+        assertThatThrownBy(() -> this.provider.refresh(RefreshToken.of(refreshToken("Refresh", null))))
+                .isInstanceOf(TokenRefusedException.class).hasMessageStartingWith("E-IDP-13")
+                .hasMessageContaining("ddc-console").hasMessageContaining("400");
+        assertThatThrownBy(() -> this.provider.refresh(RefreshToken.of("not-a-token")))
+                .isInstanceOf(TokenRefusedException.class).hasMessageStartingWith("E-IDP-14");
+        final String withoutClient = new PlainJWT(new JWTClaimsSet.Builder().claim("typ", "Refresh").build())
+                .serialize();
+        assertThatThrownBy(() -> this.provider.refresh(RefreshToken.of(withoutClient)))
+                .isInstanceOf(TokenRefusedException.class).hasMessageStartingWith("E-IDP-14");
+    }
+
+    /** A refresh token as Keycloak issues it, whose signature only Keycloak checks. */
+    private static String refreshToken(final String type, final Map<String, Object> confirmation) {
+        final JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder().issuer(ISSUER).subject("aria-subject")
+                .claim("typ", type).claim("azp", "ddc-console");
+        if (confirmation != null) {
+            claims.claim("cnf", confirmation);
+        }
+        return new PlainJWT(claims.build()).serialize();
     }
 
     @Test

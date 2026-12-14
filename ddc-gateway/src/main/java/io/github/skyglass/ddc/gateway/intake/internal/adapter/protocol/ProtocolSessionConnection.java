@@ -7,6 +7,7 @@ import java.io.OutputStream;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.nio.ByteBuffer;
+import java.time.Duration;
 
 import org.eclipse.jetty.io.AbstractConnection;
 import org.eclipse.jetty.io.Connection;
@@ -127,15 +128,24 @@ final class ProtocolSessionConnection extends AbstractConnection implements Conn
     static final class Factory extends AbstractConnectionFactory {
         private final WireProtocolServer plugin;
         private final ProtocolSession session;
+        private final Duration idleTimeout;
 
-        Factory(final WireProtocolServer plugin, final ProtocolSession session) {
+        /**
+         * @param plugin      the database's plugin that serves each session
+         * @param session     the connector's side of each session
+         * @param idleTimeout how long a session may stay idle, set on its own endpoint: Spring Boot sets
+         *                    {@code server.jetty.connection-idle-timeout} on every connector of the server
+         */
+        Factory(final WireProtocolServer plugin, final ProtocolSession session, final Duration idleTimeout) {
             super(PROTOCOL);
             this.plugin = plugin;
             this.session = session;
+            this.idleTimeout = idleTimeout;
         }
 
         @Override
         public Connection newConnection(final Connector connector, final EndPoint endPoint) {
+            endPoint.setIdleTimeout(this.idleTimeout.toMillis());
             return configure(new ProtocolSessionConnection(endPoint, connector, this.plugin, this.session),
                     connector, endPoint);
         }

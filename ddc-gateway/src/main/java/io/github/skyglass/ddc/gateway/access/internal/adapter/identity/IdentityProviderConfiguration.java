@@ -29,6 +29,9 @@ import io.github.skyglass.ddc.identity.spi.IdentityProviderSettings;
 import io.github.skyglass.ddc.identity.spi.IdentityProviderSettings.AdmissionClient;
 import io.github.skyglass.ddc.identity.spi.IdentityProviderUnavailableException;
 import io.github.skyglass.ddc.identity.spi.IssuedToken;
+import io.github.skyglass.ddc.identity.spi.RefreshToken;
+import io.github.skyglass.ddc.identity.spi.RefreshedToken;
+import io.github.skyglass.ddc.identity.spi.TokenKind;
 import io.github.skyglass.ddc.identity.spi.TokenRefusedException;
 import io.github.skyglass.ddc.identity.spi.ValidatedToken;
 
@@ -148,6 +151,16 @@ class IdentityProviderConfiguration {
         @Override
         public IssuedToken tokenFor(final String clientId, final String secret) throws TokenRefusedException {
             return configured().tokenFor(clientId, secret);
+        }
+
+        @Override
+        public TokenKind kind(final String password) {
+            return this.provider == null ? TokenKind.ACCESS_TOKEN : this.provider.kind(password);
+        }
+
+        @Override
+        public RefreshedToken refresh(final RefreshToken refreshToken) throws TokenRefusedException {
+            return configured().refresh(refreshToken);
         }
 
         @Override

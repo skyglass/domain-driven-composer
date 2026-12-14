@@ -38,6 +38,7 @@ import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jose.util.JSONArrayUtils;
 import com.nimbusds.jose.util.JSONObjectUtils;
 import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.JWTParser;
 import com.nimbusds.jwt.SignedJWT;
 
 import io.github.skyglass.ddc.errors.ErrorMessage;
@@ -47,6 +48,9 @@ import io.github.skyglass.ddc.identity.spi.IdentityProvider;
 import io.github.skyglass.ddc.identity.spi.IdentityProviderSettings.AdmissionClient;
 import io.github.skyglass.ddc.identity.spi.IdentityProviderUnavailableException;
 import io.github.skyglass.ddc.identity.spi.IssuedToken;
+import io.github.skyglass.ddc.identity.spi.RefreshToken;
+import io.github.skyglass.ddc.identity.spi.RefreshedToken;
+import io.github.skyglass.ddc.identity.spi.TokenKind;
 import io.github.skyglass.ddc.identity.spi.TokenRefusedException;
 import io.github.skyglass.ddc.identity.spi.ValidatedToken;
 
@@ -60,6 +64,10 @@ public final class KeycloakIdentityProvider implements IdentityProvider {
     private static final Duration REFETCH_INTERVAL = Duration.ofSeconds(10);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
     private static final int OK = 200;
+    private static final String TOKEN = "token";
+    private static final String ACCESS_TOKEN = "access_token";
+    private static final String CONTENT_TYPE = "Content-Type";
+    private static final String FORM = "application/x-www-form-urlencoded";
     private static final long RENEWAL_MARGIN_SECONDS = 30;
 
     private final String issuer;
@@ -169,13 +177,13 @@ public final class KeycloakIdentityProvider implements IdentityProvider {
     @Override
     // [impl -> dsn~pluggable-openid-provider~1]
     public IssuedToken tokenFor(final String clientId, final String secret) throws TokenRefusedException {
-        final URI tokenEndpoint = endpoint("token");
+        final URI tokenEndpoint = endpoint(TOKEN);
         final String form = Map.of("grant_type", "client_credentials", "client_id", clientId, "client_secret", secret,
                 "scope", this.scope).entrySet().stream()
                 .map(entry -> entry.getKey() + "=" + URLEncoder.encode(entry.getValue(), StandardCharsets.UTF_8))
                 .collect(Collectors.joining("&"));
         final HttpResponse<String> response = send(HttpRequest.newBuilder(tokenEndpoint).timeout(REQUEST_TIMEOUT)
-                .header("Content-Type", "application/x-www-form-urlencoded").header("DPoP", proof(tokenEndpoint))
+                .header(CONTENT_TYPE, FORM).header("DPoP", proof(tokenEndpoint))
                 .POST(HttpRequest.BodyPublishers.ofString(form)).build());
         if (response.statusCode() != OK) {
             throw new TokenRefusedException(ErrorMessage.error("E-IDP-4")
@@ -185,12 +193,69 @@ public final class KeycloakIdentityProvider implements IdentityProvider {
                     .toString());
         }
         try {
-            final String token = JSONObjectUtils.getString(JSONObjectUtils.parse(response.body()), "access_token");
+            final String token = JSONObjectUtils.getString(JSONObjectUtils.parse(response.body()), ACCESS_TOKEN);
             final JWTClaimsSet claims = SignedJWT.parse(token).getJWTClaimsSet();
             return new IssuedToken(AccessToken.of(token), claims.getSubject(), claims.getExpirationTime().toInstant(),
                     realmRoles(claims));
         } catch (final ParseException exception) {
             throw unreachable(exception);
+        }
+    }
+
+    @Override
+    // [impl -> dsn~identity-provider-classifies-a-token~1]
+    public TokenKind kind(final String password) {
+        try {
+            final JWTClaimsSet claims = JWTParser.parse(password).getJWTClaimsSet();
+            final Object type = claims.getClaim("typ");
+            if (!"Refresh".equals(type) && !"Offline".equals(type)) {
+                return TokenKind.ACCESS_TOKEN;
+            }
+            return claims.getClaim("cnf") == null ? TokenKind.REFRESH_TOKEN : TokenKind.BOUND_REFRESH_TOKEN;
+        } catch (final ParseException _) {
+            return TokenKind.ACCESS_TOKEN;
+        }
+    }
+
+    @Override
+    // [impl -> dsn~identity-provider-classifies-a-token~1]
+    public RefreshedToken refresh(final RefreshToken refreshToken) throws TokenRefusedException {
+        final String client = issuingClient(refreshToken);
+        if (client == null) {
+            throw refused("E-IDP-14", "The refresh token names no client of the realm.", null);
+        }
+        final String form = "grant_type=refresh_token&client_id=" + URLEncoder.encode(client, StandardCharsets.UTF_8)
+                + "&refresh_token=" + URLEncoder.encode(refreshToken.value(), StandardCharsets.UTF_8);
+        final HttpResponse<String> response = send(HttpRequest.newBuilder(endpoint(TOKEN)).timeout(REQUEST_TIMEOUT)
+                .header(CONTENT_TYPE, FORM)
+                .POST(HttpRequest.BodyPublishers.ofString(form)).build());
+        if (response.statusCode() != OK) {
+            throw new TokenRefusedException(ErrorMessage.error("E-IDP-13")
+                    .message("Keycloak refused the refresh token of client {{client}} with status {{status}}.", client,
+                            response.statusCode())
+                    .mitigation("Log in again with a new refresh token: this one expired, was revoked, or its session "
+                            + "ended, or its account is disabled.")
+                    .toString());
+        }
+        try {
+            final Map<String, Object> body = JSONObjectUtils.parse(response.body());
+            final String token = JSONObjectUtils.getString(body, ACCESS_TOKEN);
+            final String next = JSONObjectUtils.getString(body, "refresh_token");
+            final JWTClaimsSet claims = SignedJWT.parse(token).getJWTClaimsSet();
+            return new RefreshedToken(new IssuedToken(AccessToken.of(token), claims.getSubject(),
+                    claims.getExpirationTime().toInstant(), realmRoles(claims)),
+                    next == null ? refreshToken : RefreshToken.of(next));
+        } catch (final ParseException exception) {
+            throw unreachable(exception);
+        }
+    }
+
+    /** @return the client that issued the refresh token, from its unverified {@code azp}, or {@code null} */
+    private static String issuingClient(final RefreshToken refreshToken) {
+        try {
+            return JWTParser.parse(refreshToken.value()).getJWTClaimsSet().getStringClaim("azp");
+        } catch (final ParseException _) {
+            return null;
         }
     }
 
@@ -289,8 +354,8 @@ public final class KeycloakIdentityProvider implements IdentityProvider {
         final String form = "grant_type=client_credentials&client_id="
                 + URLEncoder.encode(this.admission.clientId(), StandardCharsets.UTF_8) + "&client_secret="
                 + URLEncoder.encode(this.admission.secret().get(), StandardCharsets.UTF_8);
-        final HttpResponse<String> response = sendAdmin(HttpRequest.newBuilder(endpoint("token"))
-                .timeout(REQUEST_TIMEOUT).header("Content-Type", "application/x-www-form-urlencoded")
+        final HttpResponse<String> response = sendAdmin(HttpRequest.newBuilder(endpoint(TOKEN))
+                .timeout(REQUEST_TIMEOUT).header(CONTENT_TYPE, FORM)
                 .POST(HttpRequest.BodyPublishers.ofString(form)).build());
         if (response.statusCode() != OK) {
             throw adminUnavailable("Keycloak refused the admission client with status " + response.statusCode() + ".",
@@ -298,7 +363,7 @@ public final class KeycloakIdentityProvider implements IdentityProvider {
         }
         try {
             final Map<String, Object> body = JSONObjectUtils.parse(response.body());
-            final String token = JSONObjectUtils.getString(body, "access_token");
+            final String token = JSONObjectUtils.getString(body, ACCESS_TOKEN);
             final long lifetime = JSONObjectUtils.getLong(body, "expires_in");
             this.admissionToken.set(new AdmissionToken(AccessToken.of(token),
                     this.clock.instant().plusSeconds(Math.max(0, lifetime - RENEWAL_MARGIN_SECONDS))));

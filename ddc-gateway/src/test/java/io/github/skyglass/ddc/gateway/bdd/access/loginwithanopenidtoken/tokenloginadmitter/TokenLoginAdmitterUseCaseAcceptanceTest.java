@@ -34,6 +34,7 @@ import io.github.skyglass.ddc.gateway.access.RecordingLog;
 import io.github.skyglass.ddc.gateway.access.ScenarioLoginTimer;
 import io.github.skyglass.ddc.gateway.access.StandInIdentityProvider;
 import io.github.skyglass.ddc.gateway.access.application.service.TokenLoginAdmitterUseCase;
+import io.github.skyglass.ddc.gateway.access.domain.ClientAdmission;
 import io.github.skyglass.ddc.gateway.access.domain.PasswordLogins;
 import io.github.skyglass.ddc.gateway.bdd.statementintake.TellerDatabase;
 
@@ -53,6 +54,8 @@ public class TokenLoginAdmitterUseCaseAcceptanceTest {
     private final List<String> operatorLog = new ArrayList<>();
     private final ByteArrayOutputStream clientSide = new ByteArrayOutputStream();
     private PasswordLogins passwordLogins = PasswordLogins.POSTGRESQL;
+    private ClientAdmission admission = ClientAdmission.NONE;
+    private String refreshToken;
     private ForwardedLogin login;
     private String unmappedSubject;
     private String passwordRole;
@@ -200,6 +203,117 @@ public class TokenLoginAdmitterUseCaseAcceptanceTest {
                 && message.contains("enabled in the identity provider") && message.contains("secret"));
     }
 
+    @Given("the DBA mapped the subject of person {string} to role {string}")
+    public void theDbaMappedThePerson(final String person, final String role) {
+        this.database.letLogInWithTokens(role);
+        this.database.map(this.realm.subjectOf(person), role);
+    }
+
+    @Given("the identity provider rotates refresh tokens, and its access tokens expire in {int} seconds")
+    public void theProviderRotatesRefreshTokens(final int seconds) {
+        this.realm.rotateRefreshTokens(true);
+        this.realm.issueTokensFor(Duration.ofSeconds(seconds));
+    }
+
+    @Given("the identity provider's access tokens expire in {int} seconds")
+    public void theProvidersTokensExpireIn(final int seconds) {
+        this.realm.issueTokensFor(Duration.ofSeconds(seconds));
+    }
+
+    @Given("{string} logged in through the gateway as {string} with her refresh token")
+    public void thePersonLoggedInWithHerRefreshToken(final String person, final String role) throws IOException {
+        logInWithARefreshToken(person, role);
+        assertThat(this.login.accepted()).isTrue();
+    }
+
+    @Given("aria logged out of the identity provider")
+    public void ariaLoggedOut() {
+        this.refreshToken = this.realm.refreshToken("aria");
+        this.realm.logOut("aria");
+    }
+
+    @Given("the administrator disabled aria's account")
+    public void ariasAccountIsDisabled() {
+        this.realm.disable("aria");
+    }
+
+    @Given("aria's account lacks {string}")
+    public void ariasAccountLacksTheRole(final String role) {
+        assertThat(role).isEqualTo(ClientAdmission.CLIENT_ROLE);
+        this.admission = ClientAdmission.ROLE;
+    }
+
+    // [at -> scn~access.token-login-admitter-exchanges-a-refresh-token~1]
+    // [at -> scn~access.token-login-admitter-refuses-every-failed-refresh-token-like-a-wrong-password~1]
+    @When("{string} logs in through the gateway as {string} with her refresh token as the password")
+    public void thePersonLogsInWithHerRefreshToken(final String person, final String role) throws IOException {
+        logInWithARefreshToken(person, role);
+    }
+
+    // [at -> scn~access.token-login-admitter-renews-with-the-newest-refresh-token~1]
+    @When("her access token is renewed twice")
+    public void herAccessTokenIsRenewedTwice() {
+        this.timer.pass(Duration.ofSeconds(5));
+        this.timer.pass(Duration.ofSeconds(5));
+    }
+
+    // [at -> scn~access.token-login-admitter-ends-a-refresh-token-session-the-provider-refuses~1]
+    @When("aria logs out of the identity provider and her access token is due for renewal")
+    public void ariaLogsOutBeforeTheRenewal() {
+        this.realm.logOut("aria");
+        this.timer.pass(Duration.ofSeconds(5));
+    }
+
+    // [at -> scn~access.token-login-admitter-refuses-a-bound-refresh-token~1]
+    @When("{string} logs in through the gateway as {string} with a refresh token bound with DPoP to her tool's key")
+    public void thePersonLogsInWithABoundRefreshToken(final String person, final String role) throws IOException {
+        this.refreshToken = this.realm.boundRefreshToken();
+        logIn(role, this.refreshToken);
+    }
+
+    @Then("the refresh token reached neither the database nor the gateway's log")
+    public void theRefreshTokenStayedInTheSession() {
+        assertThat(this.database.receivedAToken()).isTrue();
+        assertThat(this.database.received(this.refreshToken)).isFalse();
+        this.operatorLog.forEach(entry -> assertThat(entry).doesNotContain(this.refreshToken));
+        assertThat(clientAnswer()).doesNotContain(this.refreshToken);
+    }
+
+    @Then("each renewal used the refresh token the one before returned, and the session still runs as {string}")
+    public void eachRenewalUsedTheNewestRefreshToken(final String role) {
+        final List<String> used = this.realm.refreshedWith();
+        assertThat(used).hasSize(3).doesNotHaveDuplicates().startsWith(this.refreshToken);
+        assertThat(this.login.sessionEnd()).isNotDone();
+        assertThat(this.database.sessionRole()).contains(role);
+    }
+
+    @Then("the gateway's log names the role and why it was refused, but not the refresh token")
+    public void theLogNamesTheRoleAndTheReason() {
+        assertThat(this.operatorLog).anySatisfy(entry -> assertThat(entry).contains("aria")
+                .containsAnyOf("E-IDP-13", ClientAdmission.CLIENT_ROLE));
+        this.operatorLog.forEach(entry -> assertThat(entry).doesNotContain(this.refreshToken));
+    }
+
+    @Then("the gateway ends the session with an error code whose mitigation asks for a new refresh token")
+    public void theGatewayEndsTheRefreshTokenSession() {
+        assertThat(this.login.sessionEnd()).isCompletedWithValueMatching(message -> message.contains("E-DDC-83")
+                && message.contains("new refresh token"));
+    }
+
+    @Then("the login is refused with an error code whose mitigation asks for a refresh token of a client without DPoP")
+    public void theBoundRefreshTokenIsRefused() {
+        assertThat(this.login.accepted()).isFalse();
+        assertThat(clientAnswer()).contains("E-DDC-84").contains("DPoP").doesNotContain(this.refreshToken);
+        assertThat(this.database.receivedAToken()).isFalse();
+    }
+
+    private void logInWithARefreshToken(final String person, final String role) throws IOException {
+        if (this.refreshToken == null) {
+            this.refreshToken = this.realm.refreshToken(person);
+        }
+        logIn(role, this.refreshToken);
+    }
+
     // [at -> scn~access.token-login-admitter-ends-a-session-when-its-token-expires~1]
     @When("the token expires")
     public void theTokenExpires() {
@@ -274,7 +388,7 @@ public class TokenLoginAdmitterUseCaseAcceptanceTest {
 
     private void logIn(final String role, final String password) throws IOException {
         final TokenLoginAdmitterUseCase admitter = new TokenLoginAdmitterUseCase(this.realm, this.realm,
-                this.passwordLogins, this.timer, new RecordingLog(this.operatorLog));
+                this.passwordLogins, this.timer, new RecordingLog(this.operatorLog), this.admission);
         final ProtocolSession protocolSession = mock(ProtocolSession.class);
         when(protocolSession.admitTokenLogin(anyString(), anyString()))
                 .thenAnswer(call -> admitter.admit(call.getArgument(0), call.getArgument(1)));

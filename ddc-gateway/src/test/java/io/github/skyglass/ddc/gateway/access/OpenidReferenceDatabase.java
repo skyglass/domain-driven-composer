@@ -99,15 +99,32 @@ public final class OpenidReferenceDatabase {
     public static KeycloakFixture.ServiceClient newSecretClient(final Duration tokenLifespan) {
         final KeycloakFixture keycloak = KeycloakFixture.shared();
         final KeycloakFixture.ServiceClient client = keycloak.newClient("feed", tokenLifespan, "ddc-gateway-client");
-        final String role = '"' + client.clientId() + '"';
+        tokenRole(client.clientId(), keycloak.subjectOf("service-account-" + client.clientId()));
+        return client;
+    }
+
+    /**
+     * A person of the test's own who logs in with her tokens: an account with {@code ddc-gateway-client}, a token role
+     * of the same name that may read {@code granted}, and her subject mapped to that role.
+     *
+     * @return the account, whose name is the role
+     */
+    public static KeycloakFixture.Account newTokenPerson() {
+        final KeycloakFixture.Account account = KeycloakFixture.shared().newAccount("tok", "ddc-gateway-client");
+        tokenRole(account.username(), account.subject());
+        return account;
+    }
+
+    /** The user guide's setup of a token role, and the DBA's mapping of its subject in {@code pg_ident.conf}. */
+    private static void tokenRole(final String name, final String subject) {
+        final String role = '"' + name + '"';
         final PostgreSQLContainer database = Holder.DATABASE;
         try {
             psql(database, SharedTestDatabase.DBA, String.join("\n",
                     setup("client-login-with-token", Map.of("ROLE", role)),
                     setup("client-reads-table", Map.of("TABLE", "granted", "ROLE", role))));
             final var mapped = database.execInContainer("sh", "-c", "printf 'ddc %s %s\\n' \"$0\" \"$1\" >> "
-                    + "/certs/pg_ident.conf", keycloak.subjectOf("service-account-" + client.clientId()),
-                    client.clientId());
+                    + "/certs/pg_ident.conf", subject, name);
             if (mapped.getExitCode() != 0) {
                 throw new IllegalStateException("The DBA's mapping failed: " + mapped.getStderr());
             }
@@ -118,7 +135,6 @@ public final class OpenidReferenceDatabase {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(exception);
         }
-        return client;
     }
 
     /**

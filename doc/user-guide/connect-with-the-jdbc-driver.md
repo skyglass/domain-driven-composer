@@ -57,6 +57,7 @@ connection properties; the properties win, and names are case-insensitive:
 | port in the URL | `8765` | the gateway's WebSocket port (`ddc.gateway.ws.port`) |
 | `user`, `password` | none | the database role and its password, or the client ID and secret with `login=client-secret` |
 | `accessToken` | none | an OpenID access token of the realm, sent as the login; the database checks it |
+| `refreshToken` | none | a person's OpenID refresh token of a public client of the realm, such as `ddc-console`: the gateway exchanges it for her access token and renews that token, so the session outlives one access token ([Log in with a refresh token](log-in-with-an-openid-token.md#log-in-with-a-refresh-token)) |
 | `login` | `password`, or `token` with a token | `password`, `token`, or `client-secret`: with `client-secret` the gateway exchanges the client's ID and secret for its token, and the session runs as the role the token maps to |
 | `ddc.tokenSupplier` | none | a connection property only: a `java.util.function.Supplier<String>` that gives a fresh token for each login |
 | `sslmode` | `verify-full` | `verify-full` checks the certificate and its host, `verify-ca` the certificate only, `require` encrypts without checking |

@@ -26,4 +26,10 @@ class StandInIdentityProviderContractTest extends IdentityProviderContractTest {
     protected Instant now() {
         return START;
     }
+
+    @Override
+    protected String refreshToken() {
+        this.realm.grant("ben", "ddc-gateway-client");
+        return this.realm.refreshToken("ben");
+    }
 }
