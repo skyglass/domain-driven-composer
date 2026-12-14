@@ -16,12 +16,22 @@ import io.github.skyglass.ddc.database.spi.StatementAnalysis;
 import io.github.skyglass.ddc.database.spi.StatementKind;
 import io.github.skyglass.ddc.database.spi.StatementTooComplexException;
 import io.github.skyglass.ddc.database.spi.StructureReferences;
+import io.github.skyglass.ddc.gateway.writeintake.application.service.AsynchronousWriteAcceptorUseCase;
 import io.github.skyglass.ddc.gateway.writeintake.application.service.IntakeValidatorUseCase;
 import io.github.skyglass.ddc.gateway.writeintake.domain.IntakeRefusal;
 
 class WriteIntakeChecksTest {
     private final IntakeValidatorUseCase validator = mock(IntakeValidatorUseCase.class);
-    private final WriteIntakeChecks checks = new WriteIntakeChecks(this.validator);
+    private final AsynchronousWriteAcceptorUseCase acceptor = mock(AsynchronousWriteAcceptorUseCase.class);
+    private final WriteIntakeChecks checks = new WriteIntakeChecks(this.validator, this.acceptor);
+
+    @Test
+    void answersARegistrationRefusalWithItsSqlstateAndMessage() {
+        when(this.acceptor.registrationRefusal("rewind-bank", "archive")).thenReturn(Optional.of(
+                new IntakeRefusal("registration", "archive", "42501", "E-DDC-98: cannot")));
+        assertThat(this.checks.registrationRefusal("rewind-bank", "archive"))
+                .contains(new GatewayAnswer.Refused("42501", "E-DDC-98: cannot"));
+    }
 
     @Test
     void answersARefusalWithItsSqlstateAndMessage() {

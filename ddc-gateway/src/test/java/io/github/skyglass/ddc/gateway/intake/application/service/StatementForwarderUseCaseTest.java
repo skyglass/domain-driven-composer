@@ -28,6 +28,8 @@ class StatementForwarderUseCaseTest {
     private final List<String> counted = new ArrayList<>();
     private final List<String> checked = new ArrayList<>();
     private Optional<GatewayAnswer.Refused> checkRefusal = Optional.empty();
+    private Optional<GatewayAnswer.Refused> registrationRefusal = Optional.empty();
+    private static final String ASYNC = "/* ddc: async */ any";
 
     private final IntakeChecks checks = new IntakeChecks() {
         @Override
@@ -35,6 +37,12 @@ class StatementForwarderUseCaseTest {
                 final SessionSearchPath searchPath) {
             StatementForwarderUseCaseTest.this.checked.add("checked on " + reference);
             return StatementForwarderUseCaseTest.this.checkRefusal;
+        }
+
+        @Override
+        public Optional<GatewayAnswer.Refused> registrationRefusal(final String reference, final String schema) {
+            StatementForwarderUseCaseTest.this.checked.add("registration of " + schema + " on " + reference);
+            return StatementForwarderUseCaseTest.this.registrationRefusal;
         }
 
         @Override
@@ -67,8 +75,8 @@ class StatementForwarderUseCaseTest {
     }
 
     @Test
-    void aWriteToABufferedSchemaIsRefusedAndCountedUnderItsRoute() {
-        assertThat(forwarder("transfers").admit("any", new ClientSession("rewind-bank", "public"), PUBLIC))
+    void anAsynchronousWriteToABufferedSchemaIsCheckedRefusedUntilItsPathExistsAndCountedUnderItsRoute() {
+        assertThat(forwarder("transfers").admit(ASYNC, new ClientSession("rewind-bank", "public"), PUBLIC))
                 .hasValueSatisfying(refusal -> {
                     assertThat(refusal.sqlState()).isEqualTo("0A000");
                     assertThat(refusal.message()).startsWith("E-DDC-20:");
@@ -80,8 +88,43 @@ class StatementForwarderUseCaseTest {
     @Test
     void aBufferedWriteThatTheIntakeChecksRefuseGetsTheirAnswer() {
         this.checkRefusal = Optional.of(new GatewayAnswer.Refused("42703", "E-DDC-86: no column"));
-        assertThat(forwarder("transfers").admit("any", new ClientSession("rewind-bank", "public"), PUBLIC))
+        assertThat(forwarder("transfers").admit(ASYNC, new ClientSession("rewind-bank", "public"), PUBLIC))
                 .contains(new GatewayAnswer.Refused("42703", "E-DDC-86: no column"));
+    }
+
+    @Test
+    void aWriteWithoutTheAsynchronousMarkerPassesThroughAlsoOnABufferedSchema() {
+        assertThat(forwarder("transfers").admit("any", new ClientSession("rewind-bank", "public"), PUBLIC)).isEmpty();
+        assertThat(this.counted).containsExactly("PASS_THROUGH transfers");
+        assertThat(this.checked).isEmpty();
+    }
+
+    @Test
+    void theFirstAsynchronousWriteOfASchemaRegistersItOnce() {
+        forwarder("reporting").admit(ASYNC, new ClientSession("rewind-bank", "public"), PUBLIC);
+        forwarder("reporting").admit(ASYNC, new ClientSession("rewind-bank", "public"), PUBLIC);
+        assertThat(this.configurations.find(Set.of("reporting"))).containsEntry("reporting",
+                new SchemaConfiguration("reporting", SchemaMode.BUFFERED, "rewind-bank"));
+        assertThat(this.checked).containsOnlyOnce("registration of reporting on rewind-bank");
+        assertThat(this.configurations.audit).containsOnlyOnce("gateway declared reporting");
+    }
+
+    @Test
+    void aSchemaThatMayNotTakeAsynchronousWritesIsRefusedAndNotRegistered() {
+        this.registrationRefusal = Optional.of(new GatewayAnswer.Refused("42501", "E-DDC-98: cannot"));
+        assertThat(forwarder("archive").admit(ASYNC, new ClientSession("rewind-bank", "public"), PUBLIC))
+                .contains(new GatewayAnswer.Refused("42501", "E-DDC-98: cannot"));
+        assertThat(this.configurations.find(Set.of("archive"))).isEmpty();
+    }
+
+    @Test
+    void aLeadingDdcCommentThatIsNoMarkerIsRefusedBeforeItIsRouted() {
+        assertThat(forwarder("transfers").admit("/* ddc: later */ any", new ClientSession("rewind-bank", "public"),
+                PUBLIC)).hasValueSatisfying(refusal -> {
+                    assertThat(refusal.sqlState()).isEqualTo("42601");
+                    assertThat(refusal.message()).startsWith("E-DDC-99:");
+                });
+        assertThat(this.counted).isEmpty();
     }
 
     @Test

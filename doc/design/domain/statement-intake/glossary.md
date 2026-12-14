@@ -25,6 +25,7 @@ The ubiquitous language of the statement intake bounded context (naming: ADR-23)
 | Default reference | The reference database of every schema without a configuration (`ddc.gateway.default-reference`), and of a login whose `database` names no reference. In a client session, a schema without a configuration belongs to the session's reference. |
 | Session schema | The schema a session's unqualified names belong to: the first schema of its `search_path`. |
 | Statement analysis | What the database plugin's grammar finds in a statement: its kind (`READ`, `WRITE`, `DDL`, `SESSION`, or `UNRECOGNIZED`) and the relations it names (ADR-178). |
+| Write mode marker | The block comment `/* ddc: async */` or `/* ddc: sync */` before the first word of a statement, in any letter case and spacing, which chooses its transaction's write mode; an asynchronous one may carry the idempotency key, `/* ddc: async key='pay-4711' */`. Any other comment is no marker, and a leading `ddc:` comment with another value is refused (`dom~write-mode-marker~1`). |
 | Route | Where a statement goes: `PASS_THROUGH` to a reference, or `BUFFER` or `REPLICATE`, which are refused until their issues add the path (ADR-177). |
 | Statement router | The domain service that decides one statement's route from its analysis and the configurations of the schemas it names. |
 | Reference database | A database the gateway passes statements through to, configured as `ddc.gateway.references.<name>.url`; a login's `database` names it. |

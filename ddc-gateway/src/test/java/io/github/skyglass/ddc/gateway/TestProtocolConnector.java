@@ -34,6 +34,11 @@ public final class TestProtocolConnector {
             .substring(0, 12);
     /** The catalog login's password in this JVM. */
     public static final String CATALOG_PASSWORD = UUID.randomUUID().toString();
+    /** The apply login of reference {@code rewind-bank} in this JVM, which the DBA creates and grants schemas to. */
+    public static final String APPLY_USER = "ddc_apply_" + UUID.randomUUID().toString().replace("-", "")
+            .substring(0, 12);
+    /** The apply login's password in this JVM. */
+    public static final String APPLY_PASSWORD = UUID.randomUUID().toString();
 
     /** An address of this machine that reaches the container but that its certificate does not name. */
     public static final String UNVERIFIED_HOST = unverifiedHost();
@@ -100,6 +105,10 @@ public final class TestProtocolConnector {
         registry.add("ddc.gateway.references.rewind-bank.url",
                 () -> "postgresql://localhost:" + mapped + "/" + database.getDatabaseName());
         CatalogLogin.created();
+        CatalogLogin.applyLoginCreated();
+        registry.add("ddc.gateway.references.rewind-bank.apply-user", () -> APPLY_USER);
+        registry.add("ddc.gateway.references.rewind-bank.apply-password", () -> "file:" + ownerOnly(
+                "apply.password", APPLY_PASSWORD));
         registry.add("ddc.gateway.references.rewind-bank.catalog-user", () -> CATALOG_USER);
         registry.add("ddc.gateway.references.rewind-bank.catalog-password", () -> "file:" + ownerOnly(
                 "catalog.password", CATALOG_PASSWORD));
@@ -115,6 +124,32 @@ public final class TestProtocolConnector {
      */
     private static final class CatalogLogin {
         private static boolean created;
+        private static boolean applyCreated;
+
+        /** The DBA creates the JVM's apply login once, by the user guide's setup, and drops it when the JVM ends. */
+        static synchronized void applyLoginCreated() {
+            if (applyCreated) {
+                return;
+            }
+            try {
+                SharedTestDatabase.applySetup("apply-login", java.util.Map.of("ROLE", APPLY_USER, "PASSWORD",
+                        APPLY_PASSWORD));
+            } catch (final java.sql.SQLException exception) {
+                throw new IllegalStateException(exception);
+            }
+            applyCreated = true;
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> dropRole(APPLY_USER)));
+        }
+
+        private static void dropRole(final String role) {
+            try (java.sql.Connection dba = SharedTestDatabase.asDba();
+                    java.sql.Statement statement = dba.createStatement()) {
+                statement.execute("DROP OWNED BY " + role);
+                statement.execute("DROP ROLE IF EXISTS " + role);
+            } catch (final java.sql.SQLException _) {
+                // the shared container may be gone already
+            }
+        }
 
         static synchronized void created() {
             if (created) {

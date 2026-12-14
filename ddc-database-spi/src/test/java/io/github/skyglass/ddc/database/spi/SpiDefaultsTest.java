@@ -34,6 +34,34 @@ class SpiDefaultsTest {
     }
 
     @Test
+    void aCatalogThatCannotTellLetsNoLoginWrite() throws ProviderException {
+        final StructureCatalog catalog = new StructureCatalog() {
+            @Override
+            public boolean schemaExists(final ProviderSession session, final String schema) {
+                return true;
+            }
+
+            @Override
+            public java.util.Optional<RelationStructure> relation(final ProviderSession session, final String schema,
+                    final String name) {
+                return java.util.Optional.empty();
+            }
+
+            @Override
+            public java.util.List<FunctionArity> functions(final ProviderSession session, final String schema,
+                    final String name) {
+                return java.util.List.of();
+            }
+
+            @Override
+            public boolean typeExists(final ProviderSession session, final String schema, final String name) {
+                return false;
+            }
+        };
+        assertThat(catalog.mayWrite(null, "apply", "transfers")).isFalse();
+    }
+
+    @Test
     void anAnalyzerWithoutANestingLimitAnalyzesEveryStatement() {
         final StatementAnalysis analysis = new StatementAnalysis(StatementKind.WRITE, Set.of());
         final StatementAnalyzer analyzer = new StatementAnalyzer() {

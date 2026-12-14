@@ -31,28 +31,54 @@ Feature: Statement Router Domain Service
   @id:scn~domain-statement-router-domain-service_refuses-the-route-of-a-mode-without-its-path~1
   # Covers: dom~statement-router-domain-service~1
   # Needs: at
-  Scenario Outline: A Write on a Buffered or Replicable Schema Is Refused Until Its Path Exists
+  Scenario Outline: A Write on a Replicable Schema Is Refused Until Its Path Exists
     When a "<kind>" naming "<relation>" is routed on session schema "public"
     Then it is refused with error code "E-DDC-20" naming the route "<route>" and the issue "<issue>"
 
     Examples:
-      | kind  | relation           | route     | issue                                                  |
-      | WRITE | transfers.transfer | BUFFER    | buffer-asynchronous-writes-of-a-schema-in-the-gateway  |
-      | DDL   | ledger.entry       | REPLICATE | replicate-a-replicable-schema-to-a-subscriber-database |
+      | kind  | relation     | route     | issue                                                  |
+      | WRITE | ledger.entry | REPLICATE | replicate-a-replicable-schema-to-a-subscriber-database |
+      | DDL   | ledger.entry | REPLICATE | replicate-a-replicable-schema-to-a-subscriber-database |
+
+  @id:scn~domain-statement-router-domain-service_buffers-an-asynchronous-write-on-a-schema-that-is-not-replicable~1
+  # Covers: dom~statement-router-domain-service~1
+  # Needs: at
+  Scenario Outline: An Asynchronous Write Takes the Buffer Route on Any Schema That Is Not Replicable
+    When an asynchronous "WRITE" naming "<relation>" is routed on session schema "public"
+    Then it takes the route "BUFFER" to reference "bank"
+
+    Examples:
+      | relation           |
+      | transfers.transfer |
+      | accounts.account   |
+
+  @id:scn~domain-statement-router-domain-service_passes-a-synchronous-write-on-a-buffered-schema-through~1
+  # Covers: dom~statement-router-domain-service~1
+  # Needs: at
+  Scenario: A Write Without the Asynchronous Mode Passes Through, Also on a Buffered Schema
+    When a "WRITE" naming "transfers.transfer" is routed on session schema "public"
+    Then it passes through to reference "bank"
+
+  @id:scn~domain-statement-router-domain-service_never-buffers-a-replicable-schema~1
+  # Covers: dom~statement-router-domain-service~1
+  # Needs: at
+  Scenario: An Asynchronous Write on a Replicable Schema Takes the Replicate Route, Never the Buffer
+    When an asynchronous "WRITE" naming "ledger.entry" is routed on session schema "public"
+    Then it is refused with error code "E-DDC-20" naming the route "REPLICATE" and the issue "replicate-a-replicable-schema-to-a-subscriber-database"
 
   @id:scn~domain-statement-router-domain-service_takes-the-mode-of-any-non-pass-through-schema~1
   # Covers: dom~statement-router-domain-service~1
   # Needs: at
-  Scenario: A Write Naming a Pass-Through and a Buffered Schema Takes the Buffered Route
-    When a "WRITE" naming "accounts.account, transfers.transfer" is routed on session schema "public"
-    Then it is refused with error code "E-DDC-20" naming the route "BUFFER" and the issue "buffer-asynchronous-writes-of-a-schema-in-the-gateway"
+  Scenario: A Write Naming a Pass-Through and a Replicable Schema Takes the Replicable Route
+    When a "WRITE" naming "accounts.account, ledger.entry" is routed on session schema "public"
+    Then it is refused with error code "E-DDC-20" naming the route "REPLICATE" and the issue "replicate-a-replicable-schema-to-a-subscriber-database"
 
   @id:scn~domain-statement-router-domain-service_resolves-an-unqualified-name-in-the-session-schema~1
   # Covers: dom~statement-router-domain-service~1
   # Needs: at
   Scenario: A Name Without a Schema Belongs to the Session's Schema
-    When a "WRITE" naming "transfer" is routed on session schema "transfers"
-    Then it is refused with error code "E-DDC-20" naming the route "BUFFER" and the issue "buffer-asynchronous-writes-of-a-schema-in-the-gateway"
+    When a "WRITE" naming "entry" is routed on session schema "ledger"
+    Then it is refused with error code "E-DDC-20" naming the route "REPLICATE" and the issue "replicate-a-replicable-schema-to-a-subscriber-database"
 
   @id:scn~domain-statement-router-domain-service_passes-an-unconfigured-schema-to-the-default-reference~1
   # Covers: dom~statement-router-domain-service~1
@@ -65,8 +91,8 @@ Feature: Statement Router Domain Service
   # Covers: dom~statement-router-domain-service~1
   # Needs: at
   Scenario: A Statement Outside the Grammar Is a Write on the Session's Schema
-    When an "UNRECOGNIZED" statement is routed on session schema "transfers"
-    Then it is refused with error code "E-DDC-20" naming the route "BUFFER" and the issue "buffer-asynchronous-writes-of-a-schema-in-the-gateway"
+    When an "UNRECOGNIZED" statement is routed on session schema "ledger"
+    Then it is refused with error code "E-DDC-20" naming the route "REPLICATE" and the issue "replicate-a-replicable-schema-to-a-subscriber-database"
 
   @id:scn~domain-statement-router-domain-service_sends-a-session-statement-to-the-session-schemas-reference~1
   # Covers: dom~statement-router-domain-service~1

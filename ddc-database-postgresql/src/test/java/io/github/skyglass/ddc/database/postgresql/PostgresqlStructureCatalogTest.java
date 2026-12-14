@@ -80,6 +80,13 @@ class PostgresqlStructureCatalogTest {
     }
 
     @Test
+    void readsWhetherALoginMayWriteASchema() throws Exception {
+        assertThat(this.catalog.mayWrite(answering(Map.of("has_schema_privilege", List.of(List.of(1)))), "apply",
+                "transfers")).isTrue();
+        assertThat(this.catalog.mayWrite(answering(Map.of()), "apply", "transfers")).isFalse();
+    }
+
+    @Test
     void aStatementWithoutRowsAnswersNothing() throws Exception {
         final ProviderSession session = session(sql -> new StatementResult.UpdateCount(0));
         assertThat(this.catalog.functions(session, "transfers", "fee")).isEmpty();

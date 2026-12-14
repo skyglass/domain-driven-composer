@@ -12,6 +12,8 @@ import io.github.skyglass.ddc.gateway.intake.application.port.SchemaConfiguratio
 import io.github.skyglass.ddc.gateway.intake.application.port.StatementGrammar;
 import io.github.skyglass.ddc.gateway.intake.domain.RouteDecision;
 import io.github.skyglass.ddc.gateway.intake.domain.StatementRouterDomainService;
+import io.github.skyglass.ddc.gateway.intake.domain.WriteMode;
+import io.github.skyglass.ddc.gateway.intake.domain.WriteModeMarker;
 import io.github.skyglass.ddc.ddd.ApplicationService;
 
 /**
@@ -43,7 +45,10 @@ public class StatementRouteResolverUseCase {
     public RouteDecision resolve(final String sql, final String sessionSchema) {
         final StatementAnalysis analysis = this.grammar.analyze(sql);
         final SortedSet<String> schemas = this.router.schemasNamed(analysis, sessionSchema);
-        final RouteDecision decision = this.router.route(analysis, sessionSchema, this.configurations.find(schemas));
+        final WriteMode mode = WriteModeMarker.read(sql).marker().map(WriteModeMarker::mode)
+                .orElse(WriteMode.SYNCHRONOUS);
+        final RouteDecision decision = this.router.route(analysis, sessionSchema, this.configurations.find(schemas),
+                mode);
         this.counter.count(decision.route(), schemas);
         return decision;
     }

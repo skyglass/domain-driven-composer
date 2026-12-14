@@ -8,10 +8,11 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.Map;
 
-import io.cucumber.java.PendingException;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
+import io.github.skyglass.ddc.gateway.TestProtocolConnector;
 import io.github.skyglass.ddc.testsupport.SharedTestDatabase;
 
 /**
@@ -23,11 +24,12 @@ public class BufferedWriteSteps {
     private static final String REWIND_BANK = "rewind-bank";
     private static final Duration APPLIED_WITHIN = Duration.ofSeconds(10);
 
+    /** The DBA grants the JVM's apply login the writes of the schema by the user guide's setup. */
     @Given("the gateway's apply login may write the schema {string} of reference {string}")
-    public void theApplyLoginMayWrite(final String schema, final String reference) {
+    public void theApplyLoginMayWrite(final String schema, final String reference) throws SQLException {
         assertThat(reference).isEqualTo(REWIND_BANK);
-        throw new PendingException("missing boundary: the apply login's block of the user guide's database setup, "
-                + "applied with SharedTestDatabase.applySetup for schema " + schema);
+        SharedTestDatabase.applySetup("apply-login-grants", Map.of("SCHEMA", schema, "ROLE",
+                TestProtocolConnector.APPLY_USER));
     }
 
     @Then("the row {int} of {string} exists once the gateway applied the log")

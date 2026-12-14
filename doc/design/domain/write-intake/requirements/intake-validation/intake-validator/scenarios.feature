@@ -4,7 +4,7 @@ Feature: intake-validator
 
   Background:
     Given the DBA created role "teller" with a password and its grants on schemas "accounts" and "transfers"
-    And schema "transfers" is configured as "BUFFERED" on reference "rewind-bank"
+    And the gateway's apply login may write the schema "transfers" of reference "rewind-bank"
     And the DBA gave the gateway the catalog login of reference "rewind-bank"
 
   @id:scn~write-intake.intake-validator-refuses-an-unknown-table~1
@@ -12,7 +12,7 @@ Feature: intake-validator
   # Covers: uc~write-intake.intake-validator~1
   # Needs: at
   Scenario: Refuse a table that does not exist
-    When the teller sends "INSERT INTO transfers.transfr (id, amount) VALUES (7, 10)" through the gateway
+    When the teller sends "/* ddc: async */ INSERT INTO transfers.transfr (id, amount) VALUES (7, 10)" through the gateway
     Then the gateway refuses it with SQLSTATE "42P01" naming "transfr"
     And PostgreSQL refuses the same statement directly with SQLSTATE "42P01"
     And the counter "ddc.intake.refused" with check "unknown-table" rose by 1
@@ -23,7 +23,7 @@ Feature: intake-validator
   # Needs: at
   Scenario: Refuse an unknown column after reading the table again
     Given the gateway cached the structure of "transfers.transfer"
-    When the teller sends "INSERT INTO transfers.transfer (id, amount, colour) VALUES (7, 10, 'red')" through the gateway
+    When the teller sends "/* ddc: async */ INSERT INTO transfers.transfer (id, amount, colour) VALUES (7, 10, 'red')" through the gateway
     Then the gateway read the structure of "transfers.transfer" again once
     And the gateway refuses it with SQLSTATE "42703" naming "colour"
     And PostgreSQL refuses the same statement directly with SQLSTATE "42703"
@@ -35,7 +35,7 @@ Feature: intake-validator
   Scenario: Accept a column that was added after the structure was cached
     Given the gateway cached the structure of "transfers.transfer"
     And the DBA added the column "note text" to "transfers.transfer" directly
-    When the teller sends "INSERT INTO transfers.transfer (id, amount, note) VALUES (7, 10, 'rent')" through the gateway
+    When the teller sends "/* ddc: async */ INSERT INTO transfers.transfer (id, amount, note) VALUES (7, 10, 'rent')" through the gateway
     Then the gateway read the structure of "transfers.transfer" again once
     And the statement passes the intake checks
 
@@ -50,8 +50,8 @@ Feature: intake-validator
 
     Examples:
       | statement                                                          | function |
-      | UPDATE transfers.transfer SET amount = roundd(amount) WHERE id = 7 | roundd   |
-      | UPDATE transfers.transfer SET amount = round(amount, 2, 3) WHERE id = 7 | round    |
+      | /* ddc: async */ UPDATE transfers.transfer SET amount = roundd(amount) WHERE id = 7 | roundd   |
+      | /* ddc: async */ UPDATE transfers.transfer SET amount = round(amount, 2, 3) WHERE id = 7 | round    |
 
   @id:scn~write-intake.intake-validator-refuses-an-ambiguous-column~1
   # Covers: req~intake-validation~1
@@ -59,7 +59,7 @@ Feature: intake-validator
   # Needs: at
   Scenario: Refuse a column name that two tables of the statement share
     Given the DBA created the table "transfers.fee (id integer, amount numeric)"
-    When the teller sends "UPDATE transfers.transfer SET amount = 1 FROM transfers.fee WHERE id = 7" through the gateway
+    When the teller sends "/* ddc: async */ UPDATE transfers.transfer SET amount = 1 FROM transfers.fee WHERE id = 7" through the gateway
     Then the gateway refuses it with SQLSTATE "42702" naming "id"
     And PostgreSQL refuses the same statement directly with SQLSTATE "42702"
 
@@ -68,7 +68,7 @@ Feature: intake-validator
   # Covers: uc~write-intake.intake-validator~1
   # Needs: at
   Scenario: Refuse an expression whose type its column cannot take
-    When the teller sends "UPDATE transfers.transfer SET amount = true WHERE id = 7" through the gateway
+    When the teller sends "/* ddc: async */ UPDATE transfers.transfer SET amount = true WHERE id = 7" through the gateway
     Then the gateway refuses it with SQLSTATE "42804" naming "amount"
     And PostgreSQL refuses the same statement directly with SQLSTATE "42804"
     And the counter "ddc.intake.refused" with check "type" rose by 1
@@ -78,7 +78,7 @@ Feature: intake-validator
   # Covers: uc~write-intake.intake-validator~1
   # Needs: at
   Scenario: Refuse a deposit whose amount is text that is not a number, without repeating the text
-    When the teller sends "INSERT INTO transfers.transfer (id, amount) VALUES (7, 'eleven')" through the gateway
+    When the teller sends "/* ddc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (7, 'eleven')" through the gateway
     Then the gateway refuses it with SQLSTATE "22P02" naming "amount"
     And the refusal does not contain "eleven"
     And PostgreSQL refuses the same statement directly with SQLSTATE "22P02"
@@ -98,7 +98,7 @@ Feature: intake-validator
   # Covers: uc~write-intake.intake-validator~1
   # Needs: at
   Scenario: Pass a statement whose names the checks cannot resolve
-    When the teller sends "WITH late AS (SELECT 7 AS colour) UPDATE transfers.transfer SET amount = 1 WHERE id IN (SELECT colour FROM late)" through the gateway
+    When the teller sends "/* ddc: async */ WITH late AS (SELECT 7 AS colour) UPDATE transfers.transfer SET amount = 1 WHERE id IN (SELECT colour FROM late)" through the gateway
     Then the statement passes the intake checks
 
   @id:scn~write-intake.intake-validator-refuses-a-statement-nested-too-deeply~1

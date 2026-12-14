@@ -24,6 +24,13 @@ public interface IntakeChecks {
     Optional<GatewayAnswer.Refused> refusal(String reference, StatementAnalysis analysis, SessionSearchPath searchPath);
 
     /**
+     * @param reference the schema's reference
+     * @param schema    a schema the gateway has not buffered before
+     * @return why the schema may not take asynchronous writes; empty when the gateway may register it as buffered
+     */
+    Optional<GatewayAnswer.Refused> registrationRefusal(String reference, String schema);
+
+    /**
      * @param tooComplex the nesting the grammar refused
      * @return the refusal with PostgreSQL's SQLSTATE {@code 54001}
      */

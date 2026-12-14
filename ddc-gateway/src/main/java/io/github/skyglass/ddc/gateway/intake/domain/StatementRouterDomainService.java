@@ -23,11 +23,7 @@ import io.github.skyglass.ddc.errors.ErrorMessage;
  */
 @Service
 public final class StatementRouterDomainService {
-    private static final Map<SchemaMode, Route> ROUTE_OF_MODE = Map.of(SchemaMode.BUFFERED, Route.BUFFER,
-            SchemaMode.REPLICABLE, Route.REPLICATE);
-    private static final Map<Route, String> ISSUE_OF_ROUTE = Map.of(Route.BUFFER,
-            "buffer-asynchronous-writes-of-a-schema-in-the-gateway", Route.REPLICATE,
-            "replicate-a-replicable-schema-to-a-subscriber-database");
+    private static final String REPLICATE_ISSUE = "replicate-a-replicable-schema-to-a-subscriber-database";
 
     private final String defaultReference;
 
@@ -66,12 +62,13 @@ public final class StatementRouterDomainService {
      * @param sessionSchema  the session's schema
      * @param configurations the configurations of the schemas it names; a schema without one is pass-through on the
      *                       default reference
+     * @param mode           the write mode of the statement's transaction
      * @return the route, or the refusal with its reason
      */
     // [impl -> dsn~one-statement-router-decides-every-route~1]
     public RouteDecision route(final StatementAnalysis analysis, final String sessionSchema,
-            final Map<String, SchemaConfiguration> configurations) {
-        return decide(analysis, sessionSchema, configurations, this.defaultReference);
+            final Map<String, SchemaConfiguration> configurations, final WriteMode mode) {
+        return decide(analysis, sessionSchema, configurations, this.defaultReference, mode);
     }
 
     /**
@@ -82,12 +79,13 @@ public final class StatementRouterDomainService {
      * @param analysis       the statement's analysis
      * @param session        the session that sends it
      * @param configurations the configurations of the schemas it names
+     * @param mode           the write mode of the statement's transaction
      * @return the route, or the refusal with its reason
      */
     // [impl -> dsn~one-statement-router-decides-every-route~1]
     public RouteDecision route(final StatementAnalysis analysis, final ClientSession session,
-            final Map<String, SchemaConfiguration> configurations) {
-        final RouteDecision decision = decide(analysis, session.schema(), configurations, session.reference());
+            final Map<String, SchemaConfiguration> configurations, final WriteMode mode) {
+        final RouteDecision decision = decide(analysis, session.schema(), configurations, session.reference(), mode);
         return decision.reference().filter(reference -> !reference.equals(session.reference()))
                 .map(reference -> RouteDecision.refused(Route.REFUSE, Optional.of(reference),
                         otherReference(reference, session.reference())))
@@ -107,7 +105,8 @@ public final class StatementRouterDomainService {
     }
 
     private RouteDecision decide(final StatementAnalysis analysis, final String sessionSchema,
-            final Map<String, SchemaConfiguration> configurations, final String fallbackReference) {
+            final Map<String, SchemaConfiguration> configurations, final String fallbackReference,
+            final WriteMode mode) {
         final List<SchemaConfiguration> named = schemasNamed(analysis, sessionSchema).stream()
                 .map(schema -> configurations.getOrDefault(schema,
                         new SchemaConfiguration(schema, SchemaMode.PASS_THROUGH, fallbackReference)))
@@ -124,17 +123,26 @@ public final class StatementRouterDomainService {
         if (analysis.kind() == StatementKind.READ || analysis.kind() == StatementKind.SESSION) {
             return RouteDecision.passThrough(reference);
         }
-        return named.stream().filter(configuration -> configuration.mode() != SchemaMode.PASS_THROUGH)
+        return named.stream().filter(configuration -> configuration.mode() == SchemaMode.REPLICABLE)
                 .min(Comparator.comparing(SchemaConfiguration::schema))
-                .map(configuration -> notAvailableYet(configuration, reference))
-                .orElseGet(() -> RouteDecision.passThrough(reference));
+                .map(configuration -> notAvailableYet(Route.REPLICATE, configuration.schema(), reference,
+                        REPLICATE_ISSUE))
+                .orElseGet(() -> mode == WriteMode.ASYNCHRONOUS ? RouteDecision.buffer(reference)
+                        : RouteDecision.passThrough(reference));
     }
 
-    private static RouteDecision notAvailableYet(final SchemaConfiguration configuration, final String reference) {
-        final Route route = ROUTE_OF_MODE.get(configuration.mode());
+    /**
+     * @param route     the route whose path does not exist yet
+     * @param schema    the schema whose statement takes it
+     * @param reference the schema's reference
+     * @param issue     the issue that adds the path
+     * @return the refusal of the route, with its error code and mitigation
+     */
+    public static RouteDecision notAvailableYet(final Route route, final String schema, final String reference,
+            final String issue) {
         return RouteDecision.refused(route, Optional.of(reference), ErrorMessage.error("E-DDC-20")
                 .message("The route {{route}} of schema {{schema}} is not available yet: it comes with the issue {{issue}}.",
-                        route, configuration.schema(), ISSUE_OF_ROUTE.get(route))
+                        route, schema, issue)
                 .mitigation("Configure the schema as PASS_THROUGH until then.").toString());
     }
 }

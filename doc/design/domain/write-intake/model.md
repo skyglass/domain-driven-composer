@@ -63,9 +63,8 @@ transaction. Nothing is executed in PostgreSQL while a request is answered.
 * **Replicable schema declaration domain service** (`dom~replicable-schema-declaration-domain-service~1`, an earlier issue): decides a replicable schema statement from the facts the
   use case gathers (an open transaction, the known connections, the access model's declarations, the client's write
   privilege, the reference's schema and its tables), in the order of the rule under "Invariants".
-* **WRITE MODE MARKER** (value object, `dom~write-mode-marker~1`): the leading `ddc:` comment of a write that
-  chooses its transaction's write mode, `async` or `sync`, and may carry its idempotency key, `key='pay-4711'`; a
-  driver that strips comments sets `ddc.write_mode` and `ddc.idempotency_key` with `SET LOCAL` instead (ADR-150).
+* **Write mode marker:** specified in the statement intake's model (`dom~write-mode-marker~1`), where the router reads
+  it; a driver that strips comments sets `ddc.write_mode` and `ddc.idempotency_key` with `SET LOCAL` instead (ADR-150).
 * **Asynchronous transaction** (value object): what intake takes of one asynchronous transaction of a buffered schema:
   its writes with their bound parameters, the idempotency key if any, the session's `search_path` and role at intake,
   and its size in bytes (`buffer-asynchronous-writes-of-a-schema-in-the-gateway`).
@@ -263,15 +262,15 @@ checksum function and any refusal follow the strategy that a design decision sel
 |---------------|-----------|--------|-----------------------------|
 | IntakeValidationDomainService | `io.github.skyglass.ddc.gateway.writeintake.domain.IntakeValidationDomainService` | IMPLEMENTED | stateless |
 | IntakeRefusal | `io.github.skyglass.ddc.gateway.writeintake.domain.IntakeRefusal` | IMPLEMENTED | none |
+| Bufferability | `io.github.skyglass.ddc.gateway.writeintake.domain.Bufferability` | IMPLEMENTED | BUFFERABLE, NOT_BUFFERABLE, UNKNOWN |
 | StructureLookup | `io.github.skyglass.ddc.gateway.writeintake.domain.StructureLookup` | IMPLEMENTED | none |
 | StructureView | `io.github.skyglass.ddc.gateway.writeintake.domain.StructureView` | IMPLEMENTED | the cached catalog reads behind it |
 | IntakeValidatorUseCase | `io.github.skyglass.ddc.gateway.writeintake.application.service.IntakeValidatorUseCase` | IMPLEMENTED | none |
-| WriteModeMarker | `io.github.skyglass.ddc.gateway.writeintake.domain.WriteModeMarker` | PLANNED | none |
 | AsynchronousTransaction | `io.github.skyglass.ddc.gateway.writeintake.domain.AsynchronousTransaction` | PLANNED | none |
 | AsynchronousWriteAcceptanceDomainService | `io.github.skyglass.ddc.gateway.writeintake.domain.AsynchronousWriteAcceptanceDomainService` | PLANNED | stateless |
 | BufferAcceptance | `io.github.skyglass.ddc.gateway.writeintake.domain.BufferAcceptance` | PLANNED | none |
 | BufferedWriteLog | `io.github.skyglass.ddc.gateway.writeintake.application.port.BufferedWriteLog` | PLANNED | the batches in object storage and their metadata in the instance group |
-| AsynchronousWriteAcceptorUseCase | `io.github.skyglass.ddc.gateway.writeintake.application.service.AsynchronousWriteAcceptorUseCase` | PLANNED | none |
+| AsynchronousWriteAcceptorUseCase | `io.github.skyglass.ddc.gateway.writeintake.application.service.AsynchronousWriteAcceptorUseCase` | IMPLEMENTED | the registration check of a schema; the write log follows |
 
 ## Specifications and Requirements
 

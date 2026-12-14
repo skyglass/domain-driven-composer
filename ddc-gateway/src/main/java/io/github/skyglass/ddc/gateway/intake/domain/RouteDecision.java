@@ -18,6 +18,10 @@ public record RouteDecision(Route route, Optional<String> reference, Optional<St
         return new RouteDecision(Route.PASS_THROUGH, Optional.of(reference), Optional.empty());
     }
 
+    static RouteDecision buffer(final String reference) {
+        return new RouteDecision(Route.BUFFER, Optional.of(reference), Optional.empty());
+    }
+
     static RouteDecision refused(final Route route, final Optional<String> reference, final String refusal) {
         return new RouteDecision(route, reference, Optional.of(refusal));
     }

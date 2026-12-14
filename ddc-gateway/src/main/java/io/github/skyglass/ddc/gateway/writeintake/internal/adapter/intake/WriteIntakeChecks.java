@@ -11,6 +11,7 @@ import io.github.skyglass.ddc.database.spi.SessionSearchPath;
 import io.github.skyglass.ddc.database.spi.StatementAnalysis;
 import io.github.skyglass.ddc.database.spi.StatementTooComplexException;
 import io.github.skyglass.ddc.gateway.IntakeChecks;
+import io.github.skyglass.ddc.gateway.writeintake.application.service.AsynchronousWriteAcceptorUseCase;
 import io.github.skyglass.ddc.gateway.writeintake.application.service.IntakeValidatorUseCase;
 import io.github.skyglass.ddc.gateway.writeintake.domain.IntakeRefusal;
 
@@ -19,9 +20,16 @@ import io.github.skyglass.ddc.gateway.writeintake.domain.IntakeRefusal;
 @Component
 class WriteIntakeChecks implements IntakeChecks {
     private final IntakeValidatorUseCase validator;
+    private final AsynchronousWriteAcceptorUseCase acceptor;
 
-    WriteIntakeChecks(final IntakeValidatorUseCase validator) {
+    WriteIntakeChecks(final IntakeValidatorUseCase validator, final AsynchronousWriteAcceptorUseCase acceptor) {
         this.validator = validator;
+        this.acceptor = acceptor;
+    }
+
+    @Override
+    public Optional<GatewayAnswer.Refused> registrationRefusal(final String reference, final String schema) {
+        return this.acceptor.registrationRefusal(reference, schema).map(WriteIntakeChecks::answer);
     }
 
     @Override

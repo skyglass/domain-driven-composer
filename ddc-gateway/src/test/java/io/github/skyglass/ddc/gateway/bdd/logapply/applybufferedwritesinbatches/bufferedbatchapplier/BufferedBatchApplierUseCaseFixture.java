@@ -36,7 +36,7 @@ final class BufferedBatchApplierUseCaseFixture {
         this.batchesBefore = batches();
         try (Statement statement = session().createStatement()) {
             for (final int id : ids) {
-                statement.execute("INSERT /* ddc: async */ INTO transfers.transfer (id, amount) VALUES (" + id
+                statement.execute("/* ddc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (" + id
                         + ", 10)");
                 this.sent.add(id);
             }
