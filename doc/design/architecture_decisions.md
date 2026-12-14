@@ -619,13 +619,18 @@ Covers:
 
 On a schema whose write mode is `buffered`, asynchronous transactions are gathered for at most
 `ddc.gateway.buffer.flush-interval` and written as one immutable chunk of the schema's write log in S3-compatible
-object storage (ADR-155, ADR-156's proprietary format: a conditional create at the chunk's first position, the client's
-idempotency keys, a chained checksum); each client is answered once its chunk is written. Intake opens no connection to
-the reference or the configuration database, so PostgreSQL never carries a commit per client transaction. A leader-only
-applier reads the chunks in order and applies many transactions in one database transaction as the clients' own roles,
-on the apply sessions of ADR-180, recording the applied position in the same transaction; a failed apply is kept with
-its error, and a read after an asynchronous commit waits for its apply (`buffer-asynchronous-writes-of-a-schema-in-the-gateway`)
-(maintainer, 2026-12-09: "confirm all", after the reference project).
+object storage in ADR-156's proprietary format as GH-54 measured it: each instance uploads its batch as one immutable
+object with a conditional create, commits the batch's metadata in the instance group, which gives the transactions their
+positions per log in commit order, and a compactor writes one object per log with a chained checksum; each transaction
+carries the client's idempotency key, and each client is answered once its batch is committed. Intake opens no
+connection to the reference or the configuration database, so PostgreSQL never carries a commit per client
+transaction. A leader-only applier reads the log in order and applies many transactions in one database transaction
+with the gateway's own apply login, which acts for no one (ADR-145), each in a savepoint of its own with the session's
+`search_path` of its intake, on the apply sessions of ADR-180, recording the applied position in the same transaction;
+a transaction that fails is rolled back to its savepoint and kept with its error while the rest of the batch is
+applied, and a backlog past `ddc.gateway.buffer.max-backlog` is refused with a retryable error
+(`buffer-asynchronous-writes-of-a-schema-in-the-gateway`; maintainer, 2026-12-09 and 2026-12-14: "confirm all", after
+the reference project).
 
 Two write modes, chosen per buffered schema, as Kafka offers diskless and replicated topics side by side (maintainer,
 2026-12-13: "confirm all"): `object-storage`, the default, answers once the chunk is in object storage and its Raft
@@ -2017,8 +2022,10 @@ Covers:
 An asynchronous write is answered before PostgreSQL runs it, so intake compares it with a snapshot of the client role's
 grants: a leader-only job reads the grants of the roles PostgreSQL chose (`current_user`) from `pg_catalog` in one batch
 every `ddc.gateway.authorization.snapshot-interval` and records only the changes as events of the `GrantSnapshot`
-aggregate (ADR-77); PostgreSQL enforces the grants again at apply; intake answers "grants not known" after
-`snapshot-max-age`; the gateway never revokes anything (`buffer-asynchronous-writes-of-a-schema-in-the-gateway`).
+aggregate (ADR-77). The applier writes with the gateway's own apply login, which acts for no one (ADR-145), so the
+snapshot is the only check of the client's grants on an asynchronous write; PostgreSQL checks the apply login's grants
+at apply. Intake answers "grants not known" after `snapshot-max-age`; the gateway never revokes anything
+(`decide-asynchronous-writes-by-grant-snapshots`; maintainer, 2026-12-14: "confirm all", after the reference project).
 
 Status: proposed
 
