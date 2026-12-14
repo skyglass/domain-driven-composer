@@ -34,6 +34,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import io.github.skyglass.ddc.database.spi.SessionSearchPath;
 import io.github.skyglass.ddc.database.spi.ConnectionOpening.Step;
 import io.github.skyglass.ddc.database.spi.ConnectionOpening;
 import io.github.skyglass.ddc.database.spi.ForwardedLogin;
@@ -311,13 +312,15 @@ class ProtocolConnectorTest {
         final ReferenceDatabase bank = new ReferenceDatabase("rewind-bank", "db", 5432, "bank", "postgresql");
         when(this.opener.open("rewind-bank")).thenReturn(bank);
         when(this.opener.references()).thenReturn(List.of(bank));
-        when(this.forwarder.admit("INSERT", new ClientSession("rewind-bank", "transfers")))
-                .thenReturn(Optional.of("E-DDC-20: no"));
+        final SessionSearchPath transfers = SessionSearchPath.of("transfers");
+        final GatewayAnswer.Refused refused = new GatewayAnswer.Refused("0A000", "E-DDC-20: no");
+        when(this.forwarder.admit("INSERT", new ClientSession("rewind-bank", "transfers"), transfers))
+                .thenReturn(Optional.of(refused));
 
         final ReferenceEndpoint endpoint = new ReferenceEndpoint("rewind-bank", "db", 5432, "bank");
         assertThat(this.connector.open("rewind-bank")).isEqualTo(endpoint);
         assertThat(this.connector.references()).containsExactly(endpoint);
-        assertThat(this.connector.refusal("INSERT", "transfers", "rewind-bank")).contains("E-DDC-20: no");
+        assertThat(this.connector.refusal("INSERT", transfers, "rewind-bank")).contains(refused);
         assertThat(this.connector.referenceTls()).isNotNull();
         assertThat(this.connector.loginTimeout()).isEqualTo(Duration.ofSeconds(3));
         assertThat(this.connector.threads()).isNotNull();

@@ -24,6 +24,11 @@
 * A person's tool, such as DBeaver, `psql`, or `ddc-jdbc` with `refreshToken`, logs in with her refresh token instead
   of a short-lived access token: the gateway exchanges it for her own access token and keeps her session going with
   the newest refresh token, until the realm refuses a renewal.
+* A write to a buffered schema that names a table, column, or function PostgreSQL does not have, or an ambiguous
+  column, is refused at once with PostgreSQL's own SQLSTATE and an error code; what the checks cannot judge passes, a
+  column the DBA just added is never refused, and every statement nested deeper than
+  `ddc.gateway.intake.max-expression-depth` is refused before parsing. The gateway reads structures with a catalog login
+  that reads no row.
 
 ## Features
 
@@ -33,6 +38,7 @@
 * GH-60: Authorize Clients with Keycloak Roles and PostgreSQL Grants
 * GH-62: Refuse Every Failed Protocol Login Alike and End a Disabled Client's Session
 * GH-64: Log In with a Refresh Token
+* GH-66: Check Buffered Writes against Cached Structures at Intake
 
 ## Bug Fixes
 

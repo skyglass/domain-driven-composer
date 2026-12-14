@@ -312,6 +312,47 @@ E-DDC-20: The route 'BUFFER' of schema 'transfers' is not available yet: it come
 
 The counter `ddc.gateway.statement.route`, tagged with `route` and `schema`, shows which routes the statements take.
 
+### Checks of buffered writes
+
+Before the gateway takes a write of a `BUFFERED` schema, it checks the write's names against the structures of the
+reference database, and refuses at once, with PostgreSQL's own SQLSTATE, what PostgreSQL would certainly refuse later:
+
+| The write names | SQLSTATE | Error code |
+|---|---|---|
+| a relation that no schema of the session's search path has | `42P01` | `E-DDC-85` |
+| a column its relation does not have | `42703` | `E-DDC-86` |
+| a function that no function of its name takes that many arguments, defaults and `VARIADIC` counted | `42883` | `E-DDC-87` |
+| a column that several of its relations have, unqualified | `42702` | `E-DDC-88` |
+
+```text
+E-DDC-86: The column 'colour' of relation 'transfer' does not exist. Check the column's name against the relation's
+columns.
+```
+
+What the checks cannot judge passes, and PostgreSQL decides: a common table expression, a subquery in `FROM`, a
+`NATURAL` join, `ON CONFLICT`, a temporary table that could hide another, or a name the catalog did not answer for
+within `ddc.gateway.intake.metadata-wait`. A column the DBA added a moment ago is never refused: before a refusal, the
+gateway reads the name's structure from the catalog again. It reads them with each reference's
+[catalog login](set-up-the-database.md#the-gateways-catalog-login); a reference without one passes every write, and the
+warning `W-DDC-90` says why. A structure change through the gateway forgets the cached structures of its schemas at
+once.
+
+Every statement is refused with SQLSTATE `54001` and `E-DDC-89` when it nests brackets or `CASE` expressions deeper
+than `ddc.gateway.intake.max-expression-depth`, before the gateway parses it.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `ddc.gateway.references.<name>.catalog-user` | none | the catalog login of reference `<name>`, which reads its structures and no row |
+| `ddc.gateway.references.<name>.catalog-password` | none | a secret reference to the catalog login's password |
+| `ddc.gateway.intake.metadata-wait` | `1s` | how long a write waits for the catalog to read a name it has not cached; a slower name passes |
+| `ddc.gateway.intake.unknown-name-ttl` | `10s` | how long a refused name is refused without reading the catalog again |
+| `ddc.gateway.intake.structure-max-age` | `60s` | how old a cached structure may become before it is read again, which catches a change the DBA made directly |
+| `ddc.gateway.intake.max-expression-depth` | `200` | the deepest nesting the gateway parses; the parser takes about 1200 on the default 1 MB thread stack |
+
+The counter `ddc.intake.refused`, tagged with `check` (`unknown-table`, `unknown-column`, `unknown-function`,
+`ambiguous-column`, `nesting`), counts the refusals; `ddc.intake.structure.reads`, tagged with `reference` and
+`relation`, counts the reads of the catalog.
+
 ## Running the gateway behind Traefik
 
 The gateway runs on embedded Jetty. Put Traefik in front of it: Traefik terminates TLS and forwards HTTP/2 to each

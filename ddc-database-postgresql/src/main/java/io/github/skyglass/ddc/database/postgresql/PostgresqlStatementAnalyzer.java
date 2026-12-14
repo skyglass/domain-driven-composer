@@ -13,6 +13,7 @@ import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.RecognitionException;
 import org.antlr.v4.runtime.Recognizer;
+import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.atn.PredictionMode;
 import org.antlr.v4.runtime.misc.ParseCancellationException;
 import org.antlr.v4.runtime.tree.ParseTreeWalker;
@@ -24,6 +25,8 @@ import io.github.skyglass.ddc.database.spi.RelationName;
 import io.github.skyglass.ddc.database.spi.StatementAnalysis;
 import io.github.skyglass.ddc.database.spi.StatementAnalyzer;
 import io.github.skyglass.ddc.database.spi.StatementKind;
+import io.github.skyglass.ddc.database.spi.StatementTooComplexException;
+import io.github.skyglass.ddc.database.spi.StructureReferences;
 
 /**
  * Analyzes PostgreSQL statements with the plugin's own grammar ({@code PostgresqlStatement.g4}, ADR-178): their kind
@@ -44,21 +47,65 @@ public final class PostgresqlStatementAnalyzer implements StatementAnalyzer {
     // [impl -> dsn~postgresql-grammar-behind-a-statement-analyzer~1]
     @Override
     public StatementAnalysis analyze(final String sql) {
+        return analyze(sql, Integer.MAX_VALUE);
+    }
+
+    // [impl -> dsn~statement-nesting-limit-before-parsing~1]
+    @Override
+    public StatementAnalysis analyze(final String sql, final int maxDepth) {
         try {
-            final PostgresqlStatementParser.ScriptContext script = parse(sql);
+            final CommonTokenStream tokens = tokens(sql);
+            final int depth = depth(tokens.getTokens(), maxDepth);
+            if (depth > maxDepth) {
+                throw new StatementTooComplexException(depth, maxDepth);
+            }
+            final PostgresqlStatementParser.ScriptContext script = parse(tokens);
             final Collector collector = new Collector();
             ParseTreeWalker.DEFAULT.walk(collector, script);
-            return collector.analysis();
+            return collector.analysis(collector.kind == StatementKind.WRITE ? PostgresqlStructureReferences.of(script)
+                    : StructureReferences.none());
         } catch (final ParseCancellationException _) {
             return StatementAnalysis.unrecognized();
         }
     }
 
-    private static PostgresqlStatementParser.ScriptContext parse(final String sql) {
+    private static CommonTokenStream tokens(final String sql) {
         final PostgresqlStatementLexer lexer = new PostgresqlStatementLexer(CharStreams.fromString(sql));
         lexer.removeErrorListeners();
         lexer.addErrorListener(FailingErrorListener.INSTANCE);
         final CommonTokenStream tokens = new CommonTokenStream(lexer);
+        tokens.fill();
+        return tokens;
+    }
+
+    /**
+     * Counts the nesting of brackets and {@code CASE} expressions without recursion, and stops one level past the limit.
+     *
+     * @param tokens   the statement's tokens
+     * @param maxDepth the limit
+     * @return the deepest nesting, at most one past the limit
+     */
+    static int depth(final List<Token> tokens, final int maxDepth) {
+        int depth = 0;
+        int deepest = 0;
+        for (final Token token : tokens) {
+            switch (token.getType()) {
+                case PostgresqlStatementLexer.LPAREN, PostgresqlStatementLexer.LBRACKET, PostgresqlStatementLexer.CASE ->
+                    deepest = Math.max(deepest, ++depth);
+                case PostgresqlStatementLexer.RPAREN, PostgresqlStatementLexer.RBRACKET, PostgresqlStatementLexer.END ->
+                    depth = Math.max(0, depth - 1);
+                default -> {
+                    // other tokens do not nest
+                }
+            }
+            if (deepest > maxDepth) {
+                return deepest;
+            }
+        }
+        return deepest;
+    }
+
+    private static PostgresqlStatementParser.ScriptContext parse(final CommonTokenStream tokens) {
         final PostgresqlStatementParser parser = new PostgresqlStatementParser(tokens);
         parser.removeErrorListeners();
         parser.setErrorHandler(new BailErrorStrategy());
@@ -208,10 +255,11 @@ public final class PostgresqlStatementAnalyzer implements StatementAnalyzer {
             this.relations.add(RelationName.of(schema, name));
         }
 
-        StatementAnalysis analysis() {
+        StatementAnalysis analysis(final StructureReferences references) {
             return new StatementAnalysis(this.kind,
                     this.relations.stream().filter(relation -> relation.schema().isPresent()
-                            || !this.commonTableExpressions.contains(relation.name())).collect(Collectors.toSet()));
+                            || !this.commonTableExpressions.contains(relation.name())).collect(Collectors.toSet()),
+                    references);
         }
     }
 }

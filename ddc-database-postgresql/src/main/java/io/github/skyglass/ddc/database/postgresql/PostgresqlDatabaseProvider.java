@@ -19,6 +19,7 @@ import io.github.skyglass.ddc.database.spi.ProviderSession;
 import io.github.skyglass.ddc.database.spi.ReferenceEndpoint;
 import io.github.skyglass.ddc.database.spi.SqlDialect;
 import io.github.skyglass.ddc.database.spi.StatementAnalyzer;
+import io.github.skyglass.ddc.database.spi.StructureCatalog;
 import io.github.skyglass.ddc.database.spi.WireProtocolServer;
 
 /**
@@ -96,5 +97,10 @@ public final class PostgresqlDatabaseProvider implements DatabaseProvider {
     @Override
     public Optional<SqlDialect> sqlDialect() {
         return Optional.of(new PostgresqlDialect());
+    }
+
+    @Override
+    public Optional<StructureCatalog> structureCatalog() {
+        return Optional.of(new PostgresqlStructureCatalog());
     }
 }

@@ -34,12 +34,12 @@ public interface ProtocolSession {
     /**
      * Decides whether a statement may pass through (ADR-177).
      *
-     * @param statement     the statement as the client sent it
-     * @param sessionSchema the session's schema, its first schema on the search path
-     * @param reference     the reference the session is connected to
-     * @return why the statement is refused, with its error code and mitigation; empty when it passes through
+     * @param statement  the statement as the client sent it
+     * @param searchPath the session's schema and search path
+     * @param reference  the reference the session is connected to
+     * @return why the statement is refused, with its SQLSTATE, error code, and mitigation; empty when it passes through
      */
-    Optional<String> refusal(String statement, String sessionSchema, String reference);
+    Optional<GatewayAnswer.Refused> refusal(String statement, SessionSearchPath searchPath, String reference);
 
     /**
      * @param statement a statement as the client sent it

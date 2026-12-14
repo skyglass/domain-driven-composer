@@ -20,6 +20,7 @@ holds the following files:
 | [Access](access/model.md) | `ddc-gateway` `access` | OS-1 |
 | [Operations](operations/model.md) | `ddc-gateway` `operations` | OS-1 |
 | [Replication](replication/model.md) | `ddc-gateway` `replication` | OS-1, promotion OS-2 |
+| [Write Intake](write-intake/model.md) | `ddc-gateway` `writeintake` | OS-1 |
 
 See the [context map](context_map.md), the [glossary](glossary.md), the [actors](actors.md), the
 [use cases](use_cases.md), and the [entity model](entity_model_relationship.md).

@@ -19,14 +19,24 @@ import io.github.skyglass.ddc.gateway.intake.application.port.StatementGrammar;
 @SecondaryAdapter
 @Component
 class PluginStatementGrammar implements StatementGrammar {
+    /** The deepest nesting the parser takes on the default stack, measured, with a margin (ADR-207). */
+    static final int DEFAULT_MAX_DEPTH = 200;
+
     private final StatementAnalyzer analyzer;
+    private final int maxDepth;
 
     @Autowired
-    PluginStatementGrammar(@Value("${ddc.gateway.database}") final String database) {
-        this(database, ServiceLoader.load(StatementAnalyzer.class));
+    PluginStatementGrammar(@Value("${ddc.gateway.database}") final String database,
+            @Value("${ddc.gateway.intake.max-expression-depth:" + DEFAULT_MAX_DEPTH + "}") final int maxDepth) {
+        this(database, ServiceLoader.load(StatementAnalyzer.class), maxDepth);
     }
 
-    PluginStatementGrammar(final String database, final Iterable<StatementAnalyzer> analyzers) {
+    PluginStatementGrammar(final String database) {
+        this(database, ServiceLoader.load(StatementAnalyzer.class), DEFAULT_MAX_DEPTH);
+    }
+
+    PluginStatementGrammar(final String database, final Iterable<StatementAnalyzer> analyzers, final int maxDepth) {
+        this.maxDepth = maxDepth;
         StatementAnalyzer found = null;
         for (final StatementAnalyzer candidate : analyzers) {
             if (candidate.name().equals(database)) {
@@ -45,6 +55,6 @@ class PluginStatementGrammar implements StatementGrammar {
 
     @Override
     public StatementAnalysis analyze(final String sql) {
-        return this.analyzer.analyze(sql);
+        return this.analyzer.analyze(sql, this.maxDepth);
     }
 }

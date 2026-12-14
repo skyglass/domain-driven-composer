@@ -48,6 +48,11 @@ public class StatementForwarderUseCaseAcceptanceTest {
         this.jdbc = jdbc;
     }
 
+    /** @return the teller's database of this scenario, whose role and password the DBA created */
+    public TellerDatabase teller() {
+        return this.teller;
+    }
+
     @After
     public void dropTheTellersDatabase() throws SQLException {
         if (this.session != null) {
