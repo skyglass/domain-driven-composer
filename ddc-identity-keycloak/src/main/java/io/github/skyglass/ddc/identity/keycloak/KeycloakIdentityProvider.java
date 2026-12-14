@@ -64,6 +64,10 @@ public final class KeycloakIdentityProvider implements IdentityProvider {
     private static final Duration REFETCH_INTERVAL = Duration.ofSeconds(10);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
     private static final int OK = 200;
+    private static final String TOKEN = "token";
+    private static final String ACCESS_TOKEN = "access_token";
+    private static final String CONTENT_TYPE = "Content-Type";
+    private static final String FORM = "application/x-www-form-urlencoded";
     private static final long RENEWAL_MARGIN_SECONDS = 30;
 
     private final String issuer;
@@ -173,13 +177,13 @@ public final class KeycloakIdentityProvider implements IdentityProvider {
     @Override
     // [impl -> dsn~pluggable-openid-provider~1]
     public IssuedToken tokenFor(final String clientId, final String secret) throws TokenRefusedException {
-        final URI tokenEndpoint = endpoint("token");
+        final URI tokenEndpoint = endpoint(TOKEN);
         final String form = Map.of("grant_type", "client_credentials", "client_id", clientId, "client_secret", secret,
                 "scope", this.scope).entrySet().stream()
                 .map(entry -> entry.getKey() + "=" + URLEncoder.encode(entry.getValue(), StandardCharsets.UTF_8))
                 .collect(Collectors.joining("&"));
         final HttpResponse<String> response = send(HttpRequest.newBuilder(tokenEndpoint).timeout(REQUEST_TIMEOUT)
-                .header("Content-Type", "application/x-www-form-urlencoded").header("DPoP", proof(tokenEndpoint))
+                .header(CONTENT_TYPE, FORM).header("DPoP", proof(tokenEndpoint))
                 .POST(HttpRequest.BodyPublishers.ofString(form)).build());
         if (response.statusCode() != OK) {
             throw new TokenRefusedException(ErrorMessage.error("E-IDP-4")
@@ -189,7 +193,7 @@ public final class KeycloakIdentityProvider implements IdentityProvider {
                     .toString());
         }
         try {
-            final String token = JSONObjectUtils.getString(JSONObjectUtils.parse(response.body()), "access_token");
+            final String token = JSONObjectUtils.getString(JSONObjectUtils.parse(response.body()), ACCESS_TOKEN);
             final JWTClaimsSet claims = SignedJWT.parse(token).getJWTClaimsSet();
             return new IssuedToken(AccessToken.of(token), claims.getSubject(), claims.getExpirationTime().toInstant(),
                     realmRoles(claims));
@@ -222,8 +226,8 @@ public final class KeycloakIdentityProvider implements IdentityProvider {
         }
         final String form = "grant_type=refresh_token&client_id=" + URLEncoder.encode(client, StandardCharsets.UTF_8)
                 + "&refresh_token=" + URLEncoder.encode(refreshToken.value(), StandardCharsets.UTF_8);
-        final HttpResponse<String> response = send(HttpRequest.newBuilder(endpoint("token")).timeout(REQUEST_TIMEOUT)
-                .header("Content-Type", "application/x-www-form-urlencoded")
+        final HttpResponse<String> response = send(HttpRequest.newBuilder(endpoint(TOKEN)).timeout(REQUEST_TIMEOUT)
+                .header(CONTENT_TYPE, FORM)
                 .POST(HttpRequest.BodyPublishers.ofString(form)).build());
         if (response.statusCode() != OK) {
             throw new TokenRefusedException(ErrorMessage.error("E-IDP-13")
@@ -235,7 +239,7 @@ public final class KeycloakIdentityProvider implements IdentityProvider {
         }
         try {
             final Map<String, Object> body = JSONObjectUtils.parse(response.body());
-            final String token = JSONObjectUtils.getString(body, "access_token");
+            final String token = JSONObjectUtils.getString(body, ACCESS_TOKEN);
             final String next = JSONObjectUtils.getString(body, "refresh_token");
             final JWTClaimsSet claims = SignedJWT.parse(token).getJWTClaimsSet();
             return new RefreshedToken(new IssuedToken(AccessToken.of(token), claims.getSubject(),
@@ -350,8 +354,8 @@ public final class KeycloakIdentityProvider implements IdentityProvider {
         final String form = "grant_type=client_credentials&client_id="
                 + URLEncoder.encode(this.admission.clientId(), StandardCharsets.UTF_8) + "&client_secret="
                 + URLEncoder.encode(this.admission.secret().get(), StandardCharsets.UTF_8);
-        final HttpResponse<String> response = sendAdmin(HttpRequest.newBuilder(endpoint("token"))
-                .timeout(REQUEST_TIMEOUT).header("Content-Type", "application/x-www-form-urlencoded")
+        final HttpResponse<String> response = sendAdmin(HttpRequest.newBuilder(endpoint(TOKEN))
+                .timeout(REQUEST_TIMEOUT).header(CONTENT_TYPE, FORM)
                 .POST(HttpRequest.BodyPublishers.ofString(form)).build());
         if (response.statusCode() != OK) {
             throw adminUnavailable("Keycloak refused the admission client with status " + response.statusCode() + ".",
@@ -359,7 +363,7 @@ public final class KeycloakIdentityProvider implements IdentityProvider {
         }
         try {
             final Map<String, Object> body = JSONObjectUtils.parse(response.body());
-            final String token = JSONObjectUtils.getString(body, "access_token");
+            final String token = JSONObjectUtils.getString(body, ACCESS_TOKEN);
             final long lifetime = JSONObjectUtils.getLong(body, "expires_in");
             this.admissionToken.set(new AdmissionToken(AccessToken.of(token),
                     this.clock.instant().plusSeconds(Math.max(0, lifetime - RENEWAL_MARGIN_SECONDS))));

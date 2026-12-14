@@ -21,6 +21,9 @@
 * A client-secret login that fails, for a wrong secret, an unknown client, or a disabled one, gets the same answer as a
   wrong password, so nobody learns which clients exist; a client disabled in Keycloak loses its open session at its
   next token renewal.
+* A person's tool, such as DBeaver, `psql`, or `ddc-jdbc` with `refreshToken`, logs in with her refresh token instead
+  of a short-lived access token: the gateway exchanges it for her own access token and keeps her session going with
+  the newest refresh token, until the realm refuses a renewal.
 
 ## Features
 
@@ -29,9 +32,12 @@
 * GH-58: Run Scheduled Jobs on the Leader Only
 * GH-60: Authorize Clients with Keycloak Roles and PostgreSQL Grants
 * GH-62: Refuse Every Failed Protocol Login Alike and End a Disabled Client's Session
+* GH-64: Log In with a Refresh Token
 
 ## Bug Fixes
 
 * `ddc-jdbc` returned a `timetz` value in its own offset instead of the application's time zone.
 * The realm's own application clients were refused at token and client-secret logins after GH-60, because their
   tokens lacked `ddc-gateway-client`; their scope mappings now carry it.
+* A PostgreSQL-protocol session idle for more than 5 seconds was closed without an answer, because Spring Boot set
+  `server.jetty.connection-idle-timeout` on the protocol connector too; it now keeps `ddc.gateway.protocol.idle-timeout`.

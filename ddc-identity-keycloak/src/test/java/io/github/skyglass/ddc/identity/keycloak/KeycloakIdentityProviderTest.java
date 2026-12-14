@@ -254,7 +254,7 @@ class KeycloakIdentityProviderTest {
     }
 
     @Test
-    void refusesARefreshTokenTheRealmRefusesOrThatNamesNoClient() throws Exception {
+    void refusesARefreshTokenTheRealmRefusesOrThatNamesNoClient() {
         this.tokenStatus = 400;
         assertThatThrownBy(() -> this.provider.refresh(RefreshToken.of(refreshToken("Refresh", null))))
                 .isInstanceOf(TokenRefusedException.class).hasMessageStartingWith("E-IDP-13")

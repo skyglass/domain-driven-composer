@@ -1,6 +1,7 @@
 package io.github.skyglass.ddc.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -67,11 +68,12 @@ class GatewayApplicationIT {
         final var database = SharedTestDatabase.container();
         try (Connection connection = DriverManager.getConnection(TestProtocolConnector.jdbcUrl("rewind-bank", ""),
                 database.getUsername(), database.getPassword()); Statement statement = connection.createStatement()) {
-            Thread.sleep(Duration.ofSeconds(2));
-            try (ResultSet session = statement.executeQuery("SELECT current_user")) {
-                assertThat(session.next()).isTrue();
-                assertThat(session.getString(1)).isEqualTo(database.getUsername());
-            }
+            await().pollDelay(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(4)).untilAsserted(() -> {
+                try (ResultSet session = statement.executeQuery("SELECT current_user")) {
+                    assertThat(session.next()).isTrue();
+                    assertThat(session.getString(1)).isEqualTo(database.getUsername());
+                }
+            });
         }
     }
 

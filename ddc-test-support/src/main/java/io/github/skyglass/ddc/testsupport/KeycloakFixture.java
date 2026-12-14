@@ -70,6 +70,10 @@ public final class KeycloakFixture {
     private static final String FORM = "application/x-www-form-urlencoded";
     /** The form field of a person's password, and the grant type that sends one. */
     private static final String PASSWORD = "password";
+    private static final String USERNAME = "username";
+    private static final String CLIENT_ID = "client_id";
+    private static final String GRANT_TYPE = "grant_type";
+    private static final String CLIENT_JSON = "{\"clientId\":\"";
     private static final Pattern FORM_ACTION = Pattern.compile("<form[^>]*action=\"([^\"]+)\"");
     private static final Pattern ID = Pattern.compile("\"id\":\"([^\"]+)\"");
     private static final List<String> SECRETS = List.of("BANK_APP_SECRET", "PAYMENTS_FEED_SECRET",
@@ -203,7 +207,7 @@ public final class KeycloakFixture {
     private static Map<String, String> deviceFormFields(final String page, final String userCode, final String person) {
         final Map<String, String> fields = new TreeMap<>();
         if (page.contains("name=\"username\"")) {
-            fields.put("username", person);
+            fields.put(USERNAME, person);
             fields.put(PASSWORD, password(person));
             fields.put("credentialId", "");
         } else if (page.contains("name=\"accept\"")) {
@@ -281,7 +285,7 @@ public final class KeycloakFixture {
      * @return its access token
      */
     public String clientToken(final String client) {
-        return field(requestToken(Map.of("grant_type", "client_credentials", "client_id", client, "client_secret",
+        return field(requestToken(Map.of(GRANT_TYPE, "client_credentials", CLIENT_ID, client, "client_secret",
                 clientSecret(client)), null), "access_token");
     }
 
@@ -327,7 +331,7 @@ public final class KeycloakFixture {
      * @return her refresh token from that client, with the database scope
      */
     public String refreshToken(final String clientId, final String username, final String password) {
-        return field(requestToken(Map.of("grant_type", PASSWORD, "client_id", clientId, "username", username,
+        return field(requestToken(Map.of(GRANT_TYPE, PASSWORD, CLIENT_ID, clientId, USERNAME, username,
                 PASSWORD, password, "scope", "openid ddc-database"), null), "refresh_token");
     }
 
@@ -341,7 +345,7 @@ public final class KeycloakFixture {
         final String clientId = prefix + "-" + UUID.randomUUID().toString().substring(0, 8);
         final String admin = adminToken();
         expect(201, send(admin(CLIENTS, admin).header(CONTENT_TYPE, JSON).POST(HttpRequest.BodyPublishers.ofString(
-                "{\"clientId\":\"" + clientId + "\",\"enabled\":true,\"publicClient\":true,"
+                CLIENT_JSON + clientId + "\",\"enabled\":true,\"publicClient\":true,"
                         + "\"directAccessGrantsEnabled\":true,\"standardFlowEnabled\":false,"
                         + "\"attributes\":{\"access.token.lifespan\":\"" + tokenLifespan.toSeconds() + "\"},"
                         + "\"defaultClientScopes\":[\"ddc-gateway-token\"],\"optionalClientScopes\":[\"ddc-database\"]}"))
@@ -401,7 +405,7 @@ public final class KeycloakFixture {
         final String secret = UUID.randomUUID().toString();
         final String admin = adminToken();
         expect(201, send(admin(CLIENTS, admin).header(CONTENT_TYPE, JSON).POST(HttpRequest.BodyPublishers.ofString(
-                "{\"clientId\":\"" + clientId + "\",\"enabled\":true,\"publicClient\":false,\"secret\":\"" + secret
+                CLIENT_JSON + clientId + "\",\"enabled\":true,\"publicClient\":false,\"secret\":\"" + secret
                         + "\",\"serviceAccountsEnabled\":true,\"standardFlowEnabled\":false,"
                         + "\"attributes\":{\"dpop.bound.access.tokens\":\"true\"" + lifespan + "},"
                         + "\"defaultClientScopes\":[\"ddc-gateway-token\"],\"optionalClientScopes\":[\"ddc-database\"]}"))
@@ -429,7 +433,7 @@ public final class KeycloakFixture {
     /** @param client a client of {@link #newClient(String)}, which the administrator disables */
     public void disable(final ServiceClient client) {
         expect(204, send(admin(CLIENTS + "/" + client.id(), adminToken()).header(CONTENT_TYPE, JSON)
-                .PUT(HttpRequest.BodyPublishers.ofString("{\"clientId\":\"" + client.clientId()
+                .PUT(HttpRequest.BodyPublishers.ofString(CLIENT_JSON + client.clientId()
                         + "\",\"enabled\":false}")).build()), "disable " + client.clientId());
     }
 
@@ -512,8 +516,8 @@ public final class KeycloakFixture {
 
     private static String adminToken(final String server) {
         return field(send(HttpRequest.newBuilder(URI.create(tokenEndpointOf(server + "/realms/master")))
-                .header(CONTENT_TYPE, FORM).POST(HttpRequest.BodyPublishers.ofString(encode(Map.of("grant_type",
-                        PASSWORD, "client_id", "admin-cli", "username", ADMIN, PASSWORD, secret(ADMIN)))))
+                .header(CONTENT_TYPE, FORM).POST(HttpRequest.BodyPublishers.ofString(encode(Map.of(GRANT_TYPE,
+                        PASSWORD, CLIENT_ID, "admin-cli", USERNAME, ADMIN, PASSWORD, secret(ADMIN)))))
                 .build()), "access_token");
     }
 
