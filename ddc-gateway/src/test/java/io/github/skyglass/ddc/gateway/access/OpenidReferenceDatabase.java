@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.util.Map;
 
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -86,6 +87,38 @@ public final class OpenidReferenceDatabase {
             throw new IllegalStateException(exception);
         }
         return account;
+    }
+
+    /**
+     * A client of the test's own that logs in with its secret: a confidential client with {@code ddc-gateway-client},
+     * a token role of the same name that may read {@code granted}, and its subject mapped to that role.
+     *
+     * @param tokenLifespan how long the client's access tokens live
+     * @return the client, whose ID is the role
+     */
+    public static KeycloakFixture.ServiceClient newSecretClient(final Duration tokenLifespan) {
+        final KeycloakFixture keycloak = KeycloakFixture.shared();
+        final KeycloakFixture.ServiceClient client = keycloak.newClient("feed", tokenLifespan, "ddc-gateway-client");
+        final String role = '"' + client.clientId() + '"';
+        final PostgreSQLContainer database = Holder.DATABASE;
+        try {
+            psql(database, SharedTestDatabase.DBA, String.join("\n",
+                    setup("client-login-with-token", Map.of("ROLE", role)),
+                    setup("client-reads-table", Map.of("TABLE", "granted", "ROLE", role))));
+            final var mapped = database.execInContainer("sh", "-c", "printf 'ddc %s %s\\n' \"$0\" \"$1\" >> "
+                    + "/certs/pg_ident.conf", keycloak.subjectOf("service-account-" + client.clientId()),
+                    client.clientId());
+            if (mapped.getExitCode() != 0) {
+                throw new IllegalStateException("The DBA's mapping failed: " + mapped.getStderr());
+            }
+            psql(database, database.getUsername(), "SELECT pg_reload_conf();");
+        } catch (final IOException exception) {
+            throw new UncheckedIOException(exception);
+        } catch (final InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(exception);
+        }
+        return client;
     }
 
     /**

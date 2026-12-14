@@ -117,7 +117,8 @@ class TokenLoginThroughTheGatewayIT {
 
     private String signed(final String subject, final long expiry) {
         return this.keycloak.signedToken(("{\"iss\":\"%s\",\"sub\":\"%s\",\"aud\":\"account\",\"azp\":\"bank-app\","
-                + "\"scope\":\"%s\",\"iat\":%d,\"exp\":%d}").formatted(KeycloakFixture.issuer(), subject,
+                + "\"scope\":\"%s\",\"realm_access\":{\"roles\":[\"ddc-gateway-client\"]},\"iat\":%d,"
+                + "\"exp\":%d}").formatted(KeycloakFixture.issuer(), subject,
                         OpenidReferenceDatabase.DATABASE_SCOPE, expiry - 300, expiry));
     }
 

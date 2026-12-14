@@ -148,13 +148,26 @@ public class TokenLoginAdmitterUseCase {
         try {
             final IssuedToken issued = this.credentials.tokenFor(clientId, secret);
             if (!admitted(issued.roles())) {
-                return refused(clientId, "client secret", new TokenRefusedException("its account lacks "
-                        + ClientAdmission.CLIENT_ROLE));
+                return refusedSecret(clientId, "its account lacks " + ClientAdmission.CLIENT_ROLE);
             }
             return exchanged(clientId, secret, issued);
         } catch (final TokenRefusedException exception) {
-            return refused(clientId, "client secret", exception);
+            return refusedSecret(clientId, exception.getMessage());
         }
+    }
+
+    /**
+     * A wrong secret, an unknown client, a disabled client, and a client without the role get the same answer, that of
+     * a wrong password, so that no answer tells which clients exist; the reason goes only to the operator's log.
+     */
+    // [impl -> dsn~postgresql-authorizes-keycloak-admits~1]
+    private TokenAdmission refusedSecret(final String clientId, final String reason) {
+        this.log.log(Level.INFO, "The gateway refused the client-secret login of client {0}: {1}", clientId, reason);
+        return new TokenAdmission.Refused(ErrorMessage.error("E-DDC-81")
+                .message("password authentication failed for user {{client}}", clientId)
+                .mitigation("Check the client ID and its secret, and ask the administrator whether the client may log "
+                        + "in through the gateway.")
+                .toString(), TokenAdmission.Refused.INVALID_PASSWORD);
     }
 
     /** Whether the identity provider admits the token's subject; a token is only issued to an enabled account. */

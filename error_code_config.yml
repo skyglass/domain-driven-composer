@@ -29,7 +29,7 @@ error-tags:
     highest-index: 33
   DDC:
     packages: [io.github.skyglass.ddc.gateway]
-    highest-index: 80
+    highest-index: 81
   DEMO:
     packages: [io.github.skyglass.ddc.demo]
     highest-index: 0

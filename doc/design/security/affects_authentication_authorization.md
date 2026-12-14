@@ -49,8 +49,9 @@ Needs: dsn
 
 An answer that says a login was refused because the account is unknown, disabled, or lacks `ddc-gateway-client` would
 let a caller find out which accounts exist and which may log in, and guess passwords only for those. Threat model: row T17. The gateway answers
-every refused login like a wrong password and writes the reason only to its own log; a client refused again and again is
-reported once a minute (`W-DDC-78`).
+every refused login like a wrong password and writes the reason only to its own log: a password login (`E-DDC-74`), and a
+client-secret login whose secret is wrong, whose client is unknown or disabled, or whose account lacks the role
+(`E-DDC-81`, the same `28P01` answer for all). A client refused again and again is reported once a minute (`W-DDC-78`).
 
 Status: proposed
 
@@ -81,6 +82,8 @@ Needs: dsn
   token expires, at most the token's lifetime (5 minutes in the test realm); a client-secret session ends at its next
   renewal, and a password session at the next admission check of its instance (`admission-interval`, 5 minutes by
   default). While Keycloak cannot be asked, open password sessions stay open, and new password logins are refused.
+  A token issued before its account was disabled is admitted until it expires, until
+  `refuse-a-disabled-accounts-token-before-it-expires` (OS-2) closes it without a Keycloak round trip per login.
 * The gateway holds one more secret, the admission client's, whose service account may only view users
   (`view-users`); it reads accounts and changes none.
 * Token logins rest on a validator module that is still marked experimental (`probe-postgresqls-openid-login`).

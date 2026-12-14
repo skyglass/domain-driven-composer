@@ -1,11 +1,15 @@
 package io.github.skyglass.ddc.gateway.access;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.awaitility.Awaitility.await;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Duration;
+import java.util.List;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -60,5 +64,53 @@ class ClientSecretLoginThroughTheGatewayIT {
                 Statement statement = session.createStatement()) {
             assertThat(TokenLoginThroughTheGatewayIT.currentUser(statement)).isEqualTo("payments_feed");
         }
+    }
+
+    // [itest -> dsn~postgresql-authorizes-keycloak-admits~1]
+    @Test
+    void endsTheOpenSessionOfAClientTheAdministratorDisabledAtItsNextRenewal() throws SQLException {
+        final KeycloakFixture keycloak = KeycloakFixture.shared();
+        final KeycloakFixture.ServiceClient client = OpenidReferenceDatabase.newSecretClient(Duration.ofSeconds(10));
+        try (Connection session = DriverManager.getConnection(TestProtocolConnector.jdbcUrl(PORT,
+                OpenidReferenceDatabase.REFERENCE, ""), TokenLoginThroughTheGatewayIT.login(client.clientId(),
+                        client.secret()));
+                Statement statement = session.createStatement()) {
+            assertThat(TokenLoginThroughTheGatewayIT.currentUser(statement)).isEqualTo(client.clientId());
+            keycloak.disable(client);
+            await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+                final SQLException ended = catchThrowableOfType(SQLException.class,
+                        () -> TokenLoginThroughTheGatewayIT.currentUser(statement));
+                assertThat((Throwable) ended).isNotNull();
+                assertThat(ended.getSQLState()).startsWith("08");
+                assertThat(ended.getMessage()).contains("E-DDC-36");
+            });
+        } finally {
+            keycloak.deleteClient(client);
+        }
+    }
+
+    // [itest -> dsn~postgresql-authorizes-keycloak-admits~1]
+    @Test
+    void refusesAWrongSecretAnUnknownClientAndADisabledClientAlike() {
+        final KeycloakFixture keycloak = KeycloakFixture.shared();
+        final KeycloakFixture.ServiceClient disabled = keycloak.newClient("feed", "ddc-gateway-client");
+        try {
+            keycloak.disable(disabled);
+            final List<SQLException> refusals = List.of(refusal("payments_feed", "wrong-secret"),
+                    refusal("feed-unknown", "a-secret"), refusal(disabled.clientId(), disabled.secret()));
+            assertThat(refusals).allSatisfy(refusal -> assertThat(refusal.getSQLState()).isEqualTo("28P01"));
+            assertThat(refusals.stream().map(refusal -> refusal.getMessage().replace("payments_feed", "CLIENT")
+                    .replace("feed-unknown", "CLIENT").replace(disabled.clientId(), "CLIENT")).distinct())
+                    .singleElement().asString().contains("E-DDC-81")
+                    .contains("password authentication failed for user");
+        } finally {
+            keycloak.deleteClient(disabled);
+        }
+    }
+
+    private static SQLException refusal(final String client, final String secret) {
+        return catchThrowableOfType(SQLException.class, () -> DriverManager.getConnection(TestProtocolConnector
+                .jdbcUrl(PORT, OpenidReferenceDatabase.REFERENCE, ""), TokenLoginThroughTheGatewayIT.login(client,
+                        secret)).close());
     }
 }

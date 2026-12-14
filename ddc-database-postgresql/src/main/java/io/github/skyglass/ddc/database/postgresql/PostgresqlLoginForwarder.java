@@ -121,8 +121,8 @@ final class PostgresqlLoginForwarder implements LoginForwarder {
         }
         final TokenAdmission admission = session.admitTokenLogin(user, cString(answer.body()));
         return switch (admission) {
-            case TokenAdmission.Refused(final String refusal) -> {
-                PostgresqlMessage.error(FATAL, INVALID_AUTHORIZATION, refusal).write(client.output());
+            case TokenAdmission.Refused(final String refusal, final String sqlState) -> {
+                PostgresqlMessage.error(FATAL, sqlState, refusal).write(client.output());
                 yield ForwardedLogin.refused(LoginKind.TOKEN);
             }
             case TokenAdmission.Admitted admitted -> bearer(client, database, admitted);
