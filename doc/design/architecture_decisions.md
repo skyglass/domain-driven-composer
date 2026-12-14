@@ -920,7 +920,7 @@ How the gateway treats a schema is declared only with SQL statements of the gate
 REPLICABLE VIRTUAL SCHEMA`, with their `DROP`. Every other schema needs none: it passes through to its reference, and
 any schema the client may write takes asynchronous writes, for which the gateway registers it internally at its first
 asynchronous write (ADR-149). No statement declares a buffered schema, and `CREATE GATEWAY SCHEMA` and `DROP GATEWAY
-SCHEMA` are removed by `require-an-existing-schema-for-every-declaration`, while `SHOW GATEWAY SCHEMAS` stays as a
+SCHEMA` are removed by `remove-pass-through-declarations-and-require-an-existing-schema`, while `SHOW GATEWAY SCHEMAS` stays as a
 read-only view of the declarations and registrations (maintainer, 2026-12-14: "we should only support explicit
 'creation' of replicable and exclusive replicable schemas"). No file or property of the release declares a schema. Only the
 schema's owner or the DBA may declare it, as PostgreSQL decides in the client's own session (`pg_has_role` on the
@@ -933,7 +933,7 @@ which schemas exist; an existing schema is validated against the requirements of
 the gateway's apply or synchronization login, an empty schema where the kind starts empty) and only then registered,
 and the client gets a success answer. `DROP` removes only the registration and what the gateway itself created; the
 schema stays for the DBA (maintainer, 2026-12-14: "schema, roles and permissions must be set by dba", after the
-reference project; `require-an-existing-schema-for-every-declaration`). A declaration names the session's own reference and runs outside a transaction
+reference project; `remove-pass-through-declarations-and-require-an-existing-schema`). A declaration names the session's own reference and runs outside a transaction
 (maintainer, 2026-12-09, gap review of `declare-gateway-schemas-with-sql`, as the reference project does); each declaration is
 a row of `ddc_gateway_schema` with its audit row until phase 3 moves it onto the schema-declaration aggregate (ADR-77), and
 tests and Rewind Bank declare their schemas in their fixtures (maintainer, 2026-12-08, confirming the review of the
@@ -2423,7 +2423,7 @@ Needs: utest, itest
 
 The gateway's own ANTLR grammar, outside any database plugin, recognises only the gateway's statements, first the schema
 declarations of ADR-173 (`CREATE GATEWAY SCHEMA`, `DROP GATEWAY SCHEMA`, and `SHOW GATEWAY SCHEMAS`, of which only
-`SHOW` stays after `require-an-existing-schema-for-every-declaration`; then `CREATE [EXCLUSIVE] REPLICABLE VIRTUAL
+`SHOW` stays after `remove-pass-through-declarations-and-require-an-existing-schema`; then `CREATE [EXCLUSIVE] REPLICABLE VIRTUAL
 SCHEMA`), later the
 event-sourcing syntax (for example `SELECT ... AS OF TIMESTAMP`), which it rewrites through the dialect; any other text
 is passed through unparsed. The plugin hands each statement of its protocol to the gateway (`ProtocolSession`) and

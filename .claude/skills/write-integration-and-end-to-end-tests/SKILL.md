@@ -26,6 +26,21 @@ runner bind its own glue. Grow each issue's Rewind Bank slice first (its `## Dem
 | A whole persona flow | `EndToEndScenariosIT` | `maintain-end-to-end-scenarios` |
 | A technical rule (layout, architecture) | ArchUnit or a build check | `enforce-architecture-rules` |
 
+## Probe the database first (maintainer, 2026-12-14)
+
+* **Probe before the design:** when a design relies on what the database or its driver does (what a failed statement,
+  a failed JDBC batch, or a conflict rolls back; what update counts a driver reports), write the probe IT before the
+  design, and record a difference from the documentation with `document-database-issue`.
+* **Keep the probe as a regression IT:** turn it into an asserting IT that names the ADR to revisit when it turns red,
+  so a database or driver upgrade that changes the behavior fails the build instead of the design.
+* **Check per error class:** a statement-level failure and a transaction-level rollback need different recoveries,
+  even when both name their statement; probe each class the design handles.
+* **Prove "nothing is written" twice:** structurally, by an architecture test on the path's dependencies, and by
+  counting, with commit-counting connection proxies in a component IT.
+* **Plan the tests before the first run:** a domain scenario per rule, unit tests for an adapter's branches with a
+  scripted JDBC stand-in, ITs on the real database for the database's behavior, a component IT for a claim across
+  contexts, and `Slow` above about 5 s.
+
 ## Declare the test's database setup: a DBA fixture
 
 The gateway creates no user, role, grant, or system value, and has no DBA connection (ADR-59). A test does what the DBA

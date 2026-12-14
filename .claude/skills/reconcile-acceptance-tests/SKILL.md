@@ -157,6 +157,16 @@ shape of its own. Report the public behavior, the production changes, and the va
   use-case fixture is depended on by; every fixture implements `AcceptanceFixture` and is registered in
   `CucumberSpringConfiguration`.
 
+## Pitfalls found in practice (maintainer, 2026-12-14)
+
+* **Cucumber ignores the keyword:** a `Then` step whose text matches a `Given` step runs the `Given` and sets state
+  instead of checking it. Give every check its own wording, never a setup step's.
+* **Metric tags are lower case,** like every other metric's tag values (`committed`, `partly_committed`).
+* **One repository per aggregate:** data that belongs to an aggregate, such as a run's batch statistics, is recorded
+  through that aggregate's repository, never a second one.
+* **An ADR's evidence is unit tests:** an IT carries no tag to an ADR, and each domain specification has its `[impl]`
+  tag on the class method that implements it.
+
 ## Ask before deciding for the product
 
 Pause and ask the user when the contract needs a product or API decision: which scenario governs, what starting state
