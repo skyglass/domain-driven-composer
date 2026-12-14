@@ -1637,10 +1637,25 @@ catalog before it is refused (maintainer, 2026-12-14, after the reference projec
 
 Status: draft
 
-Needs: impl, utest, itest
+Needs: dsn, impl, utest, itest
 
 Covers:
 - `dsn~postgresql-grammar-behind-a-statement-analyzer~1`
+
+#### ADR-209: The analysis of a statement is cached by its text and stays within a time budget
+`dsn~bounded-statement-analysis~1`
+
+Intake parses each statement text once: the analysis, which depends on the text alone, is cached per instance by the
+exact text, bounded by `ddc.gateway.intake.analysis-cache-size`, and a statement longer than
+`ddc.gateway.intake.analysis-cache-max-statement-length` is parsed every time and never kept. The checks against the
+structures and the literal values run on every statement. The analysis stays within p99 1 ms for a cached text and 5 ms
+for a new 10 KB statement, measured by a JMH benchmark run on demand, never in CI (maintainer, 2026-12-14, after the
+reference project).
+
+Status: proposed
+
+Covers:
+- `dsn~intake-refuses-only-what-the-database-certainly-refuses~1`
 
 #### ADR-165: Every commit is scanned for secrets
 `dsn~secret-scan-of-every-commit~1`
