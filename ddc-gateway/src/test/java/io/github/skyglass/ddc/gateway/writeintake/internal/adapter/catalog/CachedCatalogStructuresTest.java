@@ -146,6 +146,24 @@ class CachedCatalogStructuresTest {
         assertThat(view.type("pg_catalog", "colour")).isInstanceOf(StructureLookup.Missing.class);
     }
 
+    @Test
+    void theAssignmentRulesAreReadOnceAndTheLiteralRulesComeFromTheOpenCatalog() {
+        final CachedCatalogStructures structures = structures();
+        final StructureCatalog.ColumnType integer = new StructureCatalog.ColumnType("pg_catalog", "int4",
+                StructureCatalog.TypeCategory.NUMERIC, java.util.OptionalInt.empty());
+        final StructureView before = structures.view(BANK);
+        assertThat(before.literalRefusal(integer, "eleven")).isEmpty();
+        this.catalog.assignments = Optional.of(new StructureCatalog.TypeAssignments(Set.of(), Set.of("int4")));
+        assertThat(before.assignments()).isEqualTo(StructureLookup.found(this.catalog.assignments.get()));
+        assertThat(structures.view(BANK).assignments()).isEqualTo(StructureLookup.found(this.catalog.assignments
+                .get()));
+        assertThat(this.catalog.assignmentReads).isEqualTo(1);
+        assertThat(before.literalRefusal(integer, "eleven")).contains("22P02");
+        this.catalog.assignments = Optional.empty();
+        structures.forget(BANK, Set.of(""));
+        assertThat(structures.view(BANK).assignments()).isInstanceOf(StructureLookup.Unknown.class);
+    }
+
     // [utest -> dsn~catalog-login-without-data-rights~1]
     @Test
     void aReferenceWithoutACatalogLoginOrWithARefusedOneIsUnknownAndRetried() {
@@ -211,6 +229,19 @@ class CachedCatalogStructuresTest {
         private final Set<String> types = new java.util.HashSet<>();
         private final List<String> reads = new ArrayList<>();
         private boolean failing;
+        private Optional<TypeAssignments> assignments = Optional.empty();
+        private int assignmentReads;
+
+        @Override
+        public Optional<TypeAssignments> assignments(final ProviderSession session) {
+            this.assignmentReads++;
+            return this.assignments;
+        }
+
+        @Override
+        public Optional<String> literalRefusal(final ColumnType column, final String literal) {
+            return literal.equals("eleven") ? Optional.of("22P02") : Optional.empty();
+        }
 
         @Override
         public boolean schemaExists(final ProviderSession session, final String schema) {

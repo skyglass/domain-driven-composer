@@ -24,14 +24,15 @@ transaction. Nothing is executed in PostgreSQL while a request is answered.
 ## Aggregates, Entities, and Value Objects
 
 * **Intake validation** (domain service, `dom~intake-validation-domain-service~1`): checks the names of a write of a
-  buffered schema against the structures of its reference database and refuses only what the database certainly
-  refuses, with the database's SQLSTATE (ADR-208).
+  buffered schema, and the types and literals it assigns to its columns, against the structures of its reference
+  database and refuses only what the database certainly refuses, with the database's SQLSTATE (ADR-208).
 * **Intake refusal** (value object): the check that refused a write, the name it refused, the SQLSTATE, and the message
   with its error code and mitigation.
 * **Structure lookup** (value object): what the catalog answered for one name: found, missing, or unknown when it could
   not answer in time; an unknown name is never judged.
 * **Structure view** (domain port): the structures of one reference as one check reads them, from the cache of the
-  catalog login's reads (ADR-206); derived, never a source of truth (ADR-52).
+  catalog login's reads (ADR-206), with the columns' types, the catalog's assignment casts, and the database plugin's
+  rules for literals; derived, never a source of truth (ADR-52).
 
 * **WRITE_STATEMENT** (per-request command, not persisted): the submitted
   statements with their typed parameters, the declaration version of the session context, and the

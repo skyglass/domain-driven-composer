@@ -39,6 +39,7 @@ public class IntakeValidatorUseCaseAcceptanceTest {
     private String cached;
     private double readsBefore;
     private final Map<String, Double> refusalsBefore = new java.util.HashMap<>();
+    private final Map<String, Double> analysesBefore = new java.util.HashMap<>();
 
     IntakeValidatorUseCaseAcceptanceTest(final StatementForwarderUseCaseAcceptanceTest forwarder,
             final MeterRegistry registry, final CatalogStructures structures, final Environment environment) {
@@ -83,6 +84,8 @@ public class IntakeValidatorUseCaseAcceptanceTest {
     // [at -> scn~write-intake.intake-validator-refuses-an-unknown-function~1]
     // [at -> scn~write-intake.intake-validator-refuses-an-ambiguous-column~1]
     // [at -> scn~write-intake.intake-validator-passes-what-it-cannot-judge~1]
+    // [at -> scn~write-intake.intake-validator-refuses-an-expression-its-column-cannot-take~1]
+    // [at -> scn~write-intake.intake-validator-refuses-a-literal-its-column-cannot-read~1]
     @When("the teller sends {string} through the gateway")
     public void theTellerSends(final String sql) throws SQLException {
         send(sql);
@@ -115,6 +118,35 @@ public class IntakeValidatorUseCaseAcceptanceTest {
         }
     }
 
+    // [at -> scn~write-intake.intake-validator-parses-a-statement-text-once~1]
+    @When("the teller sends an update of {string} it has not sent before through the gateway {int} times in one session")
+    public void theTellerSendsSeveralTimes(final String relation, final int times) throws SQLException {
+        final String sql = "UPDATE " + relation + " SET amount = 3 WHERE id = "
+                + java.util.concurrent.ThreadLocalRandom.current().nextInt(1_000_000, Integer.MAX_VALUE);
+        this.sent = sql;
+        try (Connection connection = this.forwarder.teller().throughTheGateway(REWIND_BANK, "");
+                Statement statement = connection.createStatement()) {
+            for (final String result : java.util.List.of("hit", "miss")) {
+                this.analysesBefore.put(result, analyses(result));
+            }
+            for (int time = 0; time < times; time++) {
+                this.refusal = catchSqlException(() -> statement.execute(sql));
+            }
+        }
+    }
+
+    @Then("the counter {string} with result {string} rose by {int}")
+    public void theAnalysisCounterRose(final String counter, final String result, final int by) {
+        assertThat(counter).isEqualTo("ddc.intake.analysis.cache");
+        assertThat(analyses(result) - this.analysesBefore.getOrDefault(result, 0.0)).isEqualTo(by);
+    }
+
+    @Then("the refusal does not contain {string}")
+    public void theRefusalDoesNotContain(final String value) {
+        assertThat((Throwable) this.refusal).isNotNull();
+        assertThat(this.refusal.getMessage()).doesNotContain(value);
+    }
+
     @Then("the counter {string} with check {string} rose by {int}")
     public void theCounterRose(final String counter, final String check, final int by) {
         assertThat(counter).isEqualTo("ddc.intake.refused");
@@ -137,7 +169,7 @@ public class IntakeValidatorUseCaseAcceptanceTest {
     private void send(final String sql) throws SQLException {
         this.sent = sql;
         for (final String check : java.util.List.of("unknown-table", "unknown-column", "unknown-function",
-                "ambiguous-column", "nesting")) {
+                "ambiguous-column", "nesting", "type", "value")) {
             this.refusalsBefore.put(check, refusals(check));
         }
         try (Connection connection = this.forwarder.teller().throughTheGateway(REWIND_BANK, "");
@@ -156,6 +188,12 @@ public class IntakeValidatorUseCaseAcceptanceTest {
     private double reads(final String relation) {
         final Counter counter = this.registry.find("ddc.intake.structure.reads").tags("reference", REWIND_BANK,
                 "relation", relation).counter();
+        return counter == null ? 0 : counter.count();
+    }
+
+    private double analyses(final String result) {
+        final Counter counter = this.registry.find("ddc.intake.analysis.cache")
+                .tag("result", result).counter();
         return counter == null ? 0 : counter.count();
     }
 

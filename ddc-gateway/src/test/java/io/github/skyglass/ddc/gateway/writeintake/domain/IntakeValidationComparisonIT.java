@@ -25,8 +25,10 @@ import io.github.skyglass.ddc.database.spi.ProviderSession;
 import io.github.skyglass.ddc.database.spi.SessionSearchPath;
 import io.github.skyglass.ddc.database.spi.StatementAnalyzer;
 import io.github.skyglass.ddc.database.spi.StructureCatalog;
+import io.github.skyglass.ddc.database.spi.StructureCatalog.ColumnType;
 import io.github.skyglass.ddc.database.spi.StructureCatalog.FunctionArity;
 import io.github.skyglass.ddc.database.spi.StructureCatalog.RelationStructure;
+import io.github.skyglass.ddc.database.spi.StructureCatalog.TypeAssignments;
 import io.github.skyglass.ddc.testsupport.SharedTestDatabase;
 
 /**
@@ -50,6 +52,8 @@ class IntakeValidationComparisonIT {
                 "CREATE TABLE " + this.schema + ".transfer (id integer PRIMARY KEY, amount numeric NOT NULL)",
                 "CREATE TABLE " + this.schema + ".fee (id integer, amount numeric, rate numeric)",
                 "CREATE TABLE " + this.schema + ".note (id integer, text text)",
+                "CREATE TABLE " + this.schema + ".card (id integer, iban varchar(3), active boolean, opened date, "
+                        + "token uuid, details jsonb)",
                 "SET search_path TO " + this.schema + ", public");
         this.session = new JdbcProviderSession(this.dba);
         this.catalog = ServiceLoader.load(DatabaseProvider.class).stream().map(ServiceLoader.Provider::get)
@@ -95,6 +99,29 @@ class IntakeValidationComparisonIT {
             INSERT INTO S.transfer (id, amount) VALUES (8, 1) ON CONFLICT (id) DO UPDATE SET amount = excluded.amount | passes
             UPDATE S.transfer SET amount = extract(year FROM now()) WHERE id = 7                    | passes
             UPDATE S.transfer SET amount = format('%s', 1, 2, 3)::numeric WHERE id = 7              | passes
+            UPDATE S.transfer SET amount = true WHERE id = 7                                        | 42804
+            UPDATE S.transfer SET amount = DATE '2026-12-14' WHERE id = 7                           | 42804
+            INSERT INTO S.card (id, active) VALUES (7, 1)                                           | 42804
+            INSERT INTO S.card (id, active) VALUES (7, 'yes'::text)                                 | 42804
+            UPDATE S.card SET active = id WHERE id = 7                                              | 42804
+            UPDATE S.card SET opened = amount * 2 FROM S.transfer t WHERE card.id = t.id            | 42804
+            INSERT INTO S.transfer (id, amount) VALUES (7, 'eleven')                                | 22P02
+            INSERT INTO S.transfer (id, amount) VALUES ('99999999999', 10)                          | 22003
+            UPDATE S.transfer SET id = '7.5' WHERE id = 7                                           | 22P02
+            INSERT INTO S.card (id, iban) VALUES (7, 'DE89')                                        | 22001
+            INSERT INTO S.card (id, active) VALUES (7, 'maybe')                                     | 22P02
+            INSERT INTO S.card (id, token) VALUES (7, 'not-a-uuid')                                 | 22P02
+            INSERT INTO S.card (id, details) VALUES (7, '[1, 2,]')                                  | 22P02
+            UPDATE S.transfer SET amount = 1.5 * id WHERE id = 7                                    | passes
+            INSERT INTO S.transfer (id, amount) VALUES (7, CAST(1 AS bigint))                       | passes
+            INSERT INTO S.card (id, iban) VALUES (7, 42)                                            | passes
+            INSERT INTO S.card (id, opened) VALUES (7, TIMESTAMPTZ '2026-12-14 10:00+00')           | passes
+            UPDATE S.card SET opened = now() WHERE id = 7                                           | passes
+            INSERT INTO S.transfer (id, amount) VALUES ('7', ' 10.50 ')                             | passes
+            INSERT INTO S.transfer (id, amount) VALUES (7, 'NaN')                                   | passes
+            INSERT INTO S.card (id, iban) VALUES (7, 'DE   ')                                       | passes
+            INSERT INTO S.card (id, active) VALUES (7, 'of')                                        | passes
+            INSERT INTO S.card (id, details) VALUES (7, '[1, 2.5e3, null, {}]')                     | passes
             """)
     void refusesExactlyWhatPostgresqlRefuses(final String write, final String sqlState) throws SQLException {
         final String sql = write.replace("S.", this.schema + ".");
@@ -149,6 +176,18 @@ class IntakeValidationComparisonIT {
             return read(() -> IntakeValidationComparisonIT.this.catalog.typeExists(
                     IntakeValidationComparisonIT.this.session, schema, name) ? StructureLookup.found(Boolean.TRUE)
                             : StructureLookup.missing());
+        }
+
+        @Override
+        public StructureLookup<TypeAssignments> assignments() {
+            return read(() -> IntakeValidationComparisonIT.this.catalog.assignments(
+                    IntakeValidationComparisonIT.this.session).<StructureLookup<TypeAssignments>>map(StructureLookup::found)
+                    .orElseGet(StructureLookup::unknown));
+        }
+
+        @Override
+        public Optional<String> literalRefusal(final ColumnType column, final String literal) {
+            return IntakeValidationComparisonIT.this.catalog.literalRefusal(column, literal);
         }
 
         private <T> StructureLookup<T> read(final Read<T> read) {

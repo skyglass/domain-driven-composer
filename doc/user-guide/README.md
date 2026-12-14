@@ -314,8 +314,9 @@ The counter `ddc.gateway.statement.route`, tagged with `route` and `schema`, sho
 
 ### Checks of buffered writes
 
-Before the gateway takes a write of a `BUFFERED` schema, it checks the write's names against the structures of the
-reference database, and refuses at once, with PostgreSQL's own SQLSTATE, what PostgreSQL would certainly refuse later:
+Before the gateway takes a write of a `BUFFERED` schema, it checks the write's names, and the values it assigns, against
+the structures of the reference database, and refuses at once, with PostgreSQL's own SQLSTATE, what PostgreSQL would
+certainly refuse later:
 
 | The write names | SQLSTATE | Error code |
 |---|---|---|
@@ -323,11 +324,18 @@ reference database, and refuses at once, with PostgreSQL's own SQLSTATE, what Po
 | a column its relation does not have | `42703` | `E-DDC-86` |
 | a function that no function of its name takes that many arguments, defaults and `VARIADIC` counted | `42883` | `E-DDC-87` |
 | a column that several of its relations have, unqualified | `42702` | `E-DDC-88` |
+| a value whose type its column cannot take, such as `true` or a `date` for a `numeric` column | `42804` | `E-DDC-91` |
+| a literal its column cannot read in any session: not a number for a number, out of an integer's range, longer than a `varchar(n)` or `char(n)`, not a `boolean`, `uuid`, or `json` | `22P02`, `22003`, `22001` | `E-DDC-92` |
 
 ```text
 E-DDC-86: The column 'colour' of relation 'transfer' does not exist. Check the column's name against the relation's
 columns.
 ```
+
+The checks of values look at an `INSERT` with a column list and `VALUES`, and at `UPDATE ... SET column = value`. A
+refusal names the column and its type, never the value, which may be customer data. A literal whose reading depends on
+the session passes, such as a date (`DateStyle`) or an amount of `money` (`lc_monetary`), and so does any expression the
+gateway cannot type, such as a function call.
 
 What the checks cannot judge passes, and PostgreSQL decides: a common table expression, a subquery in `FROM`, a
 `NATURAL` join, `ON CONFLICT`, a temporary table that could hide another, or a name the catalog did not answer for
@@ -348,10 +356,15 @@ than `ddc.gateway.intake.max-expression-depth`, before the gateway parses it.
 | `ddc.gateway.intake.unknown-name-ttl` | `10s` | how long a refused name is refused without reading the catalog again |
 | `ddc.gateway.intake.structure-max-age` | `60s` | how old a cached structure may become before it is read again, which catches a change the DBA made directly |
 | `ddc.gateway.intake.max-expression-depth` | `200` | the deepest nesting the gateway parses; the parser takes about 1200 on the default 1 MB thread stack |
+| `ddc.gateway.intake.analysis-cache-size` | `10000` | how many statement texts each instance keeps parsed, the least recently used dropped first |
+| `ddc.gateway.intake.analysis-cache-max-statement-length` | `4096` | the longest statement text, in characters, that is kept parsed; a longer one is parsed every time |
 
 The counter `ddc.intake.refused`, tagged with `check` (`unknown-table`, `unknown-column`, `unknown-function`,
-`ambiguous-column`, `nesting`), counts the refusals; `ddc.intake.structure.reads`, tagged with `reference` and
-`relation`, counts the reads of the catalog.
+`ambiguous-column`, `nesting`, `type`, `value`), counts the refusals; `ddc.intake.structure.reads`, tagged with
+`reference` and `relation`, counts the reads of the catalog. The gateway parses a statement text once: the counter
+`ddc.intake.analysis.cache`, tagged with `result` (`hit`, `miss`), counts the texts it found parsed, and the timer
+`ddc.intake.analysis.time` measures the analysis; on a developer machine a kept text takes about 0.1 µs and a new 10 KB
+statement under 2 ms at p99.
 
 ## Running the gateway behind Traefik
 

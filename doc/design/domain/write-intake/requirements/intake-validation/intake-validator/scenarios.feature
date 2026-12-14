@@ -63,6 +63,36 @@ Feature: intake-validator
     Then the gateway refuses it with SQLSTATE "42702" naming "id"
     And PostgreSQL refuses the same statement directly with SQLSTATE "42702"
 
+  @id:scn~write-intake.intake-validator-refuses-an-expression-its-column-cannot-take~1
+  # Covers: req~intake-validation~1
+  # Covers: uc~write-intake.intake-validator~1
+  # Needs: at
+  Scenario: Refuse an expression whose type its column cannot take
+    When the teller sends "UPDATE transfers.transfer SET amount = true WHERE id = 7" through the gateway
+    Then the gateway refuses it with SQLSTATE "42804" naming "amount"
+    And PostgreSQL refuses the same statement directly with SQLSTATE "42804"
+    And the counter "ddc.intake.refused" with check "type" rose by 1
+
+  @id:scn~write-intake.intake-validator-refuses-a-literal-its-column-cannot-read~1
+  # Covers: req~intake-validation~1
+  # Covers: uc~write-intake.intake-validator~1
+  # Needs: at
+  Scenario: Refuse a deposit whose amount is text that is not a number, without repeating the text
+    When the teller sends "INSERT INTO transfers.transfer (id, amount) VALUES (7, 'eleven')" through the gateway
+    Then the gateway refuses it with SQLSTATE "22P02" naming "amount"
+    And the refusal does not contain "eleven"
+    And PostgreSQL refuses the same statement directly with SQLSTATE "22P02"
+    And the counter "ddc.intake.refused" with check "value" rose by 1
+
+  @id:scn~write-intake.intake-validator-parses-a-statement-text-once~1
+  # Covers: req~intake-validation~1
+  # Covers: uc~write-intake.intake-validator~1
+  # Needs: at
+  Scenario: Parse a statement text once and serve it from the analysis cache afterwards
+    When the teller sends an update of "transfers.transfer" it has not sent before through the gateway 3 times in one session
+    Then the counter "ddc.intake.analysis.cache" with result "miss" rose by 1
+    And the counter "ddc.intake.analysis.cache" with result "hit" rose by 2
+
   @id:scn~write-intake.intake-validator-passes-what-it-cannot-judge~1
   # Covers: req~intake-validation~1
   # Covers: uc~write-intake.intake-validator~1

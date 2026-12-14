@@ -10,16 +10,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.ServiceLoader;
+import java.util.OptionalInt;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
+import io.github.skyglass.ddc.database.spi.DatabaseProvider;
 import io.github.skyglass.ddc.database.spi.SessionSearchPath;
 import io.github.skyglass.ddc.database.spi.StatementAnalyzer;
+import io.github.skyglass.ddc.database.spi.StructureCatalog;
+import io.github.skyglass.ddc.database.spi.StructureCatalog.ColumnType;
 import io.github.skyglass.ddc.database.spi.StructureCatalog.FunctionArity;
 import io.github.skyglass.ddc.database.spi.StructureCatalog.RelationStructure;
+import io.github.skyglass.ddc.database.spi.StructureCatalog.TypeAssignments;
+import io.github.skyglass.ddc.database.spi.StructureCatalog.TypeCategory;
 
 /**
  * The rules of {@link IntakeValidationDomainService} ({@code dom~intake-validation-domain-service~1}), on domain
@@ -29,7 +34,16 @@ public class IntakeValidationDomainServiceDomainAcceptanceTest {
     private static final StatementAnalyzer GRAMMAR = ServiceLoader.load(StatementAnalyzer.class).stream()
             .map(ServiceLoader.Provider::get).filter(analyzer -> analyzer.name().equals("postgresql")).findFirst()
             .orElseThrow();
-    private final Map<String, Set<String>> relations = new HashMap<>();
+    private static final StructureCatalog LITERALS = ServiceLoader.load(DatabaseProvider.class).stream()
+            .map(ServiceLoader.Provider::get).filter(provider -> provider.name().equals("postgresql")).findFirst()
+            .flatMap(DatabaseProvider::structureCatalog).orElseThrow();
+    private static final Map<String, ColumnType> TYPES = Map.of("integer", builtIn("int4", TypeCategory.NUMERIC),
+            "numeric", builtIn("numeric", TypeCategory.NUMERIC), "text", builtIn("text", TypeCategory.STRING),
+            "boolean", builtIn("bool", TypeCategory.BOOLEAN), "date", builtIn("date", TypeCategory.DATETIME),
+            "uuid", builtIn("uuid", TypeCategory.OTHER), "jsonb", builtIn("jsonb", TypeCategory.OTHER));
+    private final Map<String, Map<String, ColumnType>> relations = new HashMap<>();
+    private final Set<TypeAssignments.Cast> casts = new HashSet<>();
+    private final Set<String> numbers = new HashSet<>();
     private final Map<String, List<FunctionArity>> functions = new HashMap<>();
     private final Set<String> types = new HashSet<>();
     private final Set<String> unanswered = new HashSet<>();
@@ -38,7 +52,36 @@ public class IntakeValidationDomainServiceDomainAcceptanceTest {
 
     @Given("the catalog has relation {string} with the columns {string}")
     public void theCatalogHasRelation(final String relation, final String columns) {
-        this.relations.put(relation, Arrays.stream(columns.split(",")).map(String::strip).collect(Collectors.toSet()));
+        final Map<String, ColumnType> typed = new HashMap<>();
+        for (final String column : columns.split(",")) {
+            final String[] parts = column.strip().split(" ", 2);
+            typed.put(parts[0], parts.length == 1 ? null : type(parts[1]));
+        }
+        this.relations.put(relation, typed);
+    }
+
+    @Given("the catalog converts the number types {string} to each other on assignment")
+    public void theCatalogConvertsNumbers(final String types) {
+        final List<String> names = Arrays.stream(types.split(",")).map(name -> "pg_catalog." + name.strip()).toList();
+        this.numbers.addAll(names);
+        names.forEach(source -> names.forEach(target -> this.casts.add(new TypeAssignments.Cast(source, target))));
+    }
+
+    @Given("the catalog converts {string} to {string} on assignment")
+    public void theCatalogConverts(final String source, final String target) {
+        this.casts.add(new TypeAssignments.Cast("pg_catalog." + source, "pg_catalog." + target));
+    }
+
+    private static ColumnType type(final String name) {
+        if (name.startsWith("varchar(")) {
+            return new ColumnType("pg_catalog", "varchar", TypeCategory.STRING, OptionalInt.of(Integer.parseInt(
+                    name.substring("varchar(".length(), name.length() - 1))));
+        }
+        return java.util.Objects.requireNonNull(TYPES.get(name), name);
+    }
+
+    private static ColumnType builtIn(final String name, final TypeCategory category) {
+        return new ColumnType("pg_catalog", name, category, OptionalInt.empty());
     }
 
     @Given("the catalog has function {string} taking {int} to {int} arguments")
@@ -79,6 +122,10 @@ public class IntakeValidationDomainServiceDomainAcceptanceTest {
     // [at -> scn~domain-intake-validation-domain-service_passes-a-call-with-defaults-variadic-or-a-type-conversion~1]
     // [at -> scn~domain-intake-validation-domain-service_passes-what-the-catalog-could-not-answer~1]
     // [at -> scn~domain-intake-validation-domain-service_passes-the-columns-of-a-scope-it-cannot-resolve~1]
+    // [at -> scn~domain-intake-validation-domain-service_refuses-an-expression-its-column-cannot-take~1]
+    // [at -> scn~domain-intake-validation-domain-service_passes-an-expression-its-column-takes-or-it-cannot-type~1]
+    // [at -> scn~domain-intake-validation-domain-service_refuses-a-literal-its-column-cannot-read~1]
+    // [at -> scn~domain-intake-validation-domain-service_passes-a-literal-its-column-may-read~1]
     @When("the write {string} is validated")
     public void theWriteIsValidated(final String write) {
         this.refusal = new IntakeValidationDomainService().check(
@@ -96,6 +143,11 @@ public class IntakeValidationDomainServiceDomainAcceptanceTest {
         });
     }
 
+    @Then("its message does not contain {string}")
+    public void itsMessageDoesNotContain(final String value) {
+        assertThat(this.refusal).hasValueSatisfying(refused -> assertThat(refused.message()).doesNotContain(value));
+    }
+
     @Then("it passes")
     public void itPasses() {
         assertThat(this.refusal).isEmpty();
@@ -109,9 +161,29 @@ public class IntakeValidationDomainServiceDomainAcceptanceTest {
             if (IntakeValidationDomainServiceDomainAcceptanceTest.this.unanswered.contains(key)) {
                 return StructureLookup.unknown();
             }
-            final Set<String> columns = IntakeValidationDomainServiceDomainAcceptanceTest.this.relations.get(key);
-            return columns == null ? StructureLookup.missing()
-                    : StructureLookup.found(new RelationStructure(schema, name, columns, Set.of()));
+            final Map<String, ColumnType> columns = IntakeValidationDomainServiceDomainAcceptanceTest.this.relations
+                    .get(key);
+            if (columns == null) {
+                return StructureLookup.missing();
+            }
+            final Map<String, ColumnType> typed = new HashMap<>();
+            columns.forEach((column, type) -> {
+                if (type != null) {
+                    typed.put(column, type);
+                }
+            });
+            return StructureLookup.found(new RelationStructure(schema, name, columns.keySet(), Set.of(), typed));
+        }
+
+        @Override
+        public StructureLookup<TypeAssignments> assignments() {
+            return StructureLookup.found(new TypeAssignments(IntakeValidationDomainServiceDomainAcceptanceTest.this.casts,
+                    IntakeValidationDomainServiceDomainAcceptanceTest.this.numbers));
+        }
+
+        @Override
+        public Optional<String> literalRefusal(final ColumnType column, final String literal) {
+            return LITERALS.literalRefusal(column, literal);
         }
 
         @Override

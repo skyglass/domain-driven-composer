@@ -46,3 +46,6 @@ Needs: dsn
 
 * A refresh-token session keeps the person's newest refresh token in the gateway's memory until the session ends, so a
   memory dump of an instance could reveal it; it is never written to a log, a metric, an answer, or storage.
+* The analysis cache keeps recent statement texts, with the literals they carry, in each instance's memory (ADR-209); a
+  memory dump could reveal them. They are never written to a log, a metric, or storage, and a refusal of a literal
+  names its column and type, never the value (ADR-136).

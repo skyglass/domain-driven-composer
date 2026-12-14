@@ -44,6 +44,8 @@
              1.1.0; 1.1.1 keeps its shaded protobuf, which must match, and brings the fixes of Netty and Guava. -->
         <ratis.version>3.3.1</ratis.version>
         <ratis-thirdparty.version>1.1.1</ratis-thirdparty.version>
+        <!-- The benchmarks run on demand (ADR-209): the harness and its annotation processor match. -->
+        <jmh.version>1.37</jmh.version>
         <!-- JaCoCo writes its agent here; surefire and failsafe resolve it late (@{...}); empty when JaCoCo is skipped. -->
         <jacocoArgLine></jacocoArgLine>
         <!-- Ratis's shaded Netty uses sun.misc.Unsafe (ADR-196). -->
@@ -240,6 +242,11 @@
                 <version>${spring-boot.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.openjdk.jmh</groupId>
+                <artifactId>jmh-core</artifactId>
+                <version>${jmh.version}</version>
             </dependency>
             <dependency>
                 <!-- Cucumber acceptance tests (ADR-7); Spring Boot does not manage Cucumber. -->

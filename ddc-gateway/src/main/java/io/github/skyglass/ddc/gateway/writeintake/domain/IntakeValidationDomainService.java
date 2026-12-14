@@ -2,6 +2,7 @@ package io.github.skyglass.ddc.gateway.writeintake.domain;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -9,12 +10,17 @@ import org.jmolecules.ddd.annotation.Service;
 
 import io.github.skyglass.ddc.database.spi.RelationName;
 import io.github.skyglass.ddc.database.spi.SessionSearchPath;
+import io.github.skyglass.ddc.database.spi.StructureCatalog.ColumnType;
 import io.github.skyglass.ddc.database.spi.StructureCatalog.FunctionArity;
 import io.github.skyglass.ddc.database.spi.StructureCatalog.RelationStructure;
+import io.github.skyglass.ddc.database.spi.StructureCatalog.TypeAssignments;
+import io.github.skyglass.ddc.database.spi.StructureCatalog.TypeCategory;
 import io.github.skyglass.ddc.database.spi.StructureReferences;
+import io.github.skyglass.ddc.database.spi.StructureReferences.Assignment;
 import io.github.skyglass.ddc.database.spi.StructureReferences.ColumnReference;
 import io.github.skyglass.ddc.database.spi.StructureReferences.FunctionReference;
 import io.github.skyglass.ddc.database.spi.StructureReferences.ScopeItem;
+import io.github.skyglass.ddc.database.spi.StructureReferences.ValueExpression;
 import io.github.skyglass.ddc.errors.ErrorMessage;
 
 /**
@@ -29,6 +35,8 @@ public final class IntakeValidationDomainService {
     static final String UNKNOWN_COLUMN = "unknown-column";
     static final String UNKNOWN_FUNCTION = "unknown-function";
     static final String AMBIGUOUS_COLUMN = "ambiguous-column";
+    static final String WRONG_TYPE = "type";
+    static final String INVALID_VALUE = "value";
 
     /** SQL's value functions, which a statement names without brackets, like a column. */
     private static final Set<String> VALUE_FUNCTIONS = Set.of("current_catalog", "current_date", "current_role",
@@ -68,10 +76,35 @@ public final class IntakeValidationDomainService {
                 return column;
             }
         }
-        return references.functions().stream()
-                .map(function -> function(function, completePath, searchPath, structures,
+        final Optional<IntakeRefusal> function = references.functions().stream()
+                .map(call -> function(call, completePath, searchPath, structures,
                         resolved ? Optional.of(scope) : Optional.empty()))
                 .flatMap(Optional::stream).findFirst();
+        if (function.isPresent() || !resolved) {
+            return function;
+        }
+        return values(references, scope, structures);
+    }
+
+    /** Checks each value the write assigns against the type of its column. */
+    private static Optional<IntakeRefusal> values(final StructureReferences references, final List<Resolved> scope,
+            final StructureView structures) {
+        final Optional<Resolved> target = references.target().flatMap(item -> scope.stream()
+                .filter(resolved -> resolved.item().equals(item)).findFirst());
+        if (target.isEmpty()) {
+            return Optional.empty();
+        }
+        final Values values = new Values(scope, references.mergedColumns(), structures);
+        for (final Assignment assignment : references.assignments()) {
+            final ColumnType column = target.get().types().get(assignment.column());
+            if (column != null) {
+                final Optional<IntakeRefusal> refusal = values.check(assignment.column(), column, assignment.value());
+                if (refusal.isPresent()) {
+                    return refusal;
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     private static StructureLookup<Resolved> resolve(final ScopeItem item, final boolean completePath,
@@ -99,7 +132,7 @@ public final class IntakeValidationDomainService {
         return switch (structure) {
             case final StructureLookup.Found<RelationStructure> found ->
                 StructureLookup.found(new Resolved(item, schema, found.value().columns(),
-                        found.value().compositeColumns()));
+                        found.value().compositeColumns(), found.value().types()));
             case StructureLookup.Missing<RelationStructure> _ -> StructureLookup.missing();
             case StructureLookup.Unknown<RelationStructure> _ -> StructureLookup.unknown();
         };
@@ -246,7 +279,95 @@ public final class IntakeValidationDomainService {
                 .mitigation("Check the function's name, its schema, and its number of arguments.").toString());
     }
 
+    private static IntakeRefusal wrongType(final String column, final ColumnType type, final String source) {
+        return new IntakeRefusal(WRONG_TYPE, column, "42804", ErrorMessage.error("E-DDC-91")
+                .message("The column {{column}} is of type {{type}}, but the expression is of type {{source}}.",
+                        column, type.name(), source)
+                .mitigation("Write a value of the column's type, or convert the expression with an explicit CAST.")
+                .toString());
+    }
+
+    private static IntakeRefusal invalidValue(final String column, final ColumnType type, final String sqlState) {
+        return new IntakeRefusal(INVALID_VALUE, column, sqlState, ErrorMessage.error("E-DDC-92")
+                .message("The column {{column}} of type {{type}} cannot take the literal written for it.", column,
+                        type.name())
+                .mitigation("Write the literal in the input syntax of the column's type; the answer does not repeat "
+                        + "it.")
+                .toString());
+    }
+
     /** A relation of the statement's scope with the schema it was found in and its columns. */
-    private record Resolved(ScopeItem item, String schema, Set<String> columns, Set<String> compositeColumns) {
+    private record Resolved(ScopeItem item, String schema, Set<String> columns, Set<String> compositeColumns,
+            Map<String, ColumnType> types) {
+    }
+
+    /** Types the values of a write in its resolved scope, reading the database's assignment rules once. */
+    private static final class Values {
+        private final List<Resolved> scope;
+        private final Set<String> merged;
+        private final StructureView structures;
+        private StructureLookup<TypeAssignments> assignments;
+
+        Values(final List<Resolved> scope, final Set<String> merged, final StructureView structures) {
+            this.scope = scope;
+            this.merged = merged;
+            this.structures = structures;
+        }
+
+        Optional<IntakeRefusal> check(final String column, final ColumnType type, final ValueExpression value) {
+            return switch (value) {
+                case final ValueExpression.Literal literal -> this.structures.literalRefusal(type, literal.text())
+                        .map(sqlState -> invalidValue(column, type, sqlState));
+                case final ValueExpression.Typed typed -> assignable(typed.type(), type)
+                        ? Optional.empty()
+                        : Optional.of(wrongType(column, type, typed.type()));
+                case final ValueExpression.ColumnValue reference -> columnType(reference.column())
+                        .filter(source -> !assignable(source.qualifiedName(), type))
+                        .map(source -> wrongType(column, type, source.qualifiedName()));
+                case final ValueExpression.Arithmetic arithmetic -> numeric(arithmetic) && rules()
+                        .filter(rules -> !rules.takesSomeNumber(type)).isPresent()
+                                ? Optional.of(wrongType(column, type, "a number"))
+                                : Optional.empty();
+                case ValueExpression.Null _, ValueExpression.Unknown _ -> Optional.empty();
+            };
+        }
+
+        private boolean assignable(final String source, final ColumnType target) {
+            return rules().map(rules -> rules.assignable(source, target)).orElse(true);
+        }
+
+        private boolean numeric(final ValueExpression value) {
+            return switch (value) {
+                case final ValueExpression.Typed typed -> rules().map(rules -> rules.numericTypes()
+                        .contains(typed.type())).orElse(false);
+                case final ValueExpression.ColumnValue reference -> columnType(reference.column())
+                        .filter(type -> type.category() == TypeCategory.NUMERIC).isPresent();
+                case final ValueExpression.Arithmetic arithmetic -> arithmetic.operands().stream()
+                        .allMatch(this::numeric);
+                default -> false;
+            };
+        }
+
+        private Optional<TypeAssignments> rules() {
+            if (this.assignments == null) {
+                this.assignments = this.structures.assignments();
+            }
+            return this.assignments.foundValue();
+        }
+
+        /** @return the type of a column the statement names, when exactly one relation of its scope has it */
+        private Optional<ColumnType> columnType(final ColumnReference reference) {
+            final String name = reference.name();
+            final List<Resolved> having;
+            if (reference.qualifier().isEmpty()) {
+                if (VALUE_FUNCTIONS.contains(name) || this.merged.contains(name)) {
+                    return Optional.empty();
+                }
+                having = this.scope.stream().filter(resolved -> resolved.columns().contains(name)).toList();
+            } else {
+                having = this.scope.stream().filter(resolved -> qualifies(resolved, reference.qualifier())).toList();
+            }
+            return having.size() == 1 ? Optional.ofNullable(having.getFirst().types().get(name)) : Optional.empty();
+        }
     }
 }

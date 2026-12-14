@@ -6,13 +6,19 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import io.github.skyglass.ddc.database.spi.ProviderSession;
 import io.github.skyglass.ddc.database.spi.ResultColumn;
 import io.github.skyglass.ddc.database.spi.ResultRows;
+import io.github.skyglass.ddc.database.spi.StructureCatalog.ColumnType;
+import io.github.skyglass.ddc.database.spi.StructureCatalog.TypeAssignments;
+import io.github.skyglass.ddc.database.spi.StructureCatalog.TypeCategory;
 import io.github.skyglass.ddc.database.spi.StatementResult;
 import io.github.skyglass.ddc.database.spi.StructureCatalog.FunctionArity;
 import io.github.skyglass.ddc.database.spi.StructureCatalog.RelationStructure;
@@ -22,12 +28,44 @@ class PostgresqlStructureCatalogTest {
     private final PostgresqlStructureCatalog catalog = new PostgresqlStructureCatalog();
 
     @Test
-    void readsARelationsColumnsAndItsCompositeColumns() throws Exception {
-        final ProviderSession session = answering(Map.of("pg_attribute", List.of(List.of("id", false),
-                List.of("payee", true), new ArrayList<>(java.util.Arrays.asList(null, null)))));
+    void readsARelationsColumnsItsCompositeColumnsAndTheirTypes() throws Exception {
+        final ProviderSession session = answering(Map.of("pg_attribute", List.of(
+                List.of("id", false, "pg_catalog", "int4", "N", "b", -1),
+                List.of("iban", true, "pg_catalog", "varchar", "S", "b", 38),
+                List.of("payee", true, "transfers", "party", "C", "c", -1),
+                List.of("nested", true, "transfers", "amount", "N", "d", -1),
+                new ArrayList<>(java.util.Arrays.asList(null, null, null, null, null, null, null)))));
         assertThat(this.catalog.relation(session, "transfers", "transfer")).contains(new RelationStructure("transfers",
-                "transfer", Set.of("id", "payee"), Set.of("payee")));
+                "transfer", Set.of("id", "iban", "payee", "nested"), Set.of("iban", "payee", "nested"), Map.of(
+                        "id", new ColumnType("pg_catalog", "int4", TypeCategory.NUMERIC, OptionalInt.empty()),
+                        "iban", new ColumnType("pg_catalog", "varchar", TypeCategory.STRING, OptionalInt.of(34)),
+                        "payee", new ColumnType("transfers", "party", TypeCategory.OTHER, OptionalInt.empty()))));
         assertThat(this.catalog.relation(answering(Map.of()), "transfers", "transfr")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"B, bool, BOOLEAN", "D, date, DATETIME", "T, interval, DATETIME", "S, bpchar, STRING",
+            "U, uuid, OTHER"})
+    void readsTheCategoryOfAType(final String category, final String type, final TypeCategory expected)
+            throws Exception {
+        final ProviderSession session = answering(Map.of("pg_attribute", List.of(List.of("c", false, "pg_catalog",
+                type, category, "b", -1))));
+        assertThat(this.catalog.relation(session, "s", "t")).hasValueSatisfying(relation -> assertThat(relation
+                .types().get("c").category()).isEqualTo(expected));
+    }
+
+    @Test
+    void readsTheAssignmentCastsAndTheNumberTypes() throws Exception {
+        final ProviderSession session = answering(Map.of("pg_cast", List.of(List.of("pg_catalog.int4",
+                "pg_catalog.numeric")), "typcategory = 'N'", List.of(List.of("pg_catalog.int4"))));
+        assertThat(this.catalog.assignments(session)).contains(new TypeAssignments(Set.of(new TypeAssignments.Cast(
+                "pg_catalog.int4", "pg_catalog.numeric")), Set.of("pg_catalog.int4")));
+    }
+
+    @Test
+    void delegatesTheLiteralRulesToThePlugin() {
+        assertThat(this.catalog.literalRefusal(new ColumnType("pg_catalog", "int4", TypeCategory.NUMERIC,
+                OptionalInt.empty()), "eleven")).contains("22P02");
     }
 
     @Test
