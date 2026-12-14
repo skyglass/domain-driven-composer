@@ -15,6 +15,7 @@ import io.github.skyglass.ddc.database.spi.TokenAdmission;
 import io.github.skyglass.ddc.gateway.access.RecordingLog;
 import io.github.skyglass.ddc.gateway.access.ScenarioLoginTimer;
 import io.github.skyglass.ddc.gateway.access.StandInIdentityProvider;
+import io.github.skyglass.ddc.gateway.access.domain.ClientAdmission;
 import io.github.skyglass.ddc.gateway.access.domain.PasswordLogins;
 import io.github.skyglass.ddc.identity.spi.ClientCredentials;
 import io.github.skyglass.ddc.identity.spi.TokenValidator;
@@ -87,9 +88,12 @@ class TokenLoginAdmitterUseCaseTest {
     }
 
     @Test
-    void namesTheClientSecretInARefusalOfAClientSecretLogin() {
+    void answersARefusedClientSecretLikeAWrongPassword() {
         final TokenAdmission refused = admitter(this.realm, this.realm, PasswordLogins.CLIENT_SECRET).admit("payments_feed", "wrong");
-        assertThat(((TokenAdmission.Refused) refused).message()).startsWith("E-DDC-34").contains("client secret");
+        assertThat(refused).isEqualTo(new TokenAdmission.Refused(((TokenAdmission.Refused) refused).message(),
+                TokenAdmission.Refused.INVALID_PASSWORD));
+        assertThat(((TokenAdmission.Refused) refused).message()).startsWith("E-DDC-81")
+                .contains("password authentication failed for user").doesNotContain("client secret");
     }
 
     @Test
@@ -103,8 +107,11 @@ class TokenLoginAdmitterUseCaseTest {
                 TokenAdmission.Refused.class, refused -> assertThat(refused.message()).startsWith("E-DDC-34")
                         .contains("access token"));
         assertThat(admitter.admitClientSecret("payments_feed", "wrong")).isInstanceOfSatisfying(
-                TokenAdmission.Refused.class, refused -> assertThat(refused.message()).startsWith("E-DDC-34")
-                        .contains("client secret"));
+                TokenAdmission.Refused.class, refused -> {
+                    assertThat(refused.message()).startsWith("E-DDC-81")
+                            .contains("password authentication failed for user 'payments_feed'");
+                    assertThat(refused.sqlState()).isEqualTo(TokenAdmission.Refused.INVALID_PASSWORD);
+                });
     }
 
     @Test
@@ -145,5 +152,57 @@ class TokenLoginAdmitterUseCaseTest {
         assertThat(this.operatorLog).singleElement().asString().startsWith("W-DDC-46");
         admitted.sessionEnd().cancel(false);
         assertThat(this.timer.waiting()).isZero();
+    }
+
+    // [utest -> dsn~postgresql-authorizes-keycloak-admits~1]
+    @Test
+    void refusesATokenAndASecretOfAnAccountWithoutTheRoleEachWithItsOwnAnswer() {
+        final TokenLoginAdmitterUseCase admitter = roleAdmitter(PasswordLogins.POSTGRESQL);
+        assertThat(admitter.admitAccessToken("bank_app", this.realm.accessToken("bank-app",
+                Set.of(StandInIdentityProvider.DATABASE_SCOPE)))).isInstanceOfSatisfying(
+                        TokenAdmission.Refused.class, refused -> assertThat(refused.sqlState())
+                                .isEqualTo(TokenAdmission.Refused.INVALID_AUTHORIZATION));
+        assertThat(admitter.admitClientSecret("payments_feed", this.realm.secretOf("payments_feed")))
+                .isInstanceOfSatisfying(TokenAdmission.Refused.class, refused -> assertThat(refused.message())
+                        .startsWith("E-DDC-81").doesNotContain(ClientAdmission.CLIENT_ROLE));
+        assertThat(this.operatorLog).anySatisfy(entry -> assertThat(entry).contains("payments_feed")
+                .contains(ClientAdmission.CLIENT_ROLE));
+    }
+
+    // [utest -> dsn~postgresql-authorizes-keycloak-admits~1]
+    @Test
+    void endsAClientSecretSessionWhoseRenewedTokenLacksTheRole() {
+        this.realm.issueTokensFor(Duration.ofSeconds(10));
+        this.realm.grant("payments_feed", ClientAdmission.CLIENT_ROLE);
+        final TokenAdmission.Admitted admitted = (TokenAdmission.Admitted) roleAdmitter(PasswordLogins.CLIENT_SECRET)
+                .admit("payments_feed", this.realm.secretOf("payments_feed"));
+        this.realm.withdraw("payments_feed", ClientAdmission.CLIENT_ROLE);
+        this.timer.pass(Duration.ofSeconds(10));
+        assertThat(admitted.sessionEnd()).isCompletedWithValueMatching(message -> message.startsWith("E-DDC-80"));
+    }
+
+    private TokenLoginAdmitterUseCase roleAdmitter(final PasswordLogins passwordLogins) {
+        return new TokenLoginAdmitterUseCase(this.realm, this.realm, passwordLogins, this.timer,
+                new RecordingLog(this.operatorLog), ClientAdmission.ROLE);
+    }
+
+    // [utest -> dsn~gateway-ends-token-sessions~1]
+    @Test
+    void endsAForwardedTokensSessionAtItsExpiry() {
+        this.realm.issueTokensFor(Duration.ofSeconds(5));
+        final TokenAdmission.Admitted admitted = (TokenAdmission.Admitted) admitter(this.realm, this.realm,
+                PasswordLogins.POSTGRESQL).admitAccessToken("bank_app", this.realm.accessToken("bank-app",
+                        Set.of(StandInIdentityProvider.DATABASE_SCOPE)));
+        this.timer.pass(Duration.ofSeconds(5));
+        assertThat(admitted.sessionEnd()).isCompletedWithValueMatching(message -> message.startsWith("E-DDC-35"));
+    }
+
+    @Test
+    void buildsWithTheDefaultLogAndAdmission() {
+        assertThat(new TokenLoginAdmitterUseCase(this.realm, this.realm, PasswordLogins.POSTGRESQL, this.timer))
+                .isNotNull();
+        assertThat(new TokenLoginAdmitterUseCase(this.realm, this.realm, "client-secret", this.timer, "none")
+                .admitClientSecret("payments_feed", this.realm.secretOf("payments_feed")))
+                .isInstanceOf(TokenAdmission.Admitted.class);
     }
 }

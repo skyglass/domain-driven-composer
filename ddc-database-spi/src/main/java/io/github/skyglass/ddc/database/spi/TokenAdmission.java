@@ -21,8 +21,19 @@ public sealed interface TokenAdmission {
     /**
      * The gateway refuses the login before the database sees the token.
      *
-     * @param message the error message, with its code and mitigation
+     * @param message  the error message, with its code and mitigation
+     * @param sqlState the SQLSTATE the client gets: {@value #INVALID_AUTHORIZATION} for a token, or
+     *                 {@value #INVALID_PASSWORD}, the answer of a wrong password, for a client secret
      */
-    record Refused(String message) implements TokenAdmission {
+    record Refused(String message, String sqlState) implements TokenAdmission {
+        /** The SQLSTATE of a refused token. */
+        public static final String INVALID_AUTHORIZATION = "28000";
+        /** The SQLSTATE of a wrong password. */
+        public static final String INVALID_PASSWORD = "28P01";
+
+        /** @param message the error message of a refused token, answered with {@value #INVALID_AUTHORIZATION} */
+        public Refused(final String message) {
+            this(message, INVALID_AUTHORIZATION);
+        }
     }
 }

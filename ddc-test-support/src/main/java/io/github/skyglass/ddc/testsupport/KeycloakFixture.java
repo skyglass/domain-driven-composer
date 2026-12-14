@@ -330,13 +330,25 @@ public final class KeycloakFixture {
      *         database scope as {@code payments_feed} does
      */
     public ServiceClient newClient(final String prefix, final String... roles) {
+        return newClient(prefix, null, roles);
+    }
+
+    /**
+     * @param prefix        the start of the client's ID
+     * @param tokenLifespan how long the client's access tokens live, or {@code null} for the realm's default
+     * @param roles         the realm roles of the client's service account
+     * @return a new confidential client with a service account
+     */
+    public ServiceClient newClient(final String prefix, final Duration tokenLifespan, final String... roles) {
+        final String lifespan = tokenLifespan == null ? ""
+                : ",\"access.token.lifespan\":\"" + tokenLifespan.toSeconds() + "\"";
         final String clientId = prefix + "-" + UUID.randomUUID().toString().substring(0, 8);
         final String secret = UUID.randomUUID().toString();
         final String admin = adminToken();
         expect(201, send(admin(CLIENTS, admin).header(CONTENT_TYPE, JSON).POST(HttpRequest.BodyPublishers.ofString(
                 "{\"clientId\":\"" + clientId + "\",\"enabled\":true,\"publicClient\":false,\"secret\":\"" + secret
                         + "\",\"serviceAccountsEnabled\":true,\"standardFlowEnabled\":false,"
-                        + "\"attributes\":{\"dpop.bound.access.tokens\":\"true\"},"
+                        + "\"attributes\":{\"dpop.bound.access.tokens\":\"true\"" + lifespan + "},"
                         + "\"defaultClientScopes\":[\"ddc-gateway-token\"],\"optionalClientScopes\":[\"ddc-database\"]}"))
                 .build()), "create the client " + clientId);
         final Matcher id = ID.matcher(send(admin(CLIENTS + "?clientId=" + clientId, admin).GET().build()).body());

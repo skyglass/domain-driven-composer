@@ -77,3 +77,29 @@ Feature: token-login-admitter
     And client "payments_feed" logged in through the gateway with its client secret, and its first token expires in 5 seconds
     When the first token expires
     Then the gateway has renewed the token with the client's secret, and the session still runs as "payments_feed"
+
+  @id:scn~access.token-login-admitter-refuses-every-failed-client-secret-like-a-wrong-password~1
+  # Covers: req~log-in-with-an-openid-token~1
+  # Covers: uc~access.token-login-admitter~1
+  # Needs: at
+  Scenario Outline: Refuse a wrong secret, an unknown client, and a disabled client alike
+    Given the installation sets "ddc.gateway.protocol.password-logins" to "client-secret"
+    When <login>
+    Then the login is refused with SQLSTATE "28P01" and "password authentication failed for user", which does not say why
+    And the gateway's log names the client and why it was refused, but not the secret
+
+    Examples:
+      | case             | login                                                                                 |
+      | wrong secret     | client "payments_feed" logs in through the gateway with a wrong secret                |
+      | unknown client   | client "bank_app", which the realm does not know, logs in through the gateway         |
+      | disabled client  | client "payments_feed", which the administrator disabled, logs in with its secret     |
+
+  @id:scn~access.token-login-admitter-ends-the-session-of-a-client-disabled-at-its-renewal~1
+  # Covers: req~log-in-with-an-openid-token~1
+  # Covers: uc~access.token-login-admitter~1
+  # Needs: at
+  Scenario: End the session of a client the administrator disabled, at its next renewal
+    Given the installation sets "ddc.gateway.protocol.password-logins" to "client-secret"
+    And client "payments_feed" logged in through the gateway with its client secret, and its first token expires in 5 seconds
+    When the administrator disables client "payments_feed" and the first token expires
+    Then the gateway ends the session with an error code whose mitigation names the client's secret and its account

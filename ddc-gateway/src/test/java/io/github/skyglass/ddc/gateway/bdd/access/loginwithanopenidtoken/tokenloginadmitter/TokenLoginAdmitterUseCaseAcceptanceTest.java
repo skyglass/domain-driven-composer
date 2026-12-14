@@ -152,6 +152,54 @@ public class TokenLoginAdmitterUseCaseAcceptanceTest {
         logIn(role, this.realm.secretOf(client));
     }
 
+    // [at -> scn~access.token-login-admitter-refuses-every-failed-client-secret-like-a-wrong-password~1]
+    @When("client {string} logs in through the gateway with a wrong secret")
+    public void clientLogsInWithAWrongSecret(final String client) throws IOException {
+        this.realm.secretOf(client);
+        logIn(client, "wrong-" + client);
+    }
+
+    @When("client {string}, which the realm does not know, logs in through the gateway")
+    public void anUnknownClientLogsIn(final String client) throws IOException {
+        logIn(client, "a-secret-of-" + client);
+    }
+
+    @When("client {string}, which the administrator disabled, logs in with its secret")
+    public void aDisabledClientLogsIn(final String client) throws IOException {
+        final String secret = this.realm.secretOf(client);
+        this.realm.disable(client);
+        logIn(client, secret);
+    }
+
+    @Then("the login is refused with SQLSTATE {string} and {string}, which does not say why")
+    public void theLoginIsRefusedLikeAWrongPassword(final String sqlState, final String text) {
+        assertThat(this.login.accepted()).isFalse();
+        assertThat(this.database.receivedAToken()).isFalse();
+        assertThat(clientAnswer()).contains("\u0000C" + sqlState + "\u0000").contains(text)
+                .doesNotContain("disabled").doesNotContain("unknown").doesNotContain("refused client");
+    }
+
+    @Then("the gateway's log names the client and why it was refused, but not the secret")
+    public void theLogNamesTheClientAndTheReason() {
+        assertThat(this.operatorLog).anySatisfy(entry -> assertThat(entry).contains("E-IDP-4")
+                .containsAnyOf("payments_feed", "bank_app"));
+        this.operatorLog.forEach(entry -> assertThat(entry).doesNotContain("wrong-payments_feed")
+                .doesNotContain("a-secret-of-").doesNotContain(this.realm.secretOf("payments_feed")));
+    }
+
+    // [at -> scn~access.token-login-admitter-ends-the-session-of-a-client-disabled-at-its-renewal~1]
+    @When("the administrator disables client {string} and the first token expires")
+    public void theAdministratorDisablesTheClient(final String client) {
+        this.realm.disable(client);
+        this.timer.pass(Duration.ofSeconds(5));
+    }
+
+    @Then("the gateway ends the session with an error code whose mitigation names the client's secret and its account")
+    public void theGatewayEndsTheDisabledClientsSession() {
+        assertThat(this.login.sessionEnd()).isCompletedWithValueMatching(message -> message.contains("E-DDC-36")
+                && message.contains("enabled in the identity provider") && message.contains("secret"));
+    }
+
     // [at -> scn~access.token-login-admitter-ends-a-session-when-its-token-expires~1]
     @When("the token expires")
     public void theTokenExpires() {

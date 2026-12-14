@@ -225,8 +225,8 @@ public class NeutralProtocolSessionServerUseCase {
             case TokenAdmission.Admitted(AccessToken token, CompletableFuture<String> sessionEnd,
                     Runnable refusedByDatabase) -> new Admission(Optional.empty(),
                             new LoginCredentials.Token(credentials.role(), token), sessionEnd, refusedByDatabase);
-            case TokenAdmission.Refused(String message) -> new Admission(Optional.of(new Refusal("28000", message)),
-                    null, new CompletableFuture<>(), () -> { });
+            case TokenAdmission.Refused(String message, String sqlState) -> new Admission(
+                    Optional.of(new Refusal(sqlState, message)), null, new CompletableFuture<>(), () -> { });
         };
     }
 

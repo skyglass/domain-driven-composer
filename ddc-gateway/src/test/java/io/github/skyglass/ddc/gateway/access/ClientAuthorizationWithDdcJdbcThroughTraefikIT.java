@@ -1,6 +1,7 @@
 package io.github.skyglass.ddc.gateway.access;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.sql.Connection;
@@ -91,14 +92,37 @@ class ClientAuthorizationWithDdcJdbcThroughTraefikIT {
             // enabled, the client gets its token and reaches PostgreSQL, which has no role mapped to its subject
             assertThatThrownBy(() -> logIn(throughTraefik("&login=client-secret"),
                     login("user", client.clientId(), "password", client.secret())))
-                    .isInstanceOf(SQLException.class).hasMessageNotContaining("E-DDC-34");
+                    .isInstanceOf(SQLException.class).hasMessageNotContaining("E-DDC-81");
             this.keycloak.disable(client);
             assertThatThrownBy(() -> logIn(throughTraefik("&login=client-secret"),
                     login("user", client.clientId(), "password", client.secret())))
-                    .isInstanceOf(SQLException.class).hasMessageContaining("E-DDC-34");
+                    .isInstanceOf(SQLException.class).hasMessageContaining("E-DDC-81");
         } finally {
             this.keycloak.deleteClient(client);
         }
+    }
+
+    // [itest -> dsn~postgresql-authorizes-keycloak-admits~1]
+    @Test
+    void refusesAWrongSecretAnUnknownClientAndADisabledClientAlike() {
+        final KeycloakFixture.ServiceClient disabled = this.keycloak.newClient("feed", "ddc-gateway-client");
+        try {
+            this.keycloak.disable(disabled);
+            final List<SQLException> refusals = List.of(secretRefusal("payments_feed", "wrong-secret"),
+                    secretRefusal("feed-unknown", "a-secret"), secretRefusal(disabled.clientId(), disabled.secret()));
+            assertThat(refusals).allSatisfy(refusal -> assertThat(refusal.getSQLState()).isEqualTo("28P01"));
+            assertThat(refusals.stream().map(refusal -> refusal.getMessage().replace("payments_feed", "CLIENT")
+                    .replace("feed-unknown", "CLIENT").replace(disabled.clientId(), "CLIENT")).distinct())
+                    .singleElement().asString().contains("E-DDC-81")
+                    .contains("password authentication failed for user");
+        } finally {
+            this.keycloak.deleteClient(disabled);
+        }
+    }
+
+    private static SQLException secretRefusal(final String client, final String secret) {
+        return catchThrowableOfType(SQLException.class, () -> logIn(throughTraefik("&login=client-secret"),
+                login("user", client, "password", secret)));
     }
 
     private static void logIn(final String url, final Properties login) throws SQLException {
