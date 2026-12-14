@@ -95,7 +95,7 @@ class NeutralMessagesTest {
         assertThatThrownBy(() -> NeutralMessages.parameters(NeutralMessages.request(
                 "{\"command\":\"executePreparedStatement\",\"parameters\":[1]}"))).hasMessageContaining("list of lists");
         assertThat(NeutralMessages.malformed(new NeutralMessages.MalformedMessage("carries no text sqlText")))
-                .contains("\"sqlState\":\"08P01\"").contains("E-GW-54: The message carries no text sqlText.");
+                .contains("\"sqlState\":\"08P01\"").contains("E-DDC-54: The message carries no text sqlText.");
     }
 
     @Test
@@ -169,7 +169,7 @@ class NeutralMessagesTest {
                 .contains("\"attributes\":{\"autocommit\":true}");
         assertThat(NeutralMessages.ok(NeutralMessages.loggedIn(1, "postgresql", "s")))
                 .contains("\"protocolVersion\":1,\"provider\":\"postgresql\",\"sessionId\":\"s\"");
-        assertThat(NeutralMessages.sessionEnded("57P01", "E-GW-42: drained")).contains("\"event\":\"sessionEnded\"")
+        assertThat(NeutralMessages.sessionEnded("57P01", "E-DDC-42: drained")).contains("\"event\":\"sessionEnded\"")
                 .contains("\"sqlState\":\"57P01\"");
         final UUID id = UUID.fromString("3f1c5e2a-0000-4000-8000-000000000001");
         assertThat(Arrays.stream(new Object[] { 1, 2L, (short) 3, 1.5d, 2.5f, "a", new byte[] { 1, 2 },
@@ -205,8 +205,8 @@ class NeutralMessagesTest {
 
     @Test
     void keepsACloseReasonWithinItsLimitAndItsErrorCode() {
-        assertThat(WebSocketSession.reason("E-GW-53: short")).isEqualTo("E-GW-53: short");
-        assertThat(WebSocketSession.reason("E-GW-53: " + "x".repeat(200))).isEqualTo("E-GW-53");
+        assertThat(WebSocketSession.reason("E-DDC-53: short")).isEqualTo("E-DDC-53: short");
+        assertThat(WebSocketSession.reason("E-DDC-53: " + "x".repeat(200))).isEqualTo("E-DDC-53");
     }
 
     private static String text(final Secret secret) {

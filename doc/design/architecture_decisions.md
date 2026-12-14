@@ -776,8 +776,8 @@ never hands out the server's key (`constr~managed-postgresql-supported~1`). A pa
 PostgreSQL refuses for its channel binding answers with `E-PG-9`, whose mitigation names both (maintainer, 2026-12-08).
 An installation may still present a reference database's own certificate, so that password clients keep channel
 binding and change only the host: the gateway compares the certificate it presents with each reference's when it
-connects, and warns once per reference with `W-GW-45` in the operator's log; the `client-secret` mode of ADR-58 warns
-with `W-GW-46` at every start. The warnings stay in the operator's own log (`constr~no-internal-telemetry~1`).
+connects, and warns once per reference with `W-DDC-45` in the operator's log; the `client-secret` mode of ADR-58 warns
+with `W-DDC-46` at every start. The warnings stay in the operator's own log (`constr~no-internal-telemetry~1`).
 
 Rationale:
 
@@ -1655,8 +1655,8 @@ Covers:
 PostgreSQL checks a token only at login (`probe-postgresqls-openid-login`), so the gateway ends a token session itself
 when its token expires without renewal, and when the admission check refuses the client or the person; the client sees
 an error code whose mitigation says to log in again (maintainer, 2026-12-08). A forwarded token's session ends at its
-expiry (`E-GW-35`, SQLSTATE `08006`); a client-secret session's token is renewed before it expires, and its session ends
-when the realm refuses the renewal (`E-GW-36`) (G1, maintainer, 2026-12-10). The admission check that ends a session of a
+expiry (`E-DDC-35`, SQLSTATE `08006`); a client-secret session's token is renewed before it expires, and its session ends
+when the realm refuses the renewal (`E-DDC-36`) (G1, maintainer, 2026-12-10). The admission check that ends a session of a
 refused client or person comes with the admission check itself (G2,
 `authorize-clients-with-keycloak-roles-and-postgresql-grants`).
 
@@ -1873,7 +1873,7 @@ forwarded password logins are accepted. The probe `probe-postgresqls-openid-logi
 `pg_oidc_validator` (Apache-2.0); PostgreSQL checks a token only at login (`doc/experiments/postgresql-openid-login.md`).
 The gateway finds the identity provider with `ServiceLoader` (`IdentityProviderPlugin`), by `ddc.gateway.identity.provider`,
 and compiles against `ddc-identity-spi` only; without the plugin or `ddc.gateway.identity.issuer`, readiness reports token
-logins as unavailable (`E-GW-39`) while password logins go on.
+logins as unavailable (`E-DDC-39`) while password logins go on.
 
 Status: draft
 
@@ -1905,17 +1905,23 @@ Covers:
 #### ADR-145: PostgreSQL authorizes, the DBA grants, and Keycloak admits
 `dsn~postgresql-authorizes-keycloak-admits~1`
 
-A client reaches PostgreSQL only while its Keycloak account is enabled and holds `ddc-gateway-client`, checked at login,
-at every token renewal, and for password sessions every admission interval by a leader-only job; admission can only
-refuse. Once connected, the client's own role, which the DBA creates and maps to its subject, decides with its grants;
-the gateway uses no delegation role and no `SET ROLE`, and Keycloak's roles never grant a right on data
+A client reaches PostgreSQL only while its Keycloak account is enabled and holds `ddc-gateway-client`. A token login is
+checked from the token's realm roles at login and at every renewal; a password login is checked before it is relayed,
+and each instance checks the accounts of its own open password sessions every `ddc.gateway.protocol.admission-interval`.
+Admission can only refuse: a refused login gets the answer of a wrong password, and when Keycloak cannot be asked, a new
+password login is refused and open sessions stay open. Once connected, the client's own role, which the DBA creates and
+maps to its subject, decides with its grants; the gateway uses no delegation role and no `SET ROLE`, and Keycloak's
+roles never grant a right on data. `ddc.gateway.protocol.admission=none` turns the admission off
 (`authorize-clients-with-keycloak-roles-and-postgresql-grants`).
 
-Status: proposed
+Status: draft
+
+Needs: impl, utest, itest
 
 Covers:
 - `constr~gateway-acts-for-no-one~1`
 - `thrt~gateway-acts-with-rights-of-its-own~1`
+- `thrt~a-login-refusal-reveals-accounts~1`
 
 #### ADR-146: The grant snapshot is kept as events of the gateway
 `dsn~grant-snapshot-as-events~1`
@@ -2418,8 +2424,8 @@ Needs: dsn, impl, utest, itest
 #### ADR-195: The JDBC driver reconnects only between statements
 `dsn~jdbc-driver-reconnects-only-between-statements~1`
 
-After its connection drops, or after the gateway ends its session (an instance that drains, `E-GW-42`; one that is
-full, `E-GW-41`; an expired token), `ddc-jdbc` connects again only before it sends the next statement, and only outside
+After its connection drops, or after the gateway ends its session (an instance that drains, `E-DDC-42`; one that is
+full, `E-DDC-41`; an expired token), `ddc-jdbc` connects again only before it sends the next statement, and only outside
 a transaction: to the next host of its URL, or to the same address when Traefik stands in front of the instances
 (ADR-133). A statement already sent when the connection dropped is never sent again, because the database may have
 applied it (every effect happens once, ADR-115 to ADR-118): it fails with SQLSTATE `08006` and a mitigation to check its

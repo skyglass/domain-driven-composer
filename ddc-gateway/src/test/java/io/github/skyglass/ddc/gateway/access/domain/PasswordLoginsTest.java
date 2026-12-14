@@ -15,7 +15,7 @@ class PasswordLoginsTest {
     @Test
     void refusesASettingThatNamesNoKindAndNamesBoth() {
         assertThatThrownBy(() -> PasswordLogins.of("token")).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageStartingWith("E-GW-38").hasMessageContaining("'token'")
+                .hasMessageStartingWith("E-DDC-38").hasMessageContaining("'token'")
                 .hasMessageContaining("postgresql").hasMessageContaining("client-secret");
     }
 }

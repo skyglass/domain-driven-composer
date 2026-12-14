@@ -14,4 +14,4 @@ Feature: Group Entry
   # Needs: at
   Scenario: An Entry With More Than 64 KiB of Metadata Is Refused
     Given an entry of kind "stream-versions" with key "batch-2" and 65537 bytes of metadata
-    Then the entry is refused with "E-GW-59" and a mitigation naming object storage
+    Then the entry is refused with "E-DDC-59" and a mitigation naming object storage

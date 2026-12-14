@@ -100,7 +100,7 @@ public final class StatementRouterDomainService {
      * @return why a session may not reach another reference than its own, with its error code and mitigation
      */
     static String otherReference(final String reference, final String sessionReference) {
-        return ErrorMessage.error("E-GW-28")
+        return ErrorMessage.error("E-DDC-28")
                 .message("The statement names schemas on the reference database {{reference}}, but the session is "
                         + "connected to {{session}}.", reference, sessionReference)
                 .mitigation("Connect to the database {{reference}} for these schemas.", reference).toString();
@@ -115,7 +115,7 @@ public final class StatementRouterDomainService {
         final SortedSet<String> references = named.stream().map(SchemaConfiguration::reference)
                 .collect(Collectors.toCollection(TreeSet::new));
         if (references.size() > 1) {
-            return RouteDecision.refused(Route.REFUSE, Optional.empty(), ErrorMessage.error("E-GW-21")
+            return RouteDecision.refused(Route.REFUSE, Optional.empty(), ErrorMessage.error("E-DDC-21")
                     .message("The statement names schemas on the reference databases {{references}}.",
                             String.join(", ", references))
                     .mitigation("Send it as separate statements, one per reference database.").toString());
@@ -132,7 +132,7 @@ public final class StatementRouterDomainService {
 
     private static RouteDecision notAvailableYet(final SchemaConfiguration configuration, final String reference) {
         final Route route = ROUTE_OF_MODE.get(configuration.mode());
-        return RouteDecision.refused(route, Optional.of(reference), ErrorMessage.error("E-GW-20")
+        return RouteDecision.refused(route, Optional.of(reference), ErrorMessage.error("E-DDC-20")
                 .message("The route {{route}} of schema {{schema}} is not available yet: it comes with the issue {{issue}}.",
                         route, configuration.schema(), ISSUE_OF_ROUTE.get(route))
                 .mitigation("Configure the schema as PASS_THROUGH until then.").toString());

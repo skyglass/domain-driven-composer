@@ -21,7 +21,7 @@ public record GroupEntry(String kind, String idempotencyKey, byte[] metadata) {
     public static final int MAX_METADATA_BYTES = 64 * 1024;
 
     /**
-     * @throws IllegalArgumentException with {@code E-GW-59} when the metadata is larger than
+     * @throws IllegalArgumentException with {@code E-DDC-59} when the metadata is larger than
      *                                  {@link #MAX_METADATA_BYTES}
      */
     // [impl -> dsn~raft-groups-coordinate-the-gateway~1]
@@ -30,7 +30,7 @@ public record GroupEntry(String kind, String idempotencyKey, byte[] metadata) {
         Objects.requireNonNull(idempotencyKey, "idempotencyKey");
         Objects.requireNonNull(metadata, "metadata");
         if (metadata.length > MAX_METADATA_BYTES) {
-            throw new IllegalArgumentException(ErrorMessage.error("E-GW-59")
+            throw new IllegalArgumentException(ErrorMessage.error("E-DDC-59")
                     .message("An entry of kind {{kind}} holds {{size}} bytes, more than the {{limit}} bytes of metadata "
                             + "an entry of the instance group may hold.", kind, metadata.length, MAX_METADATA_BYTES)
                     .mitigation("Keep the data in object storage and propose only its object key and positions.")

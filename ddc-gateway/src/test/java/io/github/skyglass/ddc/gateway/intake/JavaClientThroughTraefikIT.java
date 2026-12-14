@@ -128,7 +128,7 @@ class JavaClientThroughTraefikIT {
         final SQLException withoutScope = catchThrowableOfType(SQLException.class, () -> DriverManager.getConnection(
                 throughTraefik(), token(KeycloakFixture.shared().clientToken("bank-app"))));
         assertThat(withoutScope.getSQLState()).isEqualTo("28000");
-        assertThat(withoutScope.getMessage()).startsWith("E-GW-57").contains(OpenidReferenceDatabase.DATABASE_SCOPE);
+        assertThat(withoutScope.getMessage()).startsWith("E-DDC-57").contains(OpenidReferenceDatabase.DATABASE_SCOPE);
     }
 
     // [itest -> dsn~jdbc-driver-reconnects-only-between-statements~1]

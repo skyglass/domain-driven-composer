@@ -42,7 +42,7 @@ final class NeutralMessages {
     static final int DEFAULT_FETCH_SIZE = 1_000;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final JsonNodeFactory NODES = JSON.getNodeFactory();
-    private static final String MALFORMED = "E-GW-54";
+    private static final String MALFORMED = "E-DDC-54";
     private static final String PROTOCOL_VERSION = "protocolVersion";
     private static final String ATTRIBUTES = "attributes";
     private static final String SCHEMA_PATTERN = "schemaPattern";

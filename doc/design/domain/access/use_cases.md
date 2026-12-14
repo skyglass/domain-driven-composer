@@ -44,6 +44,8 @@ Needs: scn
 Status: proposed
 
 Covers:
+- `act~client-application~1`
+- `act~administrator~1`
 - `act~service-instance~1`
 
 Needs: scn
@@ -72,7 +74,7 @@ Needs: scn
 
 ### repeated-refusal-alerter
 
-`uc~log-operations.repeated-refusal-alerter~1`
+`uc~access.repeated-refusal-alerter~1`
 
 Status: proposed
 

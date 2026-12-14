@@ -3,13 +3,17 @@ package io.github.skyglass.ddc.gateway.access;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
+import io.github.skyglass.ddc.identity.spi.ClientAccount;
 import io.github.skyglass.ddc.identity.spi.IdentityProvider;
+import io.github.skyglass.ddc.identity.spi.IdentityProviderUnavailableException;
 import io.github.skyglass.ddc.identity.spi.IssuedToken;
 import io.github.skyglass.ddc.identity.spi.TokenRefusedException;
 import io.github.skyglass.ddc.identity.spi.ValidatedToken;
@@ -30,6 +34,9 @@ public final class StandInIdentityProvider implements IdentityProvider {
     private final AtomicInteger issued = new AtomicInteger();
     private final AtomicInteger asked = new AtomicInteger();
     private Duration lifetime = Duration.ofMinutes(5);
+    private final Map<String, Set<String>> rolesByName = new HashMap<>();
+    private final Set<String> disabled = new HashSet<>();
+    private boolean unavailable;
 
     /** @param clock the time now, which decides a token's expiry */
     public StandInIdentityProvider(final Supplier<Instant> clock) {
@@ -84,6 +91,47 @@ public final class StandInIdentityProvider implements IdentityProvider {
         return this.tokens.get(token);
     }
 
+    /**
+     * @param name the account, a client or a person
+     * @param role the identity provider's role it gets
+     */
+    public void grant(final String name, final String role) {
+        this.rolesByName.computeIfAbsent(name, account -> new HashSet<>()).add(role);
+    }
+
+    /**
+     * @param name the account
+     * @param role the role it loses
+     */
+    public void withdraw(final String name, final String role) {
+        this.rolesByName.computeIfAbsent(name, account -> new HashSet<>()).remove(role);
+    }
+
+    /** @param name the account the administrator disables */
+    public void disable(final String name) {
+        this.disabled.add(name);
+    }
+
+    /** @param down whether the identity provider cannot be asked */
+    public void unavailable(final boolean down) {
+        this.unavailable = down;
+    }
+
+    @Override
+    public Optional<ClientAccount> account(final String name) throws IdentityProviderUnavailableException {
+        this.asked.incrementAndGet();
+        if (this.unavailable) {
+            throw new IdentityProviderUnavailableException("E-IDP-10: The stand-in cannot be asked.", null);
+        }
+        return Optional.ofNullable(this.rolesByName.get(name))
+                .map(roles -> new ClientAccount(name, !this.disabled.contains(name), roles));
+    }
+
+    private Set<String> rolesOfSubject(final String subject) {
+        return this.clients.entrySet().stream().filter(client -> client.getValue().subject().equals(subject))
+                .findFirst().map(client -> this.rolesByName.getOrDefault(client.getKey(), Set.of())).orElse(Set.of());
+    }
+
     /** @return how many tokens the stand-in issued to the gateway for client secrets */
     public int issuedForSecrets() {
         return this.issued.get();
@@ -104,19 +152,20 @@ public final class StandInIdentityProvider implements IdentityProvider {
         if (!claims.expiry().isAfter(this.clock.get())) {
             throw new TokenRefusedException("E-IDP-3: The token of subject " + claims.subject() + " has expired.");
         }
-        return new ValidatedToken(claims.subject(), claims.expiry());
+        return new ValidatedToken(claims.subject(), claims.expiry(), rolesOfSubject(claims.subject()));
     }
 
     @Override
     public IssuedToken tokenFor(final String clientId, final String secret) throws TokenRefusedException {
         this.asked.incrementAndGet();
         final Client client = this.clients.get(clientId);
-        if (client == null || !client.secret().equals(secret)) {
+        if (client == null || !client.secret().equals(secret) || this.disabled.contains(clientId)) {
             throw new TokenRefusedException("E-IDP-4: The realm refused client " + clientId + ".");
         }
         this.issued.incrementAndGet();
         final Token token = issue(client.subject(), Set.of(DATABASE_SCOPE));
-        return new IssuedToken(AccessToken.of(token.token()), token.subject(), token.expiry());
+        return new IssuedToken(AccessToken.of(token.token()), token.subject(), token.expiry(),
+                rolesOfSubject(token.subject()));
     }
 
     private Token issue(final String subject, final Set<String> scopes) {

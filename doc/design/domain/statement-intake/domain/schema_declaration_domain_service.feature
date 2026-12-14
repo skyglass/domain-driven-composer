@@ -28,7 +28,7 @@ Feature: Schema Declaration Domain Service
     Given schema "accounts" exists, administered by the role, and is not declared
     And the session is inside a transaction
     When the session declares schema "accounts"
-    Then it is refused with SQLSTATE "25001" and error code "E-GW-30"
+    Then it is refused with SQLSTATE "25001" and error code "E-DDC-30"
 
   @id:scn~domain-schema-declaration-domain-service_refuses-another-reference-than-the-sessions~1
   # Covers: dom~schema-declaration-domain-service~1
@@ -36,7 +36,7 @@ Feature: Schema Declaration Domain Service
   Scenario: A Declaration on Another Reference Than the Session's Is Refused
     Given schema "accounts" exists, administered by the role, and is not declared
     When the session declares schema "accounts" at reference "warehouse"
-    Then it is refused with SQLSTATE "0A000" and error code "E-GW-28"
+    Then it is refused with SQLSTATE "0A000" and error code "E-DDC-28"
 
   @id:scn~domain-schema-declaration-domain-service_refuses-another-database-than-the-gateways~1
   # Covers: dom~schema-declaration-domain-service~1
@@ -44,7 +44,7 @@ Feature: Schema Declaration Domain Service
   Scenario: A Declaration for Another Database Than the Gateway's Is Refused
     Given schema "accounts" exists, administered by the role, and is not declared
     When the session declares schema "accounts" using database "oracle"
-    Then it is refused with SQLSTATE "0A000" and error code "E-GW-33"
+    Then it is refused with SQLSTATE "0A000" and error code "E-DDC-33"
 
   @id:scn~domain-schema-declaration-domain-service_refuses-a-second-declaration~1
   # Covers: dom~schema-declaration-domain-service~1
@@ -52,7 +52,7 @@ Feature: Schema Declaration Domain Service
   Scenario: A Declared Schema Is Not Declared Again
     Given schema "accounts" exists, administered by the role, and is declared
     When the session declares schema "accounts"
-    Then it is refused with SQLSTATE "42710" and error code "E-GW-31"
+    Then it is refused with SQLSTATE "42710" and error code "E-DDC-31"
 
   @id:scn~domain-schema-declaration-domain-service_refuses-a-role-that-does-not-administer-the-schema~1
   # Covers: dom~schema-declaration-domain-service~1
@@ -60,7 +60,7 @@ Feature: Schema Declaration Domain Service
   Scenario: A Role That Does Not Administer an Existing Schema May Not Declare It
     Given schema "accounts" exists, not administered by the role, and is not declared
     When the session declares schema "accounts"
-    Then it is refused with SQLSTATE "42501" and error code "E-GW-29"
+    Then it is refused with SQLSTATE "42501" and error code "E-DDC-29"
 
   @id:scn~domain-schema-declaration-domain-service_ends-a-declaration~1
   # Covers: dom~schema-declaration-domain-service~1
@@ -76,7 +76,7 @@ Feature: Schema Declaration Domain Service
   Scenario: The Declaration of an Undeclared Schema Does Not End
     Given schema "accounts" exists, administered by the role, and is not declared
     When the session ends the declaration of schema "accounts"
-    Then it is refused with SQLSTATE "3F000" and error code "E-GW-32"
+    Then it is refused with SQLSTATE "3F000" and error code "E-DDC-32"
 
   @id:scn~domain-schema-declaration-domain-service_refuses-to-end-inside-a-transaction~1
   # Covers: dom~schema-declaration-domain-service~1
@@ -85,7 +85,7 @@ Feature: Schema Declaration Domain Service
     Given schema "accounts" exists, administered by the role, and is declared
     And the session is inside a transaction
     When the session ends the declaration of schema "accounts"
-    Then it is refused with SQLSTATE "25001" and error code "E-GW-30"
+    Then it is refused with SQLSTATE "25001" and error code "E-DDC-30"
 
   @id:scn~domain-schema-declaration-domain-service_refuses-to-end-for-a-role-that-does-not-administer-the-schema~1
   # Covers: dom~schema-declaration-domain-service~1
@@ -93,4 +93,4 @@ Feature: Schema Declaration Domain Service
   Scenario: A Role That Does Not Administer an Existing Schema May Not End Its Declaration
     Given schema "accounts" exists, not administered by the role, and is declared
     When the session ends the declaration of schema "accounts"
-    Then it is refused with SQLSTATE "42501" and error code "E-GW-29"
+    Then it is refused with SQLSTATE "42501" and error code "E-DDC-29"

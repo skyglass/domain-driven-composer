@@ -55,6 +55,8 @@ public final class KeycloakFixture {
     static final Path CONFIG = Path.of("../config/keycloak");
 
     private static final String REALM_FILE = "realm-ddc.json";
+    private static final String USERS = "/users/";
+    private static final String CLIENTS = "/clients";
     private static final int PORT = 8080;
     private static final int HTTPS_PORT = 8443;
     private static final String CERTIFICATE = "/opt/keycloak/conf/server.pem";
@@ -301,7 +303,7 @@ public final class KeycloakFixture {
         final Account account = new Account(username, password, subjectOf(username));
         for (final String role : roles) {
             final String representation = send(admin("/roles/" + role, admin).GET().build()).body();
-            expect(204, send(admin("/users/" + account.subject() + "/role-mappings/realm", admin)
+            expect(204, send(admin(USERS + account.subject() + "/role-mappings/realm", admin)
                     .header(CONTENT_TYPE, JSON)
                     .POST(HttpRequest.BodyPublishers.ofString("[" + representation + "]")).build()),
                     "grant " + role + " to " + username);
@@ -309,9 +311,64 @@ public final class KeycloakFixture {
         return account;
     }
 
+    /** @param account an account of {@link #newAccount(String, String...)}, which the administrator disables */
+    public void disable(final Account account) {
+        expect(204, send(admin(USERS + account.subject(), adminToken()).header(CONTENT_TYPE, JSON)
+                .PUT(HttpRequest.BodyPublishers.ofString("{\"enabled\":false}")).build()),
+                "disable " + account.username());
+    }
+
     /** @param account an account of {@link #newAccount(String, String...)}, removed from the realm */
     public void deleteAccount(final Account account) {
-        send(admin("/users/" + account.subject(), adminToken()).DELETE().build());
+        send(admin(USERS + account.subject(), adminToken()).DELETE().build());
+    }
+
+    /**
+     * @param prefix the start of the client's ID, followed by a random suffix
+     * @param roles  the realm roles of its service account
+     * @return a new enabled client of the test's own with a secret and a service account, which may ask for the
+     *         database scope as {@code payments_feed} does
+     */
+    public ServiceClient newClient(final String prefix, final String... roles) {
+        final String clientId = prefix + "-" + UUID.randomUUID().toString().substring(0, 8);
+        final String secret = UUID.randomUUID().toString();
+        final String admin = adminToken();
+        expect(201, send(admin(CLIENTS, admin).header(CONTENT_TYPE, JSON).POST(HttpRequest.BodyPublishers.ofString(
+                "{\"clientId\":\"" + clientId + "\",\"enabled\":true,\"publicClient\":false,\"secret\":\"" + secret
+                        + "\",\"serviceAccountsEnabled\":true,\"standardFlowEnabled\":false,"
+                        + "\"attributes\":{\"dpop.bound.access.tokens\":\"true\"},"
+                        + "\"defaultClientScopes\":[\"ddc-gateway-token\"],\"optionalClientScopes\":[\"ddc-database\"]}"))
+                .build()), "create the client " + clientId);
+        final Matcher id = ID.matcher(send(admin(CLIENTS + "?clientId=" + clientId, admin).GET().build()).body());
+        if (!id.find()) {
+            throw new IllegalStateException("The realm has no client " + clientId + ".");
+        }
+        final ServiceClient client = new ServiceClient(clientId, secret, id.group(1));
+        final Matcher account = ID.matcher(send(admin(CLIENTS + "/" + client.id() + "/service-account-user", admin)
+                .GET().build()).body());
+        if (!account.find()) {
+            throw new IllegalStateException("The client " + clientId + " has no service account.");
+        }
+        for (final String role : roles) {
+            final String representation = send(admin("/roles/" + role, admin).GET().build()).body();
+            expect(204, send(admin(USERS + account.group(1) + "/role-mappings/realm", admin)
+                    .header(CONTENT_TYPE, JSON)
+                    .POST(HttpRequest.BodyPublishers.ofString("[" + representation + "]")).build()),
+                    "grant " + role + " to " + clientId);
+        }
+        return client;
+    }
+
+    /** @param client a client of {@link #newClient(String)}, which the administrator disables */
+    public void disable(final ServiceClient client) {
+        expect(204, send(admin(CLIENTS + "/" + client.id(), adminToken()).header(CONTENT_TYPE, JSON)
+                .PUT(HttpRequest.BodyPublishers.ofString("{\"clientId\":\"" + client.clientId()
+                        + "\",\"enabled\":false}")).build()), "disable " + client.clientId());
+    }
+
+    /** @param client a client of {@link #newClient(String)}, removed from the realm */
+    public void deleteClient(final ServiceClient client) {
+        send(admin(CLIENTS + "/" + client.id(), adminToken()).DELETE().build());
     }
 
     /**
@@ -344,6 +401,20 @@ public final class KeycloakFixture {
      * @param subject  its ID, the subject of its tokens
      */
     public record Account(String username, String password, String subject) {
+    }
+
+    /**
+     * A client of a test's own that logs in with its secret.
+     *
+     * @param clientId its client ID
+     * @param secret   its secret
+     * @param id       its ID in the realm's admin API
+     */
+    public record ServiceClient(String clientId, String secret, String id) {
+        @Override
+        public String toString() {
+            return "ServiceClient[clientId=" + clientId + "]";
+        }
     }
 
     /**

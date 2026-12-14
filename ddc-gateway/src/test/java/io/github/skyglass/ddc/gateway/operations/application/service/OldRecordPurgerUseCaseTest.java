@@ -32,9 +32,9 @@ class OldRecordPurgerUseCaseTest {
     void deletesNothingWhenTheFenceRefusesAFormerLeader() {
         final var purge = new OldRecordPurgerUseCase(List.of(records("completed", 3)), Duration.ofDays(7), 100,
                 Clock.fixed(NOW, ZoneOffset.UTC), () -> {
-                    throw new IllegalStateException("E-GW-65: a later term already wrote");
+                    throw new IllegalStateException("E-DDC-65: a later term already wrote");
                 });
-        assertThatThrownBy(purge::purge).hasMessageContaining("E-GW-65");
+        assertThatThrownBy(purge::purge).hasMessageContaining("E-DDC-65");
         assertThat(calls).isEmpty();
     }
 

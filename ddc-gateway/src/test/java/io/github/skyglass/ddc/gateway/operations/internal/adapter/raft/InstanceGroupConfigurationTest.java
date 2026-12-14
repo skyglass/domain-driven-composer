@@ -77,10 +77,10 @@ class InstanceGroupConfigurationTest {
     void refusesAKeyStoreWithoutItsPasswordOrTrust() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> InstanceGroupConfiguration.tls(this.secrets, "file:/keystore", "", "file:/ca"))
-                .withMessageStartingWith("E-GW-64:");
+                .withMessageStartingWith("E-DDC-64:");
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> InstanceGroupConfiguration.tls(this.secrets, "file:/keystore", "file:/p", ""))
-                .withMessageStartingWith("E-GW-64:");
+                .withMessageStartingWith("E-DDC-64:");
     }
 
     @Test
@@ -89,6 +89,6 @@ class InstanceGroupConfigurationTest {
         final Path password = Files.writeString(directory.resolve("password"), "s3cr3t-value");
         assertThatIllegalStateException().isThrownBy(() -> InstanceGroupConfiguration.tls(this.secrets,
                 "file:" + keystore, "file:" + password, "file:" + password))
-                .withMessageStartingWith("E-GW-62:").withMessageContaining("ddc.gateway.instance-group.keystore");
+                .withMessageStartingWith("E-DDC-62:").withMessageContaining("ddc.gateway.instance-group.keystore");
     }
 }

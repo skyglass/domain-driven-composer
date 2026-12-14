@@ -14,6 +14,6 @@ public final class KeycloakIdentityProviderPlugin implements IdentityProviderPlu
     @Override
     public IdentityProvider open(final IdentityProviderSettings settings) {
         return new KeycloakIdentityProvider(settings.issuer(), settings.realm(), settings.tls(),
-                settings.databaseScope(), settings.clock());
+                settings.databaseScope(), settings.clock(), settings.admission());
     }
 }

@@ -150,7 +150,7 @@ public class InstanceLeaderElectorUseCaseAcceptanceTest {
         final CompletableFuture<CommittedEntry> proposal = this.peers.propose(this.remaining, "entry-2",
                 bytes("object key"));
         assertThatThrownBy(proposal::join)
-                .isInstanceOf(CompletionException.class).cause().hasMessageStartingWith("E-GW-60:")
+                .isInstanceOf(CompletionException.class).cause().hasMessageStartingWith("E-DDC-60:")
                 .hasMessageContaining("majority of the peers");
         assertThat(this.peers.ratisErrors()).anySatisfy(error -> assertThat(error).contains("Failed"));
     }
@@ -233,7 +233,7 @@ public class InstanceLeaderElectorUseCaseAcceptanceTest {
 
     @Then("the proposal is refused with an error code whose mitigation says to keep the data in object storage")
     public void theProposalIsRefused() {
-        assertThat(this.refusal).hasMessageStartingWith("E-GW-59:").hasMessageContaining("object storage");
+        assertThat(this.refusal).hasMessageStartingWith("E-DDC-59:").hasMessageContaining("object storage");
     }
 
     @Then("no instance applied it")

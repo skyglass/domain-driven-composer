@@ -32,7 +32,7 @@ class InstanceGroupLeaderElectionTest {
             assertThat(election.requestTimeout()).isPositive();
             peers.stop("gw-1");
             assertThat(seen).last().isEqualTo(false);
-            assertThatThrownBy(() -> election.recordSuccess("purge", Instant.EPOCH)).hasMessageStartingWith("E-GW-73");
+            assertThatThrownBy(() -> election.recordSuccess("purge", Instant.EPOCH)).hasMessageStartingWith("E-DDC-73");
         }
     }
 }

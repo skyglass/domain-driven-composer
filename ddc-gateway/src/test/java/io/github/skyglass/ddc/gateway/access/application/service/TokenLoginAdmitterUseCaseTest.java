@@ -79,17 +79,17 @@ class TokenLoginAdmitterUseCaseTest {
                 .admit("payments_feed", "secret");
         this.timer.pass(Duration.ofSeconds(31));
         assertThat(admitted.sessionEnd()).isCompleted();
-        assertThat(admitted.sessionEnd().join()).startsWith("E-GW-36").contains("payments_feed")
+        assertThat(admitted.sessionEnd().join()).startsWith("E-DDC-36").contains("payments_feed")
                 .doesNotContain("E-IDP-4").contains("enabled");
         assertThat(this.timer.waiting()).isZero();
         assertThat(this.operatorLog).hasSize(2);
-        assertThat(this.operatorLog.getLast()).startsWith("W-GW-40").contains("payments_feed", "E-IDP-4: disabled");
+        assertThat(this.operatorLog.getLast()).startsWith("W-DDC-40").contains("payments_feed", "E-IDP-4: disabled");
     }
 
     @Test
     void namesTheClientSecretInARefusalOfAClientSecretLogin() {
         final TokenAdmission refused = admitter(this.realm, this.realm, PasswordLogins.CLIENT_SECRET).admit("payments_feed", "wrong");
-        assertThat(((TokenAdmission.Refused) refused).message()).startsWith("E-GW-34").contains("client secret");
+        assertThat(((TokenAdmission.Refused) refused).message()).startsWith("E-DDC-34").contains("client secret");
     }
 
     @Test
@@ -100,10 +100,10 @@ class TokenLoginAdmitterUseCaseTest {
         assertThat(admitter.admitClientSecret("payments_feed", this.realm.secretOf("payments_feed")))
                 .isInstanceOf(TokenAdmission.Admitted.class);
         assertThat(admitter.admitAccessToken("bank_app", "no-token")).isInstanceOfSatisfying(
-                TokenAdmission.Refused.class, refused -> assertThat(refused.message()).startsWith("E-GW-34")
+                TokenAdmission.Refused.class, refused -> assertThat(refused.message()).startsWith("E-DDC-34")
                         .contains("access token"));
         assertThat(admitter.admitClientSecret("payments_feed", "wrong")).isInstanceOfSatisfying(
-                TokenAdmission.Refused.class, refused -> assertThat(refused.message()).startsWith("E-GW-34")
+                TokenAdmission.Refused.class, refused -> assertThat(refused.message()).startsWith("E-DDC-34")
                         .contains("client secret"));
     }
 
@@ -113,7 +113,7 @@ class TokenLoginAdmitterUseCaseTest {
         assertThat(admitter.admit("payments_feed", this.realm.secretOf("payments_feed")))
                 .isInstanceOf(TokenAdmission.Admitted.class);
         // [utest -> dsn~database-certificate-at-the-gateway~1]
-        assertThat(this.operatorLog).singleElement().asString().startsWith("W-GW-46")
+        assertThat(this.operatorLog).singleElement().asString().startsWith("W-DDC-46")
                 .contains("reusable secrets", "password-logins to postgresql");
     }
 
@@ -129,7 +129,7 @@ class TokenLoginAdmitterUseCaseTest {
         final TokenAdmission.Admitted admitted = (TokenAdmission.Admitted) admitter(this.realm, this.realm,
                 PasswordLogins.POSTGRESQL).admit("bank_app", this.realm.accessTokenOfSubject("unmapped-subject"));
         admitted.refusedByDatabase().run();
-        assertThat(this.operatorLog).singleElement().asString().startsWith("W-GW-37").contains("unmapped-subject",
+        assertThat(this.operatorLog).singleElement().asString().startsWith("W-DDC-37").contains("unmapped-subject",
                 "bank_app", "pg_ident.conf");
     }
 
@@ -142,7 +142,7 @@ class TokenLoginAdmitterUseCaseTest {
         this.timer.pass(Duration.ofMinutes(5));
         assertThat(admitted.sessionEnd()).isNotDone();
         assertThat(this.realm.issuedForSecrets()).isGreaterThanOrEqualTo(3);
-        assertThat(this.operatorLog).singleElement().asString().startsWith("W-GW-46");
+        assertThat(this.operatorLog).singleElement().asString().startsWith("W-DDC-46");
         admitted.sessionEnd().cancel(false);
         assertThat(this.timer.waiting()).isZero();
     }

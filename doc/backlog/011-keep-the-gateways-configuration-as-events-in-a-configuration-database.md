@@ -24,6 +24,8 @@ The gateway that serves Rewind Bank keeps its settings as events.
 
 ## Acceptance Criteria
 
+* The scenarios of `statement-policy-evaluator` (`req~client-authorization~1`) pass, rewritten to ADR-147 (moved from
+  `authorize-clients-with-keycloak-roles-and-postgresql-grants`, maintainer, 2026-12-14).
 * The scenarios of `configuration-database-migrator` and `configuration-event-recorder` pass.
 * Two instances starting together migrate once (`ConfigurationDatabaseIT`).
 * The demo slice's documents or generated artifacts exist and are traced.

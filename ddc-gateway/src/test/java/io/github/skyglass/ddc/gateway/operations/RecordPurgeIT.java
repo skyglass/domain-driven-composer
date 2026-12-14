@@ -59,7 +59,7 @@ class RecordPurgeIT {
         new TransactionTemplate(transactions).executeWithoutResult(transaction -> {
             final long later = currentTerm() + 1_000;
             jdbc.sql("UPDATE ddc.ddc_gateway_leader_term SET term = :term WHERE id = 1").param("term", later).update();
-            assertThatThrownBy(() -> purge.purge()).hasMessageContaining("E-GW-65")
+            assertThatThrownBy(() -> purge.purge()).hasMessageContaining("E-DDC-65")
                     .hasMessageContaining("term " + later);
             assertThat(publicationExists(old)).as("the refused purge deleted nothing").isTrue();
             transaction.setRollbackOnly();

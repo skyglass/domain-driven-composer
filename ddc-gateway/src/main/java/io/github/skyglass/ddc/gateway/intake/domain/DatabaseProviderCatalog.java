@@ -36,7 +36,7 @@ public record DatabaseProviderCatalog(List<String> names) {
         for (final ProviderDiscovery discovery : discoveries) {
             switch (discovery) {
                 case ProviderDiscovery.Broken(final String reason) -> throw new IllegalStateException(
-                        ErrorMessage.error("E-GW-47").message("A database provider cannot be loaded: {{reason}}.",
+                        ErrorMessage.error("E-DDC-47").message("A database provider cannot be loaded: {{reason}}.",
                                 reason)
                                 .mitigation("Replace the provider's jar with one built for this gateway's version, or "
                                         + "remove it from the gateway's class path.")
@@ -44,7 +44,7 @@ public record DatabaseProviderCatalog(List<String> names) {
                 case ProviderDiscovery.Found(final String name, final String source) -> {
                     final String first = found.putIfAbsent(name, source);
                     if (first != null) {
-                        throw new IllegalStateException(ErrorMessage.error("E-GW-48")
+                        throw new IllegalStateException(ErrorMessage.error("E-DDC-48")
                                 .message("Two database providers are named {{provider}}: {{first}} and {{second}}.",
                                         name, first, source)
                                 .mitigation("Remove one of them from the gateway's class path.").toString());
@@ -54,7 +54,7 @@ public record DatabaseProviderCatalog(List<String> names) {
         }
         for (final ReferenceDatabase reference : references) {
             if (!found.containsKey(reference.provider())) {
-                throw new IllegalStateException(ErrorMessage.error("E-GW-49")
+                throw new IllegalStateException(ErrorMessage.error("E-DDC-49")
                         .message("Reference {{reference}} names the database provider {{provider}}, which is not "
                                 + "installed; installed: {{installed|uq}}.", reference.name(), reference.provider(),
                                 String.join(", ", found.keySet()))

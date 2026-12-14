@@ -74,13 +74,13 @@ class ProtocolGatewayStatementsTest {
                 .thenReturn(new SchemaDeclarerUseCase.Outcome.Declared("accounts"));
         when(this.declarer.run(eq(END), eq(SESSION), any())).thenReturn(
                 new SchemaDeclarerUseCase.Outcome.Ended("accounts"),
-                new SchemaDeclarerUseCase.Outcome.Refused(new Refusal("3F000", "E-GW-32: not declared")));
+                new SchemaDeclarerUseCase.Outcome.Refused(new Refusal("3F000", "E-DDC-32: not declared")));
         assertThat(this.statements.answer("declare", SESSION, this.access))
                 .contains(new GatewayAnswer.Completed("CREATE GATEWAY SCHEMA"));
         assertThat(this.statements.answer("end", SESSION, this.access))
                 .contains(new GatewayAnswer.Completed("DROP GATEWAY SCHEMA"));
         assertThat(this.statements.answer("end", SESSION, this.access))
-                .contains(new GatewayAnswer.Refused("3F000", "E-GW-32: not declared"));
+                .contains(new GatewayAnswer.Refused("3F000", "E-DDC-32: not declared"));
         assertThat(this.statements.answer("SELECT 1", SESSION, this.access)).isEmpty();
     }
 

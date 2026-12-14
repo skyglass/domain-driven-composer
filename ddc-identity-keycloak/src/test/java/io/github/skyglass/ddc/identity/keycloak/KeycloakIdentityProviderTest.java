@@ -13,6 +13,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Date;
+import java.util.Map;
+import java.util.Set;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -40,7 +42,9 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
 import io.github.skyglass.ddc.identity.spi.IdentityProvider;
+import io.github.skyglass.ddc.identity.spi.ClientAccount;
 import io.github.skyglass.ddc.identity.spi.IdentityProviderSettings;
+import io.github.skyglass.ddc.identity.spi.IdentityProviderUnavailableException;
 import io.github.skyglass.ddc.identity.spi.IssuedToken;
 import io.github.skyglass.ddc.identity.spi.TokenRefusedException;
 
@@ -57,6 +61,10 @@ class KeycloakIdentityProviderTest {
     private volatile int tokenStatus = 200;
     private volatile String keysBody;
     private volatile String tokenBody;
+    private volatile String usersBody = "[]";
+    private volatile String rolesBody = "[]";
+    private volatile int usersStatus = 200;
+    private final AtomicInteger adminTokens = new AtomicInteger();
     private HttpServer realm;
     private IdentityProvider provider;
 
@@ -67,7 +75,14 @@ class KeycloakIdentityProviderTest {
             this.keyFetches.incrementAndGet();
             answer(exchange, 200, this.keysBody);
         });
+        this.realm.createContext("/admin/realms/ddc/users", exchange -> answer(exchange,
+                exchange.getRequestURI().getPath().endsWith("/role-mappings/realm/composite") ? 200 : this.usersStatus,
+                exchange.getRequestURI().getPath().endsWith("/role-mappings/realm/composite") ? this.rolesBody
+                        : this.usersBody));
         this.realm.createContext("/realms/ddc/protocol/openid-connect/token", exchange -> {
+            if (exchange.getRequestHeaders().getFirst("DPoP") == null) {
+                this.adminTokens.incrementAndGet();
+            }
             this.dpop.set(exchange.getRequestHeaders().getFirst("DPoP"));
             this.form.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             answer(exchange, this.tokenStatus, this.tokenBody);
@@ -79,6 +94,67 @@ class KeycloakIdentityProviderTest {
         this.provider = new KeycloakIdentityProviderPlugin().open(new IdentityProviderSettings(ISSUER,
                 URI.create("http://localhost:" + this.realm.getAddress().getPort() + "/realms/ddc"),
                 SSLContext.getDefault(), "ddc-database", Clock.fixed(NOW, ZoneOffset.UTC)));
+    }
+
+    private IdentityProvider withAdmission() {
+        return new KeycloakIdentityProvider(ISSUER, URI.create("http://localhost:" + this.realm.getAddress().getPort()
+                + "/realms/ddc"), sslContext(), "ddc-database", Clock.fixed(NOW, ZoneOffset.UTC),
+                new IdentityProviderSettings.AdmissionClient("ddc-gateway-admission", () -> "admission-secret"));
+    }
+
+    private static SSLContext sslContext() {
+        try {
+            return SSLContext.getDefault();
+        } catch (final NoSuchAlgorithmException exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+
+    // [utest -> dsn~postgresql-authorizes-keycloak-admits~1]
+    @Test
+    void looksAnAccountUpWithItsRealmRolesAndKeepsTheAdmissionToken() throws Exception {
+        this.tokenBody = "{\"access_token\":\"admin\",\"expires_in\":300}";
+        this.usersBody = "[{\"id\":\"u1\",\"username\":\"ben\",\"enabled\":true},{\"id\":\"u2\",\"username\":\"benny\"}]";
+        this.rolesBody = "[{\"name\":\"ddc-gateway-client\"},{\"name\":\"offline_access\"}]";
+        final IdentityProvider admitting = withAdmission();
+        assertThat(admitting.account("ben")).contains(new ClientAccount("ben", true,
+                Set.of("ddc-gateway-client", "offline_access")));
+        assertThat(admitting.account("ben")).isPresent();
+        assertThat(this.adminTokens).hasValue(1);
+        assertThat(this.form.get()).contains("client_id=ddc-gateway-admission", "client_secret=admission-secret");
+        this.usersBody = "[]";
+        assertThat(admitting.account("nobody")).isEmpty();
+    }
+
+    @Test
+    void namesTheLookupItCannotDo() {
+        assertThatThrownBy(() -> this.provider.account("ben")).isInstanceOf(IdentityProviderUnavailableException.class)
+                .hasMessageStartingWith("E-IDP-10").hasMessageContaining("No client to look accounts up with");
+        this.tokenBody = "{\"access_token\":\"admin\",\"expires_in\":300}";
+        this.usersStatus = 403;
+        assertThatThrownBy(() -> withAdmission().account("ben")).hasMessageStartingWith("E-IDP-10")
+                .hasMessageContaining("403");
+        this.usersStatus = 200;
+        this.usersBody = "not json";
+        assertThatThrownBy(() -> withAdmission().account("ben")).hasMessageStartingWith("E-IDP-11");
+        this.tokenStatus = 401;
+        assertThatThrownBy(() -> withAdmission().account("ben")).hasMessageContaining("refused the admission client");
+        this.tokenStatus = 200;
+        this.tokenBody = "{}";
+        assertThatThrownBy(() -> withAdmission().account("ben")).hasMessageContaining("token answer cannot be read");
+        this.realm.stop(0);
+        assertThatThrownBy(() -> withAdmission().account("ben")).hasMessageContaining("cannot be asked");
+    }
+
+    @Test
+    void passesTheRealmRolesOfAToken() throws Exception {
+        final SignedJWT jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("key-1").build(),
+                new JWTClaimsSet.Builder().issuer(ISSUER).subject("feed-subject").expirationTime(Date.from(NOW
+                        .plusSeconds(60))).claim("realm_access", Map.of("roles", List.of("ddc-gateway-client")))
+                        .build());
+        jwt.sign(new RSASSASigner(this.key));
+        assertThat(this.provider.validate(jwt.serialize()).roles()).containsExactly("ddc-gateway-client");
+        assertThat(this.provider.validate(token(this.key, ISSUER, "s", NOW.plusSeconds(60))).roles()).isEmpty();
     }
 
     @AfterEach

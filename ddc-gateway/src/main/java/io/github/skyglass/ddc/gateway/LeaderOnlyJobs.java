@@ -138,7 +138,7 @@ public final class LeaderOnlyJobs implements LeaderJobRegistrar, AutoCloseable {
         @Override
         public void overdue() {
             overdue.increment();
-            LOG.log(Level.WARNING, () -> ErrorMessage.warning("W-GW-66")
+            LOG.log(Level.WARNING, () -> ErrorMessage.warning("W-DDC-66")
                     .message("The leader job {{job}} is overdue: a run exceeded its time limit, or it has not "
                             + "succeeded within its overdue limit.", kind)
                     .mitigation("See the job's last failure in /actuator/jobs and its own log entries.").toString());
@@ -147,7 +147,7 @@ public final class LeaderOnlyJobs implements LeaderJobRegistrar, AutoCloseable {
         @Override
         public void dependencyFailed(final Exception failure) {
             dependencyFailures.increment();
-            LOG.log(Level.WARNING, () -> ErrorMessage.warning("W-GW-67")
+            LOG.log(Level.WARNING, () -> ErrorMessage.warning("W-DDC-67")
                     .message("A dependency of the leader job {{job}} failed: {{cause}}.", kind, failure.getMessage())
                     .mitigation("Make the dependency available; the leadership stays, because every instance sees "
                             + "the same outage.")
@@ -157,7 +157,7 @@ public final class LeaderOnlyJobs implements LeaderJobRegistrar, AutoCloseable {
         @Override
         public void localFailed(final Exception failure) {
             localFailures.increment();
-            LOG.log(Level.WARNING, () -> ErrorMessage.warning("W-GW-68")
+            LOG.log(Level.WARNING, () -> ErrorMessage.warning("W-DDC-68")
                     .message("The leader job {{job}} failed on this instance: {{cause}}.", kind, failure.getMessage())
                     .mitigation("See the job's own log entries; repeated local failures move the leadership to a "
                             + "healthy peer.")
@@ -168,7 +168,7 @@ public final class LeaderOnlyJobs implements LeaderJobRegistrar, AutoCloseable {
         public void transferRequested() {
             transfers.increment();
             if (!election.transferLeadership()) {
-                LOG.log(Level.WARNING, () -> ErrorMessage.warning("W-GW-69")
+                LOG.log(Level.WARNING, () -> ErrorMessage.warning("W-DDC-69")
                         .message("The leader job {{job}} failed repeatedly; no healthy peer can take over.", kind)
                         .mitigation("Start another instance of the instance group, or restart this one.").toString());
             }

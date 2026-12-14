@@ -57,11 +57,11 @@ class SecretStoreConfigurationTest {
         final MockEnvironment production = new MockEnvironment().withProperty("ddc.gateway.vault.uri", "http://vault:8200");
         production.setActiveProfiles("production");
         assertThatThrownBy(() -> SecretStoreConfiguration.vaultReader(production, background))
-                .hasMessageStartingWith("E-GW-18");
+                .hasMessageStartingWith("E-DDC-18");
         final MockEnvironment incomplete = new MockEnvironment().withProperty("ddc.gateway.vault.uri", "https://vault:8200")
                 .withProperty("ddc.gateway.vault.app-role.role-id", "the-role");
         assertThatThrownBy(() -> SecretStoreConfiguration.vaultReader(incomplete, background))
-                .hasMessageStartingWith("E-GW-19");
+                .hasMessageStartingWith("E-DDC-19");
         final Path shared = Files.writeString(folder.resolve("secret-id"), "the-secret-id");
         Files.setPosixFilePermissions(shared, PosixFilePermissions.fromString("rw-r--r--"));
         final MockEnvironment sharedFile = new MockEnvironment().withProperty("ddc.gateway.vault.uri", "https://vault:8200")
@@ -69,6 +69,6 @@ class SecretStoreConfigurationTest {
                 .withProperty("ddc.gateway.vault.app-role.secret-id-file", shared.toString());
         sharedFile.setActiveProfiles("production");
         assertThatThrownBy(() -> SecretStoreConfiguration.vaultReader(sharedFile, background))
-                .hasMessageStartingWith("E-GW-14");
+                .hasMessageStartingWith("E-DDC-14");
     }
 }

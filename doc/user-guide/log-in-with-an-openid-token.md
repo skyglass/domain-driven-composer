@@ -54,26 +54,52 @@ never sees the password. With the gateway's own certificate, the default, the cl
 | `ddc.gateway.identity.provider` | `keycloak` | the identity provider plugin; `ddc-identity-keycloak` must be on the class path |
 | `ddc.gateway.identity.database-scope` | `ddc-database` | the scope the gateway asks for a client's token in `client-secret` mode |
 | `ddc.gateway.protocol.password-logins` | `postgresql` | `postgresql`: the password of a token role is its access token; `client-secret`: it is the client's secret, the user is the client ID, and the gateway gets the client's token from the realm |
+| `ddc.gateway.protocol.admission` | `role` | `role`: Keycloak admits a client only while its account is enabled and holds `ddc-gateway-client`; `none`: every login PostgreSQL accepts is admitted |
+| `ddc.gateway.protocol.admission-interval` | `PT5M` | how often each instance checks the accounts of its open password sessions |
+| `ddc.gateway.identity.admission-client` | none | the gateway's own client that looks a password login's account up; its service account holds `view-users` of `realm-management` |
+| `ddc.gateway.identity.admission-secret` | none | a secret reference (`file:`, `env:`, or `vault:`) to that client's secret |
 
-Readiness (`/actuator/health/readiness`) reports `tokenLogins` with `available: false` and the reason (`E-GW-39`) when
-no plugin or issuer is configured; the instance stays ready, and password logins go on.
+Readiness (`/actuator/health/readiness`) reports `tokenLogins` with `available: false` and the reason (`E-DDC-39`) when
+no plugin or issuer is configured; the instance stays ready, and password logins go on. It also reports `admission`,
+`role` or `none`; without an identity provider, the admission is `none`.
+
+## Who may log in: Keycloak admits, PostgreSQL authorizes
+
+Keycloak decides only whether a client may reach the database through the gateway; the grants of the client's own
+database role decide everything else (ADR-145). With `ddc.gateway.protocol.admission=role`, the default, the
+administrator gives each client's account the realm role `ddc-gateway-client`:
+
+* a token login is checked from the token's roles at login and at every renewal;
+* a password login, such as ben's, is checked against his Keycloak account of the same name before the password
+  reaches PostgreSQL;
+* each instance checks the accounts of its open password sessions every `admission-interval`, and ends the sessions of
+  an account that was disabled or lost the role (`E-DDC-76`).
+
+A refused login gets the answer of a wrong password and never says why; the gateway's log says why. When one client is
+refused 20 times within a minute, the gateway warns once (`W-DDC-78`) and counts it in
+`ddc.gateway.login.repeated-refusals`.
 
 ## How long a token session lasts
 
-PostgreSQL checks a token only at login, so the gateway ends a session when its token expires (`E-GW-35`, SQLSTATE
+PostgreSQL checks a token only at login, so the gateway ends a session when its token expires (`E-DDC-35`, SQLSTATE
 `08006`). Keep a connection pool's maximum connection lifetime below the token's lifetime: 5 minutes in the test realm.
 In `client-secret` mode the gateway renews the client's token before it expires, 30 seconds before or halfway there for
-a shorter token, and the session goes on; when the realm refuses the renewal, the session ends with `E-GW-36`.
+a shorter token, and the session goes on; when the realm refuses the renewal, the session ends with `E-DDC-36`.
 
 ## Refusals
 
 | Refused when | SQLSTATE | Error code |
 |---|---|---|
-| the token is no token of the realm, is signed wrongly, or has expired; or the client secret is wrong | `28000` | `E-GW-34` |
+| the token is no token of the realm, is signed wrongly, or has expired; or the client secret is wrong | `28000` | `E-DDC-34` |
 | PostgreSQL refuses the token: it lacks the scope `ddc-database`, or its subject is not mapped to the role | `28000` | `E-PG-8` |
-| the token of a session expired | `08006` | `E-GW-35` |
-| the realm refused to renew a client-secret session's token | `08006` | `E-GW-36`, with the realm's reason in the gateway's log (`W-GW-40`) |
-| token logins are not configured | `28000` | `E-GW-34`, with `E-GW-39` in the gateway's log and readiness |
+| the token of a session expired | `08006` | `E-DDC-35` |
+| the realm refused to renew a client-secret session's token | `08006` | `E-DDC-36`, with the realm's reason in the gateway's log (`W-DDC-40`) |
+| token logins are not configured | `28000` | `E-DDC-34`, with `E-DDC-39` in the gateway's log and readiness |
+| the token's account lacks `ddc-gateway-client` | `28000` | `E-DDC-34` |
+| a password login's account is unknown, disabled, or lacks `ddc-gateway-client` | `28P01` | `E-DDC-74`, the answer of a wrong password |
+| Keycloak cannot be asked about a password login's account | `28P01` | `E-DDC-75`: log in again later |
+| an open password session's account was disabled or lost the role | `08006` | `E-DDC-76` |
+| a client-secret session's renewed token lacks `ddc-gateway-client` | `08006` | `E-DDC-80` |
 
 The client's answer never names the token's subject. When PostgreSQL refuses a token, the gateway's log names the
-subject for the DBA to map (`W-GW-37`).
+subject for the DBA to map (`W-DDC-37`).

@@ -66,7 +66,7 @@ final class LeaderOnlyJobRunner implements AutoCloseable {
             if (interval.isZero() || interval.isNegative() || timeout.isZero() || timeout.isNegative()
                     || overdueLimit.isZero() || overdueLimit.isNegative() || transferPause.isNegative()
                     || localFailureLimit < 1) {
-                throw new IllegalArgumentException(ErrorMessage.error("E-GW-71")
+                throw new IllegalArgumentException(ErrorMessage.error("E-DDC-71")
                         .message("A leader job's intervals and failure limit must be positive.")
                         .mitigation("Give the runner a positive interval, timeout, overdue limit, and failure limit.")
                         .toString());

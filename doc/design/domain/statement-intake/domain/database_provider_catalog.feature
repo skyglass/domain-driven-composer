@@ -18,7 +18,7 @@ Feature: Database Provider Catalog
     Given the providers "postgresql" and "test" are found
     And a provider cannot be loaded because "Provider com.example.Missing not found"
     When the catalog decides
-    Then it refuses with "E-GW-47" naming "Provider com.example.Missing not found"
+    Then it refuses with "E-DDC-47" naming "Provider com.example.Missing not found"
 
   @id:scn~domain-database-provider-catalog_refuses-two-providers-of-one-name~1
   # Covers: dom~database-provider-catalog~1
@@ -26,7 +26,7 @@ Feature: Database Provider Catalog
   Scenario: Two Providers of One Name Refuse the Start
     Given the providers "postgresql" and "postgresql" are found
     When the catalog decides
-    Then it refuses with "E-GW-48" naming "postgresql"
+    Then it refuses with "E-DDC-48" naming "postgresql"
 
   @id:scn~domain-database-provider-catalog_refuses-a-reference-whose-provider-is-missing~1
   # Covers: dom~database-provider-catalog~1
@@ -35,4 +35,4 @@ Feature: Database Provider Catalog
     Given the providers "postgresql" and "test" are found
     And reference "lake" names provider "iceberg"
     When the catalog decides
-    Then it refuses with "E-GW-49" naming "lake"
+    Then it refuses with "E-DDC-49" naming "lake"

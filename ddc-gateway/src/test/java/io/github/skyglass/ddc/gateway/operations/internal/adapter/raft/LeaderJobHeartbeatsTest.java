@@ -41,8 +41,8 @@ class LeaderJobHeartbeatsTest {
         final LeaderJobHeartbeats heartbeats = new LeaderJobHeartbeats();
         final GroupEntry truncated = new GroupEntry("leader-job-heartbeat", "key", new byte[] { 0, 5 });
         final byte[] trailing = { 0, 0, 0, 0, 1 };
-        assertThatThrownBy(() -> heartbeats.apply(1, truncated)).hasMessageStartingWith("E-GW-72");
-        assertThatThrownBy(() -> heartbeats.restore(trailing)).hasMessageStartingWith("E-GW-72");
-        assertThatThrownBy(() -> heartbeats.restore(new byte[] { 0, 0, 0, 2 })).hasMessageStartingWith("E-GW-72");
+        assertThatThrownBy(() -> heartbeats.apply(1, truncated)).hasMessageStartingWith("E-DDC-72");
+        assertThatThrownBy(() -> heartbeats.restore(trailing)).hasMessageStartingWith("E-DDC-72");
+        assertThatThrownBy(() -> heartbeats.restore(new byte[] { 0, 0, 0, 2 })).hasMessageStartingWith("E-DDC-72");
     }
 }

@@ -102,7 +102,7 @@ public final class LeaderJobHeartbeats implements EntryApplier {
     }
 
     private static IllegalStateException invalid(final IOException cause) {
-        return new IllegalStateException(ErrorMessage.error("E-GW-72")
+        return new IllegalStateException(ErrorMessage.error("E-DDC-72")
                 .message("A leader job heartbeat of the instance group is truncated or has trailing data.")
                 .mitigation("Restore the peer's storage, or let it rejoin the group as a listener with empty storage.")
                 .toString(), cause);

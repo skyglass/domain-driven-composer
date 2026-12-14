@@ -23,7 +23,7 @@ public class JvmDefaultsStartupCheck implements InitializingBean {
     // [impl -> dsn~no-jvm-defaults~1]
     static void check(final Charset defaultCharset) {
         if (!StandardCharsets.UTF_8.equals(defaultCharset)) {
-            throw new IllegalStateException(ErrorMessage.failure("F-GW-1")
+            throw new IllegalStateException(ErrorMessage.failure("F-DDC-1")
                     .message("The JVM's default charset is {{charset}}, but the gateway needs UTF-8.", defaultCharset)
                     .mitigation("Start the JVM with -Dfile.encoding=UTF-8.").toString());
         }

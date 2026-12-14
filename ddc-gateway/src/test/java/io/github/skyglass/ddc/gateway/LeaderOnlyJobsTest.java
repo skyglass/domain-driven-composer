@@ -102,11 +102,11 @@ class LeaderOnlyJobsTest {
     void refusesSettingsThatAreNotPositive() {
         final Duration none = Duration.ZERO;
         final Duration minute = Duration.ofMinutes(1);
-        assertThatThrownBy(() -> new LeaderJobSettings(" ", minute, minute)).hasMessageStartingWith("E-GW-70");
-        assertThatThrownBy(() -> new LeaderJobSettings("sweep", none, minute)).hasMessageStartingWith("E-GW-70");
-        assertThatThrownBy(() -> new LeaderJobSettings("sweep", minute, none)).hasMessageStartingWith("E-GW-70");
+        assertThatThrownBy(() -> new LeaderJobSettings(" ", minute, minute)).hasMessageStartingWith("E-DDC-70");
+        assertThatThrownBy(() -> new LeaderJobSettings("sweep", none, minute)).hasMessageStartingWith("E-DDC-70");
+        assertThatThrownBy(() -> new LeaderJobSettings("sweep", minute, none)).hasMessageStartingWith("E-DDC-70");
         assertThatThrownBy(() -> new LeaderJobSettings("sweep", minute, minute, minute.negated()))
-                .hasMessageStartingWith("E-GW-70");
+                .hasMessageStartingWith("E-DDC-70");
         assertThat(new LeaderJobSettings("sweep", minute, minute).runTimeout()).isZero();
     }
 

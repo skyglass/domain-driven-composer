@@ -11,7 +11,7 @@ public interface LeaderTermFence {
     /**
      * Admits the current term of this instance's leadership, or 0 without an instance group.
      *
-     * @throws IllegalStateException {@code E-GW-65} when a later term already wrote; the transaction must roll back
+     * @throws IllegalStateException {@code E-DDC-65} when a later term already wrote; the transaction must roll back
      */
     void admit();
 }

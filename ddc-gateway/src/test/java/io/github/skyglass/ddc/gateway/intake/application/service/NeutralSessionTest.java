@@ -80,7 +80,7 @@ class NeutralSessionTest {
         verify(rows).close();
         assertThatThrownBy(() -> this.session.fetch(first.handle(), 2)).isInstanceOfSatisfying(
                 ProviderException.class, refused -> assertThat(refused.sqlState()).isEqualTo("08P01"))
-                .hasMessageStartingWith("E-GW-55: The session has no result of the handle " + first.handle());
+                .hasMessageStartingWith("E-DDC-55: The session has no result of the handle " + first.handle());
     }
 
     @Test
@@ -160,15 +160,15 @@ class NeutralSessionTest {
 
     @Test
     void endsWhenTheLeaseOrTheTokenEnds() {
-        this.leaseEnd.complete(new GatewayAnswer.Refused("57P01", "E-GW-42: drained"));
-        assertThat(this.session.end()).isCompletedWithValue(new Refusal("57P01", "E-GW-42: drained"));
+        this.leaseEnd.complete(new GatewayAnswer.Refused("57P01", "E-DDC-42: drained"));
+        assertThat(this.session.end()).isCompletedWithValue(new Refusal("57P01", "E-DDC-42: drained"));
         final SessionLease other = mock(SessionLease.class);
         when(other.end()).thenReturn(new CompletableFuture<>());
         final CompletableFuture<String> token = new CompletableFuture<>();
         final NeutralSession tokenSession = new NeutralSession(this.provider, other, token);
-        token.complete("E-GW-35: expired");
+        token.complete("E-DDC-35: expired");
         assertThat(tokenSession.end()).isCompletedWithValue(new Refusal(NeutralSession.TOKEN_EXPIRED,
-                "E-GW-35: expired"));
+                "E-DDC-35: expired"));
     }
 
     @Test

@@ -35,7 +35,7 @@ final class DatabaseKeyCheck {
     // [impl -> dsn~database-certificate-at-the-gateway~1]
     void check(final String reference, final Certificate certificate) {
         if (this.presented.equals(certificate.getPublicKey()) && this.warned.add(reference)) {
-            this.log.log(Level.WARNING, ErrorMessage.warning("W-GW-45")
+            this.log.log(Level.WARNING, ErrorMessage.warning("W-DDC-45")
                     .message("The protocol connector presents the own certificate of reference {{reference}}, so this "
                             + "instance holds that database's private key; a compromised instance could impersonate "
                             + "the database to every client.", reference)

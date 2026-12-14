@@ -151,7 +151,7 @@ public class DeclaredSchemasSteps {
     public void theStatementIsRefusedNaming(final String sqlState, final String schema) {
         assertThat((Throwable) this.error).isNotNull();
         assertThat(this.error.getSQLState()).isEqualTo(sqlState);
-        assertThat(this.error.getMessage()).containsPattern("E-GW-\\d+").contains("'" + schema + "'");
+        assertThat(this.error.getMessage()).containsPattern("E-DDC-\\d+").contains("'" + schema + "'");
     }
 
     @Then("schema {string} has no declaration and no audit row")

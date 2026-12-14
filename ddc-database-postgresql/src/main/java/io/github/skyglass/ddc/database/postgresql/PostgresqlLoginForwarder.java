@@ -11,6 +11,7 @@ import java.util.Locale;
 import io.github.skyglass.ddc.database.spi.ForwardedLogin;
 import io.github.skyglass.ddc.database.spi.LoginForwarder;
 import io.github.skyglass.ddc.database.spi.LoginKind;
+import io.github.skyglass.ddc.database.spi.PasswordAdmission;
 import io.github.skyglass.ddc.database.spi.ProtocolSession;
 import io.github.skyglass.ddc.database.spi.ProtocolStreams;
 import io.github.skyglass.ddc.database.spi.TokenAdmission;
@@ -35,17 +36,23 @@ final class PostgresqlLoginForwarder implements LoginForwarder {
     /** RFC 7628's separator of the client's key-value pairs; alone, it ends an exchange the server refused. */
     static final byte SEPARATOR = 0x01;
     private static final String INVALID_AUTHORIZATION = "28000";
+    private static final String INVALID_PASSWORD = "28P01";
     private static final String FATAL = "FATAL";
 
     @Override
     // [impl -> dsn~forwarded-client-login~1]
     public ForwardedLogin forward(final ProtocolStreams client, final ProtocolStreams database, final String user,
             final ProtocolSession session) throws IOException {
+        PasswordAdmission admission = null;
         while (true) {
             final PostgresqlMessage message = PostgresqlMessage.read(database.input());
             switch (message.type()) {
                 case 'Z' -> {
-                    return ForwardedLogin.admitted();
+                    admission = admitOnce(admission, session, user);
+                    return switch (admission) {
+                        case PasswordAdmission.Admitted(final var sessionEnd) -> new ForwardedLogin(true, sessionEnd);
+                        case PasswordAdmission.Refused(final String refusal) -> refusedPassword(client, refusal);
+                    };
                 }
                 case 'E' -> {
                     refusedLogin(message).write(client.output());
@@ -56,6 +63,10 @@ final class PostgresqlLoginForwarder implements LoginForwarder {
                     if (kind == SASL && mechanisms(message).contains(OAUTHBEARER)) {
                         return token(client, database, user, session);
                     }
+                    admission = admitOnce(admission, session, user);
+                    if (admission instanceof PasswordAdmission.Refused(final String refusal)) {
+                        return refusedPassword(client, refusal);
+                    }
                     message.write(client.output());
                     if (kind != AUTHENTICATION_OK && kind != SASL_FINAL) {
                         PostgresqlMessage.read(client.input()).write(database.output());
@@ -64,6 +75,20 @@ final class PostgresqlLoginForwarder implements LoginForwarder {
                 default -> message.write(client.output());
             }
         }
+    }
+
+    /** Asks once whether the identity provider admits the password login, before the password reaches the database. */
+    private static PasswordAdmission admitOnce(final PasswordAdmission admission, final ProtocolSession session,
+            final String user) {
+        return admission != null ? admission : session.admitPasswordLogin(user);
+    }
+
+    /** Refuses a password login the gateway does not admit, with the answer of a wrong password (ADR-145). */
+    // [impl -> dsn~postgresql-authorizes-keycloak-admits~1]
+    private static ForwardedLogin refusedPassword(final ProtocolStreams client, final String refusal)
+            throws IOException {
+        PostgresqlMessage.error(FATAL, INVALID_PASSWORD, refusal).write(client.output());
+        return ForwardedLogin.refused();
     }
 
     /**

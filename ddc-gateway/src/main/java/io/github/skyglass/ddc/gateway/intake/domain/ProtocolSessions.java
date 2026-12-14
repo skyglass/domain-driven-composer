@@ -27,13 +27,13 @@ public record ProtocolSessions(int sessionLimit, Duration drainTimeout) {
     /** Refuses a limit below one and a missing or negative drain timeout. */
     public ProtocolSessions {
         if (sessionLimit < 1) {
-            throw new IllegalArgumentException(ErrorMessage.error("E-GW-43")
+            throw new IllegalArgumentException(ErrorMessage.error("E-DDC-43")
                     .message("The protocol session limit {{limit}} is below 1.", sessionLimit)
                     .mitigation("Set ddc.gateway.protocol.max-sessions to 1 or more.").toString());
         }
         Objects.requireNonNull(drainTimeout, "drainTimeout");
         if (drainTimeout.isNegative()) {
-            throw new IllegalArgumentException(ErrorMessage.error("E-GW-44")
+            throw new IllegalArgumentException(ErrorMessage.error("E-DDC-44")
                     .message("The protocol drain timeout {{timeout}} is negative.", drainTimeout)
                     .mitigation("Set ddc.gateway.protocol.drain-timeout to 0s or more.").toString());
         }
@@ -49,7 +49,7 @@ public record ProtocolSessions(int sessionLimit, Duration drainTimeout) {
             return Optional.of(drainEnd());
         }
         if (openSessions >= this.sessionLimit) {
-            return Optional.of(new Refusal(TOO_MANY_CONNECTIONS, ErrorMessage.error("E-GW-41")
+            return Optional.of(new Refusal(TOO_MANY_CONNECTIONS, ErrorMessage.error("E-DDC-41")
                     .message("This gateway instance already serves its limit of {{limit}} protocol sessions.",
                             this.sessionLimit)
                     .mitigation("Connect again later, run more gateway instances, or raise "
@@ -81,7 +81,7 @@ public record ProtocolSessions(int sessionLimit, Duration drainTimeout) {
 
     /** @return the error that ends a session of a draining instance, or refuses a new one */
     public Refusal drainEnd() {
-        return new Refusal(ADMIN_SHUTDOWN, ErrorMessage.error("E-GW-42")
+        return new Refusal(ADMIN_SHUTDOWN, ErrorMessage.error("E-DDC-42")
                 .message("This gateway instance is shutting down.")
                 .mitigation("Reconnect: the new connection goes to a running gateway instance.").toString());
     }

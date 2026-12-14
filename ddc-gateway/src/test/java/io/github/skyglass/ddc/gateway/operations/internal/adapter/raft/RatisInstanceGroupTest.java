@@ -112,7 +112,7 @@ class RatisInstanceGroupTest {
         group.close();
         final CompletableFuture<CommittedEntry> proposal = group.propose(new GroupEntry("kind", "late", bytes(1)));
         assertThatThrownBy(proposal::join)
-                .isInstanceOf(CompletionException.class).cause().hasMessageStartingWith("E-GW-60:")
+                .isInstanceOf(CompletionException.class).cause().hasMessageStartingWith("E-DDC-60:")
                 .hasMessageContaining("late");
     }
 
@@ -122,7 +122,7 @@ class RatisInstanceGroupTest {
             final RatisInstanceGroup group = new RatisInstanceGroup(alone(directory, taken.getLocalPort()), List.of(),
                     Runnable::run);
             assertThatThrownBy(group::start).isInstanceOf(IllegalStateException.class)
-                    .hasMessageStartingWith("E-GW-63:").hasMessageContaining(String.valueOf(taken.getLocalPort()));
+                    .hasMessageStartingWith("E-DDC-63:").hasMessageContaining(String.valueOf(taken.getLocalPort()));
             group.close();
         }
     }

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -29,6 +30,7 @@ import io.github.skyglass.ddc.database.spi.ProviderException;
 import io.github.skyglass.ddc.database.spi.ProviderSession;
 import io.github.skyglass.ddc.database.spi.SessionLease;
 import io.github.skyglass.ddc.database.spi.TokenAdmission;
+import io.github.skyglass.ddc.database.spi.PasswordAdmission;
 import io.github.skyglass.ddc.database.spi.TokenLogins;
 import io.github.skyglass.ddc.gateway.Secret;
 import io.github.skyglass.ddc.gateway.access.RecordingLog;
@@ -50,6 +52,10 @@ class NeutralProtocolSessionServerUseCaseTest {
     private final DatabaseProviderLoader providers = mock(DatabaseProviderLoader.class);
     private final ProviderEndpoints endpoints = mock(ProviderEndpoints.class);
     private final TokenLogins tokenLogins = mock(TokenLogins.class);
+
+    {
+        when(this.tokenLogins.admitPasswordLogin(anyString())).thenReturn(PasswordAdmission.admitted());
+    }
     private final DatabaseProvider provider = mock(DatabaseProvider.class);
     private final SessionLease lease = mock(SessionLease.class);
     private final List<String> log = new ArrayList<>();
@@ -96,14 +102,14 @@ class NeutralProtocolSessionServerUseCaseTest {
     void refusesAnUnknownVersionBeforeAnythingElseAndGivesTheLeaseBack() {
         final var outcome = this.server.logIn(new NeutralLogin(9, "rewind-bank",
                 new NeutralLogin.DatabasePassword("teller", Secret.of("pw")), CLIENT), this.lease);
-        assertThat(refusal(outcome).message()).startsWith("E-GW-51:");
+        assertThat(refusal(outcome).message()).startsWith("E-DDC-51:");
         verify(this.lease).close();
         verifyNoInteractions(this.providers);
     }
 
     @Test
     void refusesWhatTheLeaseRefuses() {
-        when(this.lease.refusal()).thenReturn(Optional.of(new GatewayAnswer.Refused("53300", "E-GW-41: full")));
+        when(this.lease.refusal()).thenReturn(Optional.of(new GatewayAnswer.Refused("53300", "E-DDC-41: full")));
         assertThat(refusal(this.server.logIn(login(new NeutralLogin.DatabasePassword("teller", Secret.of("pw"))), this.lease))
                 .sqlState()).isEqualTo("53300");
         verify(this.lease).close();
@@ -120,7 +126,7 @@ class NeutralProtocolSessionServerUseCaseTest {
         final var refused = refusal(this.server.logIn(new NeutralLogin(1, "other",
                 new NeutralLogin.DatabasePassword("teller", Secret.of("pw")), CLIENT), this.lease));
         assertThat(refused.sqlState()).isEqualTo("3D000");
-        assertThat(refused.message()).startsWith("E-GW-56:").contains("ddc.gateway.references.default.url");
+        assertThat(refused.message()).startsWith("E-DDC-56:").contains("ddc.gateway.references.default.url");
     }
 
     @Test
@@ -143,7 +149,7 @@ class NeutralProtocolSessionServerUseCaseTest {
         verify(this.provider).open(any(), credentials.capture());
         assertThat(credentials.getValue()).isInstanceOfSatisfying(LoginCredentials.Token.class, token ->
                 assertThat(token.token().value()).isEqualTo("eyJ"));
-        tokenEnd.complete("E-GW-35: expired");
+        tokenEnd.complete("E-DDC-35: expired");
         assertThat(((NeutralProtocolSessionServerUseCase.LoginOutcome.LoggedIn) outcome).session().end())
                 .isCompleted();
     }
@@ -151,11 +157,11 @@ class NeutralProtocolSessionServerUseCaseTest {
     @Test
     void refusesARefusedTokenOrSecretWithInvalidAuthorization() {
         when(this.tokenLogins.admitClientSecret("bank-app", "s")).thenReturn(new TokenAdmission.Refused(
-                "E-GW-34: refused"));
+                "E-DDC-34: refused"));
         final var refused = refusal(this.server.logIn(login(new NeutralLogin.ClientSecret("bank-app", Secret.of("s"))),
                 this.lease));
         assertThat(refused.sqlState()).isEqualTo("28000");
-        assertThat(refused.message()).isEqualTo("E-GW-34: refused");
+        assertThat(refused.message()).isEqualTo("E-DDC-34: refused");
         verify(this.lease).close();
     }
 
@@ -169,7 +175,7 @@ class NeutralProtocolSessionServerUseCaseTest {
         final var refused = refusal(this.server.logIn(login(new NeutralLogin.AccessToken("bank_app", Secret.of("eyJ"))),
                 this.lease));
         assertThat(refused.sqlState()).isEqualTo("28000");
-        assertThat(refused.message()).startsWith("E-GW-57").contains("ddc-database", "pg_ident.conf");
+        assertThat(refused.message()).startsWith("E-DDC-57").contains("ddc-database", "pg_ident.conf");
         assertThat(reported).isTrue();
         verify(this.lease).close();
     }
@@ -181,7 +187,7 @@ class NeutralProtocolSessionServerUseCaseTest {
         final var refused = refusal(this.server.logIn(login(new NeutralLogin.DatabasePassword("teller",
                 Secret.of("pw-wrong"))), this.lease));
         assertThat(refused.sqlState()).isEqualTo("28P01");
-        assertThat(refused.message()).startsWith("E-GW-58").contains("teller", "password").doesNotContain("pw-wrong");
+        assertThat(refused.message()).startsWith("E-DDC-58").contains("teller", "password").doesNotContain("pw-wrong");
         verify(this.lease).close();
     }
 

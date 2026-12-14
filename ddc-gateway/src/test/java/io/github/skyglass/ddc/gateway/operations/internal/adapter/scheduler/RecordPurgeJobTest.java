@@ -50,7 +50,7 @@ class RecordPurgeJobTest {
         final OldRecordPurgerUseCase down = mock(OldRecordPurgerUseCase.class);
         when(down.purge()).thenThrow(new DataAccessResourceFailureException("connection refused"));
         final OldRecordPurgerUseCase broken = mock(OldRecordPurgerUseCase.class);
-        when(broken.purge()).thenThrow(new IllegalStateException("E-GW-65"));
+        when(broken.purge()).thenThrow(new IllegalStateException("E-DDC-65"));
         assertThatThrownBy(() -> RecordPurgeJob.run(down)).isInstanceOfSatisfying(LeaderJobFailure.class,
                 failure -> assertThat(failure.scope()).isEqualTo(LeaderJobFailureScope.DEPENDENCY));
         assertThatThrownBy(() -> RecordPurgeJob.run(broken)).isInstanceOf(IllegalStateException.class);

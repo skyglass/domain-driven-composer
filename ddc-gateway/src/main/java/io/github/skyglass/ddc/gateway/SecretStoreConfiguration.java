@@ -75,14 +75,14 @@ public class SecretStoreConfiguration {
         }
         final boolean production = environment.acceptsProfiles(PRODUCTION);
         if (production && !uri.startsWith("https://")) {
-            throw new IllegalArgumentException(ErrorMessage.error("E-GW-18")
+            throw new IllegalArgumentException(ErrorMessage.error("E-DDC-18")
                     .message("Vault must be reached over TLS in production, but ddc.gateway.vault.uri is {{uri}}.", uri)
                     .mitigation("Use an https:// address for Vault.").toString());
         }
         final String roleId = environment.getProperty("ddc.gateway.vault.app-role.role-id", "").strip();
         final String secretIdFile = environment.getProperty("ddc.gateway.vault.app-role.secret-id-file", "").strip();
         if (roleId.isEmpty() || secretIdFile.isEmpty()) {
-            throw new IllegalArgumentException(ErrorMessage.error("E-GW-19")
+            throw new IllegalArgumentException(ErrorMessage.error("E-DDC-19")
                     .message("Vault is configured without its AppRole.")
                     .mitigation("Set ddc.gateway.vault.app-role.role-id and ddc.gateway.vault.app-role.secret-id-file.")
                     .toString());

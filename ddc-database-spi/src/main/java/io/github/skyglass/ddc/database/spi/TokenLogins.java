@@ -36,6 +36,17 @@ public interface TokenLogins {
         return refused("client secret");
     }
 
+    /**
+     * Admits a password login that the plugin relays to the database unchanged: the client's account must be enabled
+     * at the identity provider and hold the gateway's client role (ADR-145).
+     *
+     * @param user the role the client logs in as
+     * @return whether the login may go on, and the end of its session
+     */
+    default PasswordAdmission admitPasswordLogin(final String user) {
+        return PasswordAdmission.admitted();
+    }
+
     private static TokenAdmission refused(final String kind) {
         return new TokenAdmission.Refused(ErrorMessage.error("E-SPI-3")
                 .message("This gateway admits no {{kind}} logins.", kind)

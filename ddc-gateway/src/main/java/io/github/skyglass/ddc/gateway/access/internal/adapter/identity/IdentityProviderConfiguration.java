@@ -3,10 +3,12 @@ package io.github.skyglass.ddc.gateway.access.internal.adapter.identity;
 import java.net.URI;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.util.Optional;
 import java.util.ServiceLoader;
 
 import javax.net.ssl.SSLContext;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.HealthIndicator;
@@ -17,9 +19,15 @@ import io.github.skyglass.ddc.errors.ErrorMessage;
 import io.github.skyglass.ddc.gateway.SecretReference;
 import io.github.skyglass.ddc.gateway.SecretStore;
 import io.github.skyglass.ddc.gateway.TrustedCertificates;
+import io.github.skyglass.ddc.gateway.access.application.service.ClientAuthorizerUseCase;
+import io.github.skyglass.ddc.gateway.access.application.service.RepeatedRefusalAlerterUseCase;
+import io.github.skyglass.ddc.gateway.access.domain.ClientAdmission;
+import io.github.skyglass.ddc.identity.spi.ClientAccount;
 import io.github.skyglass.ddc.identity.spi.IdentityProvider;
 import io.github.skyglass.ddc.identity.spi.IdentityProviderPlugin;
 import io.github.skyglass.ddc.identity.spi.IdentityProviderSettings;
+import io.github.skyglass.ddc.identity.spi.IdentityProviderSettings.AdmissionClient;
+import io.github.skyglass.ddc.identity.spi.IdentityProviderUnavailableException;
 import io.github.skyglass.ddc.identity.spi.IssuedToken;
 import io.github.skyglass.ddc.identity.spi.TokenRefusedException;
 import io.github.skyglass.ddc.identity.spi.ValidatedToken;
@@ -47,13 +55,17 @@ class IdentityProviderConfiguration {
             @Value("${ddc.gateway.identity.realm-url:}") final String realm,
             @Value("${ddc.gateway.identity.trust:}") final String trust,
             @Value("${ddc.gateway.identity.database-scope:ddc-database}") final String scope,
+            @Value("${ddc.gateway.identity.admission-client:}") final String admissionClient,
+            @Value("${ddc.gateway.identity.admission-secret:}") final String admissionSecret,
             final SecretStore secrets) {
         return open(provider, issuer, ServiceLoader.load(IdentityProviderPlugin.class),
                 () -> new IdentityProviderSettings(issuer, URI.create(realm.isBlank() ? issuer : realm),
                         trust.isBlank() ? defaultTls()
                                 : TrustedCertificates.context(secrets.read(SecretReference.parse(trust)),
                                         "ddc.gateway.identity.trust"),
-                        scope, Clock.systemUTC()));
+                        scope, Clock.systemUTC(), admissionClient.isBlank() ? AdmissionClient.NONE
+                                : new AdmissionClient(admissionClient, () -> secrets
+                                        .read(SecretReference.parse(admissionSecret)).use(String::new))));
     }
 
     // [impl -> dsn~pluggable-openid-provider~1]
@@ -77,8 +89,28 @@ class IdentityProviderConfiguration {
      *         without token logins still serves password logins
      */
     @Bean
-    HealthIndicator tokenLoginsHealthIndicator(final TokenLoginProvider provider) {
-        return provider::health;
+    HealthIndicator tokenLoginsHealthIndicator(final TokenLoginProvider provider,
+            final ClientAuthorizerUseCase authorizer) {
+        return () -> Health.status(provider.health().getStatus()).withDetails(provider.health().getDetails())
+                .withDetail("admission", authorizer.admission().setting()).build();
+    }
+
+    @Bean
+    RepeatedRefusalAlerterUseCase repeatedRefusalAlerterUseCase(final MeterRegistry registry) {
+        return new RepeatedRefusalAlerterUseCase(Clock.systemUTC(), registry,
+                System.getLogger(RepeatedRefusalAlerterUseCase.class.getName()));
+    }
+
+    /**
+     * The admission of password logins: without an identity provider there is no account to check, so every login
+     * the database accepts is admitted, and readiness names the admission {@code none}.
+     */
+    @Bean
+    ClientAuthorizerUseCase clientAuthorizerUseCase(final TokenLoginProvider provider,
+            @Value("${ddc.gateway.protocol.admission:role}") final String admission) {
+        final ClientAdmission configured = ClientAdmission.of(admission);
+        return new ClientAuthorizerUseCase(provider, provider.available() ? configured : ClientAdmission.NONE,
+                System.getLogger(ClientAuthorizerUseCase.class.getName()));
     }
 
     private static SSLContext defaultTls() {
@@ -118,6 +150,19 @@ class IdentityProviderConfiguration {
             return configured().tokenFor(clientId, secret);
         }
 
+        @Override
+        public Optional<ClientAccount> account(final String name) throws IdentityProviderUnavailableException {
+            if (this.provider == null) {
+                throw new IdentityProviderUnavailableException(unavailable(), null);
+            }
+            return this.provider.account(name);
+        }
+
+        /** @return whether an identity provider is configured */
+        boolean available() {
+            return this.provider != null;
+        }
+
         private IdentityProvider configured() throws TokenRefusedException {
             if (this.provider == null) {
                 throw new TokenRefusedException(unavailable());
@@ -126,7 +171,7 @@ class IdentityProviderConfiguration {
         }
 
         private String unavailable() {
-            return ErrorMessage.error("E-GW-39").message("Token logins are unavailable: {{reason|uq}}", this.unavailable)
+            return ErrorMessage.error("E-DDC-39").message("Token logins are unavailable: {{reason|uq}}", this.unavailable)
                     .mitigation("Put an identity provider plugin such as ddc-identity-keycloak on the class path and set "
                             + "ddc.gateway.identity.issuer to its realm's issuer, or log in with the role's database "
                             + "password.")

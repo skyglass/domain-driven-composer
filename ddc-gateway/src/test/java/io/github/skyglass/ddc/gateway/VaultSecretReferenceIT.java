@@ -66,10 +66,10 @@ class VaultSecretReferenceIT {
             final Throwable down = catchThrowable(() -> store.read(neverRead));
             assertThat(first).isEqualTo(FIRST);
             assertThat(rotated).isEqualTo(ROTATED);
-            assertThat(refused).hasMessageStartingWith("E-GW-16");
+            assertThat(refused).hasMessageStartingWith("E-DDC-16");
             assertThat(store.read(PASSWORD).<String>use(String::new)).as("the value read last stays in use")
                     .isEqualTo(ROTATED);
-            assertThat(down).hasMessageStartingWith("E-GW-16");
+            assertThat(down).hasMessageStartingWith("E-DDC-16");
             assertThat(store.unreadable()).containsExactly("vault:secret/ddc-gateway/journal#key",
                     "vault:secret/other/database#password");
             canary.assertAbsent(refused, down, store.unreadable(), SecretStoreConfiguration.health(store).getDetails(),

@@ -61,7 +61,7 @@ public final class ProtocolTls {
     }
 
     private static IllegalStateException unreadable(final Exception exception) {
-        return new IllegalStateException(ErrorMessage.error("E-GW-25")
+        return new IllegalStateException(ErrorMessage.error("E-DDC-25")
                 .message("The protocol connector's key store cannot be read: {{reason}}.",
                         exception.getClass().getSimpleName())
                 .mitigation("Store the gateway's own PKCS12 key store, or the reference database's, base64-encoded "

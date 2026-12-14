@@ -39,7 +39,7 @@ Feature: neutral-protocol-session-server
   # Needs: at
   Scenario: Refuse a login with an expired access token
     When client "bank-app" logs in through the WebSocket protocol as "bank_app" with an expired access token
-    Then the login is refused with an error code "E-GW-34" whose mitigation asks for a fresh access token
+    Then the login is refused with an error code "E-DDC-34" whose mitigation asks for a fresh access token
     And the provider opened no session
 
   @id:scn~statement-intake.neutral-protocol-session-server-refuses-an-unknown-protocol-version~1
@@ -152,7 +152,7 @@ Feature: neutral-protocol-session-server
   Scenario: End a session when its access token expires
     Given client "bank-app" logged in through the WebSocket protocol as "bank_app" with an access token that expires in 60 seconds
     When the access token expires
-    Then the gateway ends the session with a message that carries the error code "E-GW-35"
+    Then the gateway ends the session with a message that carries the error code "E-DDC-35"
 
   @id:scn~statement-intake.neutral-protocol-session-server-shares-the-session-limit~1
   # Covers: req~serve-a-database-neutral-protocol~1
@@ -163,7 +163,7 @@ Feature: neutral-protocol-session-server
     And a teller is logged in through the database's own protocol
     And a teller is logged in through the WebSocket protocol
     When another teller logs in through the WebSocket protocol
-    Then the login is refused with SQLSTATE "53300" and the error code "E-GW-41"
+    Then the login is refused with SQLSTATE "53300" and the error code "E-DDC-41"
     And the instance counts 1 open session of each protocol
 
   @id:scn~statement-intake.neutral-protocol-session-server-drains-its-sessions~1
@@ -175,5 +175,5 @@ Feature: neutral-protocol-session-server
     And another teller is logged in through the WebSocket protocol and has begun a transaction
     When the instance drains
     And the other teller commits the transaction
-    Then the idle teller's session ends at once with a message that carries the error code "E-GW-42"
-    And the commit succeeds, and then the other teller's session ends with "E-GW-42"
+    Then the idle teller's session ends at once with a message that carries the error code "E-DDC-42"
+    And the commit succeeds, and then the other teller's session ends with "E-DDC-42"

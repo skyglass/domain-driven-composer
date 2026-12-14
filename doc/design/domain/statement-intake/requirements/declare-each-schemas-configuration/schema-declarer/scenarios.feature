@@ -50,7 +50,7 @@ Feature: schema-declarer
   # Needs: at
   Scenario: Refuse a declaration on another reference than the session's
     When the teller runs "CREATE GATEWAY SCHEMA accounts USING POSTGRESQL AT reference"
-    Then the statement is refused with an error code "E-GW-28" naming reference "reference" and the session's reference "rewind-bank"
+    Then the statement is refused with an error code "E-DDC-28" naming reference "reference" and the session's reference "rewind-bank"
 
   @id:scn~statement-intake.schema-declarer-refuses-a-second-declaration~1
   # Covers: req~declare-each-schemas-configuration~1

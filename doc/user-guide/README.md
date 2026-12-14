@@ -138,7 +138,7 @@ name its host (`E-PG-2`), or that it cannot reach (`E-PG-3`).
 | `ddc.gateway.protocol.upstream-trust` | none | a secret reference to the PEM certificates of the CA that signed the reference databases' certificates |
 | `ddc.gateway.protocol.login-timeout` | `10s` | how long connecting to a reference database and its login may take |
 | `ddc.gateway.protocol.idle-timeout` | `1h` | how long a session may stay idle before the gateway closes it; keep a connection pool's maximum lifetime below it |
-| `ddc.gateway.references.<name>.url` | none | where reference `<name>` is: `<provider>://<host>:<port>/<database>`, such as `postgresql://db:5432/bank`; the scheme names its [database provider](write-a-database-provider.md), which must be installed, or the instance refuses to start with `E-GW-49` |
+| `ddc.gateway.references.<name>.url` | none | where reference `<name>` is: `<provider>://<host>:<port>/<database>`, such as `postgresql://db:5432/bank`; the scheme names its [database provider](write-a-database-provider.md), which must be installed, or the instance refuses to start with `E-DDC-49` |
 | `ddc.gateway.protocol.max-sessions` | `10000` | the most protocol sessions one instance takes; each holds one database connection, so size it with the database's `max_connections` |
 | `ddc.gateway.protocol.drain-timeout` | `20s` | how long a session in a transaction may still run when its instance shuts down; above 20s, raise `spring.lifecycle.timeout-per-shutdown-phase` and the pod's grace period with it |
 
@@ -155,7 +155,7 @@ clients change. The gateway's own certificate is the safest choice and costs not
 With the gateway's own certificate, a password client that keeps channel binding on (`prefer`, the driver's default,
 or `require`) is refused with `E-PG-9`, whose mitigation names `channel_binding=disable` and token logins. The gateway
 compares the two certificates when it connects to each reference: when it presents a database's own, it warns once per
-reference with `W-GW-45` in its own log, and with `W-GW-46` at every start when
+reference with `W-DDC-45` in its own log, and with `W-DDC-46` at every start when
 `ddc.gateway.protocol.password-logins` is `client-secret`, because clients' reusable secrets then pass through it.
 Nothing leaves the installation: the warnings are only in the operator's log.
 
@@ -167,13 +167,13 @@ once, and lets a transaction commit within the drain timeout; your pool sees Pos
 reconnects to a running instance:
 
 ```text
-FATAL: E-GW-42: This gateway instance is shutting down. Reconnect: the new connection goes to a running gateway instance.
+FATAL: E-DDC-42: This gateway instance is shutting down. Reconnect: the new connection goes to a running gateway instance.
 ```
 
 | What happened | SQLSTATE | Error code |
 |---|---|---|
-| the instance already serves `ddc.gateway.protocol.max-sessions` sessions: run more instances or raise the limit | `53300` | `E-GW-41` |
-| the instance shuts down: reconnect | `57P01` | `E-GW-42` |
+| the instance already serves `ddc.gateway.protocol.max-sessions` sessions: run more instances or raise the limit | `53300` | `E-DDC-41` |
+| the instance shuts down: reconnect | `57P01` | `E-DDC-42` |
 
 Each instance counts its protocol sessions, so you see when to add instances or why logins fail:
 
@@ -211,12 +211,12 @@ driver: [Connect with the JDBC driver](connect-with-the-jdbc-driver.md).
 | Setting | Default | What it does |
 |---|---|---|
 | `ddc.gateway.ws.port` | `8765` | the port of the protocol's TLS connector, with the protocol's certificate (`ddc.gateway.protocol.keystore`) |
-| `ddc.gateway.ws.max-message-size` | `1048576` | the largest message a client may send, in bytes; a larger one ends the session with `E-GW-53` |
+| `ddc.gateway.ws.max-message-size` | `1048576` | the largest message a client may send, in bytes; a larger one ends the session with `E-DDC-53` |
 | `ddc.gateway.ws.max-waiting-size` | `4194304` | the most bytes of a session's messages that may wait for their answers; above it, or at 1024 waiting messages, the gateway stops reading the session's messages until answers went out, so a fast client is slowed down instead of cut off |
 | `ddc.gateway.ws.idle-timeout` | `1h` | how long a session may stay silent before the gateway closes it |
 | `ddc.gateway.ws.idle-cursor-timeout` | `30s` | how long a client may leave an autocommit result unread before the gateway keeps its rest in memory and ends the transaction that held it |
 | `ddc.gateway.ws.idle-cursor-max-bytes` | `16777216` | the most bytes of such a rest the gateway keeps; above it, the result is closed, and the client's next fetch gets SQLSTATE `54000` and `E-SPI-6` |
-| `ddc.gateway.ws.allowed-origins` | empty | the web pages (`https://host`) whose browsers may open the protocol; a handshake from any other page is refused with HTTP 403 and `E-GW-50`, and drivers send no origin |
+| `ddc.gateway.ws.allowed-origins` | empty | the web pages (`https://host`) whose browsers may open the protocol; a handshake from any other page is refused with HTTP 403 and `E-DDC-50`, and drivers send no origin |
 
 A client can also log in with an OpenID access token of the identity provider as its password: the DBA's setup, the
 gateway's settings, and the refusals are on the page [Log in with an OpenID token](log-in-with-an-openid-token.md).
@@ -230,8 +230,8 @@ gateway treats one schema:
 | Mode | A read | A write or a structure change |
 |---|---|---|
 | `PASS_THROUGH` | goes unchanged to the schema's reference | goes unchanged to the schema's reference |
-| `BUFFERED` | goes unchanged to the schema's reference | is refused with `E-GW-20` until buffered writes arrive |
-| `REPLICABLE` | goes unchanged to the schema's reference | is refused with `E-GW-20` until replication arrives |
+| `BUFFERED` | goes unchanged to the schema's reference | is refused with `E-DDC-20` until buffered writes arrive |
+| `REPLICABLE` | goes unchanged to the schema's reference | is refused with `E-DDC-20` until replication arrives |
 
 ### Declaring a schema with SQL
 
@@ -260,15 +260,15 @@ in SQL; a reference's name with a hyphen is quoted.
 
 | Refused when | SQLSTATE | Error code |
 |---|---|---|
-| your role neither owns the schema nor is a member of its owner role | `42501` | `E-GW-29` |
-| it runs inside a transaction: run it after `COMMIT` or `ROLLBACK` | `25001` | `E-GW-30` |
-| the schema is declared already: `DROP GATEWAY SCHEMA` first | `42710` | `E-GW-31` |
-| `DROP GATEWAY SCHEMA` names an undeclared schema | `3F000` | `E-GW-32` |
-| `USING` names another database than the gateway's | `0A000` | `E-GW-33` |
-| `AT` names another reference than your session's: connect to that reference instead | `0A000` | `E-GW-28` |
+| your role neither owns the schema nor is a member of its owner role | `42501` | `E-DDC-29` |
+| it runs inside a transaction: run it after `COMMIT` or `ROLLBACK` | `25001` | `E-DDC-30` |
+| the schema is declared already: `DROP GATEWAY SCHEMA` first | `42710` | `E-DDC-31` |
+| `DROP GATEWAY SCHEMA` names an undeclared schema | `3F000` | `E-DDC-32` |
+| `USING` names another database than the gateway's | `0A000` | `E-DDC-33` |
+| `AT` names another reference than your session's: connect to that reference instead | `0A000` | `E-DDC-28` |
 
 ```text
-ERROR:  E-GW-30: A gateway statement cannot run inside a transaction: the gateway's configuration cannot join it. End
+ERROR:  E-DDC-30: A gateway statement cannot run inside a transaction: the gateway's configuration cannot join it. End
 the transaction with COMMIT or ROLLBACK, and run the statement outside a transaction.
 ```
 
@@ -290,23 +290,23 @@ gateway reads a statement:
 * Transaction control and session settings (`BEGIN`, `COMMIT`, `SET`, `SHOW`) go to the session schema's reference.
 * A statement the gateway's grammar does not cover, such as `CALL` or `GRANT`, is routed as a write on the session's
   schema: it passes through on a `PASS_THROUGH` schema and is refused on the others.
-* A statement that names schemas on two reference databases is refused with `E-GW-21`; send one statement per
+* A statement that names schemas on two reference databases is refused with `E-DDC-21`; send one statement per
   database.
 * Through a client's session, a schema without a configuration belongs to the session's own reference, and a statement
-  on another reference than the session's is refused with `E-GW-28`: connect to that reference's database instead.
+  on another reference than the session's is refused with `E-DDC-28`: connect to that reference's database instead.
 * A refused statement reaches the client as a database error with SQLSTATE `0A000` and the gateway's message, and
   the session goes on; after `SET search_path`, the next statement is routed by the new schema.
 
 A refusal names the route and the issue that brings it:
 
 ```text
-E-GW-20: The route 'BUFFER' of schema 'transfers' is not available yet: it comes with the issue
+E-DDC-20: The route 'BUFFER' of schema 'transfers' is not available yet: it comes with the issue
 'buffer-asynchronous-writes-of-a-schema-in-the-gateway'. Configure the schema as PASS_THROUGH until then.
 ```
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `ddc.gateway.database` | `postgresql` | the database plugin whose grammar reads the statements; an unknown plugin stops the start with `E-GW-22` |
+| `ddc.gateway.database` | `postgresql` | the database plugin whose grammar reads the statements; an unknown plugin stops the start with `E-DDC-22` |
 | `ddc.gateway.default-reference` | `reference` | the reference database of every schema without a configuration |
 | `ddc.gateway.schema-configurations.refresh-interval` | `5s` | how long routing uses one read of every schema's configuration; a schema declared, changed, or ended on another instance is routed by its new configuration within this time, on the instance that changed it at once; `0s` reads the configuration database for every statement |
 
@@ -399,15 +399,15 @@ active job counts as overdue.
 
 * **Heartbeat:** each success is committed through the instance group, so every instance knows when a job last
   succeeded, also after a restart or a change of leader. A job that has not succeeded within its overdue limit raises
-  `W-GW-66` and the counter `ddc.gateway.leader-job.overdue`.
+  `W-DDC-66` and the counter `ddc.gateway.leader-job.overdue`.
 * **A stuck run** past its run timeout (by default `ddc.gateway.instance-group.request-timeout`) is cancelled and
   started again on the same instance.
-* **Failures:** a failure of a dependency, such as the configuration database being down, only alerts (`W-GW-67`),
-  because every instance sees the same outage. A local failure (`W-GW-68`) three times in a row transfers the
-  leadership to another peer, at most once a minute; with no healthy peer it warns `W-GW-69`. The counters
+* **Failures:** a failure of a dependency, such as the configuration database being down, only alerts (`W-DDC-67`),
+  because every instance sees the same outage. A local failure (`W-DDC-68`) three times in a row transfers the
+  leadership to another peer, at most once a minute; with no healthy peer it warns `W-DDC-69`. The counters
   `ddc.gateway.leader-job.dependency-failures`, `.local-failures`, and `.transfers` count them per job.
 * **Fencing:** a job's writes to the configuration database carry the leader's term and are refused once a later
-  leader wrote (`E-GW-65`), so a former leader that was only paused changes nothing.
+  leader wrote (`E-DDC-65`), so a former leader that was only paused changes nothing.
 
 The record purge deletes, every hour, what ended longer than the retention ago: completed module event publications,
 failed publications (each named in the log first), and processed marks. Two consequences of the retention:
@@ -462,12 +462,12 @@ vault write -f auth/approle/role/ddc-gateway/secret-id
 
 The gateway renews its token before it expires and logs in again when it can no longer renew it.
 
-**While Vault is down,** a secret read before stays in use, and the warning `W-GW-15` names its reference once; a
-secret never read fails with `E-GW-16` and keeps readiness down, its reference listed under the health check
+**While Vault is down,** a secret read before stays in use, and the warning `W-DDC-15` names its reference once; a
+secret never read fails with `E-DDC-16` and keeps readiness down, its reference listed under the health check
 `secrets`. Neither a log line, a message, a metric, nor the health shows a value.
 
-**The production profile** (`spring.profiles.active=production`) refuses an `env:` reference (`E-GW-13`), a secret
-file that others than the gateway's user may read (`E-GW-14`, use `chmod 400`), and Vault without TLS (`E-GW-18`).
+**The production profile** (`spring.profiles.active=production`) refuses an `env:` reference (`E-DDC-13`), a secret
+file that others than the gateway's user may read (`E-DDC-14`, use `chmod 400`), and Vault without TLS (`E-DDC-18`).
 
 **Metrics:** `ddc.gateway.secret.reads` and `ddc.gateway.secret.failures` count the reads by store kind (`env`, `file`,
 `vault`), and `ddc.gateway.secret.stale` the values served from the last read while Vault cannot be reached.
@@ -549,7 +549,7 @@ knows no leader is out of service, because nothing it proposes can be acknowledg
 majority of the peers runs. The gauges `ddc.gateway.instance-group.term`, `.leader`, `.peers`, and `.ready` show the
 same. A peer whose storage is lost rejoins the running group as a listener and votes again only once it caught up.
 Start the JVM with `--sun-misc-unsafe-memory-access=allow`: the group's gRPC transport uses `sun.misc.Unsafe`. A
-refusal names its cause and what to do: `E-GW-59` for an entry above 64 KiB (keep the data in object storage),
-`E-GW-60` when no majority acknowledged an entry, `E-GW-61` for invalid settings, `E-GW-64` for a key store
-without its password or trusted certificates, `E-GW-62` for unreadable TLS material, and `E-GW-63` when the peer
+refusal names its cause and what to do: `E-DDC-59` for an entry above 64 KiB (keep the data in object storage),
+`E-DDC-60` when no majority acknowledged an entry, `E-DDC-61` for invalid settings, `E-DDC-64` for a key store
+without its password or trusted certificates, `E-DDC-62` for unreadable TLS material, and `E-DDC-63` when the peer
 cannot start.

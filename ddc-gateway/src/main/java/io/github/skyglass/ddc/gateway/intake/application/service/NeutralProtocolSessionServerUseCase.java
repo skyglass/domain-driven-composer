@@ -18,6 +18,7 @@ import io.github.skyglass.ddc.database.spi.ProviderException;
 import io.github.skyglass.ddc.database.spi.ProviderSession;
 import io.github.skyglass.ddc.database.spi.SessionLease;
 import io.github.skyglass.ddc.database.spi.TokenAdmission;
+import io.github.skyglass.ddc.database.spi.PasswordAdmission;
 import io.github.skyglass.ddc.database.spi.TokenLogins;
 import io.github.skyglass.ddc.ddd.ApplicationService;
 import io.github.skyglass.ddc.errors.ErrorMessage;
@@ -135,7 +136,7 @@ public class NeutralProtocolSessionServerUseCase {
         final Optional<ReferenceDatabase> reference = this.references.find(login.database())
                 .or(() -> this.references.find(this.defaultReference));
         if (reference.isEmpty()) {
-            return new LoginOutcome.Refused(new Refusal("3D000", ErrorMessage.error("E-GW-56")
+            return new LoginOutcome.Refused(new Refusal("3D000", ErrorMessage.error("E-DDC-56")
                     .message("No reference database serves the database {{database}}, and the default reference "
                             + "{{reference}} is not configured.", login.database(), this.defaultReference)
                     .mitigation("Log in to the database of a configured reference, or configure "
@@ -175,7 +176,7 @@ public class NeutralProtocolSessionServerUseCase {
     private static Refusal refusal(final LoginCredentials credentials, final ProviderException exception) {
         if (credentials instanceof LoginCredentials.Token token && exception.sqlState() != null
                 && exception.sqlState().startsWith("28")) {
-            return new Refusal("28000", ErrorMessage.error("E-GW-57")
+            return new Refusal("28000", ErrorMessage.error("E-DDC-57")
                     .message("The database refused the token of role {{role}}.", token.user())
                     .mitigation("Check that the token carries the scope ddc-database and has not expired, and that "
                             + "the DBA mapped its subject to the role in pg_ident.conf.")
@@ -183,7 +184,7 @@ public class NeutralProtocolSessionServerUseCase {
         }
         if (credentials instanceof LoginCredentials.Password password && exception.sqlState() != null
                 && exception.sqlState().startsWith("28")) {
-            return new Refusal(exception.sqlState(), ErrorMessage.error("E-GW-58")
+            return new Refusal(exception.sqlState(), ErrorMessage.error("E-DDC-58")
                     .message("The database refused the password of role {{role}}.", password.user())
                     .mitigation("Check the user name and the password, and that the DBA lets the role log in with a "
                             + "password.")
@@ -207,8 +208,13 @@ public class NeutralProtocolSessionServerUseCase {
         final TokenAdmission admitted;
         switch (credentials) {
             case NeutralLogin.DatabasePassword(String role, Secret password) -> {
-                return new Admission(Optional.empty(), new LoginCredentials.Password(role,
-                        password.use(DatabasePassword::of)), new CompletableFuture<>(), () -> { });
+                return switch (this.tokenLogins.admitPasswordLogin(role)) {
+                    case PasswordAdmission.Admitted(CompletableFuture<String> sessionEnd) -> new Admission(
+                            Optional.empty(), new LoginCredentials.Password(role, password.use(DatabasePassword::of)),
+                            sessionEnd, () -> { });
+                    case PasswordAdmission.Refused(String message) -> new Admission(
+                            Optional.of(new Refusal("28P01", message)), null, new CompletableFuture<>(), () -> { });
+                };
             }
             case NeutralLogin.AccessToken(String role, Secret token) -> admitted = this.tokenLogins
                     .admitAccessToken(role, token.use(String::new));

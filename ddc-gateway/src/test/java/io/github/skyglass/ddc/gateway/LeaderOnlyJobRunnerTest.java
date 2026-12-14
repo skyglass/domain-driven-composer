@@ -206,7 +206,7 @@ class LeaderOnlyJobRunnerTest {
         final Duration overdueDuration = Duration.ofMillis(overdueLimit);
         final Duration pauseDuration = Duration.ofMillis(pause);
         assertThatThrownBy(() -> new LeaderOnlyJobRunner.Settings(intervalDuration, timeoutDuration, overdueDuration,
-                failureLimit, pauseDuration)).isInstanceOf(IllegalArgumentException.class).hasMessageStartingWith("E-GW-71");
+                failureLimit, pauseDuration)).isInstanceOf(IllegalArgumentException.class).hasMessageStartingWith("E-DDC-71");
     }
 
     private LeaderOnlyJobRunner runner(final LeaderJob job, final Observer observer,

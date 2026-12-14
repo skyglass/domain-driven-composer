@@ -100,7 +100,7 @@ public final class VaultSecretStore implements SecretStore, AutoCloseable {
     // [impl -> dsn~secrets-from-vault~1]
     static void refuseInProduction(final SecretReference reference) {
         if (reference instanceof final SecretReference.EnvironmentVariable variable) {
-            throw new IllegalStateException(ErrorMessage.error("E-GW-13")
+            throw new IllegalStateException(ErrorMessage.error("E-DDC-13")
                     .message("The production profile refuses the secret {{location}} from the environment.",
                             variable.location())
                     .mitigation("Reference the secret in Vault (vault:...) or as a mounted file (file:...).").toString());
@@ -113,7 +113,7 @@ public final class VaultSecretStore implements SecretStore, AutoCloseable {
                 return;
             }
             if (permissions.stream().anyMatch(SHARED::contains)) {
-                throw new IllegalStateException(ErrorMessage.error("E-GW-14")
+                throw new IllegalStateException(ErrorMessage.error("E-DDC-14")
                         .message("The production profile refuses the secret file {{location}}, which others may read.",
                                 file.location())
                         .mitigation("Make the file readable by the gateway's user only, for example with chmod 400.")
@@ -130,7 +130,7 @@ public final class VaultSecretStore implements SecretStore, AutoCloseable {
             throw new VaultUnreachable(failure);
         }
         return Secret.of(value.filter(text -> !text.isBlank()).orElseThrow(() -> new IllegalStateException(
-                ErrorMessage.error("E-GW-17").message("Vault has no value for the secret {{location}}.", field.location())
+                ErrorMessage.error("E-DDC-17").message("Vault has no value for the secret {{location}}.", field.location())
                         .mitigation("Write the field to the secret's path in Vault.").toString())));
     }
 
@@ -140,14 +140,14 @@ public final class VaultSecretStore implements SecretStore, AutoCloseable {
         if (last == null) {
             this.metrics.counter("ddc.gateway.secret.failures", "kind", reference.kind()).increment();
             this.unreadable.add(location);
-            throw new IllegalStateException(ErrorMessage.error("E-GW-16")
+            throw new IllegalStateException(ErrorMessage.error("E-DDC-16")
                     .message("The secret {{location}} cannot be read from Vault, and it was never read before.", location)
                     .mitigation("Check that Vault is reachable and that the gateway's AppRole may read the secret.")
                     .toString(), failure.getCause());
         }
         this.metrics.counter("ddc.gateway.secret.stale", "kind", reference.kind()).increment();
         if (this.stale.add(location)) {
-            LOG.log(Level.WARNING, () -> ErrorMessage.warning("W-GW-15")
+            LOG.log(Level.WARNING, () -> ErrorMessage.warning("W-DDC-15")
                     .message("The secret {{location}} cannot be read from Vault; the value read last stays in use.",
                             location)
                     .mitigation("Check that Vault is reachable; a rotated value arrives with the next successful read.")

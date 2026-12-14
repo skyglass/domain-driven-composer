@@ -58,7 +58,7 @@ public final class TrustedCertificates {
     }
 
     private static IllegalStateException unreadable(final String setting, final Exception exception) {
-        return new IllegalStateException(ErrorMessage.error("E-GW-26")
+        return new IllegalStateException(ErrorMessage.error("E-DDC-26")
                 .message("The CA certificates of {{setting}} cannot be read: {{reason}}.", setting,
                         exception.getClass().getSimpleName())
                 .mitigation("Store the PEM certificates of the CA that signed the server's certificate behind "

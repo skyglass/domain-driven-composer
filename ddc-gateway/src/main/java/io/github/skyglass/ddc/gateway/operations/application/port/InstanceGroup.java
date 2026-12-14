@@ -15,7 +15,7 @@ public interface InstanceGroup {
      * Proposes an entry; a follower forwards it to the leader.
      *
      * @param entry the entry
-     * @return completes once a majority of the peers stored the entry, or fails with {@code E-GW-60} when no majority
+     * @return completes once a majority of the peers stored the entry, or fails with {@code E-DDC-60} when no majority
      *         acknowledged it
      */
     CompletableFuture<CommittedEntry> propose(GroupEntry entry);

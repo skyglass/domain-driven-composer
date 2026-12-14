@@ -48,7 +48,7 @@ class ClientSessionOpenerUseCaseTest {
         final ClientSessionOpenerUseCase opener = new ClientSessionOpenerUseCase(of(BANK), "reference");
 
         assertThatIllegalArgumentException().isThrownBy(() -> opener.open("analytics"))
-                .withMessageStartingWith("E-GW-23: No reference database serves the database 'analytics'")
+                .withMessageStartingWith("E-DDC-23: No reference database serves the database 'analytics'")
                 .withMessageContaining("ddc.gateway.references.reference.url");
     }
 }

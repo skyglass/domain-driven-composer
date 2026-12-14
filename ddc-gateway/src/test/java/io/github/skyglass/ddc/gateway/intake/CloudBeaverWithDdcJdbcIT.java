@@ -96,7 +96,7 @@ class CloudBeaverWithDdcJdbcIT {
     void aWrongPasswordShowsTheGatewaysRefusalWithWhatToCheck() {
         final String connection = cloudBeaver.createConnection("Ben, mistyped", template(""), "ben", "mistyped-7");
         assertThat(cloudBeaver.connect(connection)).hasValueSatisfying(shown -> assertThat(shown)
-                .contains("E-GW-58", "role 'ben'", "Check the user name and the password").doesNotContain("mistyped-7"));
+                .contains("E-DDC-58", "role 'ben'", "Check the user name and the password").doesNotContain("mistyped-7"));
     }
 
     /** The user guide's template, with the gateway's name on the network and its CA in the container. */

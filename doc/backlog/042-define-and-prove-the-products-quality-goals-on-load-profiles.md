@@ -40,7 +40,7 @@ The goals are split in two (maintainer, 2026-12-10):
      and of the commit acknowledgement, at nominal load;
   4. `throughput-objectives`: rows per second, transactions per second, and batch rows per second per load profile;
   5. `availability-objective-with-an-error-budget`: the share of valid requests answered; deliberate outcomes (session
-     limit 53300, drain, E-GW-57, credits) are counted apart and use no error budget;
+     limit 53300, drain, E-DDC-57, credits) are counted apart and use no error budget;
   6. `no-acknowledged-commit-is-lost`: durability of every acknowledged commit and of the transaction log in object
      storage;
   7. `failover-recovery-objectives`: recovery time and recovery point when an instance or the database fails over;
@@ -82,8 +82,8 @@ The goals are split in two (maintainer, 2026-12-10):
      in tests and in production, with no telemetry (`constr~no-internal-telemetry~1`);
   6. `benchmarks-are-repeatable-and-gated`: warm-up, repeated runs, the median with its spread, a baseline file in
      `doc/design/quality/`, and a regression gate in the Benchmark run, like the Sonar baseline (ADR-54);
-  7. `memory-per-session-is-bounded`: waiting messages, message size, and result chunks have upper bounds (E-GW-53,
-     E-GW-57);
+  7. `memory-per-session-is-bounded`: waiting messages, message size, and result chunks have upper bounds (E-DDC-53,
+     E-DDC-57);
   8. `connection-configuration-is-bounded-and-documented`: the pool sizes, connection and login timeouts, idle and
      maximum lifetimes, and reconnect backoff are checked at startup and documented with their defaults;
   9. `buffers-are-dynamic-parallel-and-bounded`: the buffer's flush interval, flush size, number of parallel buffers
@@ -128,7 +128,7 @@ limit (doc), a calculation from such a limit (est), or an assumption (asm). No l
 | 8 freshness | reference: subscriber lag of at most 1 s at p99 | flush interval, then the object write, then the subscriber discovering the new object (list or poll), then apply | 100 to 300 ms per object write at p99 (asm, S3 Standard), plus polling, plus apply; this fits only with a short flush interval and push notification | at risk | the writing instance notifies subscribers of the new position (removes polling); read the predicted next key instead of listing |
 | 9 order per partition | all: order kept under load, delays, resends | the partition owner and the conditional create (ADR-138, ADR-156) | a conditional create admits one writer per position by design (doc: S3 supports `If-None-Match`) | reachable by design, to be proven (014.5) | — |
 | 10 scale-out | production-like: at least 0.8 times linear from 1 to 4 instances | one reference database for synchronous writes; leader-only applier and jobs | gateway intake scales, the database and the leader-only applier do not (est) | not reachable for writes to one reference; at risk for reads | state the goal per bottleneck (gateway capacity versus database); route reads to subscribers (024 dependency); parallel apply (goal 4) |
-| 11 overload | reference: clients slowed, latency bounded | the WebSocket session reads every message (`AutoDemanding`) and ends the session at 1,024 waiting messages (E-GW-57) instead of slowing the client; credits are proposed, not built (ADR-143, 031) | a fast client is cut off instead of slowed down (code) | not reachable today | stop demanding WebSocket frames while the queue is full, so TCP slows the client (small change, keeps E-GW-57 as a last resort); credits in protocol v2 (031) |
+| 11 overload | reference: clients slowed, latency bounded | the WebSocket session reads every message (`AutoDemanding`) and ends the session at 1,024 waiting messages (E-DDC-57) instead of slowing the client; credits are proposed, not built (ADR-143, 031) | a fast client is cut off instead of slowed down (code) | not reachable today | stop demanding WebSocket frames while the queue is full, so TCP slows the client (small change, keeps E-DDC-57 as a last resort); credits in protocol v2 (031) |
 | 12 buffered writes | reference: answered within the flush interval plus 100 ms at p99 | one object write per chunk | S3 Standard's latency for small objects is about 100 to 200 ms (doc, first byte), and its p99 is higher (asm) | not reachable on S3 Standard; reachable on low-latency storage | a single-zone, low-latency storage class for the recent tier (single-digit ms, doc; costs cross-zone durability until it is copied, ADR change); a hedged second write after p90 (cost: requests); a target per storage class (maintainer) |
 | 13 buffered reads | reference: read your own writes, log order | a read after an asynchronous commit waits for the leader-only applier (ADR-149) | correct by design; the read's latency is the apply lag (goals 4 and 8) | at risk (latency), reachable (correctness) | wait only for the client's own position (already); parallel apply (goal 4) |
 | 14 parallel, dynamic buffers | production-like: buffers per schema and partition, any size, flushed in parallel | one chained checksum and one position sequence per schema (ADR-80, ADR-156) serialize appends | one sequence per schema caps appends at one object write at a time per schema: about 5 to 10 per second (est from goal 12) | not reachable with one chain per schema | a position sequence and checksum chain per partition, with a periodic cross-partition anchor (parallel flushes; ADR change of ADR-80 and ADR-156; replay merges partitions) |

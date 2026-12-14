@@ -70,7 +70,7 @@ class TokenLoginThroughTheGatewayIT {
         final SQLException refusal = catchThrowableOfType(SQLException.class, () -> logIn("bank_app",
                 signed(this.keycloak.subjectOf("service-account-bank-app"), Instant.now().getEpochSecond() - 60)));
         assertThat(refusal.getSQLState()).isEqualTo("28000");
-        assertThat(refusal.getMessage()).contains("E-GW-34").contains("scope ddc-database");
+        assertThat(refusal.getMessage()).contains("E-DDC-34").contains("scope ddc-database");
     }
 
     // [itest -> dsn~forwarded-client-login~1]
@@ -104,7 +104,7 @@ class TokenLoginThroughTheGatewayIT {
                 final SQLException ended = catchThrowableOfType(SQLException.class, () -> currentUser(statement));
                 assertThat((Throwable) ended).isNotNull();
                 assertThat(ended.getSQLState()).startsWith("08");
-                assertThat(ended.getMessage()).contains("E-GW-35");
+                assertThat(ended.getMessage()).contains("E-DDC-35");
             });
         }
     }

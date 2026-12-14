@@ -17,7 +17,7 @@ driver, so that the driver and its benchmark come first.
   only before it sends the next statement and outside a transaction. A statement already sent when the connection
   dropped is never sent again: it fails with SQLSTATE `08006` and a mitigation to check its effect and retry, and a
   transaction in progress fails, so the application retries it.
-* **Drain and full (P2, maintainer, 2026-12-10):** an instance that drains (`E-GW-42`) or is full (`E-GW-41`) makes the
+* **Drain and full (P2, maintainer, 2026-12-10):** an instance that drains (`E-DDC-42`) or is full (`E-DDC-41`) makes the
   driver reconnect, with the same rule.
 * **Failover is this issue's (G1):** the scenario `scn~statement-intake.jdbc-driver-fails-over-to-another-gateway-instance~1`,
   left `@pending` by `connect-with-the-jdbc-driver`, loses `@pending` here.
@@ -79,7 +79,7 @@ driver, so that the driver and its benchmark come first.
 | A statement in flight is not sent again, `08006` with a mitigation, no row twice | scenario `jdbc-driver-never-sends-a-statement-again-after-its-connection-dropped~1` in `GatewayCucumberIT`; `GatewaySessionTest.neverSendsAStatementAgainThatWasLostAfterItWasSent` | Verified |
 | A draining or full instance: the next host of the URL, the same address behind Traefik; a transaction gets the error | scenarios `jdbc-driver-fails-over-to-another-gateway-instance~1` and `jdbc-driver-reconnects-to-the-same-address-when-an-instance-drains~1`; `GatewaySessionTest.triesTheNextHostWhenAnInstanceIsFull`, `reportsALostTransactionOnceAndThenConnectsAgainWithTheSessionsAttributes`; the drain test of `JavaClientThroughTraefikIT` with two instances | Verified |
 | A fixed token that expired names a token supplier or a client-secret login | scenario `jdbc-driver-reports-that-a-fixed-token-expired~1` (`E-JDBC-31`); `GatewaySessionTest.explainsThatAFixedTokenCannotBeRenewed` | Verified |
-| A wrong password, an expired token, and an account without `ddc-database` refused with what to do | `JavaClientThroughTraefikIT.aWrongSecretAnExpiredTokenAndATokenWithoutTheDatabaseScopeAreRefusedWithWhatToDo` (`E-GW-57` for the scope); `NeutralProtocolSessionServerUseCaseTest.reportsADatabaseRefusalToTheTokenAdmissionAndRefuses` | Verified |
+| A wrong password, an expired token, and an account without `ddc-database` refused with what to do | `JavaClientThroughTraefikIT.aWrongSecretAnExpiredTokenAndATokenWithoutTheDatabaseScopeAreRefusedWithWhatToDo` (`E-DDC-57` for the scope); `NeutralProtocolSessionServerUseCaseTest.reportsADatabaseRefusalToTheTokenAdmissionAndRefuses` | Verified |
 | The scenarios of failover, reconnect, and a renewed token pass | `GatewayCucumberIT` on `jdbc-driver/scenarios.feature`: 14 of 14 green, none `@pending` | Verified |
 | The demo slice: `bank-app` keeps working while an instance drains, and a session survives a token renewal | the drain scenario and test above; scenario `jdbc-driver-reconnects-with-a-fresh-token-from-its-supplier~1`; the user guide's "When a connection drops" | Verified |
 
@@ -98,7 +98,7 @@ Sources read: `AGENTS.md`, `PLAN.md`, `doc/developer_guide.md` ("Workflow handof
 `doc/design/architecture_decisions.md` (ADR-61, ADR-115 to ADR-118, ADR-133, ADR-136, ADR-153, ADR-195),
 `doc/design/open_issues.md` (none), `doc/changesets/0.1.1/039-connect-with-the-jdbc-driver.md`,
 `doc/changesets/0.1.1/041-benchmark-ddc-jdbc-against-postgresqls-driver-with-rewind-bank-data.md`, the feature of
-`connect-with-the-jdbc-driver`, `ConnectionSettings` (hosts, token supplier), `ProtocolSessions` (`E-GW-41`, `E-GW-42`),
+`connect-with-the-jdbc-driver`, `ConnectionSettings` (hosts, token supplier), `ProtocolSessions` (`E-DDC-41`, `E-DDC-42`),
 `JavaClientWritesWithItsOwnLoginIT`, the reference project's slice of its driver through Traefik and Keycloak.
 
 | Gate | Kind | Status | Why | Fix target |

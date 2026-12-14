@@ -61,6 +61,17 @@ public interface ProtocolSession {
             ClientSessionAccess session);
 
     /**
+     * Admits a password login that the plugin relays to the database unchanged, before the database asks for the
+     * password (ADR-145).
+     *
+     * @param user the user the client's startup message names
+     * @return whether the login may go on, and the end of its session
+     */
+    default PasswordAdmission admitPasswordLogin(final String user) {
+        return PasswordAdmission.admitted();
+    }
+
+    /**
      * Admits a password login of a role that the database lets log in only with a token: the password is the client's
      * access token, or the client's secret that the gateway exchanges for its token (ADR-58, ADR-61).
      *

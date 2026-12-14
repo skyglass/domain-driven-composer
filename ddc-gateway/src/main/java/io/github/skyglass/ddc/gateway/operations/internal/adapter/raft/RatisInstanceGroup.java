@@ -96,7 +96,7 @@ public final class RatisInstanceGroup implements InstanceGroup, AutoCloseable {
      * Starts this instance's peer; it does not wait for a leader, which readiness reports.
      *
      * @return this group
-     * @throws IllegalStateException with {@code E-GW-63} when the peer cannot start
+     * @throws IllegalStateException with {@code E-DDC-63} when the peer cannot start
      */
     // [impl -> dsn~raft-groups-coordinate-the-gateway~1]
     public RatisInstanceGroup start() {
@@ -122,7 +122,7 @@ public final class RatisInstanceGroup implements InstanceGroup, AutoCloseable {
             return this;
         } catch (final IOException | ExitUtils.ExitException exception) {
             ExitUtils.clear();
-            throw new IllegalStateException(ErrorMessage.error("E-GW-63")
+            throw new IllegalStateException(ErrorMessage.error("E-DDC-63")
                     .message("This instance's peer of the instance group cannot start on {{host}}:{{port}} in "
                             + "{{directory}}: {{cause}}.", this.settings.host(), this.settings.port(),
                             this.settings.directory(), exception.getMessage())
@@ -258,7 +258,7 @@ public final class RatisInstanceGroup implements InstanceGroup, AutoCloseable {
     }
 
     private IllegalStateException unacknowledged(final GroupEntry entry, final Throwable cause) {
-        return new IllegalStateException(ErrorMessage.error("E-GW-60")
+        return new IllegalStateException(ErrorMessage.error("E-DDC-60")
                 .message("No majority of the instance group acknowledged entry {{key}} of kind {{kind}}: {{cause}}.",
                         entry.idempotencyKey(), entry.kind(), cause == null ? "unknown" : cause.getMessage())
                 .mitigation("Start enough instances that a majority of the peers in "

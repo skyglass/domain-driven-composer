@@ -103,7 +103,7 @@ public class ProtocolSessionsDomainAcceptanceTest {
     @Then("it is refused with SQLSTATE {string}")
     public void itIsRefused(final String sqlState) {
         assertThat(this.refusal).map(Refusal::sqlState).contains(sqlState);
-        assertThat(this.refusal.orElseThrow().message()).matches("E-GW-4[12]: .*");
+        assertThat(this.refusal.orElseThrow().message()).matches("E-DDC-4[12]: .*");
     }
 
     @Then("the session ends at once")
