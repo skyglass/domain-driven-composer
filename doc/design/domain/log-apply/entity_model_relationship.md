@@ -22,6 +22,15 @@ flowchart LR
     end
     APPLY_RUN -. "target_id" .-> APPLY_TARGET
     APPLY_TARGET -. "applies to" .-> APPLY_POSITION
+    subgraph buffered_apply["buffered schemas"]
+        BUFFERED_BATCH["BUFFERED_APPLY_BATCH<br/>Value Object (consecutive transactions, log order)"]
+    end
+    subgraph reference_database["the reference database"]
+        BUFFERED_POSITION["BUFFERED_APPLY_POSITION<br/>Applied Position per Schema Log"]
+        BUFFERED_DEAD_LETTER["BUFFERED_DEAD_LETTER<br/>Transaction + SQLSTATE + Redacted Message"]
+    end
+    BUFFERED_BATCH -- "commits with" --> BUFFERED_POSITION
+    BUFFERED_BATCH -- "keeps a refused transaction as" --> BUFFERED_DEAD_LETTER
 ```
 
 ## Entities

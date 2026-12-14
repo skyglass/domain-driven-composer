@@ -63,7 +63,21 @@ transaction. Nothing is executed in PostgreSQL while a request is answered.
   use case gathers (an open transaction, the known connections, the access model's declarations, the client's write
   privilege, the reference's schema and its tables), in the order of the rule under "Invariants".
 * **WRITE MODE MARKER** (value object, `dom~write-mode-marker~1`): the leading `ddc:` comment of a write that
-  chooses its transaction's write mode.
+  chooses its transaction's write mode, `async` or `sync`, and may carry its idempotency key, `key='pay-4711'`; a
+  driver that strips comments sets `ddc.write_mode` and `ddc.idempotency_key` with `SET LOCAL` instead (ADR-150).
+* **Asynchronous transaction** (value object): what intake takes of one asynchronous transaction of a buffered schema:
+  its writes with their bound parameters, the idempotency key if any, the session's `search_path` and role at intake,
+  and its size in bytes (`buffer-asynchronous-writes-of-a-schema-in-the-gateway`).
+* **Asynchronous write acceptance** (domain service, `dom~asynchronous-write-acceptance~1`): decides whether intake
+  takes a write asynchronously: only `INSERT`, `UPDATE`, `DELETE`, and `MERGE` with literals or parameters, no view,
+  within `ddc.gateway.buffer.max-transaction-size`, the write mode of the transaction's first write, and a schema whose
+  backlog is below `ddc.gateway.buffer.max-backlog`; each refusal has its SQLSTATE and error code (`E-DDC-93` to
+  `E-DDC-95`), after the intake validation's checks of names, types, and values, bound parameters included.
+* **Buffer acceptance** (value object): what a client is answered: the transaction's ID in the write log and whether it
+  was a resend of an earlier key, which gets the first answer again.
+* **Buffered write log** (port): takes a batch of asynchronous transactions of any schemas and answers once the batch is
+  durable in object storage and its metadata committed in the instance group (ADR-149, GH-54's format); it knows each
+  schema's backlog of committed, unapplied transactions.
 * **Route domain service** (`dom~route-domain-service~1`): decides each write's route from its classification and,
   for its schema, the configuration with the transaction's write mode: `JOURNAL` on a replicable virtual schema, `DELEGATE` for
   a buffered schema's synchronous write and an unconfigured schema's write, `BUFFER` for a buffered schema's
@@ -247,6 +261,12 @@ checksum function and any refusal follow the strategy that a design decision sel
 | StructureLookup | `io.github.skyglass.ddc.gateway.writeintake.domain.StructureLookup` | IMPLEMENTED | none |
 | StructureView | `io.github.skyglass.ddc.gateway.writeintake.domain.StructureView` | IMPLEMENTED | the cached catalog reads behind it |
 | IntakeValidatorUseCase | `io.github.skyglass.ddc.gateway.writeintake.application.service.IntakeValidatorUseCase` | IMPLEMENTED | none |
+| WriteModeMarker | `io.github.skyglass.ddc.gateway.writeintake.domain.WriteModeMarker` | PLANNED | none |
+| AsynchronousTransaction | `io.github.skyglass.ddc.gateway.writeintake.domain.AsynchronousTransaction` | PLANNED | none |
+| AsynchronousWriteAcceptanceDomainService | `io.github.skyglass.ddc.gateway.writeintake.domain.AsynchronousWriteAcceptanceDomainService` | PLANNED | stateless |
+| BufferAcceptance | `io.github.skyglass.ddc.gateway.writeintake.domain.BufferAcceptance` | PLANNED | none |
+| BufferedWriteLog | `io.github.skyglass.ddc.gateway.writeintake.application.port.BufferedWriteLog` | PLANNED | the batches in object storage and their metadata in the instance group |
+| AsynchronousWriteAcceptorUseCase | `io.github.skyglass.ddc.gateway.writeintake.application.service.AsynchronousWriteAcceptorUseCase` | PLANNED | none |
 
 ## Specifications and Requirements
 
