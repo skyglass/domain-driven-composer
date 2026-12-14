@@ -23,6 +23,7 @@ import io.github.skyglass.ddc.database.spi.ProtocolSession;
 import io.github.skyglass.ddc.database.spi.ProtocolStreams;
 import io.github.skyglass.ddc.database.spi.ReferenceEndpoint;
 import io.github.skyglass.ddc.database.spi.SessionLease;
+import io.github.skyglass.ddc.database.spi.SessionSearchPath;
 import io.github.skyglass.ddc.database.spi.WireProtocolServer;
 import io.github.skyglass.ddc.errors.ErrorMessage;
 
@@ -150,7 +151,7 @@ public final class PostgresqlWireProtocolServer implements WireProtocolServer {
             if (!login.accepted()) {
                 return;
             }
-            final String schema = currentSchema(client, side);
+            final SessionSearchPath schema = currentSchema(client, side);
             database.setSoTimeout(0);
             new PostgresqlMessage('Z', new byte[] { 'I' }).write(client.output());
             login.sessionEnd().thenAccept(message -> end(client, database, TOKEN_EXPIRED, message));
@@ -189,14 +190,14 @@ public final class PostgresqlWireProtocolServer implements WireProtocolServer {
     }
 
     /** Asks the database for the session's schema right after the login, before the client may send anything. */
-    private static String currentSchema(final ProtocolStreams client, final ProtocolStreams database)
+    private static SessionSearchPath currentSchema(final ProtocolStreams client, final ProtocolStreams database)
             throws IOException {
         PostgresqlMessage.ofText('Q', PostgresqlSessionRelay.CURRENT_SCHEMA).write(database.output());
-        String schema = "";
+        SessionSearchPath schema = SessionSearchPath.of("");
         while (true) {
             final PostgresqlMessage message = PostgresqlMessage.read(database.input());
             switch (message.type()) {
-                case 'D' -> schema = message.firstValue();
+                case 'D' -> schema = PostgresqlSessionRelay.searchPath(message.values());
                 case 'Z' -> {
                     return schema;
                 }

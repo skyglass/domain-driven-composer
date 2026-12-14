@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Base64;
+import java.util.UUID;
 
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -28,6 +29,11 @@ public final class TestProtocolConnector {
 
     private static final Path BUILD = Path.of("target").toAbsolutePath();
     private static final int PORT = freePort();
+    /** The catalog login of reference {@code rewind-bank} in this JVM, which a scenario's DBA creates (ADR-206). */
+    public static final String CATALOG_USER = "ddc_catalog_" + UUID.randomUUID().toString().replace("-", "")
+            .substring(0, 12);
+    /** The catalog login's password in this JVM. */
+    public static final String CATALOG_PASSWORD = UUID.randomUUID().toString();
 
     /** An address of this machine that reaches the container but that its certificate does not name. */
     public static final String UNVERIFIED_HOST = unverifiedHost();
@@ -93,10 +99,44 @@ public final class TestProtocolConnector {
         registry.add("ddc.gateway.protocol.upstream-trust", () -> "file:" + authority.caCertificate());
         registry.add("ddc.gateway.references.rewind-bank.url",
                 () -> "postgresql://localhost:" + mapped + "/" + database.getDatabaseName());
+        CatalogLogin.created();
+        registry.add("ddc.gateway.references.rewind-bank.catalog-user", () -> CATALOG_USER);
+        registry.add("ddc.gateway.references.rewind-bank.catalog-password", () -> "file:" + ownerOnly(
+                "catalog.password", CATALOG_PASSWORD));
         registry.add("ddc.gateway.references.reference.url",
                 () -> "postgresql://localhost:" + mapped + "/" + DEFAULT_REFERENCE_DATABASE);
         registry.add("ddc.gateway.references.unverified.url",
                 () -> "postgresql://" + UNVERIFIED_HOST + ":" + mapped + "/" + database.getDatabaseName());
+    }
+
+    /**
+     * The DBA creates the JVM's catalog login once, before the gateway starts and reads its first structures (ADR-206),
+     * by the user guide's setup, and drops it when the JVM ends.
+     */
+    private static final class CatalogLogin {
+        private static boolean created;
+
+        static synchronized void created() {
+            if (created) {
+                return;
+            }
+            try {
+                SharedTestDatabase.applySetup("catalog-login", java.util.Map.of("ROLE", CATALOG_USER, "PASSWORD",
+                        CATALOG_PASSWORD));
+            } catch (final java.sql.SQLException exception) {
+                throw new IllegalStateException(exception);
+            }
+            created = true;
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                try (java.sql.Connection dba = SharedTestDatabase.asDba();
+                        java.sql.Statement statement = dba.createStatement()) {
+                    statement.execute("DROP OWNED BY " + CATALOG_USER);
+                    statement.execute("DROP ROLE IF EXISTS " + CATALOG_USER);
+                } catch (final java.sql.SQLException _) {
+                    // the shared container may be gone already
+                }
+            }));
+        }
     }
 
     private static String base64(final Path file) {

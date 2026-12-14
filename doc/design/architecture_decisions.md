@@ -1594,14 +1594,17 @@ Covers:
 The intake checks need the tables, columns, and functions of a reference database before any client connection exists.
 The DBA provides one login per reference with `CONNECT` only: PostgreSQL's catalog is readable without data grants, so
 the login can read structures and no row. The gateway reads its password through a secret reference (ADR-137) and acts
-for no client with it (maintainer, 2026-12-14, `check-buffered-writes-against-cached-structures-at-intake`).
+for no client with it (maintainer, 2026-12-14, `check-buffered-writes-against-cached-structures-at-intake`). A reference
+without a catalog login, or whose catalog login fails, passes every write with the warning `W-DDC-90`.
 
 Considered alternatives:
 
 1. The client's own session: asynchronous intake opens no database connection (ADR-149).
 2. The gateway's configuration login: it reaches the configuration database, not the reference.
 
-Status: proposed
+Status: draft
+
+Needs: impl, utest, itest
 
 Covers:
 - `constr~gateway-acts-for-no-one~1`
@@ -1613,9 +1616,13 @@ Covers:
 A scan of a statement's tokens counts its nesting (brackets and `CASE ... END`) without recursion, and a statement
 deeper than `ddc.gateway.intake.max-expression-depth` is refused before the parser runs, with SQLSTATE `54001`, so no
 statement can overflow the parser's stack on a protocol thread. The default is measured against the configured stack,
-minus a margin (maintainer, 2026-12-14, after the reference project).
+minus a margin (maintainer, 2026-12-14, after the reference project): the PostgreSQL grammar parses about 1200 nested
+brackets on a platform thread with the default 1 MB stack, 2450 nested function calls, and 3900 `CASE` levels, so the
+default of 200 leaves a sixfold margin for the frames of the caller.
 
-Status: proposed
+Status: draft
+
+Needs: impl, utest
 
 Covers:
 - `thrt~a-client-exhausts-the-gateways-resources~1`
@@ -1628,7 +1635,9 @@ a statement the analysis cannot resolve (an unknown construct, a scope it does n
 know) passes, and the database decides at apply. A name the cached structures do not know is looked up again in the
 catalog before it is refused (maintainer, 2026-12-14, after the reference project).
 
-Status: proposed
+Status: draft
+
+Needs: impl, utest, itest
 
 Covers:
 - `dsn~postgresql-grammar-behind-a-statement-analyzer~1`

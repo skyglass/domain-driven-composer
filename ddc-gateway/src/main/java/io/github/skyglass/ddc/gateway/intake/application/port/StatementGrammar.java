@@ -12,6 +12,8 @@ public interface StatementGrammar {
     /**
      * @param sql one statement, or several separated by semicolons
      * @return its kind and the relations it names
+     * @throws io.github.skyglass.ddc.database.spi.StatementTooComplexException when it is nested deeper than the limit
+     *                                                                          of {@code ddc.gateway.intake.max-expression-depth}
      */
     StatementAnalysis analyze(String sql);
 }

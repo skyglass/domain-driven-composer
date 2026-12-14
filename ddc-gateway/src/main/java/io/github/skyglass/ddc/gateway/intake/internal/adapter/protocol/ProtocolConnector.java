@@ -29,6 +29,7 @@ import io.github.skyglass.ddc.database.spi.LoginKind;
 import io.github.skyglass.ddc.database.spi.ProtocolSession;
 import io.github.skyglass.ddc.database.spi.ReferenceEndpoint;
 import io.github.skyglass.ddc.database.spi.SessionLease;
+import io.github.skyglass.ddc.database.spi.SessionSearchPath;
 import io.github.skyglass.ddc.database.spi.PasswordAdmission;
 import io.github.skyglass.ddc.database.spi.TokenAdmission;
 import io.github.skyglass.ddc.database.spi.TokenLogins;
@@ -202,8 +203,9 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
     }
 
     @Override
-    public Optional<String> refusal(final String statement, final String sessionSchema, final String reference) {
-        return this.forwarder.admit(statement, new ClientSession(reference, sessionSchema));
+    public Optional<GatewayAnswer.Refused> refusal(final String statement, final SessionSearchPath searchPath,
+            final String reference) {
+        return this.forwarder.admit(statement, new ClientSession(reference, searchPath.schema()), searchPath);
     }
 
     @Override

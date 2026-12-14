@@ -43,6 +43,22 @@ Rotate its password in the database first, then in the secret store; open connec
 ALTER ROLE ${ROLE} PASSWORD '${PASSWORD}'
 ```
 
+## The gateway's catalog login
+
+The gateway checks a write of a buffered schema against the structures of its reference database before it buffers it
+(see [Checks of buffered writes](README.md#checks-of-buffered-writes)). It reads them from PostgreSQL's catalog with a
+login of each reference that may connect and holds no right on any row: PostgreSQL's catalog is readable by every role,
+and a client's table is not.
+
+<!-- fresh-database-setup:catalog-login -->
+```sql
+CREATE ROLE ${ROLE} LOGIN PASSWORD '${PASSWORD}';
+GRANT CONNECT ON DATABASE ${DATABASE} TO ${ROLE}
+```
+
+Configure it as `ddc.gateway.references.<name>.catalog-user` and, as a secret reference,
+`ddc.gateway.references.<name>.catalog-password`.
+
 ## Each client's login
 
 A client that logs in with a database password:

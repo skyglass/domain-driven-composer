@@ -35,6 +35,7 @@ import io.github.skyglass.ddc.database.spi.LoginKind;
 import io.github.skyglass.ddc.database.spi.ProtocolSession;
 import io.github.skyglass.ddc.database.spi.ReferenceEndpoint;
 import io.github.skyglass.ddc.database.spi.SessionLease;
+import io.github.skyglass.ddc.database.spi.SessionSearchPath;
 import io.github.skyglass.ddc.database.spi.TokenAdmission;
 import io.github.skyglass.ddc.identity.spi.AccessToken;
 
@@ -592,12 +593,16 @@ class PostgresqlWireProtocolServerTest {
         }
 
         @Override
-        public Optional<String> refusal(final String statement, final String sessionSchema, final String reference) {
+        public Optional<GatewayAnswer.Refused> refusal(final String statement, final SessionSearchPath searchPath,
+                final String reference) {
             if (PostgresqlWireProtocolServerTest.this.routingFails) {
                 throw new IllegalStateException("the configuration database is down");
             }
-            PostgresqlWireProtocolServerTest.this.routed.add(statement + " @ " + sessionSchema + " on " + reference);
-            return statement.startsWith("INSERT INTO transfers") ? Optional.of("E-DDC-20: no") : Optional.empty();
+            PostgresqlWireProtocolServerTest.this.routed.add(statement + " @ " + searchPath.schema() + " on "
+                    + reference);
+            return statement.startsWith("INSERT INTO transfers")
+                    ? Optional.of(new GatewayAnswer.Refused("0A000", "E-DDC-20: no"))
+                    : Optional.empty();
         }
 
         @Override

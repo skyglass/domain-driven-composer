@@ -1,4 +1,4 @@
-# Check Buffered Writes against Cached Structures at Intake
+# GH-66 Check Buffered Writes against Cached Structures at Intake
 
 **Milestone:** OS-1
 
@@ -52,7 +52,9 @@ Refuse at intake the asynchronous writes that PostgreSQL would certainly refuse,
 
 ## Demo Slice (Rewind Bank)
 
-A `payments-feed` row that names an unknown column of `card_feed` is refused at intake, and nothing is buffered.
+Rewind Bank's teller writes to the buffered schema `transfers`: an insert that names an unknown column of
+`transfers.transfer` is refused at intake with PostgreSQL's `42703`, and nothing is buffered; a valid one gets the
+router's current answer.
 
 ## Acceptance Criteria
 
@@ -65,14 +67,14 @@ A `payments-feed` row that names an unknown column of `card_feed` is refused at 
 * A statement nested deeper than the limit is refused with `54001` before the parser runs, on every path the analyzer
   serves.
 * The catalog login reads structures and no row; the DBA's setup in the user guide creates it.
-* The demo slice: a `payments-feed` insert that names an unknown column of `card_feed` gets `42703`, a valid one the
+* The demo slice: the teller's insert that names an unknown column of `transfers.transfer` gets `42703`, a valid one the
   router's current answer.
 
 ## Tasks
 
-- [ ] Write the requirement and the scenarios of the intake checks, and promote ADR-206, ADR-207, and ADR-208.
-- [ ] Write the structure cache with its refresh on an unknown name, the checks, the nesting limit, and the metric.
-- [ ] Write the comparison test against PostgreSQL, the catalog login's DBA fixture, and the user guide's setup.
+- [x] Write the requirement and the scenarios of the intake checks, and promote ADR-206, ADR-207, and ADR-208.
+- [x] Write the structure cache with its refresh on an unknown name, the checks, the nesting limit, and the metric.
+- [x] Write the comparison test against PostgreSQL, the catalog login's DBA fixture, and the user guide's setup.
 - [ ] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
@@ -103,3 +105,18 @@ ADR-149, ADR-178, ADR-182, the security assessment's documents on tier segregati
 | scales-without-architecture-change | FLAG | PASS | each instance keeps its own derived cache and refreshes on a miss (ADR-52) | |
 | events-stay-the-source-of-truth | FLAG | PASS | the cache is derived from `pg_catalog`; no state of its own | |
 | built-as-the-gateways-own-client | FLAG | PASS | phase 1: no aggregate state is added | |
+
+## Acceptance Evidence
+
+| Acceptance criterion | Evidence | Status |
+|---|---|---|
+| Each check refuses its case with PostgreSQL's SQLSTATE, an error code, and a mitigation, and accepts what PostgreSQL accepts | `IntakeValidationComparisonIT` (22 examples: 11 refused with `42P01`, `42703`, `42702`, `42883`, each refused by PostgreSQL alike; 11 accepted, each run by PostgreSQL); scenarios `scn~write-intake.intake-validator-refuses-an-unknown-table~1`, `-refuses-an-unknown-column~2`, `-refuses-an-unknown-function~1`, `-refuses-an-ambiguous-column~1` through the gateway, with PostgreSQL's direct answer; the ten scenarios of `dom~intake-validation-domain-service~1` | Verified |
+| A statement the analysis cannot resolve passes through unchanged | scenario `scn~write-intake.intake-validator-passes-what-it-cannot-judge~1`; `PostgresqlStructureReferencesTest.aScopeTheGrammarCannotModelIsNotResolvable`; the domain scenarios that pass an unknown name, an unresolved scope, and a path not known in full | Verified |
+| A column the DBA added directly is accepted at once; DDL through the gateway invalidates the schema's cached structures | scenario `scn~write-intake.intake-validator-accepts-a-column-added-after-caching~2` (read again once, then passes); `CachedCatalogStructuresTest.readingAgainReadsWhatWasCachedBeforeTheFirstViewOnce`, `forgettingASchemaReadsItsStructuresAgain`; `StatementForwarderUseCaseTest.aStructureChangeForgetsTheCachedStructuresOfItsSchemas` | Verified |
+| A statement nested deeper than the limit is refused with `54001` before the parser runs, on every path the analyzer serves | scenario `scn~write-intake.intake-validator-refuses-a-statement-nested-too-deeply~1` (a read of a pass-through schema); `PostgresqlStructureReferencesTest.aStatementNestedDeeperThanTheLimitIsRefusedBeforeParsing`; `PluginStatementGrammar` analyzes every statement with the limit; the default 200 measured against 1200 nested brackets on the default 1 MB stack (ADR-207) | Verified |
+| The catalog login reads structures and no row; the DBA's setup in the user guide creates it | `PostgresqlStructureCatalogIT.theCatalogLoginReadsStructuresButNoRow` (the login reads relations, columns, functions, and types, and its `SELECT` is refused with "permission denied"); the user guide's block `fresh-database-setup:catalog-login`, which the tests apply | Verified |
+| The demo slice: the teller's insert naming an unknown column of `transfers.transfer` gets `42703`, a valid one the router's current answer | scenarios `scn~write-intake.intake-validator-refuses-an-unknown-column~2` and `-accepts-a-column-added-after-caching~2` (`0A000` naming `buffer-asynchronous-writes-of-a-schema-in-the-gateway`) | Verified |
+
+Modularity (ADR-54): the write intake depends only on the shared kernel, through the shared ports `IntakeChecks` and
+`ReferenceCatalogs`; the normalized cumulative component dependency of the whole improved from 0.727 to 0.714, and the
+baseline was rewritten by `ModularityMetricsTest`.

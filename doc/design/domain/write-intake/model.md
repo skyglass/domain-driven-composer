@@ -1,8 +1,8 @@
 # Write Intake Context Model
 
-Bounded context of the `intake` module (spec capability `write-intake`).
-Status: specified; the implementation follows in
-`implement-submit-write-statement-use-case` and the issues before it. See
+Bounded context of the `writeintake` module of `ddc-gateway` (spec capability `write-intake`).
+Status: the intake validation of a buffered schema's writes is implemented (`intake-validator`); the submission of
+logged writes follows in `implement-submit-write-statement-use-case` and the issues before it. See
 the [Context Map](../context_map.md) for its relationships.
 
 ## Purpose and Module API
@@ -13,11 +13,25 @@ appends each accepted submission to the transaction log as one log
 transaction. Nothing is executed in PostgreSQL while a request is answered.
 
 * Inbound: `POST /api/v1/statements:submit` (role `DDC_GATEWAY_PRODUCER`).
+* Inbound from the statement intake: the shared port `IntakeChecks`, which the statement intake calls for every write of a
+  buffered schema and the write intake implements; outbound: the shared port `ReferenceCatalogs`, which the statement
+  intake implements with each reference's catalog login (ADR-206). Both live in the shared kernel, so the write intake
+  depends on no other module.
 * Outbound: `TransactionLogApi.append` of the transaction log
   (customer / supplier); the `StatementClassifier` dialect port to PostgreSQL
   metadata (anticorruption layer).
 
 ## Aggregates, Entities, and Value Objects
+
+* **Intake validation** (domain service, `dom~intake-validation-domain-service~1`): checks the names of a write of a
+  buffered schema against the structures of its reference database and refuses only what the database certainly
+  refuses, with the database's SQLSTATE (ADR-208).
+* **Intake refusal** (value object): the check that refused a write, the name it refused, the SQLSTATE, and the message
+  with its error code and mitigation.
+* **Structure lookup** (value object): what the catalog answered for one name: found, missing, or unknown when it could
+  not answer in time; an unknown name is never judged.
+* **Structure view** (domain port): the structures of one reference as one check reads them, from the cache of the
+  catalog login's reads (ADR-206); derived, never a source of truth (ADR-52).
 
 * **WRITE_STATEMENT** (per-request command, not persisted): the submitted
   statements with their typed parameters, the declaration version of the session context, and the
@@ -227,6 +241,11 @@ checksum function and any refusal follow the strategy that a design decision sel
 
 | Model element | Java type | Status | Attributes outside the type |
 |---------------|-----------|--------|-----------------------------|
+| IntakeValidationDomainService | `io.github.skyglass.ddc.gateway.writeintake.domain.IntakeValidationDomainService` | IMPLEMENTED | stateless |
+| IntakeRefusal | `io.github.skyglass.ddc.gateway.writeintake.domain.IntakeRefusal` | IMPLEMENTED | none |
+| StructureLookup | `io.github.skyglass.ddc.gateway.writeintake.domain.StructureLookup` | IMPLEMENTED | none |
+| StructureView | `io.github.skyglass.ddc.gateway.writeintake.domain.StructureView` | IMPLEMENTED | the cached catalog reads behind it |
+| IntakeValidatorUseCase | `io.github.skyglass.ddc.gateway.writeintake.application.service.IntakeValidatorUseCase` | IMPLEMENTED | none |
 
 ## Specifications and Requirements
 

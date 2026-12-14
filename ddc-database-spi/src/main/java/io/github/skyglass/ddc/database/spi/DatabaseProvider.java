@@ -48,4 +48,9 @@ public interface DatabaseProvider {
     default Optional<SqlDialect> sqlDialect() {
         return Optional.empty();
     }
+
+    /** @return the reader of the database's structures, for the checks of writes before they are buffered (ADR-208) */
+    default Optional<StructureCatalog> structureCatalog() {
+        return Optional.empty();
+    }
 }

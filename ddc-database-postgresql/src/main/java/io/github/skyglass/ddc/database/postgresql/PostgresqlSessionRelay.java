@@ -18,6 +18,7 @@ import io.github.skyglass.ddc.database.spi.GatewayAnswer;
 import io.github.skyglass.ddc.database.spi.ProtocolSession;
 import io.github.skyglass.ddc.database.spi.ProtocolStreams;
 import io.github.skyglass.ddc.database.spi.SessionLease;
+import io.github.skyglass.ddc.database.spi.SessionSearchPath;
 import io.github.skyglass.ddc.errors.ErrorMessage;
 
 /**
@@ -39,7 +40,7 @@ import io.github.skyglass.ddc.errors.ErrorMessage;
  * it expects of each in the order it sent them.
  */
 final class PostgresqlSessionRelay {
-    static final String CURRENT_SCHEMA = "SELECT current_schema()";
+    static final String CURRENT_SCHEMA = "SELECT current_schema(), array_to_string(current_schemas(true), ',')";
     private static final List<Pattern> CHANGES_SEARCH_PATH = List.of(
             Pattern.compile("(?is)(^|;)\\s*SET\\s+((SESSION|LOCAL)\\s+)?search_path\\b"),
             Pattern.compile("(?is)(^|;)\\s*RESET\\s+(search_path|ALL)\\b"),
@@ -56,11 +57,11 @@ final class PostgresqlSessionRelay {
     /** Whether the lease was last told the session is idle; the two directions race, so this is a hint only. */
     private volatile boolean reportedIdle = true;
     private final ConcurrentLinkedDeque<Expected> expected = new ConcurrentLinkedDeque<>();
-    private volatile String schema;
+    private volatile SessionSearchPath searchPath;
     private volatile boolean closed;
     private volatile char transactionStatus = IDLE;
 
-    private String refusalUntilSync;
+    private GatewayAnswer.Refused refusalUntilSync;
     private boolean refreshAtSync;
     private boolean forwardedSinceSync;
     private final Map<String, String> gatewayStatements = new HashMap<>();
@@ -71,12 +72,13 @@ final class PostgresqlSessionRelay {
     private PostgresqlMessage heldReady;
 
     /** What the relay expects of the database up to its next {@code ReadyForQuery}. */
-    private record Expected(Optional<InternalQuery> internal, Optional<String> refusal, boolean refreshSchema) {
+    private record Expected(Optional<InternalQuery> internal, Optional<GatewayAnswer.Refused> refusal,
+            boolean refreshSchema) {
         static Expected client(final boolean refreshSchema) {
             return new Expected(Optional.empty(), Optional.empty(), refreshSchema);
         }
 
-        static Expected refused(final String refusal) {
+        static Expected refused(final GatewayAnswer.Refused refusal) {
             return new Expected(Optional.empty(), Optional.of(refusal), false);
         }
 
@@ -104,7 +106,7 @@ final class PostgresqlSessionRelay {
     }
 
     PostgresqlSessionRelay(final ProtocolStreams client, final ProtocolStreams database, final ProtocolSession session,
-            final String reference, final String schema, final SessionLease lease) {
+            final String reference, final SessionSearchPath searchPath, final SessionLease lease) {
         this.lease = lease;
         this.client = new ProtocolStreams(client.input(),
                 new CoalescingOutput(client.output(), () -> CoalescingOutput.waiting(database.input())));
@@ -112,7 +114,19 @@ final class PostgresqlSessionRelay {
         this.database = new ProtocolStreams(database.input(), this.toDatabase);
         this.session = session;
         this.reference = reference;
-        this.schema = schema;
+        this.searchPath = searchPath;
+    }
+
+    /**
+     * @param values the row of {@link #CURRENT_SCHEMA}: the session's schema, which is {@code null} when no schema of
+     *               its path exists, and its search path, separated by commas
+     * @return the session's search path
+     */
+    static SessionSearchPath searchPath(final List<String> values) {
+        final String schema = values.isEmpty() || values.getFirst() == null ? "" : values.getFirst();
+        final String path = values.size() < 2 || values.get(1) == null ? "" : values.get(1);
+        return path.isEmpty() ? SessionSearchPath.of(schema)
+                : new SessionSearchPath(schema, List.of(path.split(",")));
     }
 
     /**
@@ -175,7 +189,7 @@ final class PostgresqlSessionRelay {
             answerSimple(statement, columns.get());
             return;
         }
-        final Optional<String> refusal = refusal(statement);
+        final Optional<GatewayAnswer.Refused> refusal = refusal(statement);
         if (refusal.isPresent()) {
             this.expected.add(Expected.refused(refusal.get()));
             PostgresqlMessage.empty('S').write(this.database.output());
@@ -203,7 +217,7 @@ final class PostgresqlSessionRelay {
             return;
         }
         this.gatewayStatements.remove(name);
-        final Optional<String> refusal = refusal(statement);
+        final Optional<GatewayAnswer.Refused> refusal = refusal(statement);
         if (refusal.isPresent()) {
             this.refusalUntilSync = refusal.get();
             return;
@@ -245,10 +259,10 @@ final class PostgresqlSessionRelay {
 
     private void refuseMixed() {
         this.gatewayGroup.clear();
-        this.refusalUntilSync = ErrorMessage.error("E-PG-7")
+        this.refusalUntilSync = new GatewayAnswer.Refused(NOT_SUPPORTED, ErrorMessage.error("E-PG-7")
                 .message("A gateway statement and a database statement were sent between the same two Syncs.")
                 .mitigation("Send the gateway statement on its own, followed by Sync, as a single statement does.")
-                .toString();
+                .toString());
     }
 
     private void sync(final PostgresqlMessage message) throws IOException {
@@ -280,7 +294,7 @@ final class PostgresqlSessionRelay {
         if (refresh) {
             this.expected.add(Expected.internal(new InternalQuery(query -> {
                 if (!query.rows.isEmpty() && query.error == null) {
-                    this.schema = query.rows.getFirst().getFirst();
+                    this.searchPath = searchPath(query.rows.getFirst());
                 }
                 if (this.heldReady != null) {
                     this.heldReady.write(this.client.output());
@@ -291,16 +305,16 @@ final class PostgresqlSessionRelay {
         }
     }
 
-    private Optional<String> refusal(final String statement) {
+    private Optional<GatewayAnswer.Refused> refusal(final String statement) {
         try {
-            return this.session.refusal(statement, this.schema, this.reference);
+            return this.session.refusal(statement, this.searchPath, this.reference);
         } catch (final RuntimeException exception) {
-            return Optional.of(ErrorMessage.error("E-PG-5")
+            return Optional.of(new GatewayAnswer.Refused(NOT_SUPPORTED, ErrorMessage.error("E-PG-5")
                     .message("The gateway cannot decide the route of the statement: {{reason}}.",
                             exception.getClass().getSimpleName())
                     .mitigation("Send the statement again; if it keeps failing, check the gateway's log and its "
                             + "configuration database.")
-                    .toString());
+                    .toString()));
         }
     }
 
@@ -385,7 +399,7 @@ final class PostgresqlSessionRelay {
 
     private GatewayAnswer execute(final String statement) {
         try {
-            return this.session.gatewayStatement(statement, this.schema, this.reference, new SessionAccess())
+            return this.session.gatewayStatement(statement, this.searchPath.schema(), this.reference, new SessionAccess())
                     .orElseThrow(() -> new IllegalStateException("The statement is not the gateway's."));
         } catch (final RuntimeException exception) {
             return new GatewayAnswer.Refused("58000", ErrorMessage.error("E-PG-6")
@@ -495,9 +509,10 @@ final class PostgresqlSessionRelay {
     private void ready(final PostgresqlMessage message) throws IOException {
         this.transactionStatus = message.transactionStatus();
         final Expected done = this.expected.poll();
-        final Optional<String> refusal = done == null ? Optional.empty() : done.refusal();
+        final Optional<GatewayAnswer.Refused> refusal = done == null ? Optional.empty() : done.refusal();
         if (refusal.isPresent() && !this.errorSinceReady) {
-            PostgresqlMessage.error("ERROR", NOT_SUPPORTED, refusal.get()).write(this.client.output());
+            PostgresqlMessage.error("ERROR", refusal.get().sqlState(), refusal.get().message())
+                    .write(this.client.output());
         }
         this.errorSinceReady = false;
         if (done != null && done.refreshSchema()) {
