@@ -385,25 +385,29 @@
     {
       "client": "bank-app",
       "roles": [
-        "DDC_GATEWAY_PRODUCER"
+        "DDC_GATEWAY_PRODUCER",
+        "ddc-gateway-client"
       ]
     },
     {
       "client": "payments_feed",
       "roles": [
-        "DDC_GATEWAY_PRODUCER"
+        "DDC_GATEWAY_PRODUCER",
+        "ddc-gateway-client"
       ]
     },
     {
       "client": "statement-worker",
       "roles": [
-        "DDC_GATEWAY_PRODUCER"
+        "DDC_GATEWAY_PRODUCER",
+        "ddc-gateway-client"
       ]
     },
     {
       "client": "reporting-job",
       "roles": [
-        "DDC_GATEWAY_PRODUCER"
+        "DDC_GATEWAY_PRODUCER",
+        "ddc-gateway-client"
       ]
     },
     {

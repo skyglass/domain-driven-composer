@@ -67,7 +67,9 @@ no plugin or issuer is configured; the instance stays ready, and password logins
 
 Keycloak decides only whether a client may reach the database through the gateway; the grants of the client's own
 database role decide everything else (ADR-145). With `ddc.gateway.protocol.admission=role`, the default, the
-administrator gives each client's account the realm role `ddc-gateway-client`:
+administrator gives each client's account the realm role `ddc-gateway-client`. An access token proves the role itself,
+so every client that issues tokens for the database puts it into them: a client with "Full scope allowed" off needs a
+scope mapping of `ddc-gateway-client`, or admission refuses every token it issues.
 
 * a token login is checked from the token's roles at login and at every renewal;
 * a password login, such as ben's, is checked against his Keycloak account of the same name before the password

@@ -228,7 +228,9 @@ class JavaClientThroughTraefikIT {
     private static String signedToken(final Instant expiry) {
         final long exp = expiry.getEpochSecond();
         return KeycloakFixture.shared().signedToken(("{\"iss\":\"%s\",\"sub\":\"%s\",\"aud\":\"account\","
-                + "\"azp\":\"bank-app\",\"scope\":\"%s\",\"iat\":%d,\"exp\":%d}").formatted(KeycloakFixture.issuer(),
+                + "\"azp\":\"bank-app\",\"scope\":\"%s\","
+                + "\"realm_access\":{\"roles\":[\"ddc-gateway-client\"]},\"iat\":%d,"
+                + "\"exp\":%d}").formatted(KeycloakFixture.issuer(),
                         KeycloakFixture.shared().subjectOf("service-account-bank-app"),
                         OpenidReferenceDatabase.DATABASE_SCOPE, exp - 300, exp));
     }
