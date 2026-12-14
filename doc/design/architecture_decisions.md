@@ -913,8 +913,16 @@ How the gateway treats a schema is declared only with SQL statements of the gate
 REPLICABLE SCHEMA`, and `CREATE EXCLUSIVE REPLICABLE VIRTUAL SCHEMA`, with their `ALTER` and `DROP`. No file or
 property of the release declares a schema; an undeclared schema passes through to the default reference. Only the
 schema's owner or the DBA may declare it, as PostgreSQL decides in the client's own session (`pg_has_role` on the
-schema's owner: the owner, a member of its owner role, or a superuser); a schema that does not exist yet is created in
-that session, so its grants decide; a declaration names the session's own reference and runs outside a transaction
+schema's owner: the owner, a member of its owner role, or a superuser). A declaration never creates a schema, of any
+kind, the virtual ones included (on PostgreSQL: replicable and exclusive replicable; it has no materialized or external
+virtual schema, maintainer, 2026-12-14): the DBA creates the schema with its roles and grants on every database it
+names before it is declared. A schema that does not exist there gets the same refusal as a missing privilege,
+PostgreSQL's SQLSTATE `42501` with one error code and a mitigation that says to ask the DBA, so a client cannot probe
+which schemas exist; an existing schema is validated against the requirements of its kind (for example the grants of
+the gateway's apply or synchronization login, an empty schema where the kind starts empty) and only then registered,
+and the client gets a success answer. `DROP` removes only the registration and what the gateway itself created; the
+schema stays for the DBA (maintainer, 2026-12-14: "schema, roles and permissions must be set by dba", after the
+reference project; `require-an-existing-schema-for-every-declaration`). A declaration names the session's own reference and runs outside a transaction
 (maintainer, 2026-12-09, gap review of `declare-gateway-schemas-with-sql`, as the reference project does); each declaration is
 a row of `ddc_gateway_schema` with its audit row until phase 3 moves it onto the schema-declaration aggregate (ADR-77), and
 tests and Rewind Bank declare their schemas in their fixtures (maintainer, 2026-12-08, confirming the review of the
@@ -1666,6 +1674,31 @@ Covers:
 
 Needs: impl, utest
 
+
+#### ADR-210: A batched apply isolates a failing transaction by its statement and a savepoint
+`dsn~batched-apply-isolates-a-failing-transaction~1`
+
+An apply that commits several log transactions in one database transaction runs their statements in position order and
+knows which transaction each statement belongs to, so a failing statement names its transaction; the batch is never
+halved to find it (no bisection, no retry setting). On PostgreSQL a failed statement aborts the whole database
+transaction, so each member runs in a `SAVEPOINT` of its own: a data error rolls back to the member's savepoint, the
+members before it commit with no repeat, and a batch never commits part of a log transaction. A conflict (`40001`,
+`40P01`) at member `k` costs only `k` and the ones after it: the members before `k` commit, and the next run starts at
+`k`, the target is not halted, and the conflict is counted; a conflict at the first member, a failed commit, or a lost
+connection retries the whole batch, since no statement names a member. The applied position is one number, written
+once per batch in the batch's commit with the fence check of the leader's term, and it moves to the last committed
+member. The batch limits are settings with defaults (transactions, statements, bytes), and every batch is measured
+(transactions, statements, bytes, changed rows, duration, commit time, outcome `committed`, `partly_committed`,
+`rolled_back`) to tune them; the measurements refuse nothing. What PostgreSQL and pgjdbc do with a failed statement, a
+failed JDBC batch (its update counts), and a conflict after a savepoint is probed first, and each probe stays as an
+asserting regression test that names this ADR (maintainer, 2026-12-14, after the reference project's batched apply;
+`buffer-asynchronous-writes-of-a-schema-in-the-gateway`, `batch-the-apply-of-the-transaction-log-and-isolate-a-failing-transaction`).
+
+Status: proposed
+
+Covers:
+- `req~apply-buffered-writes-in-batches~1`
+- `req~apply-each-transaction-exactly-once~1`
 #### ADR-165: Every commit is scanned for secrets
 `dsn~secret-scan-of-every-commit~1`
 
