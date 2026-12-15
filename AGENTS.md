@@ -20,7 +20,13 @@ composer aggregates (ADR-77).
 
 ## What the product is
 
-SQL Gateway Composer turns an annotated Java domain model into event-sourced persistence on any relational database:
+SQL Gateway Composer is a scalable SQL gateway behind a load balancer, with high write throughput and replicable
+databases, and it composes event-sourced persistence on any relational database on top:
+
+* **A load-balanced gateway.** Traefik spreads the clients over several gateway instances on Jetty with HTTP/2, which
+  agree on one order of their entries in one instance group; a local cache is never the only source of truth (ADR-52).
+* **High write throughput.** An asynchronous write is answered once it is durable in the write log in object storage,
+  and the buffered writes are applied to the database in batches, one commit per batch (ADR-149, ADR-150, ADR-180).
 
 * **Composition, at build time.** `sgc-composer` writes the JSON domain schema from the annotations. It also generates
   a domain repository per aggregate and the DDL of its tables, in the dialect of the database plugin (ADR-72).
