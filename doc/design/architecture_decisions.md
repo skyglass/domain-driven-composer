@@ -645,7 +645,9 @@ one refusal, like a missing privilege (`42501`, `E-SGC-98`, ADR-173), whose miti
 so a client cannot tell whether the schema exists. A replicable schema is never
 buffered: its asynchronous writes go to its transaction log.
 
-Status: proposed
+Status: draft
+
+Needs: impl, utest
 
 Covers:
 - `constr~database-neutral-core~1`

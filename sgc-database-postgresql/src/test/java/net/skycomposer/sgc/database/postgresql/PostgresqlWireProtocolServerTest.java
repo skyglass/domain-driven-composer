@@ -29,6 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import net.skycomposer.sgc.database.spi.ClientSessionAccess;
+import net.skycomposer.sgc.database.spi.ClientStatement;
 import net.skycomposer.sgc.database.spi.ClientSessionFacts;
 import net.skycomposer.sgc.database.spi.GatewayAnswer;
 import net.skycomposer.sgc.database.spi.LoginKind;
@@ -45,6 +46,7 @@ import net.skycomposer.sgc.identity.spi.AccessToken;
  */
 class PostgresqlWireProtocolServerTest {
     private static final String MIXED = "E 0A000 E-PG-7: A gateway statement and a database statement";
+    private static final String ASYNC = "/* sgc: async */ INSERT INTO buffered.transfer";
     private final List<String> routed = new CopyOnWriteArrayList<>();
     private FakeReferenceDatabase database;
     private ServerSocket gateway;
@@ -460,6 +462,58 @@ class PostgresqlWireProtocolServerTest {
         }
     }
 
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void answersADeferredWriteOfASimpleQueryWithoutTheDatabase() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            assertThat(client.query(ASYNC + " VALUES (7)")).containsExactly("N 01000 W-SGC-96: taken []", "C", "Z");
+            assertThat(client.query("BEGIN")).containsExactly("C", "Z T");
+            assertThat(client.query(ASYNC + " VALUES (8)")).containsExactly("E 0A000 E-SGC-20: in a transaction",
+                    "Z T");
+        }
+        assertThat(this.database.received()).noneMatch(message -> message.contains("buffered")).contains("S ");
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void answersADeferredWriteOfTheExtendedProtocolWithItsBoundValues() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            client.send('P', text("w", ASYNC + " VALUES ($1, $2)"), new byte[] { 0, 1, 0, 0, 0, 23 });
+            client.send('D', text("Sw"));
+            client.send('B', text("", "w"), new byte[] { 0, 0, 0, 2, 0, 0, 0, 1, '7', -1, -1, -1, -1, 0, 0 });
+            client.send('E', new byte[] { 0, 0, 0, 0, 0 });
+            client.send('S');
+            assertThat(client.answersUntilReady()).containsExactly("1", "t", "n", "2",
+                    "N 01000 W-SGC-96: taken [7, null]", "C", "Z");
+            client.send('B', text("", "w"), new byte[] { 0, 1, 0, 1, 0, 1, 0, 0, 0, 1, 7, 0, 0 });
+            client.send('E', new byte[] { 0, 0, 0, 0, 0 });
+            client.send('S');
+            assertThat(client.answersUntilReady()).satisfiesExactly(bound -> assertThat(bound).isEqualTo("2"),
+                    error -> assertThat(error).startsWith("E 0A000 E-PG-10: The parameter $1 of an asynchronous "
+                            + "write is bound in binary format."),
+                    ready -> assertThat(ready).isEqualTo("Z"));
+        }
+        assertThat(this.database.received()).noneMatch(message -> message.contains("buffered"));
+    }
+
+    @Test
+    void readsTheParameterTypesOfAParseAndTheMarkersItLeavesOpen() {
+        assertThat(new PostgresqlMessage('P', concat(text("w", "INSERT INTO t VALUES ($1, $3)"),
+                new byte[] { 0, 1, 0, 0, 0, 23 })).parsedParameterTypes())
+                .containsExactly(23, PostgresqlMessage.TEXT, PostgresqlMessage.TEXT);
+        assertThat(PostgresqlMessage.parameterDescription(List.of(23, 25)).body())
+                .containsExactly(0, 2, 0, 0, 0, 23, 0, 0, 0, 25);
+    }
+
+    private static byte[] concat(final byte[] first, final byte[] second) {
+        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        bytes.writeBytes(first);
+        bytes.writeBytes(second);
+        return bytes.toByteArray();
+    }
+
     // [utest -> dsn~antlr-grammar-for-extension-statements~1]
     @Test
     void answersAFailingGatewayWithItsOwnErrorAndKeepsTheSession() throws IOException {
@@ -593,13 +647,20 @@ class PostgresqlWireProtocolServerTest {
         }
 
         @Override
-        public Optional<GatewayAnswer.Refused> refusal(final String statement, final SessionSearchPath searchPath,
+        public Optional<GatewayAnswer> decide(final ClientStatement bound, final SessionSearchPath searchPath,
                 final String reference) {
             if (PostgresqlWireProtocolServerTest.this.routingFails) {
                 throw new IllegalStateException("the configuration database is down");
             }
+            final String statement = bound.sql();
             PostgresqlWireProtocolServerTest.this.routed.add(statement + " @ " + searchPath.schema() + " on "
                     + reference);
+            if (statement.startsWith(ASYNC)) {
+                return Optional.of(bound.parameters().<GatewayAnswer>map(values -> bound.inTransaction()
+                        ? new GatewayAnswer.Refused("0A000", "E-SGC-20: in a transaction")
+                        : new GatewayAnswer.Accepted("INSERT 0 0", "W-SGC-96: taken " + values))
+                        .orElseGet(GatewayAnswer.Deferred::new));
+            }
             return statement.startsWith("INSERT INTO transfers")
                     ? Optional.of(new GatewayAnswer.Refused("0A000", "E-SGC-20: no"))
                     : Optional.empty();
@@ -744,7 +805,7 @@ class PostgresqlWireProtocolServerTest {
             if (message.type() == 'D') {
                 return "D " + String.join(",", message.values().stream().map(String::valueOf).toList());
             }
-            if (message.type() != 'E') {
+            if (message.type() != 'E' && message.type() != 'N') {
                 return String.valueOf(message.type());
             }
             String sqlState = "";
@@ -756,7 +817,7 @@ class PostgresqlWireProtocolServerTest {
                     text = field.substring(1);
                 }
             }
-            return "E " + sqlState + " " + text;
+            return message.type() + " " + sqlState + " " + text;
         }
 
         @Override

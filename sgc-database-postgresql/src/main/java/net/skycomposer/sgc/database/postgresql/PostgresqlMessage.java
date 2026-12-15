@@ -9,6 +9,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import net.skycomposer.sgc.errors.ErrorMessage;
 
 /**
  * One message of PostgreSQL's protocol v3 after the startup: a type byte, a length that counts itself, and the body.
@@ -18,6 +22,9 @@ record PostgresqlMessage(char type, byte[] body) {
     static final int MAX_LENGTH = 1 << 30;
     /** The type of a text value. */
     static final int TEXT = 25;
+    /** The SQLSTATE of a warning. */
+    static final String WARNING = "01000";
+    private static final Pattern PARAMETER_MARKER = Pattern.compile("\\$(\\d+)");
 
     /** @return the message's body, without its type and length */
     @Override
@@ -86,6 +93,22 @@ record PostgresqlMessage(char type, byte[] body) {
         field(body, 'M', message);
         body.write(0);
         return new PostgresqlMessage('E', body.toByteArray());
+    }
+
+    /**
+     * A warning the gateway answers itself, in the database's format.
+     *
+     * @param message the message with the gateway's warning code and mitigation
+     * @return the {@code NoticeResponse}
+     */
+    static PostgresqlMessage notice(final String message) {
+        final ByteArrayOutputStream body = new ByteArrayOutputStream();
+        field(body, 'S', "WARNING");
+        field(body, 'V', "WARNING");
+        field(body, 'C', WARNING);
+        field(body, 'M', message);
+        body.write(0);
+        return new PostgresqlMessage('N', body.toByteArray());
     }
 
     private static void field(final ByteArrayOutputStream body, final char code, final String value) {
@@ -175,6 +198,77 @@ record PostgresqlMessage(char type, byte[] body) {
     /** @return a {@code ParameterDescription} without parameters */
     static PostgresqlMessage noParameters() {
         return new PostgresqlMessage('t', new byte[2]);
+    }
+
+    /**
+     * @param types the parameters' type OIDs
+     * @return a {@code ParameterDescription} of the parameters
+     */
+    static PostgresqlMessage parameterDescription(final List<Integer> types) {
+        final ByteBuffer body = ByteBuffer.allocate(Short.BYTES + Integer.BYTES * types.size());
+        body.putShort((short) types.size());
+        types.forEach(body::putInt);
+        return new PostgresqlMessage('t', body.array());
+    }
+
+    /**
+     * @return the parameter types of a {@code Parse}: the ones it names, a type it leaves open ({@code 0}) and each
+     *         further marker {@code $n} of its statement as text
+     */
+    List<Integer> parsedParameterTypes() {
+        final String statement = parsedStatement();
+        final ByteBuffer buffer = ByteBuffer.wrap(this.body);
+        buffer.position(textEnd(textEnd(0) + 1) + 1);
+        final int named = buffer.remaining() >= Short.BYTES ? buffer.getShort() : 0;
+        final List<Integer> types = new ArrayList<>();
+        for (int parameter = 0; parameter < named; parameter++) {
+            final int type = buffer.getInt();
+            types.add(type == 0 ? TEXT : type);
+        }
+        final Matcher marker = PARAMETER_MARKER.matcher(statement);
+        int highest = 0;
+        while (marker.find()) {
+            highest = Math.max(highest, Integer.parseInt(marker.group(1)));
+        }
+        while (types.size() < highest) {
+            types.add(TEXT);
+        }
+        return types;
+    }
+
+    /**
+     * @return the text values of a {@code Bind}'s parameters, {@code null} for SQL {@code NULL}
+     * @throws IllegalArgumentException with {@code E-PG-10} when a value is in binary format
+     */
+    List<String> boundValues() {
+        final ByteBuffer buffer = ByteBuffer.wrap(this.body);
+        buffer.position(textEnd(textEnd(0) + 1) + 1);
+        final int formatCount = buffer.getShort();
+        final short[] formats = new short[formatCount];
+        for (int format = 0; format < formatCount; format++) {
+            formats[format] = buffer.getShort();
+        }
+        final int count = buffer.getShort();
+        final List<String> values = new ArrayList<>(count);
+        for (int parameter = 0; parameter < count; parameter++) {
+            final int length = buffer.getInt();
+            if (length < 0) {
+                values.add(null);
+                continue;
+            }
+            final short format = formatCount == 0 ? 0 : formats[formatCount == 1 ? 0 : parameter];
+            if (format != 0) {
+                throw new IllegalArgumentException(ErrorMessage.error("E-PG-10")
+                        .message("The parameter ${{parameter|uq}} of an asynchronous write is bound in binary format.",
+                                parameter + 1)
+                        .mitigation("Bind the parameters of an asynchronous write as text, as the driver does by "
+                                + "default, or write synchronously.")
+                        .toString());
+            }
+            values.add(new String(this.body, buffer.position(), length, StandardCharsets.UTF_8));
+            buffer.position(buffer.position() + length);
+        }
+        return values;
     }
 
     /** @return a {@code RowDescription} of text columns */

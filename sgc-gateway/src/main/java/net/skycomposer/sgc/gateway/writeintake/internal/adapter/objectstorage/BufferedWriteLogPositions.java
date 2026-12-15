@@ -1,0 +1,204 @@
+package net.skycomposer.sgc.gateway.writeintake.internal.adapter.objectstorage;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.NavigableMap;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+
+import org.jmolecules.architecture.hexagonal.SecondaryAdapter;
+
+import net.skycomposer.sgc.gateway.InstanceGroupEntryApplier;
+import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
+
+/**
+ * The buffered write log as the instance group commits it (ADR-149, GH-54's format): every peer applies the committed
+ * batches in commit order, gives each transaction the next position of its schema's log, and remembers each
+ * idempotency key with the ID of its first transaction, so that a resend in any batch, on any instance, gets the first
+ * answer and adds nothing. The instance that wrote a batch learns its acceptances once it applied the batch itself.
+ */
+@SecondaryAdapter
+public final class BufferedWriteLogPositions implements InstanceGroupEntryApplier {
+    /** The kind of a batch's entry in the instance group. */
+    static final String KIND = "buffered-write-batch";
+    /** How many idempotency keys the log remembers to apply a resend once. */
+    static final int REMEMBERED_KEYS = 100_000;
+    private static final int SNAPSHOT_FORMAT = 1;
+
+    private final Map<LogId, NavigableMap<Long, Committed>> logs = new HashMap<>();
+    private final LinkedHashMap<KeyId, String> keys = new LinkedHashMap<>();
+    private final Map<String, CompletableFuture<List<BufferAcceptance>>> awaited = new ConcurrentHashMap<>();
+    private final Map<LogId, Long> lastPositions = new HashMap<>();
+
+    /**
+     * A schema's log.
+     *
+     * @param reference the schema's reference
+     * @param schema    the schema
+     */
+    record LogId(String reference, String schema) {
+    }
+
+    private record KeyId(LogId log, String key) {
+    }
+
+    /**
+     * A transaction committed in a schema's log.
+     *
+     * @param position      its position in its schema's log, from 1
+     * @param transactionId its ID
+     * @param objectKey     the key of its batch's object
+     * @param ordinal       its place in the batch, from 0
+     */
+    record Committed(long position, String transactionId, String objectKey, int ordinal) {
+    }
+
+    @Override
+    public String kind() {
+        return KIND;
+    }
+
+    /**
+     * Waits for the acceptances of a batch this instance writes; call it before the batch is proposed.
+     *
+     * @param objectKey the key of the batch's object
+     * @return completes with the acceptance of each of its transactions, in the batch's order, once this instance
+     *         applied the batch
+     */
+    CompletableFuture<List<BufferAcceptance>> awaiting(final String objectKey) {
+        return this.awaited.computeIfAbsent(objectKey, key -> new CompletableFuture<>());
+    }
+
+    /** @param objectKey the key of a batch whose acceptances nobody waits for any more */
+    void forget(final String objectKey) {
+        this.awaited.remove(objectKey);
+    }
+
+    // [impl -> dsn~buffered-asynchronous-writes~1]
+    @Override
+    public void apply(final long index, final byte[] metadata) {
+        final IntakeBatch.Metadata batch = IntakeBatch.readMetadata(metadata);
+        final List<BufferAcceptance> acceptances = new ArrayList<>(batch.transactions().size());
+        synchronized (this) {
+            for (int ordinal = 0; ordinal < batch.transactions().size(); ++ordinal) {
+                acceptances.add(accept(batch.objectKey(), ordinal, batch.transactions().get(ordinal)));
+            }
+        }
+        final CompletableFuture<List<BufferAcceptance>> waiting = this.awaited.remove(batch.objectKey());
+        if (waiting != null) {
+            waiting.complete(List.copyOf(acceptances));
+        }
+    }
+
+    private BufferAcceptance accept(final String objectKey, final int ordinal, final IntakeBatch.Entry entry) {
+        final LogId log = new LogId(entry.reference(), entry.schema());
+        final Optional<KeyId> key = entry.idempotencyKey().map(value -> new KeyId(log, value));
+        if (key.isPresent()) {
+            final String first = this.keys.get(key.get());
+            if (first != null) {
+                return new BufferAcceptance(first, true);
+            }
+        }
+        final long position = this.lastPositions.merge(log, 1L, Long::sum);
+        this.logs.computeIfAbsent(log, id -> new TreeMap<>()).put(position,
+                new Committed(position, entry.transactionId(), objectKey, ordinal));
+        key.ifPresent(id -> remember(id, entry.transactionId()));
+        return new BufferAcceptance(entry.transactionId(), false);
+    }
+
+    private void remember(final KeyId key, final String transactionId) {
+        this.keys.put(key, transactionId);
+        if (this.keys.size() > REMEMBERED_KEYS) {
+            this.keys.remove(this.keys.keySet().iterator().next());
+        }
+    }
+
+    /**
+     * @param reference the schema's reference
+     * @param schema    the schema
+     * @return the last position of the schema's log, 0 while it is empty
+     */
+    synchronized long lastPosition(final String reference, final String schema) {
+        return this.lastPositions.getOrDefault(new LogId(reference, schema), 0L);
+    }
+
+    /**
+     * @param reference the schema's reference
+     * @param schema    the schema
+     * @param position  the position after which to read
+     * @param limit     how many transactions to read at most
+     * @return the committed transactions of the schema's log after the position, in log order
+     */
+    synchronized List<Committed> committedAfter(final String reference, final String schema, final long position,
+            final int limit) {
+        final NavigableMap<Long, Committed> log = this.logs.get(new LogId(reference, schema));
+        return log == null ? List.of() : log.tailMap(position, false).values().stream().limit(limit).toList();
+    }
+
+    @Override
+    public synchronized byte[] snapshot() {
+        return IntakeBatch.write(out -> {
+            out.writeInt(SNAPSHOT_FORMAT);
+            out.writeInt(this.lastPositions.size());
+            for (final Map.Entry<LogId, Long> last : this.lastPositions.entrySet()) {
+                IntakeBatch.writeText(out, last.getKey().reference());
+                IntakeBatch.writeText(out, last.getKey().schema());
+                out.writeLong(last.getValue());
+                final NavigableMap<Long, Committed> log = this.logs.getOrDefault(last.getKey(), new TreeMap<>());
+                out.writeInt(log.size());
+                for (final Committed committed : log.values()) {
+                    out.writeLong(committed.position());
+                    IntakeBatch.writeText(out, committed.transactionId());
+                    IntakeBatch.writeText(out, committed.objectKey());
+                    out.writeInt(committed.ordinal());
+                }
+            }
+            out.writeInt(this.keys.size());
+            for (final Map.Entry<KeyId, String> key : this.keys.entrySet()) {
+                IntakeBatch.writeText(out, key.getKey().log().reference());
+                IntakeBatch.writeText(out, key.getKey().log().schema());
+                IntakeBatch.writeText(out, key.getKey().key());
+                IntakeBatch.writeText(out, key.getValue());
+            }
+        });
+    }
+
+    @Override
+    public synchronized void restore(final byte[] snapshot) {
+        this.lastPositions.clear();
+        this.logs.clear();
+        this.keys.clear();
+        if (snapshot.length == 0) {
+            return;
+        }
+        IntakeBatch.read(snapshot, in -> {
+            if (in.readInt() != SNAPSHOT_FORMAT) {
+                throw IntakeBatch.malformed(null);
+            }
+            final int logCount = in.readInt();
+            for (int number = 0; number < logCount; ++number) {
+                final LogId log = new LogId(IntakeBatch.readText(in), IntakeBatch.readText(in));
+                this.lastPositions.put(log, in.readLong());
+                final int committedCount = in.readInt();
+                final NavigableMap<Long, Committed> entries = new TreeMap<>();
+                for (int entry = 0; entry < committedCount; ++entry) {
+                    final Committed committed = new Committed(in.readLong(), IntakeBatch.readText(in),
+                            IntakeBatch.readText(in), in.readInt());
+                    entries.put(committed.position(), committed);
+                }
+                this.logs.put(log, entries);
+            }
+            final int keyCount = in.readInt();
+            for (int number = 0; number < keyCount; ++number) {
+                final LogId log = new LogId(IntakeBatch.readText(in), IntakeBatch.readText(in));
+                this.keys.put(new KeyId(log, IntakeBatch.readText(in)), IntakeBatch.readText(in));
+            }
+            return keyCount;
+        });
+    }
+}

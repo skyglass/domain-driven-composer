@@ -76,9 +76,14 @@ transaction. Nothing is executed in PostgreSQL while a request is answered.
   `E-SGC-95`, `E-SGC-98`), after the intake validation's checks of names, types, and values, bound parameters included.
 * **Buffer acceptance** (value object): what a client is answered: the transaction's ID in the write log and whether it
   was a resend of an earlier key, which gets the first answer again.
-* **Buffered write log** (port): takes a batch of asynchronous transactions of any schemas and answers once the batch is
-  durable in object storage and its metadata committed in the instance group (ADR-149, GH-54's format); it knows each
-  schema's backlog of committed, unapplied transactions.
+* **Buffered write log** (port): takes asynchronous transactions of any schemas, gathers them into a batch, and answers
+  each once the batch is durable in object storage and its metadata committed in the instance group (ADR-149, GH-54's
+  format). The metadata names each transaction's ID, schema, and idempotency key, so that every peer gives the
+  transactions their positions per schema log in commit order and answers a resend of a logged key with the first
+  transaction's ID, as the reference project's journal does; a batch is written early before its metadata outgrows the
+  group's entry. It reaches the instance group through the shared ports `InstanceGroupEntries` and
+  `InstanceGroupEntryApplier`, and without the group or object storage it refuses every asynchronous transaction
+  (`E-SGC-107`). It knows each schema's backlog of committed, unapplied transactions (planned, with the batched apply).
 * **Route domain service** (`dom~route-domain-service~1`): decides each write's route from its classification and,
   for its schema, the configuration with the transaction's write mode: `JOURNAL` on a replicable virtual schema, `DELEGATE` for
   a buffered schema's synchronous write and an unconfigured schema's write, `BUFFER` for a buffered schema's
@@ -266,10 +271,10 @@ checksum function and any refusal follow the strategy that a design decision sel
 | StructureLookup | `net.skycomposer.sgc.gateway.writeintake.domain.StructureLookup` | IMPLEMENTED | none |
 | StructureView | `net.skycomposer.sgc.gateway.writeintake.domain.StructureView` | IMPLEMENTED | the cached catalog reads behind it |
 | IntakeValidatorUseCase | `net.skycomposer.sgc.gateway.writeintake.application.service.IntakeValidatorUseCase` | IMPLEMENTED | none |
-| AsynchronousTransaction | `net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction` | PLANNED | none |
+| AsynchronousTransaction | `net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction` | IMPLEMENTED | none |
 | AsynchronousWriteAcceptanceDomainService | `net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousWriteAcceptanceDomainService` | PLANNED | stateless |
-| BufferAcceptance | `net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance` | PLANNED | none |
-| BufferedWriteLog | `net.skycomposer.sgc.gateway.writeintake.application.port.BufferedWriteLog` | PLANNED | the batches in object storage and their metadata in the instance group |
+| BufferAcceptance | `net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance` | IMPLEMENTED | none |
+| BufferedWriteLog | `net.skycomposer.sgc.gateway.writeintake.application.port.BufferedWriteLog` | IMPLEMENTED | the batches in object storage and their metadata in the instance group; the backlog follows |
 | AsynchronousWriteAcceptorUseCase | `net.skycomposer.sgc.gateway.writeintake.application.service.AsynchronousWriteAcceptorUseCase` | IMPLEMENTED | the registration check of a schema; the write log follows |
 
 ## Specifications and Requirements

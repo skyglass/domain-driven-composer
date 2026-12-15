@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.Executor;
+import java.util.stream.Stream;
 
 import javax.net.ssl.KeyManager;
 import javax.net.ssl.TrustManager;
@@ -17,6 +18,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
 import net.skycomposer.sgc.errors.ErrorMessage;
+import net.skycomposer.sgc.gateway.InstanceGroupEntryApplier;
 import net.skycomposer.sgc.gateway.ProtocolTls;
 import net.skycomposer.sgc.gateway.SecretReference;
 import net.skycomposer.sgc.gateway.SecretStore;
@@ -34,9 +36,12 @@ class InstanceGroupConfiguration {
 
     @Bean(destroyMethod = "close")
     RatisInstanceGroup instanceGroup(final Environment settings, final SecretStore secrets,
-            final ObjectProvider<EntryApplier> appliers, @Qualifier("applicationTaskExecutor") final Executor executor) {
+            final ObjectProvider<EntryApplier> appliers, final ObjectProvider<InstanceGroupEntryApplier> sharedAppliers,
+            @Qualifier("applicationTaskExecutor") final Executor executor) {
         final RatisInstanceGroup group = new RatisInstanceGroup(settings(settings, secrets),
-                appliers.orderedStream().toList(), executor);
+                Stream.concat(appliers.orderedStream(),
+                        sharedAppliers.orderedStream().map(InstanceGroupSharedEntries::applier)).toList(),
+                executor);
         try {
             group.start();
             return group;
@@ -48,6 +53,11 @@ class InstanceGroupConfiguration {
             }
             throw failure;
         }
+    }
+
+    @Bean
+    InstanceGroupSharedEntries instanceGroupSharedEntries(final RatisInstanceGroup group) {
+        return new InstanceGroupSharedEntries(group);
     }
 
     @Bean

@@ -528,8 +528,8 @@ file that others than the gateway's user may read (`E-SGC-14`, use `chmod 400`),
 
 ## Object storage
 
-The gateway keeps objects in an S3-compatible bucket: SeaweedFS locally, Amazon S3 on AWS (ADR-155). Nothing uses it
-yet; the transaction logs of replicable schemas will be its first user. The gateway creates the store only when an
+The gateway keeps objects in an S3-compatible bucket: SeaweedFS locally, Amazon S3 on AWS (ADR-155). The write log
+of asynchronous writes is its first user (see "The buffered write log"). The gateway creates the store only when an
 endpoint is set, and the two credentials are secret references, read at every call, so a rotated key applies at the
 next one:
 
@@ -549,11 +549,53 @@ sgc.gateway.object-storage.secret-access-key=vault:secret/sgc-gateway/object-sto
 | `sgc.gateway.object-storage.secret-access-key` | required with an endpoint | a secret reference |
 | `sgc.gateway.object-storage.connect-timeout` | 5s | how long opening a connection may take |
 | `sgc.gateway.object-storage.request-timeout` | 30s | how long a whole call may take |
+| `sgc.gateway.object-storage.directory` | none | a directory as the bucket, for one instance alone, as in development, instead of an endpoint; setting both refuses to start (`E-SGC-102`) |
 
 Give the gateway a bucket of its own, with credentials of its own and a bucket policy that grants only them
 (`thrt~others-than-the-gateway-use-its-bucket~1`). The gateway never overwrites an object: a write that finds its key
 taken loses to the first writer. A refusal names its cause and what to do: `E-OBJ-5` with refused credentials (check
 the key and the bucket policy), a missing bucket (create it), or an unreachable store (check the endpoint).
+
+## The buffered write log
+
+An asynchronous write (`/* sgc: async */`) is answered once it is durable in the write log, before PostgreSQL applies
+it (ADR-149). The gateway gathers the asynchronous transactions of all schemas for a short time, writes them as one
+object `intake/<instance-id>/<term>/<sequence>` into object storage, and commits the object's key in the instance group,
+which gives each transaction its position in its schema's log. A resend with the same idempotency key gets the first
+transaction's ID and adds nothing. The write log needs object storage and the instance group; without either, an
+asynchronous write is refused with `E-SGC-107`, which names the missing one, and a synchronous write runs as always.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `sgc.gateway.buffer.flush-interval` | `2ms` | how long a transaction waits for others at most before its batch is written |
+| `sgc.gateway.buffer.flush-size` | `1MB` | how many bytes of transactions write a batch at once |
+
+One instance alone, as in development, needs only a directory for each:
+
+```properties
+sgc.gateway.instance-group.instance-id=gw-1
+sgc.gateway.instance-group.directory=/var/lib/sgc-gateway/instance-group
+sgc.gateway.object-storage.directory=/var/lib/sgc-gateway/objects
+```
+
+The answer reports 0 rows, because the rows are known only when PostgreSQL applies the write (`INSERT 0 0`, `UPDATE 0`,
+`DELETE 0`, `MERGE 0`), and a notice with `W-SGC-96` and the transaction's ID, which JDBC shows as the statement's
+warning:
+
+```text
+INSERT 0 0
+WARNING:  W-SGC-96: The transaction '3f9c…' is in the write log of the schema 'transfers': the gateway applies it to the database later, and its rows are not counted.
+```
+
+A client that checks row counts, such as an ORM's optimistic locking, writes synchronously (`/* sgc: sync */`). For
+now an asynchronous write runs in autocommit: inside `BEGIN` … `COMMIT` it is refused with `E-SGC-20` until
+asynchronous transactions follow in this issue, and its parameters are bound as text, as drivers do by default
+(`E-PG-10` for a binary one).
+
+A batch whose object or commit fails fails each of its transactions with `E-SGC-105`: resend it with its idempotency
+key. A transaction without a key may be logged twice when the commit succeeded but its answer was lost, so give a
+transaction that must take effect once a key. An object whose commit failed stays in object storage without a position
+and is never applied.
 
 ## The instance group
 

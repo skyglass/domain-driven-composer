@@ -14,6 +14,7 @@ import java.util.regex.Pattern;
 
 import net.skycomposer.sgc.database.spi.ClientSessionAccess;
 import net.skycomposer.sgc.database.spi.ClientSessionFacts;
+import net.skycomposer.sgc.database.spi.ClientStatement;
 import net.skycomposer.sgc.database.spi.GatewayAnswer;
 import net.skycomposer.sgc.database.spi.ProtocolSession;
 import net.skycomposer.sgc.database.spi.ProtocolStreams;
@@ -35,6 +36,10 @@ import net.skycomposer.sgc.errors.ErrorMessage;
  * <li>One of the gateway's own statements (ADR-66) never reaches the database: the gateway answers it, in the simple
  * protocol and in the extended one, after the answers before it, with the session's own transaction status; it asks
  * the client's own session what the gateway needs to know, with queries whose answers the client never sees.</li>
+ * <li>A statement the gateway defers (ADR-149) never reaches the database either: the relay holds it like the
+ * gateway's own statements, and when it runs, after the answers before it, asks the gateway again with its bound
+ * values and the session's transaction status, and answers with the gateway's answer, such as an accepted write's
+ * command tag after its warning as a {@code NoticeResponse}.</li>
  * </ul>
  * Every simple query, {@code Sync}, and function call returns exactly one {@code ReadyForQuery}; the relay keeps what
  * it expects of each in the order it sent them.
@@ -67,6 +72,10 @@ final class PostgresqlSessionRelay {
     private final Map<String, String> gatewayStatements = new HashMap<>();
     private final Map<String, String> gatewayPortals = new HashMap<>();
     private final List<PostgresqlMessage> gatewayGroup = new ArrayList<>();
+    /** The deferred statements by name, with their parameter types. */
+    private final Map<String, List<Integer>> deferredStatements = new HashMap<>();
+    /** The {@code Bind}s of the portals of deferred statements by portal name. */
+    private final Map<String, PostgresqlMessage> deferredPortals = new HashMap<>();
 
     private boolean errorSinceReady;
     private PostgresqlMessage heldReady;
@@ -189,9 +198,13 @@ final class PostgresqlSessionRelay {
             answerSimple(statement, columns.get());
             return;
         }
-        final Optional<GatewayAnswer.Refused> refusal = refusal(statement);
-        if (refusal.isPresent()) {
-            this.expected.add(Expected.refused(refusal.get()));
+        final Optional<GatewayAnswer> decision = decide(ClientStatement.unbound(statement));
+        if (decision.isPresent() && decision.get() instanceof GatewayAnswer.Deferred) {
+            answerDeferred(statement);
+            return;
+        }
+        if (decision.isPresent() && decision.get() instanceof final GatewayAnswer.Refused refusal) {
+            this.expected.add(Expected.refused(refusal));
             PostgresqlMessage.empty('S').write(this.database.output());
             return;
         }
@@ -212,14 +225,21 @@ final class PostgresqlSessionRelay {
             extended(message, true);
             return;
         }
+        this.gatewayStatements.remove(name);
+        this.deferredStatements.remove(name);
+        final Optional<GatewayAnswer> decision = decide(ClientStatement.unbound(statement));
+        if (decision.isPresent() && decision.get() instanceof GatewayAnswer.Deferred) {
+            this.gatewayStatements.put(name, statement);
+            this.deferredStatements.put(name, message.parsedParameterTypes());
+            extended(message, true);
+            return;
+        }
         if (!this.gatewayGroup.isEmpty()) {
             refuseMixed();
             return;
         }
-        this.gatewayStatements.remove(name);
-        final Optional<GatewayAnswer.Refused> refusal = refusal(statement);
-        if (refusal.isPresent()) {
-            this.refusalUntilSync = refusal.get();
+        if (decision.isPresent() && decision.get() instanceof final GatewayAnswer.Refused refusal) {
+            this.refusalUntilSync = refusal;
             return;
         }
         this.refreshAtSync |= changesSearchPath(statement);
@@ -242,6 +262,11 @@ final class PostgresqlSessionRelay {
             }
             if (message.type() == 'B') {
                 this.gatewayPortals.put(message.firstText(), this.gatewayStatements.get(message.secondText()));
+                if (this.deferredStatements.containsKey(message.secondText())) {
+                    this.deferredPortals.put(message.firstText(), message);
+                } else {
+                    this.deferredPortals.remove(message.firstText());
+                }
             }
             this.gatewayGroup.add(message);
             return;
@@ -252,6 +277,7 @@ final class PostgresqlSessionRelay {
         }
         if (message.type() == 'B') {
             this.gatewayPortals.remove(message.firstText());
+            this.deferredPortals.remove(message.firstText());
         }
         message.write(this.database.output());
         this.forwardedSinceSync = true;
@@ -271,9 +297,11 @@ final class PostgresqlSessionRelay {
             answerExtended();
             this.gatewayGroup.clear();
             this.gatewayPortals.clear();
+            this.deferredPortals.clear();
             return;
         }
         this.gatewayPortals.clear();
+        this.deferredPortals.clear();
         if (this.refusalUntilSync != null) {
             this.expected.add(Expected.refused(this.refusalUntilSync));
             this.refusalUntilSync = null;
@@ -305,9 +333,9 @@ final class PostgresqlSessionRelay {
         }
     }
 
-    private Optional<GatewayAnswer.Refused> refusal(final String statement) {
+    private Optional<GatewayAnswer> decide(final ClientStatement statement) {
         try {
-            return this.session.refusal(statement, this.searchPath, this.reference);
+            return this.session.decide(statement, this.searchPath, this.reference);
         } catch (final RuntimeException exception) {
             return Optional.of(new GatewayAnswer.Refused(NOT_SUPPORTED, ErrorMessage.error("E-PG-5")
                     .message("The gateway cannot decide the route of the statement: {{reason}}.",
@@ -335,6 +363,29 @@ final class PostgresqlSessionRelay {
         PostgresqlMessage.writeAll(this.client.output(), answer);
     }
 
+    /** Answers a deferred statement of a simple query, after the answers before it, with the session's status. */
+    private void answerDeferred(final String statement) throws IOException {
+        waitForEarlierAnswers();
+        final List<PostgresqlMessage> answer = new ArrayList<>();
+        executed(run(statement, List.of()), answer);
+        answer.add(PostgresqlMessage.ready(this.transactionStatus));
+        PostgresqlMessage.writeAll(this.client.output(), answer);
+    }
+
+    /** @return the gateway's answer to a deferred statement when it runs with its bound values */
+    private GatewayAnswer run(final String statement, final List<String> values) {
+        return decide(ClientStatement.bound(statement, values, this.transactionStatus != IDLE))
+                .orElseGet(() -> notAnswered("it passed the statement through after it deferred it"));
+    }
+
+    private static GatewayAnswer.Refused notAnswered(final String reason) {
+        return new GatewayAnswer.Refused("58000", ErrorMessage.error("E-PG-6")
+                .message("The gateway cannot answer its statement: {{reason}}.", reason)
+                .mitigation("Send the statement again; if it keeps failing, check the gateway's log and its "
+                        + "configuration database.")
+                .toString());
+    }
+
     /**
      * Answers the gateway's messages of the extended protocol between two {@code Sync}s, each as PostgreSQL would, and
      * skips the rest after an error, as PostgreSQL does.
@@ -358,7 +409,9 @@ final class PostgresqlSessionRelay {
             case 'D' -> {
                 final boolean statement = message.describedKind() == 'S';
                 if (statement) {
-                    answer.add(PostgresqlMessage.noParameters());
+                    final List<Integer> types = this.deferredStatements.get(message.describedName());
+                    answer.add(types == null ? PostgresqlMessage.noParameters()
+                            : PostgresqlMessage.parameterDescription(types));
                 }
                 final String described = (statement ? this.gatewayStatements : this.gatewayPortals)
                         .get(message.describedName());
@@ -366,10 +419,14 @@ final class PostgresqlSessionRelay {
                 answer.add(columns.isEmpty() ? PostgresqlMessage.empty('n') : PostgresqlMessage.rowDescription(columns));
             }
             case 'E' -> {
-                return executed(execute(this.gatewayPortals.get(message.firstText())), answer);
+                final PostgresqlMessage bind = this.deferredPortals.get(message.firstText());
+                final String statement = this.gatewayPortals.get(message.firstText());
+                return executed(bind == null ? execute(statement) : runBound(statement, bind), answer);
             }
             case 'C' -> {
                 (message.describedKind() == 'S' ? this.gatewayStatements : this.gatewayPortals)
+                        .remove(message.describedName());
+                (message.describedKind() == 'S' ? this.deferredStatements : this.deferredPortals)
                         .remove(message.describedName());
                 answer.add(PostgresqlMessage.empty('3'));
             }
@@ -378,6 +435,16 @@ final class PostgresqlSessionRelay {
             }
         }
         return true;
+    }
+
+    private GatewayAnswer runBound(final String statement, final PostgresqlMessage bind) {
+        final List<String> values;
+        try {
+            values = bind.boundValues();
+        } catch (final IllegalArgumentException binary) {
+            return new GatewayAnswer.Refused(NOT_SUPPORTED, binary.getMessage());
+        }
+        return run(statement, values);
     }
 
     /** @return whether the statement succeeded */
@@ -389,8 +456,17 @@ final class PostgresqlSessionRelay {
             }
             case GatewayAnswer.Completed(final String commandTag) -> answer.add(
                     PostgresqlMessage.ofText('C', commandTag));
+            case GatewayAnswer.Accepted(final String commandTag, final String warning) -> {
+                answer.add(PostgresqlMessage.notice(warning));
+                answer.add(PostgresqlMessage.ofText('C', commandTag));
+            }
             case GatewayAnswer.Refused(final String sqlState, final String message) -> {
                 answer.add(PostgresqlMessage.error("ERROR", sqlState, message));
+                return false;
+            }
+            case GatewayAnswer.Deferred _ -> {
+                final GatewayAnswer.Refused refused = notAnswered("it deferred the statement again when it ran");
+                answer.add(PostgresqlMessage.error("ERROR", refused.sqlState(), refused.message()));
                 return false;
             }
         }
@@ -402,11 +478,7 @@ final class PostgresqlSessionRelay {
             return this.session.gatewayStatement(statement, this.searchPath.schema(), this.reference, new SessionAccess())
                     .orElseThrow(() -> new IllegalStateException("The statement is not the gateway's."));
         } catch (final RuntimeException exception) {
-            return new GatewayAnswer.Refused("58000", ErrorMessage.error("E-PG-6")
-                    .message("The gateway cannot answer its statement: {{reason}}.", exception.getMessage())
-                    .mitigation("Send the statement again; if it keeps failing, check the gateway's log and its "
-                            + "configuration database.")
-                    .toString());
+            return notAnswered(exception.getMessage());
         }
     }
 

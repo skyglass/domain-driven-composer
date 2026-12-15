@@ -3,8 +3,9 @@ package net.skycomposer.sgc.database.spi;
 import java.util.List;
 
 /**
- * The gateway's answer to one of its own statements, which the plugin writes in the database's protocol (ADR-66): a
- * completed command, rows, or a refusal with its SQLSTATE.
+ * The gateway's answer to a statement, which the plugin writes in the database's protocol: to one of its own statements
+ * (ADR-66) a completed command, rows, or a refusal with its SQLSTATE; to a client's statement a refusal, a deferral
+ * until it runs, or the acceptance of a write the gateway took without the database (ADR-149).
  */
 public sealed interface GatewayAnswer {
     /**
@@ -41,5 +42,21 @@ public sealed interface GatewayAnswer {
      * @param message  the message with the gateway's error code and mitigation
      */
     record Refused(String sqlState, String message) implements GatewayAnswer {
+    }
+
+    /**
+     * A statement the gateway answers when it runs (ADR-149): the plugin holds it from the database and asks again with
+     * {@link ClientStatement#bound}, after the answers before it.
+     */
+    record Deferred() implements GatewayAnswer {
+    }
+
+    /**
+     * A write the gateway took without the database (ADR-149).
+     *
+     * @param commandTag the command's tag, with 0 rows, such as {@code INSERT 0 0}
+     * @param warning    the warning with the gateway's warning code, which the client gets as a notice
+     */
+    record Accepted(String commandTag, String warning) implements GatewayAnswer {
     }
 }

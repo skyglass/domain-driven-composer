@@ -1,17 +1,22 @@
 package net.skycomposer.sgc.gateway.writeintake.application.service;
 
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 
 import org.springframework.stereotype.Service;
 
 import net.skycomposer.sgc.ddd.ApplicationService;
 import net.skycomposer.sgc.errors.ErrorMessage;
 import net.skycomposer.sgc.gateway.writeintake.application.port.BufferableSchemas;
+import net.skycomposer.sgc.gateway.writeintake.application.port.BufferedWriteLog;
+import net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction;
+import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
 import net.skycomposer.sgc.gateway.writeintake.domain.IntakeRefusal;
 
 /**
- * Takes a client's asynchronous writes into the gateway's write log (ADR-149): for now, it decides whether a schema
- * that the gateway has not buffered before may take them, before the gateway registers it.
+ * Takes a client's asynchronous writes into the gateway's write log (ADR-149): it decides whether a schema that the
+ * gateway has not buffered before may take them, before the gateway registers it, and appends each transaction to the
+ * write log, which answers it once it is durable there.
  */
 @ApplicationService
 @Service
@@ -19,9 +24,21 @@ public class AsynchronousWriteAcceptorUseCase {
     private static final String CHECK = "registration";
 
     private final BufferableSchemas schemas;
+    private final BufferedWriteLog log;
 
-    AsynchronousWriteAcceptorUseCase(final BufferableSchemas schemas) {
+    AsynchronousWriteAcceptorUseCase(final BufferableSchemas schemas, final BufferedWriteLog log) {
         this.schemas = schemas;
+        this.log = log;
+    }
+
+    /**
+     * @param transaction an asynchronous transaction that passed the intake checks
+     * @return completes with its acceptance once it is in its schema's write log, a resend with the first acceptance;
+     *         fails when it is not in the log
+     */
+    // [impl -> dsn~buffered-asynchronous-writes~1]
+    public CompletableFuture<BufferAcceptance> accept(final AsynchronousTransaction transaction) {
+        return this.log.append(transaction);
     }
 
     /**

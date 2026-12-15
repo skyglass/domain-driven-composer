@@ -1,0 +1,253 @@
+package net.skycomposer.sgc.gateway.writeintake.internal.adapter.objectstorage;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+import net.skycomposer.sgc.errors.ErrorMessage;
+import net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction;
+
+/**
+ * One batch of asynchronous transactions of any schemas, as GH-54's format writes it (ADR-149): the whole transactions
+ * go into one immutable object under {@code intake/}, and the instance group commits only the batch's metadata, the
+ * object's key with each transaction's ID, schema, and idempotency key, from which every peer gives the transactions
+ * their positions and recognizes a resend.
+ *
+ * @param objectKey    the key of the batch's object
+ * @param transactions the transactions with their IDs, in the order they were taken
+ */
+record IntakeBatch(String objectKey, List<Logged> transactions) {
+    private static final int CONTENT_FORMAT = 1;
+    private static final int METADATA_FORMAT = 1;
+
+    IntakeBatch {
+        Objects.requireNonNull(objectKey, "objectKey must not be null");
+        transactions = List.copyOf(transactions);
+    }
+
+    /**
+     * A transaction of the batch with its ID.
+     *
+     * @param transactionId its ID in the write log
+     * @param transaction   the transaction
+     */
+    record Logged(String transactionId, AsynchronousTransaction transaction) {
+        Logged {
+            Objects.requireNonNull(transactionId, "transactionId must not be null");
+            Objects.requireNonNull(transaction, "transaction must not be null");
+        }
+
+        /** @return how many bytes it adds to the batch's metadata */
+        int metadataBytes() {
+            return 4 + utf8(this.transactionId) + 4 + utf8(this.transaction.reference()) + 4
+                    + utf8(this.transaction.schema()) + 1
+                    + this.transaction.idempotencyKey().map(key -> 4 + utf8(key)).orElse(0);
+        }
+    }
+
+    /**
+     * What the instance group commits of a batch.
+     *
+     * @param objectKey    the key of the batch's object
+     * @param transactions each transaction's ID, schema, and idempotency key, in the batch's order
+     */
+    record Metadata(String objectKey, List<Entry> transactions) {
+        Metadata {
+            Objects.requireNonNull(objectKey, "objectKey must not be null");
+            transactions = List.copyOf(transactions);
+        }
+    }
+
+    /**
+     * One transaction in a batch's metadata.
+     *
+     * @param transactionId  its ID
+     * @param reference      its schema's reference
+     * @param schema         its schema
+     * @param idempotencyKey its idempotency key, empty for none
+     */
+    record Entry(String transactionId, String reference, String schema, Optional<String> idempotencyKey) {
+    }
+
+    /** @return how many bytes the metadata of a batch without transactions holds, for its object key */
+    static int metadataBytes(final String objectKey) {
+        return 4 + 4 + utf8(objectKey) + 4;
+    }
+
+    /** @return the bytes of the batch's object */
+    byte[] content() {
+        return write(out -> {
+            out.writeInt(CONTENT_FORMAT);
+            out.writeInt(this.transactions.size());
+            for (final Logged logged : this.transactions) {
+                final AsynchronousTransaction transaction = logged.transaction();
+                writeText(out, logged.transactionId());
+                writeText(out, transaction.reference());
+                writeText(out, transaction.schema());
+                writeOptional(out, transaction.idempotencyKey().orElse(null));
+                writeText(out, transaction.searchPath());
+                writeText(out, transaction.role());
+                out.writeInt(transaction.writes().size());
+                for (final AsynchronousTransaction.Write write : transaction.writes()) {
+                    writeText(out, write.sql());
+                    out.writeInt(write.parameters().size());
+                    for (final String parameter : write.parameters()) {
+                        writeOptional(out, parameter);
+                    }
+                }
+            }
+        });
+    }
+
+    /** @return the bytes of the batch's metadata, which the instance group commits */
+    byte[] metadata() {
+        return write(out -> {
+            out.writeInt(METADATA_FORMAT);
+            writeText(out, this.objectKey);
+            out.writeInt(this.transactions.size());
+            for (final Logged logged : this.transactions) {
+                writeText(out, logged.transactionId());
+                writeText(out, logged.transaction().reference());
+                writeText(out, logged.transaction().schema());
+                writeOptional(out, logged.transaction().idempotencyKey().orElse(null));
+            }
+        });
+    }
+
+    /**
+     * @param objectKey the key the bytes were read from
+     * @param content   the bytes of a batch's object
+     * @return the batch
+     * @throws IllegalStateException with {@code E-SGC-103} when the bytes are no batch
+     */
+    static IntakeBatch readContent(final String objectKey, final byte[] content) {
+        return read(content, in -> {
+            if (in.readInt() != CONTENT_FORMAT) {
+                throw malformed(null);
+            }
+            final int count = in.readInt();
+            final List<Logged> transactions = new ArrayList<>(count);
+            for (int number = 0; number < count; ++number) {
+                final String transactionId = readText(in);
+                final String reference = readText(in);
+                final String schema = readText(in);
+                final Optional<String> key = Optional.ofNullable(readOptional(in));
+                final String searchPath = readText(in);
+                final String role = readText(in);
+                final int writeCount = in.readInt();
+                final List<AsynchronousTransaction.Write> writes = new ArrayList<>(writeCount);
+                for (int write = 0; write < writeCount; ++write) {
+                    final String sql = readText(in);
+                    final int parameterCount = in.readInt();
+                    final List<String> parameters = new ArrayList<>(parameterCount);
+                    for (int parameter = 0; parameter < parameterCount; ++parameter) {
+                        parameters.add(readOptional(in));
+                    }
+                    writes.add(new AsynchronousTransaction.Write(sql, parameters));
+                }
+                transactions.add(new Logged(transactionId,
+                        new AsynchronousTransaction(reference, schema, writes, key, searchPath, role)));
+            }
+            return new IntakeBatch(objectKey, transactions);
+        });
+    }
+
+    /**
+     * @param metadata the bytes of a batch's metadata
+     * @return the metadata
+     * @throws IllegalStateException with {@code E-SGC-103} when the bytes are no batch's metadata
+     */
+    static Metadata readMetadata(final byte[] metadata) {
+        return read(metadata, in -> {
+            if (in.readInt() != METADATA_FORMAT) {
+                throw malformed(null);
+            }
+            final String objectKey = readText(in);
+            final int count = in.readInt();
+            final List<Entry> entries = new ArrayList<>(count);
+            for (int number = 0; number < count; ++number) {
+                entries.add(new Entry(readText(in), readText(in), readText(in), Optional.ofNullable(readOptional(in))));
+            }
+            return new Metadata(objectKey, entries);
+        });
+    }
+
+    static void writeText(final DataOutputStream out, final String text) throws IOException {
+        final byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        out.writeInt(bytes.length);
+        out.write(bytes);
+    }
+
+    static String readText(final DataInputStream in) throws IOException {
+        final int length = in.readInt();
+        if (length < 0 || length > in.available()) {
+            throw malformed(null);
+        }
+        return new String(in.readNBytes(length), StandardCharsets.UTF_8);
+    }
+
+    private static void writeOptional(final DataOutputStream out, final String text) throws IOException {
+        out.writeBoolean(text != null);
+        if (text != null) {
+            writeText(out, text);
+        }
+    }
+
+    private static String readOptional(final DataInputStream in) throws IOException {
+        return in.readBoolean() ? readText(in) : null;
+    }
+
+    private static int utf8(final String text) {
+        return text.getBytes(StandardCharsets.UTF_8).length;
+    }
+
+    /** Writes values to a stream. */
+    @FunctionalInterface
+    interface Writing {
+        void to(DataOutputStream out) throws IOException;
+    }
+
+    /** Reads a value from a stream. */
+    @FunctionalInterface
+    interface Reading<T> {
+        T from(DataInputStream in) throws IOException;
+    }
+
+    static byte[] write(final Writing writing) {
+        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (DataOutputStream out = new DataOutputStream(bytes)) {
+            writing.to(out);
+        } catch (final IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+        return bytes.toByteArray();
+    }
+
+    static <T> T read(final byte[] bytes, final Reading<T> reading) {
+        try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
+            final T value = reading.from(in);
+            if (in.available() > 0) {
+                throw malformed(null);
+            }
+            return value;
+        } catch (final IOException exception) {
+            throw malformed(exception);
+        }
+    }
+
+    static IllegalStateException malformed(final IOException cause) {
+        return new IllegalStateException(ErrorMessage.error("E-SGC-103")
+                .message("A batch of the buffered write log is truncated, has trailing data, or has an unknown format.")
+                .mitigation("Restore the peer's storage, or let it rejoin the instance group as a listener with empty "
+                        + "storage; keep the batch's object in object storage for the analysis.")
+                .toString(), cause);
+    }
+}

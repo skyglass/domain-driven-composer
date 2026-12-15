@@ -24,6 +24,7 @@ import org.springframework.boot.jetty.JettyServerCustomizer;
 import org.springframework.stereotype.Component;
 
 import net.skycomposer.sgc.database.spi.ClientSessionAccess;
+import net.skycomposer.sgc.database.spi.ClientStatement;
 import net.skycomposer.sgc.database.spi.GatewayAnswer;
 import net.skycomposer.sgc.database.spi.LoginKind;
 import net.skycomposer.sgc.database.spi.ProtocolSession;
@@ -203,9 +204,13 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
     }
 
     @Override
-    public Optional<GatewayAnswer.Refused> refusal(final String statement, final SessionSearchPath searchPath,
+    public Optional<GatewayAnswer> decide(final ClientStatement statement, final SessionSearchPath searchPath,
             final String reference) {
-        return this.forwarder.admit(statement, new ClientSession(reference, searchPath.schema()), searchPath);
+        final ClientSession session = new ClientSession(reference, searchPath.schema());
+        if (statement.parameters().isPresent()) {
+            return Optional.of(this.forwarder.buffer(statement, session, searchPath));
+        }
+        return this.forwarder.admit(statement.sql(), session, searchPath);
     }
 
     @Override

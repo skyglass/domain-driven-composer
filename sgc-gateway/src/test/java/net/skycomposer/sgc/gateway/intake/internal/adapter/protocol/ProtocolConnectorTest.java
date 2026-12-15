@@ -35,6 +35,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import net.skycomposer.sgc.database.spi.SessionSearchPath;
+import net.skycomposer.sgc.database.spi.ClientStatement;
 import net.skycomposer.sgc.database.spi.ConnectionOpening.Step;
 import net.skycomposer.sgc.database.spi.ConnectionOpening;
 import net.skycomposer.sgc.database.spi.ForwardedLogin;
@@ -315,12 +316,16 @@ class ProtocolConnectorTest {
         final SessionSearchPath transfers = SessionSearchPath.of("transfers");
         final GatewayAnswer.Refused refused = new GatewayAnswer.Refused("0A000", "E-SGC-20: no");
         when(this.forwarder.admit("INSERT", new ClientSession("rewind-bank", "transfers"), transfers))
-                .thenReturn(Optional.of(refused));
+                .thenReturn(Optional.<GatewayAnswer>of(refused));
 
         final ReferenceEndpoint endpoint = new ReferenceEndpoint("rewind-bank", "db", 5432, "bank");
         assertThat(this.connector.open("rewind-bank")).isEqualTo(endpoint);
         assertThat(this.connector.references()).containsExactly(endpoint);
-        assertThat(this.connector.refusal("INSERT", transfers, "rewind-bank")).contains(refused);
+        assertThat(this.connector.decide(ClientStatement.unbound("INSERT"), transfers, "rewind-bank")).contains(refused);
+        final GatewayAnswer accepted = new GatewayAnswer.Accepted("INSERT 0 0", "W-SGC-96: taken");
+        final ClientStatement bound = ClientStatement.bound("INSERT", List.of("7"), false);
+        when(this.forwarder.buffer(bound, new ClientSession("rewind-bank", "transfers"), transfers)).thenReturn(accepted);
+        assertThat(this.connector.decide(bound, transfers, "rewind-bank")).contains(accepted);
         assertThat(this.connector.referenceTls()).isNotNull();
         assertThat(this.connector.loginTimeout()).isEqualTo(Duration.ofSeconds(3));
         assertThat(this.connector.threads()).isNotNull();

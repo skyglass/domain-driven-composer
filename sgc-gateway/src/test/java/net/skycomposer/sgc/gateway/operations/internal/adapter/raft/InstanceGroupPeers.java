@@ -179,6 +179,13 @@ public final class InstanceGroupPeers implements AutoCloseable {
                 REQUEST_TIMEOUT);
     }
 
+    /**
+     * @param id a running peer
+     * @return its entries as the other modules propose them
+     */
+    public InstanceGroupSharedEntries sharedEntries(final String id) {
+        return new InstanceGroupSharedEntries(running(id).group());
+    }
 
     /** @param id the peer to stop */
     public void stop(final String id) {
