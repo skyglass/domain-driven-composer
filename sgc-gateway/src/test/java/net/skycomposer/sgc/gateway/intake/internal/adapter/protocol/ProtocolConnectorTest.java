@@ -36,6 +36,7 @@ import org.junit.jupiter.api.Test;
 
 import net.skycomposer.sgc.database.spi.SessionSearchPath;
 import net.skycomposer.sgc.database.spi.ClientStatement;
+import net.skycomposer.sgc.database.spi.ClientStatements;
 import net.skycomposer.sgc.database.spi.ConnectionOpening.Step;
 import net.skycomposer.sgc.database.spi.ConnectionOpening;
 import net.skycomposer.sgc.database.spi.ForwardedLogin;
@@ -58,6 +59,7 @@ import net.skycomposer.sgc.gateway.intake.application.service.SchemaDeclarerUseC
 import net.skycomposer.sgc.gateway.intake.application.service.SchemaListerUseCase;
 import net.skycomposer.sgc.gateway.intake.application.service.StatementForwarderUseCase;
 import net.skycomposer.sgc.gateway.intake.domain.ClientSession;
+import net.skycomposer.sgc.gateway.intake.domain.ClientTransaction;
 import net.skycomposer.sgc.gateway.intake.domain.GatewayStatement;
 import net.skycomposer.sgc.gateway.intake.domain.ProtocolSessions;
 import net.skycomposer.sgc.gateway.intake.domain.ReferenceDatabase;
@@ -315,17 +317,22 @@ class ProtocolConnectorTest {
         when(this.opener.references()).thenReturn(List.of(bank));
         final SessionSearchPath transfers = SessionSearchPath.of("transfers");
         final GatewayAnswer.Refused refused = new GatewayAnswer.Refused("0A000", "E-SGC-20: no");
-        when(this.forwarder.admit("INSERT", new ClientSession("rewind-bank", "transfers"), transfers))
-                .thenReturn(Optional.<GatewayAnswer>of(refused));
+        final ClientSession session = new ClientSession("rewind-bank", "transfers");
+        final ClientStatement unbound = ClientStatement.unbound("INSERT", ClientStatement.Transaction.OPEN);
+        final ClientTransaction failed = ClientTransaction.none().fail();
+        when(this.forwarder.admit(unbound, session, transfers, ClientTransaction.none()))
+                .thenReturn(new StatementForwarderUseCase.Decided(Optional.of(refused), failed));
 
         final ReferenceEndpoint endpoint = new ReferenceEndpoint("rewind-bank", "db", 5432, "bank");
         assertThat(this.connector.open("rewind-bank")).isEqualTo(endpoint);
         assertThat(this.connector.references()).containsExactly(endpoint);
-        assertThat(this.connector.decide(ClientStatement.unbound("INSERT"), transfers, "rewind-bank")).contains(refused);
+        final ClientStatements statements = this.connector.statements("rewind-bank");
+        assertThat(statements.decide(unbound, transfers)).contains(refused);
         final GatewayAnswer accepted = new GatewayAnswer.Accepted("INSERT 0 0", "W-SGC-96: taken");
-        final ClientStatement bound = ClientStatement.bound("INSERT", List.of("7"), false);
-        when(this.forwarder.buffer(bound, new ClientSession("rewind-bank", "transfers"), transfers)).thenReturn(accepted);
-        assertThat(this.connector.decide(bound, transfers, "rewind-bank")).contains(accepted);
+        final ClientStatement bound = ClientStatement.bound("INSERT", List.of("7"), ClientStatement.Transaction.OPEN);
+        when(this.forwarder.buffer(bound, session, transfers, failed))
+                .thenReturn(new StatementForwarderUseCase.Decided(Optional.of(accepted), ClientTransaction.none()));
+        assertThat(statements.decide(bound, transfers)).contains(accepted);
         assertThat(this.connector.referenceTls()).isNotNull();
         assertThat(this.connector.loginTimeout()).isEqualTo(Duration.ofSeconds(3));
         assertThat(this.connector.threads()).isNotNull();

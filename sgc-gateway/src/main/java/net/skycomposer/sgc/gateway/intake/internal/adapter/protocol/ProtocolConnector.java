@@ -25,6 +25,7 @@ import org.springframework.stereotype.Component;
 
 import net.skycomposer.sgc.database.spi.ClientSessionAccess;
 import net.skycomposer.sgc.database.spi.ClientStatement;
+import net.skycomposer.sgc.database.spi.ClientStatements;
 import net.skycomposer.sgc.database.spi.GatewayAnswer;
 import net.skycomposer.sgc.database.spi.LoginKind;
 import net.skycomposer.sgc.database.spi.ProtocolSession;
@@ -46,6 +47,7 @@ import net.skycomposer.sgc.gateway.intake.application.service.SchemaDeclarerUseC
 import net.skycomposer.sgc.gateway.intake.application.service.SchemaListerUseCase;
 import net.skycomposer.sgc.gateway.intake.application.service.StatementForwarderUseCase;
 import net.skycomposer.sgc.gateway.intake.domain.ClientSession;
+import net.skycomposer.sgc.gateway.intake.domain.ClientTransaction;
 import net.skycomposer.sgc.gateway.intake.domain.ReferenceDatabase;
 
 /**
@@ -204,13 +206,30 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
     }
 
     @Override
-    public Optional<GatewayAnswer> decide(final ClientStatement statement, final SessionSearchPath searchPath,
-            final String reference) {
-        final ClientSession session = new ClientSession(reference, searchPath.schema());
-        if (statement.parameters().isPresent()) {
-            return Optional.of(this.forwarder.buffer(statement, session, searchPath));
+    public ClientStatements statements(final String reference) {
+        return new SessionStatements(this.forwarder, reference);
+    }
+
+    /** The gateway's decisions on one client session's statements, which keep its transaction between them. */
+    private static final class SessionStatements implements ClientStatements {
+        private final StatementForwarderUseCase forwarder;
+        private final String reference;
+        private ClientTransaction transaction = ClientTransaction.none();
+
+        SessionStatements(final StatementForwarderUseCase forwarder, final String reference) {
+            this.forwarder = forwarder;
+            this.reference = reference;
         }
-        return this.forwarder.admit(statement.sql(), session, searchPath);
+
+        @Override
+        public Optional<GatewayAnswer> decide(final ClientStatement statement, final SessionSearchPath searchPath) {
+            final ClientSession session = new ClientSession(this.reference, searchPath.schema());
+            final StatementForwarderUseCase.Decided decided = statement.parameters().isPresent()
+                    ? this.forwarder.buffer(statement, session, searchPath, this.transaction)
+                    : this.forwarder.admit(statement, session, searchPath, this.transaction);
+            this.transaction = decided.transaction();
+            return decided.answer();
+        }
     }
 
     @Override

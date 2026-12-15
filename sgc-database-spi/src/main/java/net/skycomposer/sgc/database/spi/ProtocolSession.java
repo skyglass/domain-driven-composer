@@ -32,16 +32,10 @@ public interface ProtocolSession {
     List<ReferenceEndpoint> references();
 
     /**
-     * Decides a client's statement (ADR-177, ADR-149).
-     *
-     * @param statement  the statement, unbound when it arrives, bound when it runs after it was deferred
-     * @param searchPath the session's schema and search path
-     * @param reference  the reference the session is connected to
-     * @return empty when it passes through; {@link GatewayAnswer.Refused} with its SQLSTATE, error code, and
-     *         mitigation; {@link GatewayAnswer.Deferred} for an unbound statement the gateway answers when it runs;
-     *         and for a bound one the gateway's answer, {@link GatewayAnswer.Accepted} for a write it took
+     * @param reference the reference database the session is connected to
+     * @return the gateway's decisions on the statements of one new client session
      */
-    Optional<GatewayAnswer> decide(ClientStatement statement, SessionSearchPath searchPath, String reference);
+    ClientStatements statements(String reference);
 
     /**
      * @param statement a statement as the client sent it

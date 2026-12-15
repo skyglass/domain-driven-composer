@@ -24,6 +24,8 @@ import net.skycomposer.sgc.gateway.intake.application.port.RouteCounter;
 import net.skycomposer.sgc.gateway.intake.application.port.SchemaConfigurations;
 import net.skycomposer.sgc.gateway.intake.application.port.StatementGrammar;
 import net.skycomposer.sgc.gateway.intake.domain.ClientSession;
+import net.skycomposer.sgc.gateway.intake.domain.ClientTransaction;
+import net.skycomposer.sgc.gateway.intake.domain.Refusal;
 import net.skycomposer.sgc.gateway.intake.domain.Route;
 import net.skycomposer.sgc.gateway.intake.domain.RouteDecision;
 import net.skycomposer.sgc.gateway.intake.domain.SchemaConfiguration;
@@ -44,6 +46,7 @@ import net.skycomposer.sgc.gateway.intake.domain.WriteModeMarker;
 public class StatementForwarderUseCase {
     private static final String NOT_SUPPORTED = "0A000";
     private static final String REGISTRAR = "gateway";
+    private static final String ROLLBACK = "ROLLBACK";
 
     private final StatementGrammar grammar;
     private final SchemaConfigurations configurations;
@@ -64,26 +67,80 @@ public class StatementForwarderUseCase {
     }
 
     /**
-     * @param sql        the statement as the client sent it
-     * @param session    the session that sends it
-     * @param searchPath the session's search path, where an unqualified name is found
-     * @return why the statement is refused, with its SQLSTATE, error code, and mitigation; {@link GatewayAnswer.Deferred}
-     *         for an asynchronous write the gateway buffers when it runs; empty when it passes through
+     * What the gateway decided on a client's statement, and the session's transaction afterwards.
+     *
+     * @param answer      the gateway's answer; empty when the statement passes through
+     * @param transaction the session's transaction after the statement
+     */
+    public record Decided(Optional<GatewayAnswer> answer, ClientTransaction transaction) {
+        static Decided passes(final ClientTransaction transaction) {
+            return new Decided(Optional.empty(), transaction);
+        }
+
+        static Decided answers(final GatewayAnswer answer, final ClientTransaction transaction) {
+            return new Decided(Optional.of(answer), transaction);
+        }
+    }
+
+    /**
+     * Decides a client's statement as it arrives: it passes through, it is refused, or the gateway answers it when it
+     * runs ({@link GatewayAnswer.Deferred}): an asynchronous write, and the end of a transaction that holds some.
+     *
+     * @param statement   the statement as the client sent it, with the session's transaction status
+     * @param session     the session that sends it
+     * @param searchPath  the session's search path, where an unqualified name is found
+     * @param transaction the session's transaction before the statement
+     * @return the gateway's answer, with its SQLSTATE, error code, and mitigation when it is refused, and the session's
+     *         transaction afterwards
      */
     // [impl -> dsn~statement-nesting-limit-before-parsing~1]
+    // [impl -> dsn~write-mode-chosen-per-transaction~1]
     @Transactional
-    public Optional<GatewayAnswer> admit(final String sql, final ClientSession session,
-            final SessionSearchPath searchPath) {
+    public Decided admit(final ClientStatement statement, final ClientSession session,
+            final SessionSearchPath searchPath, final ClientTransaction transaction) {
+        final boolean open = statement.transaction() != ClientStatement.Transaction.NONE;
+        final boolean failedThere = statement.transaction() == ClientStatement.Transaction.FAILED;
+        final ClientTransaction current = transaction.observed(open, failedThere);
+        final String sql = statement.sql();
+        switch (ClientTransaction.control(sql)) {
+            case COMMIT -> {
+                return current.held().isPresent() || open && current.failed()
+                        ? Decided.answers(new GatewayAnswer.Deferred(), current)
+                        : Decided.passes(current.ended());
+            }
+            case ROLLBACK -> {
+                return Decided.passes(current.ended());
+            }
+            case SAVEPOINT -> {
+                if (open && current.chosen().filter(WriteMode.ASYNCHRONOUS::equals).isPresent()) {
+                    return refused(ClientTransaction.noSavepointsWhenAsynchronous(), current, open);
+                }
+                return Decided.passes(current);
+            }
+            default -> {
+                // BEGIN and every other statement go on
+            }
+        }
+        if (open && current.failed() && !failedThere) {
+            return refused(ClientTransaction.ignoredUntilTheEnd(), current, open);
+        }
+        final Optional<ClientTransaction.Setting> setting = ClientTransaction.setting(sql);
+        if (setting.isPresent()) {
+            final ClientTransaction.Step step = current.set(setting.get(), open);
+            return step.refusal().map(refusal -> refused(refusal, step.transaction(), open))
+                    .orElseGet(() -> Decided.passes(step.transaction()));
+        }
         final WriteModeMarker.Reading marker = WriteModeMarker.read(sql);
         if (marker.refusal().isPresent()) {
-            return Optional.of(new GatewayAnswer.Refused(WriteModeMarker.UNREADABLE, marker.refusal().get()));
+            return refused(new Refusal(WriteModeMarker.UNREADABLE, marker.refusal().get()), current, open);
         }
-        final WriteMode mode = marker.marker().map(WriteModeMarker::mode).orElse(WriteMode.SYNCHRONOUS);
+        final WriteMode mode = current.modeOf(marker.marker());
         final StatementAnalysis analysis;
         try {
             analysis = this.grammar.analyze(sql);
         } catch (final StatementTooComplexException tooComplex) {
-            return Optional.of(this.checks.tooComplex(tooComplex));
+            final GatewayAnswer.Refused refused = this.checks.tooComplex(tooComplex);
+            return refused(new Refusal(refused.sqlState(), refused.message()), current, open);
         }
         final SortedSet<String> schemas = this.router.schemasNamed(analysis, session.schema());
         final Map<String, SchemaConfiguration> configured = this.configurations.find(schemas);
@@ -92,51 +149,116 @@ public class StatementForwarderUseCase {
         if (analysis.kind() == StatementKind.DDL) {
             this.checks.structuresChanged(session.reference(), schemas);
         }
+        ClientTransaction next = current;
+        if (open && writes(analysis, decision)) {
+            final ClientTransaction.Step chosen = current.choose(mode);
+            if (chosen.refusal().isPresent()) {
+                return refused(chosen.refusal().get(), chosen.transaction(), open);
+            }
+            next = chosen.transaction();
+        }
         if (decision.route() == Route.BUFFER) {
             final String reference = decision.reference().orElse(session.reference());
             final Optional<GatewayAnswer.Refused> refused = register(reference, schemas, configured)
                     .or(() -> this.checks.refusal(reference, analysis, searchPath));
-            return Optional.of(refused.isPresent() ? refused.get() : new GatewayAnswer.Deferred());
+            if (refused.isPresent()) {
+                return refused(new Refusal(refused.get().sqlState(), refused.get().message()), next, open);
+            }
+            return Decided.answers(new GatewayAnswer.Deferred(), next);
         }
-        return decision.refusal().map(refusal -> new GatewayAnswer.Refused(NOT_SUPPORTED, refusal));
+        if (decision.refusal().isPresent()) {
+            return refused(new Refusal(NOT_SUPPORTED, decision.refusal().get()), next, open);
+        }
+        return Decided.passes(next);
     }
 
     /**
-     * Takes a deferred asynchronous write, bound, into its schema's write log as a transaction of its own (ADR-149).
-     * It holds no transaction of the configuration database while the write log answers.
+     * Answers a statement the gateway deferred, as it runs: an asynchronous write goes into its schema's write log as a
+     * transaction of its own in autocommit, or is held until its transaction ends; the end of a transaction that holds
+     * asynchronous writes takes them into the write log as one transaction (ADR-149). It holds no transaction of the
+     * configuration database while the write log answers.
      *
-     * @param statement  the statement, bound, which {@link #admit} deferred
-     * @param session    the session that runs it
-     * @param searchPath the session's search path, where the apply finds an unqualified name
-     * @return the write log's acceptance, or why the write is refused
+     * @param statement   the statement, bound, which {@link #admit} deferred, with the session's transaction status
+     * @param session     the session that runs it
+     * @param searchPath  the session's search path, where the apply finds an unqualified name
+     * @param transaction the session's transaction before the statement
+     * @return the gateway's answer and the session's transaction afterwards
      */
     // [impl -> dsn~buffered-asynchronous-writes~1]
-    public GatewayAnswer buffer(final ClientStatement statement, final ClientSession session,
-            final SessionSearchPath searchPath) {
+    // [impl -> dsn~write-mode-chosen-per-transaction~1]
+    public Decided buffer(final ClientStatement statement, final ClientSession session,
+            final SessionSearchPath searchPath, final ClientTransaction transaction) {
+        final boolean open = statement.transaction() != ClientStatement.Transaction.NONE;
+        final boolean failedThere = statement.transaction() == ClientStatement.Transaction.FAILED;
+        final ClientTransaction current = transaction.observed(open, failedThere);
         final String sql = statement.sql();
+        if (ClientTransaction.control(sql) == ClientTransaction.Control.COMMIT) {
+            return commit(current);
+        }
+        if (open && current.failed()) {
+            return refused(ClientTransaction.ignoredUntilTheEnd(), current, open);
+        }
         final Optional<WriteModeMarker> marker = WriteModeMarker.read(sql).marker();
         final StatementAnalysis analysis;
         try {
             analysis = this.grammar.analyze(sql);
         } catch (final StatementTooComplexException tooComplex) {
-            return this.checks.tooComplex(tooComplex);
+            final GatewayAnswer.Refused refused = this.checks.tooComplex(tooComplex);
+            return refused(new Refusal(refused.sqlState(), refused.message()), current, open);
         }
         final SortedSet<String> schemas = this.router.schemasNamed(analysis, session.schema());
         final RouteDecision decision = this.router.route(analysis, session, this.configurations.find(schemas),
-                marker.map(WriteModeMarker::mode).orElse(WriteMode.SYNCHRONOUS));
-        if (decision.route() != Route.BUFFER || marker.isEmpty()) {
-            return new GatewayAnswer.Refused(NOT_SUPPORTED, ErrorMessage.error("E-SGC-108")
+                current.modeOf(marker));
+        if (decision.route() != Route.BUFFER) {
+            return refused(new Refusal(NOT_SUPPORTED, ErrorMessage.error("E-SGC-108")
                     .message("The route of the prepared asynchronous write changed since it was prepared.")
-                    .mitigation("Prepare the statement again.").toString());
+                    .mitigation("Prepare the statement again.").toString()), current, open);
         }
         final String reference = decision.reference().orElse(session.reference());
-        if (statement.inTransaction()) {
-            return new GatewayAnswer.Refused(NOT_SUPPORTED, StatementRouterDomainService.notAvailableYet(Route.BUFFER,
-                    schemas.first(), reference, "buffer-asynchronous-writes-of-a-schema-in-the-gateway").refusal()
-                    .orElseThrow());
+        final List<String> parameters = statement.parameters().orElse(List.of());
+        if (!open) {
+            return Decided.answers(this.writes.append(new AsynchronousWrites.AsynchronousTransaction(reference,
+                    schemas.first(), List.of(new AsynchronousWrites.Write(sql, parameters)), current.keyOf(marker),
+                    searchPath)), current);
         }
-        return this.writes.append(new AsynchronousWrites.AsynchronousWrite(reference, schemas.first(), sql,
-                statement.parameters().orElse(List.of()), marker.get().idempotencyKey(), searchPath));
+        final ClientTransaction.Step held = current.hold(reference, schemas.first(), searchPath,
+                current.keyOf(marker), new ClientTransaction.HeldWrite(sql, parameters));
+        if (held.refusal().isPresent()) {
+            return refused(held.refusal().get(), held.transaction(), open);
+        }
+        return Decided.answers(new GatewayAnswer.Accepted(AsynchronousWrites.commandTag(sql), ""), held.transaction());
+    }
+
+    /**
+     * Ends a transaction that holds asynchronous writes or failed: its writes go into the write log as one transaction,
+     * and the database's transaction commits; a failed one, or one the write log refuses, is rolled back.
+     */
+    private Decided commit(final ClientTransaction transaction) {
+        final ClientTransaction ended = transaction.ended();
+        if (transaction.failed() || transaction.held().isEmpty()) {
+            return Decided.answers(new GatewayAnswer.EndsTransaction(ROLLBACK, new GatewayAnswer.Completed(ROLLBACK)),
+                    ended);
+        }
+        final ClientTransaction.HeldWrites held = transaction.held().get();
+        final GatewayAnswer answer = this.writes.append(new AsynchronousWrites.AsynchronousTransaction(held.reference(),
+                held.schema(), held.writes().stream()
+                        .map(write -> new AsynchronousWrites.Write(write.sql(), write.parameters())).toList(),
+                held.idempotencyKey(), held.searchPath()));
+        if (answer instanceof final GatewayAnswer.Accepted accepted) {
+            return Decided.answers(new GatewayAnswer.EndsTransaction("COMMIT",
+                    new GatewayAnswer.Accepted("COMMIT", accepted.warning())), ended);
+        }
+        return Decided.answers(new GatewayAnswer.EndsTransaction(ROLLBACK, answer), ended);
+    }
+
+    private static boolean writes(final StatementAnalysis analysis, final RouteDecision decision) {
+        return decision.route() == Route.BUFFER || analysis.kind() == StatementKind.WRITE
+                || analysis.kind() == StatementKind.DDL;
+    }
+
+    private static Decided refused(final Refusal refusal, final ClientTransaction transaction, final boolean open) {
+        return Decided.answers(new GatewayAnswer.Refused(refusal.sqlState(), refusal.message()),
+                open ? transaction.fail() : transaction);
     }
 
     /**

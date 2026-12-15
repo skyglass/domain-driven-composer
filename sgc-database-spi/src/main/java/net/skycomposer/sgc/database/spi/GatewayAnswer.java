@@ -55,8 +55,20 @@ public sealed interface GatewayAnswer {
      * A write the gateway took without the database (ADR-149).
      *
      * @param commandTag the command's tag, with 0 rows, such as {@code INSERT 0 0}
-     * @param warning    the warning with the gateway's warning code, which the client gets as a notice
+     * @param warning    the warning with the gateway's warning code, which the client gets as a notice; empty for a
+     *                   write the gateway holds until its transaction ends, whose warning comes with the end
      */
     record Accepted(String commandTag, String warning) implements GatewayAnswer {
+    }
+
+    /**
+     * The end of a transaction that held asynchronous writes (ADR-149): the plugin ends the database's transaction with
+     * {@code statement} on the client's session, whose answer the client does not see unless it is an error, and then
+     * answers {@code answer}.
+     *
+     * @param statement {@code COMMIT} or {@code ROLLBACK}
+     * @param answer    the answer to the client's statement
+     */
+    record EndsTransaction(String statement, GatewayAnswer answer) implements GatewayAnswer {
     }
 }

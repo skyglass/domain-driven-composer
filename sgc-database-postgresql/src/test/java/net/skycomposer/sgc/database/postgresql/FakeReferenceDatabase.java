@@ -195,6 +195,9 @@ final class FakeReferenceDatabase implements AutoCloseable {
         } else if ("BEGIN".equals(sql)) {
             this.status = 'T';
             send(output, 'C', text("BEGIN"));
+        } else if ("ROLLBACK".equals(sql)) {
+            this.status = 'I';
+            send(output, 'C', text("ROLLBACK"));
         } else if ("COMMIT".equals(sql)) {
             this.status = 'I';
             send(output, 'C', text("COMMIT"));

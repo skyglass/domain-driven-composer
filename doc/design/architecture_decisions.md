@@ -657,7 +657,9 @@ Covers:
 
 The first write of a transaction carries `/* sgc: async */` or `/* sgc: sync */`, or the session sets `sgc.write_mode`; without either the transaction is synchronous, since a schema has no default write mode (maintainer, 2026-12-14), and a later write with the other choice is refused. Without the gateway the marker is a comment. An asynchronous transaction's idempotency key comes with the marker, `/* sgc: async key='pay-4711' */`, or, for a driver that strips comments, from `SET LOCAL sgc.idempotency_key` inside the transaction; a resend with the same key is answered with the first answer and applied once, and a transaction without a key is not deduplicated. An asynchronous write reports 0 rows in its command tag and a notice with a warning code and the transaction's ID, because its rows are known only at apply (maintainer, 2026-12-14).
 
-Status: proposed
+Status: draft
+
+Needs: impl, utest
 
 Covers:
 - `constr~database-neutral-core~1`

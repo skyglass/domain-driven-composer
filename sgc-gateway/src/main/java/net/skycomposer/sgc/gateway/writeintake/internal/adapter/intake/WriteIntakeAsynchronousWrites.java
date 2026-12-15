@@ -1,11 +1,8 @@
 package net.skycomposer.sgc.gateway.writeintake.internal.adapter.intake;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.jmolecules.architecture.hexagonal.PrimaryAdapter;
@@ -15,7 +12,6 @@ import net.skycomposer.sgc.database.spi.GatewayAnswer;
 import net.skycomposer.sgc.errors.ErrorMessage;
 import net.skycomposer.sgc.gateway.AsynchronousWrites;
 import net.skycomposer.sgc.gateway.writeintake.application.service.AsynchronousWriteAcceptorUseCase;
-import net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction;
 import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
 
 /**
@@ -26,7 +22,6 @@ import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
 @PrimaryAdapter
 @Component
 class WriteIntakeAsynchronousWrites implements AsynchronousWrites {
-    private static final Pattern COMMAND = Pattern.compile("^\\s*(?:/\\*.*?\\*/\\s*)*([A-Za-z]+)", Pattern.DOTALL);
     private static final String SYSTEM_ERROR = "58000";
     private static final String LIMIT_EXCEEDED = "54000";
 
@@ -38,10 +33,12 @@ class WriteIntakeAsynchronousWrites implements AsynchronousWrites {
 
     // [impl -> dsn~buffered-asynchronous-writes~1]
     @Override
-    public GatewayAnswer append(final AsynchronousWrite write) {
-        final AsynchronousTransaction transaction = new AsynchronousTransaction(write.reference(), write.schema(),
-                List.of(new AsynchronousTransaction.Write(write.sql(), write.parameters())), write.idempotencyKey(),
-                searchPath(write.searchPath().schemas()), "");
+    public GatewayAnswer append(final AsynchronousTransaction write) {
+        final net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction transaction =
+                new net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction(write.reference(),
+                        write.schema(), write.writes().stream().map(each -> new net.skycomposer.sgc.gateway.writeintake
+                                .domain.AsynchronousTransaction.Write(each.sql(), each.parameters())).toList(),
+                write.idempotencyKey(), searchPath(write.searchPath().schemas()), "");
         final BufferAcceptance accepted;
         try {
             accepted = this.acceptor.accept(transaction).join();
@@ -50,14 +47,8 @@ class WriteIntakeAsynchronousWrites implements AsynchronousWrites {
             return new GatewayAnswer.Refused(cause instanceof IllegalArgumentException ? LIMIT_EXCEEDED : SYSTEM_ERROR,
                     String.valueOf(cause.getMessage()));
         }
-        return new GatewayAnswer.Accepted(commandTag(write.sql()), warning(accepted, write.schema()));
-    }
-
-    /** @return the command tag of an asynchronous write with 0 rows, such as {@code INSERT 0 0} */
-    static String commandTag(final String sql) {
-        final Matcher command = COMMAND.matcher(sql);
-        final String name = command.find() ? command.group(1).toUpperCase(Locale.ROOT) : "INSERT";
-        return "INSERT".equals(name) ? "INSERT 0 0" : name + " 0";
+        return new GatewayAnswer.Accepted(AsynchronousWrites.commandTag(write.writes().getFirst().sql()),
+                warning(accepted, write.schema()));
     }
 
     private static String warning(final BufferAcceptance accepted, final String schema) {

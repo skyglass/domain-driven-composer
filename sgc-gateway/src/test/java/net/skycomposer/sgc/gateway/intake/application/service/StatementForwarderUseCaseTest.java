@@ -20,6 +20,7 @@ import net.skycomposer.sgc.database.spi.StatementTooComplexException;
 import net.skycomposer.sgc.gateway.AsynchronousWrites;
 import net.skycomposer.sgc.gateway.IntakeChecks;
 import net.skycomposer.sgc.gateway.intake.domain.ClientSession;
+import net.skycomposer.sgc.gateway.intake.domain.ClientTransaction;
 import net.skycomposer.sgc.gateway.intake.domain.SchemaConfiguration;
 import net.skycomposer.sgc.gateway.intake.domain.SchemaMode;
 
@@ -34,11 +35,15 @@ class StatementForwarderUseCaseTest {
     private Optional<GatewayAnswer.Refused> registrationRefusal = Optional.empty();
     private static final String ASYNC = "/* sgc: async */ any";
     private static final ClientSession SESSION = new ClientSession("rewind-bank", "public");
-    private final List<AsynchronousWrites.AsynchronousWrite> appended = new ArrayList<>();
-    private final AsynchronousWrites writes = write -> {
-        this.appended.add(write);
-        return new GatewayAnswer.Accepted("INSERT 0 0", "W-SGC-96: taken");
+    private static final ClientStatement.Transaction NONE = ClientStatement.Transaction.NONE;
+    private static final ClientStatement.Transaction OPEN = ClientStatement.Transaction.OPEN;
+    private final List<AsynchronousWrites.AsynchronousTransaction> appended = new ArrayList<>();
+    private GatewayAnswer logAnswer = new GatewayAnswer.Accepted("INSERT 0 0", "W-SGC-96: taken");
+    private final AsynchronousWrites writes = transaction -> {
+        this.appended.add(transaction);
+        return this.logAnswer;
     };
+    private ClientTransaction transaction = ClientTransaction.none();
 
     private final IntakeChecks checks = new IntakeChecks() {
         @Override
@@ -76,16 +81,40 @@ class StatementForwarderUseCaseTest {
                 this.checks, this.writes, "reference");
     }
 
+    private static Optional<GatewayAnswer> admit(final StatementForwarderUseCase forwarder, final String sql,
+            final ClientSession session, final SessionSearchPath searchPath) {
+        return forwarder.admit(ClientStatement.unbound(sql, NONE), session, searchPath, ClientTransaction.none())
+                .answer();
+    }
+
+    /** Sends a statement of the session's transaction as it arrives, and keeps the transaction afterwards. */
+    private Optional<GatewayAnswer> arrives(final StatementForwarderUseCase forwarder, final String sql,
+            final ClientStatement.Transaction status) {
+        final StatementForwarderUseCase.Decided decided = forwarder.admit(ClientStatement.unbound(sql, status), SESSION,
+                PUBLIC, this.transaction);
+        this.transaction = decided.transaction();
+        return decided.answer();
+    }
+
+    /** Runs a deferred statement of the session's transaction, and keeps the transaction afterwards. */
+    private GatewayAnswer runs(final StatementForwarderUseCase forwarder, final String sql, final List<String> values,
+            final ClientStatement.Transaction status) {
+        final StatementForwarderUseCase.Decided decided = forwarder.buffer(ClientStatement.bound(sql, values, status),
+                SESSION, PUBLIC, this.transaction);
+        this.transaction = decided.transaction();
+        return decided.answer().orElseThrow();
+    }
+
     @Test
     void aStatementOnAPassThroughSchemaOrOneWithoutConfigurationPassesOnTheSessionsReference() {
-        assertThat(forwarder("accounts").admit("any", new ClientSession("rewind-bank", "public"), PUBLIC)).isEmpty();
-        assertThat(forwarder("reporting").admit("any", new ClientSession("rewind-bank", "public"), PUBLIC)).isEmpty();
+        assertThat(admit(forwarder("accounts"), "any", new ClientSession("rewind-bank", "public"), PUBLIC)).isEmpty();
+        assertThat(admit(forwarder("reporting"), "any", new ClientSession("rewind-bank", "public"), PUBLIC)).isEmpty();
         assertThat(this.counted).containsExactly("PASS_THROUGH accounts", "PASS_THROUGH reporting");
     }
 
     @Test
     void anAsynchronousWriteToABufferedSchemaIsCheckedDeferredAndCountedUnderItsRoute() {
-        assertThat(forwarder("transfers").admit(ASYNC, SESSION, PUBLIC)).containsInstanceOf(GatewayAnswer.Deferred.class);
+        assertThat(admit(forwarder("transfers"), ASYNC, SESSION, PUBLIC)).containsInstanceOf(GatewayAnswer.Deferred.class);
         assertThat(this.counted).containsExactly("BUFFER transfers");
         assertThat(this.checked).containsExactly("checked on rewind-bank");
         assertThat(this.appended).isEmpty();
@@ -95,23 +124,117 @@ class StatementForwarderUseCaseTest {
     @Test
     void aDeferredAsynchronousWriteIsAppendedWithItsValuesKeyAndSearchPathWhenItRuns() {
         final String keyed = "/* sgc: async key='pay-4711' */ any";
-        assertThat(forwarder("transfers").buffer(ClientStatement.bound(keyed, Arrays.asList("7", null), false),
-                SESSION, PUBLIC)).isEqualTo(new GatewayAnswer.Accepted("INSERT 0 0", "W-SGC-96: taken"));
-        assertThat(this.appended).containsExactly(new AsynchronousWrites.AsynchronousWrite("rewind-bank", "transfers",
-                keyed, Arrays.asList("7", null), Optional.of("pay-4711"), PUBLIC));
+        assertThat(runs(forwarder("transfers"), keyed, Arrays.asList("7", null), NONE))
+                .isEqualTo(new GatewayAnswer.Accepted("INSERT 0 0", "W-SGC-96: taken"));
+        assertThat(this.appended).containsExactly(new AsynchronousWrites.AsynchronousTransaction("rewind-bank",
+                "transfers", List.of(new AsynchronousWrites.Write(keyed, Arrays.asList("7", null))),
+                Optional.of("pay-4711"), PUBLIC));
     }
 
+    // [utest -> dsn~write-mode-chosen-per-transaction~1]
     @Test
-    void anAsynchronousWriteInsideATransactionIsRefusedUntilAsynchronousTransactionsExist() {
-        assertThat(forwarder("transfers").buffer(ClientStatement.bound(ASYNC, List.of(), true), SESSION, PUBLIC))
+    void theAsynchronousWritesOfATransactionAreHeldAndLoggedAsOneTransactionAtItsCommit() {
+        final StatementForwarderUseCase forwarder = forwarder("transfers");
+        final String keyed = "/* sgc: async key='pay-4711' */ INSERT 7";
+        assertThat(arrives(forwarder, "BEGIN", NONE)).isEmpty();
+        assertThat(arrives(forwarder, keyed, OPEN)).containsInstanceOf(GatewayAnswer.Deferred.class);
+        assertThat(runs(forwarder, keyed, List.of("7"), OPEN)).isEqualTo(new GatewayAnswer.Accepted("INSERT 0 0", ""));
+        assertThat(arrives(forwarder, "INSERT 8", OPEN)).containsInstanceOf(GatewayAnswer.Deferred.class);
+        assertThat(runs(forwarder, "INSERT 8", List.of("8"), OPEN)).isEqualTo(new GatewayAnswer.Accepted("INSERT 0 0", ""));
+        assertThat(this.appended).isEmpty();
+        assertThat(arrives(forwarder, "COMMIT", OPEN)).containsInstanceOf(GatewayAnswer.Deferred.class);
+        assertThat(runs(forwarder, "COMMIT", List.of(), OPEN)).isEqualTo(new GatewayAnswer.EndsTransaction("COMMIT",
+                new GatewayAnswer.Accepted("COMMIT", "W-SGC-96: taken")));
+        assertThat(this.appended).containsExactly(new AsynchronousWrites.AsynchronousTransaction("rewind-bank",
+                "transfers", List.of(new AsynchronousWrites.Write(keyed, List.of("7")),
+                        new AsynchronousWrites.Write("INSERT 8", List.of("8"))),
+                Optional.of("pay-4711"), PUBLIC));
+        assertThat(this.transaction).isEqualTo(ClientTransaction.none());
+    }
+
+    // [utest -> dsn~write-mode-chosen-per-transaction~1]
+    @Test
+    void aWriteWithTheOtherModeIsRefusedAndTheTransactionIsRolledBackAtItsCommit() {
+        final StatementForwarderUseCase forwarder = forwarder("transfers");
+        arrives(forwarder, ASYNC, OPEN);
+        runs(forwarder, ASYNC, List.of(), OPEN);
+        assertThat(arrives(forwarder, "/* sgc: sync */ any", OPEN)).hasValueSatisfying(refused -> assertThat(refused)
+                .isInstanceOfSatisfying(GatewayAnswer.Refused.class, refusal -> {
+                    assertThat(refusal.sqlState()).isEqualTo("25000");
+                    assertThat(refusal.message()).startsWith("E-SGC-94:").contains("asynchronous", "synchronous");
+                }));
+        assertThat(arrives(forwarder, "any", OPEN)).hasValueSatisfying(refused -> assertThat(refused)
                 .isInstanceOfSatisfying(GatewayAnswer.Refused.class,
-                        refused -> assertThat(refused.message()).startsWith("E-SGC-20:"));
+                        refusal -> assertThat(refusal.message()).startsWith("E-SGC-109:")));
+        assertThat(arrives(forwarder, "COMMIT", OPEN)).containsInstanceOf(GatewayAnswer.Deferred.class);
+        assertThat(runs(forwarder, "COMMIT", List.of(), OPEN)).isEqualTo(new GatewayAnswer.EndsTransaction(
+                "ROLLBACK", new GatewayAnswer.Completed("ROLLBACK")));
         assertThat(this.appended).isEmpty();
     }
 
     @Test
+    void aRollbackDropsTheHeldWritesAndATransactionWithoutAsynchronousWritesPassesThrough() {
+        final StatementForwarderUseCase forwarder = forwarder("transfers");
+        arrives(forwarder, ASYNC, OPEN);
+        runs(forwarder, ASYNC, List.of(), OPEN);
+        assertThat(arrives(forwarder, "ROLLBACK", OPEN)).isEmpty();
+        assertThat(this.transaction.held()).isEmpty();
+        assertThat(arrives(forwarder, "any", OPEN)).isEmpty();
+        assertThat(arrives(forwarder, "COMMIT", OPEN)).isEmpty();
+        assertThat(this.appended).isEmpty();
+    }
+
+    @Test
+    void theSessionsSettingsChooseTheModeAndTheKeyOfWritesWithoutMarker() {
+        final StatementForwarderUseCase forwarder = forwarder("transfers");
+        assertThat(arrives(forwarder, "SET sgc.write_mode = 'async'", NONE)).isEmpty();
+        assertThat(arrives(forwarder, "any", NONE)).containsInstanceOf(GatewayAnswer.Deferred.class);
+        runs(forwarder, "any", List.of(), NONE);
+        assertThat(arrives(forwarder, "SET LOCAL sgc.idempotency_key = 'pay-4712'", OPEN)).isEmpty();
+        arrives(forwarder, "any", OPEN);
+        runs(forwarder, "any", List.of(), OPEN);
+        arrives(forwarder, "COMMIT", OPEN);
+        runs(forwarder, "COMMIT", List.of(), OPEN);
+        assertThat(this.appended).extracting(AsynchronousWrites.AsynchronousTransaction::idempotencyKey)
+                .containsExactly(Optional.empty(), Optional.of("pay-4712"));
+        assertThat(arrives(forwarder, "RESET sgc.write_mode", NONE)).isEmpty();
+        assertThat(arrives(forwarder, "any", NONE)).isEmpty();
+    }
+
+    @Test
+    void aWriteModeSettingThatIsNeitherAsyncNorSyncIsRefused() {
+        assertThat(arrives(forwarder("transfers"), "SET sgc.write_mode TO later", NONE)).contains(
+                new GatewayAnswer.Refused("22023", "E-SGC-112: sgc.write_mode cannot be 'later'. Set it to 'async' "
+                        + "or 'sync'."));
+    }
+
+    @Test
+    void anAsynchronousTransactionHasNoSavepointsAndWritesIntoOneSchemaOnly() {
+        arrives(forwarder("transfers"), ASYNC, OPEN);
+        runs(forwarder("transfers"), ASYNC, List.of(), OPEN);
+        assertThat(arrives(forwarder("transfers"), "SAVEPOINT before", OPEN)).hasValueSatisfying(refused -> assertThat(
+                ((GatewayAnswer.Refused) refused).message()).startsWith("E-SGC-111:"));
+        this.transaction = ClientTransaction.none();
+        arrives(forwarder("transfers"), ASYNC, OPEN);
+        runs(forwarder("transfers"), ASYNC, List.of(), OPEN);
+        arrives(forwarder("reporting"), ASYNC, OPEN);
+        assertThat(runs(forwarder("reporting"), ASYNC, List.of(), OPEN)).isInstanceOfSatisfying(
+                GatewayAnswer.Refused.class, refused -> assertThat(refused.message()).startsWith("E-SGC-110:"));
+    }
+
+    @Test
+    void aCommitWhoseTransactionTheWriteLogRefusesRollsBack() {
+        this.logAnswer = new GatewayAnswer.Refused("58000", "E-SGC-105: lost");
+        arrives(forwarder("transfers"), ASYNC, OPEN);
+        runs(forwarder("transfers"), ASYNC, List.of(), OPEN);
+        arrives(forwarder("transfers"), "COMMIT", OPEN);
+        assertThat(runs(forwarder("transfers"), "COMMIT", List.of(), OPEN)).isEqualTo(
+                new GatewayAnswer.EndsTransaction("ROLLBACK", new GatewayAnswer.Refused("58000", "E-SGC-105: lost")));
+    }
+
+    @Test
     void aPreparedWriteWhoseRouteChangedIsRefusedWhenItRuns() {
-        assertThat(forwarder("transfers").buffer(ClientStatement.bound("any", List.of(), false), SESSION, PUBLIC))
+        assertThat(runs(forwarder("transfers"), "any", List.of(), NONE))
                 .isInstanceOfSatisfying(GatewayAnswer.Refused.class,
                         refused -> assertThat(refused.message()).startsWith("E-SGC-108:"));
         assertThat(this.appended).isEmpty();
@@ -120,21 +243,21 @@ class StatementForwarderUseCaseTest {
     @Test
     void aBufferedWriteThatTheIntakeChecksRefuseGetsTheirAnswer() {
         this.checkRefusal = Optional.of(new GatewayAnswer.Refused("42703", "E-SGC-86: no column"));
-        assertThat(forwarder("transfers").admit(ASYNC, new ClientSession("rewind-bank", "public"), PUBLIC))
+        assertThat(admit(forwarder("transfers"), ASYNC, new ClientSession("rewind-bank", "public"), PUBLIC))
                 .contains(new GatewayAnswer.Refused("42703", "E-SGC-86: no column"));
     }
 
     @Test
     void aWriteWithoutTheAsynchronousMarkerPassesThroughAlsoOnABufferedSchema() {
-        assertThat(forwarder("transfers").admit("any", new ClientSession("rewind-bank", "public"), PUBLIC)).isEmpty();
+        assertThat(admit(forwarder("transfers"), "any", new ClientSession("rewind-bank", "public"), PUBLIC)).isEmpty();
         assertThat(this.counted).containsExactly("PASS_THROUGH transfers");
         assertThat(this.checked).isEmpty();
     }
 
     @Test
     void theFirstAsynchronousWriteOfASchemaRegistersItOnce() {
-        forwarder("reporting").admit(ASYNC, new ClientSession("rewind-bank", "public"), PUBLIC);
-        forwarder("reporting").admit(ASYNC, new ClientSession("rewind-bank", "public"), PUBLIC);
+        admit(forwarder("reporting"), ASYNC, new ClientSession("rewind-bank", "public"), PUBLIC);
+        admit(forwarder("reporting"), ASYNC, new ClientSession("rewind-bank", "public"), PUBLIC);
         assertThat(this.configurations.find(Set.of("reporting"))).containsEntry("reporting",
                 new SchemaConfiguration("reporting", SchemaMode.BUFFERED, "rewind-bank"));
         assertThat(this.checked).containsOnlyOnce("registration of reporting on rewind-bank");
@@ -144,14 +267,14 @@ class StatementForwarderUseCaseTest {
     @Test
     void aSchemaThatMayNotTakeAsynchronousWritesIsRefusedAndNotRegistered() {
         this.registrationRefusal = Optional.of(new GatewayAnswer.Refused("42501", "E-SGC-98: cannot"));
-        assertThat(forwarder("archive").admit(ASYNC, new ClientSession("rewind-bank", "public"), PUBLIC))
+        assertThat(admit(forwarder("archive"), ASYNC, new ClientSession("rewind-bank", "public"), PUBLIC))
                 .contains(new GatewayAnswer.Refused("42501", "E-SGC-98: cannot"));
         assertThat(this.configurations.find(Set.of("archive"))).isEmpty();
     }
 
     @Test
     void aLeadingSgcCommentThatIsNoMarkerIsRefusedBeforeItIsRouted() {
-        assertThat(forwarder("transfers").admit("/* sgc: later */ any", new ClientSession("rewind-bank", "public"),
+        assertThat(admit(forwarder("transfers"), "/* sgc: later */ any", new ClientSession("rewind-bank", "public"),
                 PUBLIC).map(GatewayAnswer.Refused.class::cast)).hasValueSatisfying(refusal -> {
                     assertThat(refusal.sqlState()).isEqualTo("42601");
                     assertThat(refusal.message()).startsWith("E-SGC-99:");
@@ -162,7 +285,7 @@ class StatementForwarderUseCaseTest {
     @Test
     void aWriteOfAPassThroughSchemaIsNotChecked() {
         this.checkRefusal = Optional.of(new GatewayAnswer.Refused("42703", "E-SGC-86: no column"));
-        assertThat(forwarder("accounts").admit("any", new ClientSession("rewind-bank", "public"), PUBLIC)).isEmpty();
+        assertThat(admit(forwarder("accounts"), "any", new ClientSession("rewind-bank", "public"), PUBLIC)).isEmpty();
         assertThat(this.checked).isEmpty();
     }
 
@@ -172,21 +295,21 @@ class StatementForwarderUseCaseTest {
         final StatementForwarderUseCase forwarder = new StatementForwarderUseCase(sql -> {
             throw new StatementTooComplexException(201, 200);
         }, this.configurations, (route, schemas) -> this.counted.add(route.name()), this.checks, this.writes, "reference");
-        assertThat(forwarder.admit("any", new ClientSession("rewind-bank", "public"), PUBLIC))
+        assertThat(admit(forwarder, "any", new ClientSession("rewind-bank", "public"), PUBLIC))
                 .contains(new GatewayAnswer.Refused("54001", "E-SGC-89: deeper than 200"));
         assertThat(this.counted).isEmpty();
     }
 
     @Test
     void aStructureChangeForgetsTheCachedStructuresOfItsSchemas() {
-        assertThat(forwarder(StatementKind.DDL, "accounts").admit("any", new ClientSession("rewind-bank", "public"),
+        assertThat(admit(forwarder(StatementKind.DDL, "accounts"), "any", new ClientSession("rewind-bank", "public"),
                 PUBLIC)).isEmpty();
         assertThat(this.checked).containsExactly("forgot [accounts] on rewind-bank");
     }
 
     @Test
     void aStatementOnAnotherReferenceThanTheSessionsIsRefused() {
-        assertThat(forwarder("accounts").admit("any", new ClientSession("reference", "public"), PUBLIC)
+        assertThat(admit(forwarder("accounts"), "any", new ClientSession("reference", "public"), PUBLIC)
                 .map(GatewayAnswer.Refused.class::cast)).hasValueSatisfying(refusal -> assertThat(refusal.message()).startsWith("E-SGC-28:")
                         .contains("connected to 'reference'"));
     }

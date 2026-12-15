@@ -587,10 +587,29 @@ INSERT 0 0
 WARNING:  W-SGC-96: The transaction '3f9c…' is in the write log of the schema 'transfers': the gateway applies it to the database later, and its rows are not counted.
 ```
 
-A client that checks row counts, such as an ORM's optimistic locking, writes synchronously (`/* sgc: sync */`). For
-now an asynchronous write runs in autocommit: inside `BEGIN` … `COMMIT` it is refused with `E-SGC-20` until
-asynchronous transactions follow in this issue, and its parameters are bound as text, as drivers do by default
-(`E-PG-10` for a binary one).
+A client that checks row counts, such as an ORM's optimistic locking, writes synchronously (`/* sgc: sync */`). Its
+parameters are bound as text, as drivers do by default (`E-PG-10` for a binary one).
+
+A transaction is asynchronous when its first write is: the gateway answers each of its writes `INSERT 0 0` at once
+and holds them, and at `COMMIT` it takes them into the write log as one transaction, answers `COMMIT` with
+`W-SGC-96` and the transaction's ID, and commits the session's own transaction in PostgreSQL. `ROLLBACK` drops the
+held writes. A later write of the transaction without a marker is asynchronous too; one with `/* sgc: sync */` is
+refused (`25000`, `E-SGC-94`) and fails the transaction, whose further statements are refused (`25P02`, `E-SGC-109`)
+until `ROLLBACK`, as PostgreSQL does. An asynchronous transaction writes into one schema (`E-SGC-110`) and has no
+savepoints (`E-SGC-111`). When the write log refuses the transaction at `COMMIT`, the gateway rolls it back and
+answers the error.
+
+```sql
+BEGIN;
+/* sgc: async key='pay-4711' */ INSERT INTO transfers.transfer (id, amount) VALUES (7, 10);   -- INSERT 0 0
+INSERT INTO transfers.transfer (id, amount) VALUES (8, -10);                                  -- INSERT 0 0
+COMMIT;                                                         -- COMMIT, WARNING: W-SGC-96 ... transaction '3f9c…'
+```
+
+A driver that strips comments chooses with the session's settings instead, which PostgreSQL keeps as custom settings
+and the gateway reads: `SET sgc.write_mode = 'async'` for the session, `SET LOCAL sgc.write_mode = 'async'` for one
+transaction, and `SET LOCAL sgc.idempotency_key = 'pay-4712'` for the transaction's key. A marker wins over both, and
+`sgc.write_mode` takes only `async` and `sync` (`22023`, `E-SGC-112`).
 
 A batch whose object or commit fails fails each of its transactions with `E-SGC-105`: resend it with its idempotency
 key. A transaction without a key may be logged twice when the commit succeeded but its answer was lost, so give a

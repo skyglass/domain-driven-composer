@@ -9,37 +9,49 @@ import java.util.Optional;
 /**
  * A client's statement as the plugin asks the gateway to decide it (ADR-177): when it arrives, without its bound
  * parameters, and, for a statement the gateway deferred ({@link GatewayAnswer.Deferred}), again when it runs, with its
- * bound parameters and the session's transaction status (ADR-149).
+ * bound parameters (ADR-149); each time with the session's transaction status.
  *
- * @param sql           the statement as the client sent it
- * @param parameters    the text values of its bound parameters, in marker order, {@code null} for SQL {@code NULL};
- *                      empty while it is not bound
- * @param inTransaction whether the session is in a transaction block when it runs; {@code false} while it is not bound
+ * @param sql         the statement as the client sent it
+ * @param parameters  the text values of its bound parameters, in marker order, {@code null} for SQL {@code NULL};
+ *                    empty while it is not bound
+ * @param transaction the session's transaction status as the database last reported it
  */
-public record ClientStatement(String sql, Optional<List<String>> parameters, boolean inTransaction) {
+public record ClientStatement(String sql, Optional<List<String>> parameters, Transaction transaction) {
+
+    /** The session's transaction status. */
+    public enum Transaction {
+        /** outside a transaction block: each statement is a transaction of its own */
+        NONE,
+        /** in a transaction block */
+        OPEN,
+        /** in a transaction block that failed and ignores its statements until it ends */
+        FAILED
+    }
 
     /** Validates the statement and copies its parameters, which may be {@code null}. */
     public ClientStatement {
         Objects.requireNonNull(sql, "sql must not be null");
         Objects.requireNonNull(parameters, "parameters must not be null");
+        Objects.requireNonNull(transaction, "transaction must not be null");
         parameters = parameters.map(values -> Collections.unmodifiableList(new ArrayList<>(values)));
     }
 
     /**
-     * @param sql the statement as the client sent it
+     * @param sql         the statement as the client sent it
+     * @param transaction the session's transaction status
      * @return the statement as it arrives, before it is bound
      */
-    public static ClientStatement unbound(final String sql) {
-        return new ClientStatement(sql, Optional.empty(), false);
+    public static ClientStatement unbound(final String sql, final Transaction transaction) {
+        return new ClientStatement(sql, Optional.empty(), transaction);
     }
 
     /**
-     * @param sql           the statement as the client sent it
-     * @param parameters    the text values of its bound parameters, {@code null} for SQL {@code NULL}
-     * @param inTransaction whether the session is in a transaction block
+     * @param sql         the statement as the client sent it
+     * @param parameters  the text values of its bound parameters, {@code null} for SQL {@code NULL}
+     * @param transaction the session's transaction status
      * @return the statement as it runs
      */
-    public static ClientStatement bound(final String sql, final List<String> parameters, final boolean inTransaction) {
-        return new ClientStatement(sql, Optional.of(parameters), inTransaction);
+    public static ClientStatement bound(final String sql, final List<String> parameters, final Transaction transaction) {
+        return new ClientStatement(sql, Optional.of(parameters), transaction);
     }
 }

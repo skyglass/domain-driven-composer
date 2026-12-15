@@ -3,8 +3,11 @@ package net.skycomposer.sgc.gateway;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import net.skycomposer.sgc.database.spi.GatewayAnswer;
 import net.skycomposer.sgc.database.spi.SessionSearchPath;
@@ -16,33 +19,59 @@ import net.skycomposer.sgc.database.spi.SessionSearchPath;
 public interface AsynchronousWrites {
 
     /**
-     * Takes an asynchronous write into its schema's write log and waits until it is there.
+     * Takes an asynchronous transaction into its schema's write log and waits until it is there.
      *
-     * @param write the write, bound, after it passed the intake checks
-     * @return {@link GatewayAnswer.Accepted} once it is in the log, a resend of a logged key with the first transaction's
-     *         ID; {@link GatewayAnswer.Refused} when it is not in the log
+     * @param transaction the transaction, bound, after its writes passed the intake checks
+     * @return {@link GatewayAnswer.Accepted} once it is in the log, with the command tag of its first write, a resend of
+     *         a logged key with the first transaction's ID; {@link GatewayAnswer.Refused} when it is not in the log
      */
-    GatewayAnswer append(AsynchronousWrite write);
+    GatewayAnswer append(AsynchronousTransaction transaction);
 
     /**
-     * An asynchronous write of a client's session, as one transaction of its own.
+     * @param sql an asynchronous write as the client sent it
+     * @return the command tag of its answer, with 0 rows because its rows are known only at apply, such as
+     *         {@code INSERT 0 0}
+     */
+    static String commandTag(final String sql) {
+        final Matcher command = Pattern.compile("^\\s*(?:/\\*.*?\\*/\\s*)*([A-Za-z]+)", Pattern.DOTALL).matcher(sql);
+        final String name = command.find() ? command.group(1).toUpperCase(Locale.ROOT) : "INSERT";
+        return "INSERT".equals(name) ? "INSERT 0 0" : name + " 0";
+    }
+
+    /**
+     * An asynchronous transaction of a client's session: one write in autocommit, or the writes of a transaction block.
      *
      * @param reference      the reference its schema belongs to
      * @param schema         the buffered schema it writes
-     * @param sql            the statement as the client sent it
-     * @param parameters     the text values of its bound parameters, {@code null} for SQL {@code NULL}
+     * @param writes         its writes, in order
      * @param idempotencyKey the client's idempotency key; empty for none
      * @param searchPath     the session's search path at intake
      */
-    record AsynchronousWrite(String reference, String schema, String sql, List<String> parameters,
-            Optional<String> idempotencyKey, SessionSearchPath searchPath) {
-        /** Validates the write and copies its parameters, which may be {@code null}. */
-        public AsynchronousWrite {
+    record AsynchronousTransaction(String reference, String schema, List<Write> writes, Optional<String> idempotencyKey,
+            SessionSearchPath searchPath) {
+        /** Validates the transaction and copies its writes. */
+        public AsynchronousTransaction {
             Objects.requireNonNull(reference, "reference must not be null");
             Objects.requireNonNull(schema, "schema must not be null");
-            Objects.requireNonNull(sql, "sql must not be null");
             Objects.requireNonNull(idempotencyKey, "idempotencyKey must not be null");
             Objects.requireNonNull(searchPath, "searchPath must not be null");
+            writes = List.copyOf(writes);
+            if (writes.isEmpty()) {
+                throw new IllegalArgumentException("An asynchronous transaction has at least one write.");
+            }
+        }
+    }
+
+    /**
+     * One asynchronous write.
+     *
+     * @param sql        the statement as the client sent it
+     * @param parameters the text values of its bound parameters, {@code null} for SQL {@code NULL}
+     */
+    record Write(String sql, List<String> parameters) {
+        /** Validates the write and copies its parameters, which may be {@code null}. */
+        public Write {
+            Objects.requireNonNull(sql, "sql must not be null");
             parameters = Collections.unmodifiableList(new ArrayList<>(parameters));
         }
     }

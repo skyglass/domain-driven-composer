@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 import net.skycomposer.sgc.database.spi.ClientSessionAccess;
 import net.skycomposer.sgc.database.spi.ClientSessionFacts;
 import net.skycomposer.sgc.database.spi.ClientStatement;
+import net.skycomposer.sgc.database.spi.ClientStatements;
 import net.skycomposer.sgc.database.spi.GatewayAnswer;
 import net.skycomposer.sgc.database.spi.ProtocolSession;
 import net.skycomposer.sgc.database.spi.ProtocolStreams;
@@ -52,11 +53,13 @@ final class PostgresqlSessionRelay {
             Pattern.compile("(?is)(^|;)\\s*DISCARD\\s+ALL\\b"));
     private static final String NOT_SUPPORTED = "0A000";
     private static final char IDLE = 'I';
+    private static final char FAILED = 'E';
 
     private final ProtocolStreams client;
     private final ProtocolStreams database;
     private final CoalescingOutput toDatabase;
     private final ProtocolSession session;
+    private final ClientStatements statements;
     private final String reference;
     private final SessionLease lease;
     /** Whether the lease was last told the session is idle; the two directions race, so this is a hint only. */
@@ -122,6 +125,7 @@ final class PostgresqlSessionRelay {
         this.toDatabase = new CoalescingOutput(database.output(), () -> CoalescingOutput.waiting(client.input()));
         this.database = new ProtocolStreams(database.input(), this.toDatabase);
         this.session = session;
+        this.statements = session.statements(reference);
         this.reference = reference;
         this.searchPath = searchPath;
     }
@@ -198,7 +202,7 @@ final class PostgresqlSessionRelay {
             answerSimple(statement, columns.get());
             return;
         }
-        final Optional<GatewayAnswer> decision = decide(ClientStatement.unbound(statement));
+        final Optional<GatewayAnswer> decision = decide(ClientStatement.unbound(statement, transaction()));
         if (decision.isPresent() && decision.get() instanceof GatewayAnswer.Deferred) {
             answerDeferred(statement);
             return;
@@ -227,7 +231,7 @@ final class PostgresqlSessionRelay {
         }
         this.gatewayStatements.remove(name);
         this.deferredStatements.remove(name);
-        final Optional<GatewayAnswer> decision = decide(ClientStatement.unbound(statement));
+        final Optional<GatewayAnswer> decision = decide(ClientStatement.unbound(statement, transaction()));
         if (decision.isPresent() && decision.get() instanceof GatewayAnswer.Deferred) {
             this.gatewayStatements.put(name, statement);
             this.deferredStatements.put(name, message.parsedParameterTypes());
@@ -335,7 +339,7 @@ final class PostgresqlSessionRelay {
 
     private Optional<GatewayAnswer> decide(final ClientStatement statement) {
         try {
-            return this.session.decide(statement, this.searchPath, this.reference);
+            return this.statements.decide(statement, this.searchPath);
         } catch (final RuntimeException exception) {
             return Optional.of(new GatewayAnswer.Refused(NOT_SUPPORTED, ErrorMessage.error("E-PG-5")
                     .message("The gateway cannot decide the route of the statement: {{reason}}.",
@@ -374,8 +378,16 @@ final class PostgresqlSessionRelay {
 
     /** @return the gateway's answer to a deferred statement when it runs with its bound values */
     private GatewayAnswer run(final String statement, final List<String> values) {
-        return decide(ClientStatement.bound(statement, values, this.transactionStatus != IDLE))
+        return decide(ClientStatement.bound(statement, values, transaction()))
                 .orElseGet(() -> notAnswered("it passed the statement through after it deferred it"));
+    }
+
+    private ClientStatement.Transaction transaction() {
+        return switch (this.transactionStatus) {
+            case IDLE -> ClientStatement.Transaction.NONE;
+            case FAILED -> ClientStatement.Transaction.FAILED;
+            default -> ClientStatement.Transaction.OPEN;
+        };
     }
 
     private static GatewayAnswer.Refused notAnswered(final String reason) {
@@ -402,7 +414,8 @@ final class PostgresqlSessionRelay {
         PostgresqlMessage.writeAll(this.client.output(), answer);
     }
 
-    private boolean answerExtended(final PostgresqlMessage message, final List<PostgresqlMessage> answer) {
+    private boolean answerExtended(final PostgresqlMessage message, final List<PostgresqlMessage> answer)
+            throws IOException {
         switch (message.type()) {
             case 'P' -> answer.add(PostgresqlMessage.empty('1'));
             case 'B' -> answer.add(PostgresqlMessage.empty('2'));
@@ -448,7 +461,7 @@ final class PostgresqlSessionRelay {
     }
 
     /** @return whether the statement succeeded */
-    private static boolean executed(final GatewayAnswer executed, final List<PostgresqlMessage> answer) {
+    private boolean executed(final GatewayAnswer executed, final List<PostgresqlMessage> answer) throws IOException {
         switch (executed) {
             case final GatewayAnswer.Rows rows -> {
                 rows.rows().forEach(row -> answer.add(PostgresqlMessage.dataRow(row)));
@@ -457,8 +470,18 @@ final class PostgresqlSessionRelay {
             case GatewayAnswer.Completed(final String commandTag) -> answer.add(
                     PostgresqlMessage.ofText('C', commandTag));
             case GatewayAnswer.Accepted(final String commandTag, final String warning) -> {
-                answer.add(PostgresqlMessage.notice(warning));
+                if (!warning.isEmpty()) {
+                    answer.add(PostgresqlMessage.notice(warning));
+                }
                 answer.add(PostgresqlMessage.ofText('C', commandTag));
+            }
+            case GatewayAnswer.EndsTransaction(final String statement, final GatewayAnswer ending) -> {
+                final InternalQuery ended = internal(PostgresqlMessage.ofText('Q', statement));
+                if (ended.error != null) {
+                    answer.add(ended.error);
+                    return false;
+                }
+                return executed(ending, answer);
             }
             case GatewayAnswer.Refused(final String sqlState, final String message) -> {
                 answer.add(PostgresqlMessage.error("ERROR", sqlState, message));
