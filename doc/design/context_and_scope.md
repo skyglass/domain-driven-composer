@@ -2,9 +2,9 @@
 
 ```mermaid
 flowchart LR
-    dev["Developer"] -- "specification, annotations" --> build["Application build<br/>(ddc-composer)"]
+    dev["Developer"] -- "specification, annotations" --> build["Application build<br/>(sgc-composer)"]
     build -- "generated repositories, DDL" --> app["Client application"]
-    app -- "database protocol: SQL, messages" --> gw["Gateway (ddc-gateway)"]
+    app -- "database protocol: SQL, messages" --> gw["Gateway (sgc-gateway)"]
     analyst["Analyst, SQL tools"] -- "database protocol: SQL" --> gw
     admin["Administrator"] -- "admin REST API" --> gw
     gw -- "forwarded sessions" --> ref[("Reference database")]

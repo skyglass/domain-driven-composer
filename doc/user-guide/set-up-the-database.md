@@ -56,8 +56,8 @@ CREATE ROLE ${ROLE} LOGIN PASSWORD '${PASSWORD}';
 GRANT CONNECT ON DATABASE ${DATABASE} TO ${ROLE}
 ```
 
-Configure it as `ddc.gateway.references.<name>.catalog-user` and, as a secret reference,
-`ddc.gateway.references.<name>.catalog-password`.
+Configure it as `sgc.gateway.references.<name>.catalog-user` and, as a secret reference,
+`sgc.gateway.references.<name>.catalog-password`.
 
 ## Each client's login
 

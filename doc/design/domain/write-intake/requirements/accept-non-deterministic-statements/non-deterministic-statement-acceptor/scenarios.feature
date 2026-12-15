@@ -7,7 +7,7 @@ Feature: non-deterministic-statement-acceptor
   Background:
     Given the transaction log head is at position 41
     And the default schema of the submission is "SALES"
-    And client "orders-service" is authenticated with role DDC_GATEWAY_PRODUCER
+    And client "orders-service" is authenticated with role SGC_GATEWAY_PRODUCER
     And the tables SALES.ORDERS, SALES.SESSIONS, and SALES.TOTALS of the examples exist
 
   @id:scn~write-intake.non-deterministic-statement-acceptor-pins-per-statement-constant~2

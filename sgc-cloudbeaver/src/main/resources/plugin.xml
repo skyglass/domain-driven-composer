@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.2"?>
+<!-- Adds sgc-jdbc to CloudBeaver Community Edition as a driver of DBeaver's generic provider, and enables it (ADR-199).
+     The driver's self-contained jar lies in the server's drivers folder, under drivers/sgc-jdbc. -->
+<plugin>
+    <extension point="org.jkiss.dbeaver.dataSourceProvider">
+        <datasource
+                class="org.jkiss.dbeaver.ext.generic.GenericDataSourceProviderBasic"
+                description="SQL Gateway Composer gateway"
+                id="sgc"
+                parent="generic"
+                label="SQL Gateway Composer"
+                dialect="generic">
+            <drivers managable="true">
+                <driver
+                        id="sgc_jdbc"
+                        label="SQL Gateway Composer (sgc-jdbc)"
+                        class="net.skycomposer.sgc.jdbc.SgcDriver"
+                        sampleURL="jdbc:sgc://{host}:{port}/{database}"
+                        defaultPort="443"
+                        description="The JDBC driver of the SQL Gateway Composer gateway"
+                        webURL="https://github.com/skyglass/sql-gateway-composer"
+                        supportedConfigurationTypes="MANUAL,URL"
+                        categories="sql">
+                    <file type="jar" path="drivers/sgc-jdbc" bundle="drivers.sgc-jdbc"/>
+                </driver>
+            </drivers>
+        </datasource>
+    </extension>
+    <extension point="org.jkiss.dbeaver.resources">
+        <resource name="drivers/sgc-jdbc"/>
+    </extension>
+    <extension point="org.jkiss.dbeaver.product.bundles">
+        <bundle id="drivers.sgc-jdbc" label="sgc-jdbc"/>
+    </extension>
+    <extension point="io.cloudbeaver.driver">
+        <driver id="sgc:sgc_jdbc"/>
+    </extension>
+</plugin>

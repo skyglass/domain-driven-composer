@@ -25,7 +25,7 @@ cannot do it as documented, the work stops and the maintainer decides.
     load a validator module (`constr~managed-postgresql-supported~1`); the answer decides what
     `log-in-with-an-openid-token-through-the-postgresql-protocol` reports when none is loaded.
   * **Audience:** which `aud` the validator requires, given that Keycloak's access tokens carry `account` by default,
-    and whether the realm `ddc` needs an audience mapper for the database (`config/keycloak/realm-ddc.json`).
+    and whether the realm `sgc` needs an audience mapper for the database (`config/keycloak/realm-sgc.json`).
 * **How each driver gets its token:** pgx from a token callback fed by `KeycloakFixture`; `psql` and psycopg through
   libpq's device authorization flow, whose user code the test approves through Keycloak's login form; if that cannot be
   automated reliably, it is a database issue, and `psql` is tested once by hand with the result recorded.
@@ -36,8 +36,8 @@ cannot do it as documented, the work stops and the maintainer decides.
   Dockerfile, so later runs and test JVMs reuse it.
 * Results to `doc/experiments/postgresql-openid-login.md` and `doc/design/postgresql_database_issues.md`.
 * **The validator (maintainer, 2026-12-08):** Percona's `pg_oidc_validator` (Apache-2.0): it verifies the signature by
-  `kid` from the issuer's JWKS, the issuer, the expiry, and the scope, but not the audience, so the realm `ddc` gets a
-  database-only scope (`ddc-database`) that only clients allowed to log in to the database receive; a token without it
+  `kid` from the issuer's JWKS, the issuer, the expiry, and the scope, but not the audience, so the realm `sgc` gets a
+  database-only scope (`sgc-database`) that only clients allowed to log in to the database receive; a token without it
   is refused, and the probe proves that. A validator that hands decisions to Keycloak's policies is rejected (ADR-145).
 * **First, TLS proven in both directions (maintainer, 2026-12-08, high priority):** before the token login, the test
   environment gets its own CA (`TestCertificateAuthority`), the shared PostgreSQL accepts TLS only with its certificate
@@ -84,10 +84,10 @@ cannot do it as documented, the work stops and the maintainer decides.
 |---|---|---|
 | The shared PostgreSQL refuses plain text and is verified with `verify-full`, and the `verified` mode of `DriverProtocolProbeIT` passes for every driver, with a wrong CA and host name refused | `SharedTestDatabaseIT` (5 tests) and `DriverProtocolProbeIT` (`verified` mode), run locally on 2026-12-08 after the test CA added the Keycloak host name; `DriverProtocolProbeIT` passed in 157 s | Verified |
 | Each question has its answer backed by a test (`PostgresqlOpenidLoginProbeIT`, `ReverseProxy`, `Slow`) | `PostgresqlOpenidLoginProbeIT.answersWhatATokenLoginRestsOn`, 11 cases, passed locally on 2026-12-08 in 117 s; answers in `doc/experiments/postgresql-openid-login.md` | Verified |
-| Each driver that offers OAUTHBEARER logs in with a real Keycloak token, and its messages are recorded | pgx (token callback, `bank-app`), `psql` 18.7 and psycopg 3.2.6 (device flow of `ddc-console`, approved as ben by `KeycloakFixture.approveDevice`, itself proven by `KeycloakFixtureIT.aPersonApprovesADeviceCodeAndTheConsoleGetsATokenForTheDatabase`); the recordings in `target/postgresql-openid/results.md`, summarized in the experiment | Verified |
+| Each driver that offers OAUTHBEARER logs in with a real Keycloak token, and its messages are recorded | pgx (token callback, `bank-app`), `psql` 18.7 and psycopg 3.2.6 (device flow of `sgc-console`, approved as ben by `KeycloakFixture.approveDevice`, itself proven by `KeycloakFixtureIT.aPersonApprovesADeviceCodeAndTheConsoleGetsATokenForTheDatabase`); the recordings in `target/postgresql-openid/results.md`, summarized in the experiment | Verified |
 | The validator module and the image are decided with the maintainer, by the criteria of the design | Percona's `pg_oidc_validator` 1.1.0 (commit `ba9c4cb`) in `postgres:18`, confirmed by the maintainer on 2026-12-08; ADR-61 names it, ADR-164 answers its missing audience check | Verified |
 | The experiment answers which managed services allow a validator, and which audience the validator requires | `doc/experiments/postgresql-openid-login.md`, "Managed services" and "Answers" (no audience, DB-3) | Verified |
-| A second run of the probe reuses the validator image instead of building it again | `ddc-test-postgresql-openid:5b9eda9b9cb479b0`, built at 03:25 on 2026-12-08, served the four later runs without a build (`PostgresqlOpenidImage`) | Verified |
+| A second run of the probe reuses the validator image instead of building it again | `sgc-test-postgresql-openid:5b9eda9b9cb479b0`, built at 03:25 on 2026-12-08, served the four later runs without a build (`PostgresqlOpenidImage`) | Verified |
 | The demo slice's documents or generated artifacts exist and are traced | case `bank-app`: `bank-app`'s service account logs in with its token as `bank_app`; the experiment informs `dsn~pluggable-openid-provider~1` and `dsn~database-only-scope-for-token-logins~1`, both traced | Verified |
 
 ## Planning Audit

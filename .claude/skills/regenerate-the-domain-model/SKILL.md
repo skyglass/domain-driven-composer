@@ -19,7 +19,7 @@ the first step that reports an open question.
 |---|---|---|---|
 | 1 | `derive-the-domain-model-from-acceptance-criteria` | the issue's acceptance criteria and tasks, the context's scenarios, and its current domain model | `model.md`, `glossary.md`, `entity_model_relationship.md`: aggregates, identity, typed fields, commands, events with versions, channels, processes |
 | 2 | `annotate-the-domain-model` | the domain model | the annotated Java model: `@Aggregate`, `@AggregateId`, `@Field`, `@DomainEvent(version, channels)`, `@CommandHandler`, `@EventSourcingHandler`, and the generated bases with a generation gap |
-| 3 | `compile-the-domain-schema` | the annotated model | `META-INF/ddc/domain-schema.json`, compared with the deployed one |
+| 3 | `compile-the-domain-schema` | the annotated model | `META-INF/sgc/domain-schema.json`, compared with the deployed one |
 | 4 | `generate-the-event-and-state-tables` | the domain schema | the event table, the state tables, the outbox, and their migration, in the plugin's dialect |
 | 5 | `upgrade-a-deployed-domain-model` | the comparison of step 3, for a model already deployed | a changed process: every running instance drained out of the old version and replayed in the new one, in one release; a changed contract between parts: expand and contract with upcasts |
 

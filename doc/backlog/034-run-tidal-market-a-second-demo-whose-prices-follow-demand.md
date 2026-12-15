@@ -49,14 +49,14 @@ left out, because Rewind Bank already shows transfers and their compensation.
   transaction log in SeaweedFS (ADR-155, ADR-156), so the second demo shows the other `BASED ON` path than Rewind Bank;
   the subscriber serves the reads (`route-reads-and-run-the-exclusive-replicable-virtual-schema-demo`).
 * **Clients:** `market-app` (generated repositories, REST for rules and competitor prices, `replicas: 2`) and
-  `shop-feed` (messages); logins through Keycloak's realm `ddc`; the demo's Compose file adds only SeaweedFS to the one
+  `shop-feed` (messages); logins through Keycloak's realm `sgc`; the demo's Compose file adds only SeaweedFS to the one
   of Rewind Bank.
 * **Not in OS-1** (OS-2 slices): the stream processor (`analyze-tidal-markets-events-with-flink`), the trained model and
   the live price board (`recommend-tidal-market-prices-with-a-model-in-object-storage`).
 
 ## Dependencies
 
-* `use-dbeaver-and-cloudbeaver-with-ddc-jdbc`
+* `use-dbeaver-and-cloudbeaver-with-sgc-jdbc`
 * `run-the-first-orientation-scenario-with-rewind-bank`
 * `create-an-exclusive-replicable-virtual-schema-based-on-a-postgresql-schema`
 * `route-reads-and-run-the-exclusive-replicable-virtual-schema-demo`
@@ -68,8 +68,8 @@ broker, change-data capture, or stream processor runs.
 
 ## Acceptance Criteria
 
-* The demo's closing queries show their results in CloudBeaver through `ddc-jdbc`, proven by the reusable
-  CloudBeaver check of `use-dbeaver-and-cloudbeaver-with-ddc-jdbc` (C4, maintainer, 2026-12-11).
+* The demo's closing queries show their results in CloudBeaver through `sgc-jdbc`, proven by the reusable
+  CloudBeaver check of `use-dbeaver-and-cloudbeaver-with-sgc-jdbc` (C4, maintainer, 2026-12-11).
 * (`Slow`) The end-to-end scenario of Tidal Market passes on Compose, and its steps are in
   `doc/end_to_end_testing_scenarios.md`.
 * The price formula, the flash sale, and the alert are `dom~` items with their scenarios, proven on domain objects.

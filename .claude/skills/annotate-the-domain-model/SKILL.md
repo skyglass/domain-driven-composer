@@ -20,7 +20,7 @@ the Java model that the composer compiles (ADR-72).
 | Process | the generated base of the process manager (ADR-170) |
 
 Until the generator exists (`generate-the-aggregate-model-from-the-domain-specification`), write the same shape by hand
-and mark it to be replaced; the Rewind Bank `Account` of `ddc-demo` is the reference.
+and mark it to be replaced; the Rewind Bank `Account` of `sgc-demo` is the reference.
 
 ## Rules
 
@@ -31,7 +31,7 @@ and mark it to be replaced; the Rewind Bank `Account` of `ddc-demo` is the refer
 
 ## Check
 
-The module builds with `ddc-composer` as an annotation processor; every refusal (`E-COMP-*`) is fixed in the model, not
+The module builds with `sgc-composer` as an annotation processor; every refusal (`E-COMP-*`) is fixed in the model, not
 by weakening the annotation. Then run `compile-the-domain-schema`.
 
 ## Agents

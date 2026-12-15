@@ -7,7 +7,7 @@ Composition turns the annotated domain model of an application into persistence:
 Status: proposed
 
 Covers:
-- `feat~domain-driven-composer~1`
+- `feat~sql-gateway-composer~1`
 
 Needs: req
 

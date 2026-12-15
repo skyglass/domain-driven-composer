@@ -7,7 +7,7 @@ Keeps the durable, totally ordered transaction log: appends whole log transactio
 Status: proposed
 
 Covers:
-- `feat~domain-driven-composer~1`
+- `feat~sql-gateway-composer~1`
 
 Needs: req
 

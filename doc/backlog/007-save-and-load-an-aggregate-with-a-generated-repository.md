@@ -8,10 +8,10 @@ Generate a domain repository per aggregate that appends new events to the aggreg
 
 ## Design (proposed, to be confirmed with the maintainer)
 
-* The aggregate root records pending events (`AggregateRoot<ID>` of `ddc-model`: `apply(event)`, `pendingEvents()`, `version()`); the developer writes `@EventSourcingHandler` methods such as `on(MoneyDeposited)`, the domain rules stay in the aggregate (ADR-19).
+* The aggregate root records pending events (`AggregateRoot<ID>` of `sgc-model`: `apply(event)`, `pendingEvents()`, `version()`); the developer writes `@EventSourcingHandler` methods such as `on(MoneyDeposited)`, the domain rules stay in the aggregate (ADR-19).
 * **Log first (ADR-204, maintainer, 2026-12-13):** a save goes to the gateway, which gathers it with other saves into one batch object of the aggregate's log in object storage (linger time or batch size, a few batches in flight); the Raft leader (ADR-196) checks the expected version and the idempotency key against the stream versions of its replicated state and gives the batch its positions; the save is answered once the object is written and the Raft entry committed. Until 2026-12-13 this issue planned an event table, a stream row, and an outbox in one SQL transaction (gap review G1, 2026-12-09); that plan is replaced.
 * `SqlDialect` gains the statements of the applier and the load, so no SQL of a database is written outside its plugin (`constr~database-neutral-core~1`): `closeState`, `openState`, `recordAppliedPosition`, `selectAppliedPosition`, `selectState`, `selectCheckpoint` (G2).
-* A hand-written runtime `EventSourcedRepository<A, ID>` in `ddc-client` holds the JDBC, the JSON of payloads (Jackson), and the transaction; the generated `<Aggregate>Repository(DataSource)` extends it and supplies only the dialect's statements, the payload mapping of its events, and its event-sourcing handlers, so no generated repository repeats that code (ADR-2; a new ADR, proposed, then `draft` with this issue) (G3).
+* A hand-written runtime `EventSourcedRepository<A, ID>` in `sgc-client` holds the JDBC, the JSON of payloads (Jackson), and the transaction; the generated `<Aggregate>Repository(DataSource)` extends it and supplies only the dialect's statements, the payload mapping of its events, and its event-sourcing handlers, so no generated repository repeats that code (ADR-2; a new ADR, proposed, then `draft` with this issue) (G3).
 * The leader-only applier applies the saves of a batch in one PostgreSQL transaction: it closes each state's validity period, opens the next one, and records the applied position (ADR-71, ADR-118); a read after a save waits for its position.
 * `save` returns `SaveResult(version, globalPosition, recordedAt)` (ADR-69); a conflict throws `ConcurrencyConflictException` with both versions; a known idempotency key returns the stored result.
 * The expected version is an `ExpectedVersion`: an exact version, `NO_STREAM`, `STREAM_EXISTS`, or `ANY` (ADR-69, E2).
@@ -42,7 +42,7 @@ Generate a domain repository per aggregate that appends new events to the aggreg
 
 ## Demo Slice (Rewind Bank)
 
-`@integration`: `save-every-change-as-events` and `manage-accounts` pass directly on PostgreSQL, in `ddc-demo` standing
+`@integration`: `save-every-change-as-events` and `manage-accounts` pass directly on PostgreSQL, in `sgc-demo` standing
 in for `bank-app` (`run-the-first-orientation-scenario-with-rewind-bank`), and the same saves through the gateway with
 the bank's own login (moved here from `pass-postgresql-statements-through-with-the-clients-own-login`, G1, maintainer,
 2026-12-09).
@@ -104,7 +104,7 @@ and `manage-accounts`, the GH-21 changeset, and the composer and dialect code.
 | trace-targets-exist | REQUIRED | PASS | `req~save-an-aggregate-with-a-generated-repository~1`, `req~load-an-aggregate-from-its-events~1`, ADR-69, ADR-71, ADR-176 exist | |
 | dependencies-done | REQUIRED | PASS | GH-21 merged | |
 | open-questions-resolved | REQUIRED | PASS | `open_issues.md` is empty; G1 to G5 confirmed | |
-| scope-stays-in-bounds | FLAG | PASS | the demo slice runs directly on PostgreSQL in `ddc-demo`; the gateway path stays with its own issue | |
+| scope-stays-in-bounds | FLAG | PASS | the demo slice runs directly on PostgreSQL in `sgc-demo`; the gateway path stays with its own issue | |
 | failure-paths-tested | FLAG | PASS | conflict, repeated key, absent aggregate, and the failed save that leaves nothing behind | |
 | scales-without-architecture-change | FLAG | PASS | the stream row locks one stream only; saves of different aggregates never wait for each other | |
 | events-stay-the-source-of-truth | FLAG | PASS | the state is written in the events' transaction and a load replays the events | |

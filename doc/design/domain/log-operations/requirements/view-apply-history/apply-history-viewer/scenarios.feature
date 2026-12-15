@@ -4,7 +4,7 @@ Feature: apply-history-viewer
   SQL text, parameters, or credentials.
 
   Background:
-    Given operator "olga" is authenticated with role DDC_GATEWAY_OPERATOR
+    Given operator "olga" is authenticated with role SGC_GATEWAY_OPERATOR
 
   @id:scn~log-operations.apply-history-viewer-lists-newest-first~1
   # Covers: req~view-apply-history~1

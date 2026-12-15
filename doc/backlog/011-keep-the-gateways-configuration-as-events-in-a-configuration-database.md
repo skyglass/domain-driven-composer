@@ -8,7 +8,7 @@ Give the gateway its configuration database, migrated by Flyway, and persist its
 
 ## Design (proposed, to be confirmed with the maintainer)
 
-* `ddc-gateway` runs the composer as its own annotation processor (ADR-77); `ConfigurationSetting` is an `@Aggregate` with `SettingChanged` events; its generated migration and `V1__create_configuration_schema.sql` run with Flyway at startup, under Flyway's lock, so instances that start together migrate once (ADR-6).
+* `sgc-gateway` runs the composer as its own annotation processor (ADR-77); `ConfigurationSetting` is an `@Aggregate` with `SettingChanged` events; its generated migration and `V1__create_configuration_schema.sql` run with Flyway at startup, under Flyway's lock, so instances that start together migrate once (ADR-6).
 * Spring Modulith's event publication registry uses the same database (ADR-5).
 * Settings are read from the state table; an instance learns of a change from LISTEN/NOTIFY as a wake-up and the state as the truth (ADR-47, ADR-52).
 * `HexagonalArchitectureTest` (ADR-20) checks the layers since GH-6; it gains the rules of aggregates, entities, and

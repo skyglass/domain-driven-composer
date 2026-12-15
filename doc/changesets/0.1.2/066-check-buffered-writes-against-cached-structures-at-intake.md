@@ -22,21 +22,21 @@ Refuse at intake the asynchronous writes that PostgreSQL would certainly refuse,
 
   Argument types and type inference belong to `infer-types-and-cache-the-analysis-at-intake`. An unqualified name
   resolves through the session's `current_schema` and search path, which the relay already tracks.
-* **The answer (ADR-48):** PostgreSQL's SQLSTATE, with an `E-DDC-` code, the statement's position, the name, and a
+* **The answer (ADR-48):** PostgreSQL's SQLSTATE, with an `E-SGC-` code, the statement's position, the name, and a
   mitigation in the message, so a client written for PostgreSQL behaves as it would there. A metric counts refusals per
-  check (`ddc.intake.refused{check}`).
+  check (`sgc.intake.refused{check}`).
 * **The structure cache:** the tables, columns, and functions of each reference, read from `pg_catalog` with the DBA's
   catalog login, which has `CONNECT` only and no data rights (ADR-206), through a secret reference. It loads in the
   background at startup without delaying the start or failing it. It is derived, never a source of truth (ADR-52), and
   no event records it before phase 3.
 * **Never a wrong refusal from a stale cache (G2):** a name the cache does not know starts a refresh of that table or
-  function, and the request waits for it at most `ddc.gateway.intake.metadata-wait` (1 s); it is refused only when the
+  function, and the request waits for it at most `sgc.gateway.intake.metadata-wait` (1 s); it is refused only when the
   current catalog does not know the name either. One refresh per name runs at a time and its waiters share it; a name
-  the catalog does not know is remembered for `ddc.gateway.intake.unknown-name-ttl` (10 s), so a repeated typo reads
+  the catalog does not know is remembered for `sgc.gateway.intake.unknown-name-ttl` (10 s), so a repeated typo reads
   nothing. DDL through the gateway invalidates the schema's entries at once, on every instance at its next check; a
   periodic check catches DDL the DBA ran directly.
 * **The nesting limit (ADR-207):** a scan of the tokens counts nesting before the parser runs, for every statement the
-  analyzer sees, and refuses a statement deeper than `ddc.gateway.intake.max-expression-depth` with `54001`; the default
+  analyzer sees, and refuses a statement deeper than `sgc.gateway.intake.max-expression-depth` with `54001`; the default
   is measured against the configured stack, minus a margin.
 * **Where it runs before buffering exists (G5):** the checks run at intake for a buffered schema's writes, before the
   router's current answer that buffering comes with `buffer-asynchronous-writes-of-a-schema-in-the-gateway`; every other

@@ -4,7 +4,7 @@ Everything the gateway knows about one database lives in its **database provider
 gateway finds it at startup, and a reference names it by the scheme of its address:
 
 ```properties
-ddc.gateway.references.rewind-bank.url=postgresql://db.bank.example:5432/bank
+sgc.gateway.references.rewind-bank.url=postgresql://db.bank.example:5432/bank
 ```
 
 PostgreSQL's provider ships with the gateway. To support another database, write a provider, prove it with the
@@ -12,7 +12,7 @@ compatibility kit, and put its jar on the gateway's class path. You don't change
 
 ## The interfaces
 
-A provider implements `io.github.skyglass.ddc.database.spi.DatabaseProvider` of `ddc-database-spi`:
+A provider implements `net.skycomposer.sgc.database.spi.DatabaseProvider` of `sgc-database-spi`:
 
 | Method | What it does |
 |---|---|
@@ -43,15 +43,15 @@ results, metadata, and errors onto the SPI.
 
 ## Register it
 
-List your class in `META-INF/services/io.github.skyglass.ddc.database.spi.DatabaseProvider` of your jar:
+List your class in `META-INF/services/net.skycomposer.sgc.database.spi.DatabaseProvider` of your jar:
 
 ```text
-com.example.ddc.ExampleDatabaseProvider
+com.example.sgc.ExampleDatabaseProvider
 ```
 
 ## Prove it with the compatibility kit
 
-`DatabaseProviderCompatibilityKit` of `ddc-test-support` is the contract every provider passes. Extend it in a test
+`DatabaseProviderCompatibilityKit` of `sgc-test-support` is the contract every provider passes. Extend it in a test
 of your provider and name your database, a login, and the few statements that differ between databases:
 
 ```java
@@ -86,6 +86,6 @@ An instance refuses to start, and says what to do, when:
 
 | Code | Cause | What to do |
 |---|---|---|
-| `E-DDC-47` | a provider's jar cannot be loaded, for example a class is missing or its constructor fails | replace the jar with one built for this gateway's version, or remove it |
-| `E-DDC-48` | two providers share a name; the message names both jars | remove one of them |
-| `E-DDC-49` | a reference's address names a provider that is not installed; the message lists the installed ones | install the provider, or correct `ddc.gateway.references.<name>.url` |
+| `E-SGC-47` | a provider's jar cannot be loaded, for example a class is missing or its constructor fails | replace the jar with one built for this gateway's version, or remove it |
+| `E-SGC-48` | two providers share a name; the message names both jars | remove one of them |
+| `E-SGC-49` | a reference's address names a provider that is not installed; the message lists the installed ones | install the provider, or correct `sgc.gateway.references.<name>.url` |

@@ -18,7 +18,7 @@ flowchart LR
     composition -. "generates the gateway's own repositories (ADR-77)" .-> replication
 ```
 
-* **Shared kernel:** `ddc-database-spi` and `ddc-model`. Every context speaks to a database only through the SPI
+* **Shared kernel:** `sgc-database-spi` and `sgc-model`. Every context speaks to a database only through the SPI
   (ADR-56).
 * **Composition is upstream of everything that stores state,** the gateway included: the gateway's aggregates are
   persisted by repositories the composer generates.

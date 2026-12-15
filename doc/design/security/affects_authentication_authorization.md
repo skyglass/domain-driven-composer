@@ -47,12 +47,12 @@ Needs: dsn
 ### A Login Refusal Reveals Which Accounts Exist
 `thrt~a-login-refusal-reveals-accounts~1`
 
-An answer that says a login was refused because the account is unknown, disabled, or lacks `ddc-gateway-client` would
+An answer that says a login was refused because the account is unknown, disabled, or lacks `sgc-gateway-client` would
 let a caller find out which accounts exist and which may log in, and guess passwords only for those. Threat model: row T17. The gateway answers
-every refused login like a wrong password and writes the reason only to its own log: a password login (`E-DDC-74`), and a
+every refused login like a wrong password and writes the reason only to its own log: a password login (`E-SGC-74`), and a
 client-secret login whose secret is wrong, whose client is unknown or disabled, or whose account lacks the role
-(`E-DDC-81`, the same `28P01` answer for all), and a refresh-token login whose refresh token is expired, revoked, or
-unknown, or whose account is disabled or lacks the role (`E-DDC-82`). A client refused again and again is reported once a minute (`W-DDC-78`).
+(`E-SGC-81`, the same `28P01` answer for all), and a refresh-token login whose refresh token is expired, revoked, or
+unknown, or whose account is disabled or lacks the role (`E-SGC-82`). A client refused again and again is reported once a minute (`W-SGC-78`).
 
 Status: proposed
 

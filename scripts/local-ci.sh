@@ -68,7 +68,7 @@ run_step() {
 # The measures of ADR-54 next to the coverage: the modularity report of ModularityMetricsTest, which every build runs,
 # and the maintainability measures of the local SonarQube, when it ran.
 show_quality_report() {
-    local report=ddc-gateway/target/modularity-report.txt
+    local report=sgc-gateway/target/modularity-report.txt
     [[ -f "$report" ]] && cat "$report"
     [[ -f "$LOGS/sonar.log" ]] && grep -A6 "== Maintainability" "$LOGS/sonar.log" || true
 }
@@ -91,7 +91,7 @@ build_on_jdk_27() {
     # This is a source- and test-compatibility check, not a coverage run. The
     # JDK 25 test JVM and JDK 27 classes otherwise make JaCoCo report stale
     # execution data as warnings.
-    "${MAVEN[@]}" clean verify --projects '!:ddc-root' -DtrimStackTrace=false -Djava.version=27 \
+    "${MAVEN[@]}" clean verify --projects '!:sgc-root' -DtrimStackTrace=false -Djava.version=27 \
         -Djacoco.skip=true -DskipITs
 }
 
@@ -104,7 +104,7 @@ verify_project() {
 
 # The scoped check (--affected): the selected tests only, without Slow ones, which the Daily CI runs .
 build_on_jdk_27_compile_only() {
-    "${MAVEN[@]}" clean test-compile --projects '!:ddc-root' -Djava.version=27 -Djacoco.skip=true
+    "${MAVEN[@]}" clean test-compile --projects '!:sgc-root' -Djava.version=27 -Djacoco.skip=true
 }
 
 verify_affected() {
@@ -138,7 +138,7 @@ verify_affected() {
 
 check_documents() {
     "${MAVEN[@]}" -q verify -DskipUnitTests=true -DskipITs
-    "${MAVEN[@]}" -q test --projects ddc-gateway --also-make -Djacoco.skip=true -Dtest="$UNIT_TESTS" \
+    "${MAVEN[@]}" -q test --projects sgc-gateway --also-make -Djacoco.skip=true -Dtest="$UNIT_TESTS" \
         -Dsurefire.failIfNoSpecifiedTests=false
 }
 
@@ -146,9 +146,9 @@ check_documents() {
 scan_dependencies() {
     local grype=.tools/grype/grype
     [[ -x "$grype" ]] || grype=grype
-    "$grype" dir:ddc-gateway/target --config .grype.yaml --fail-on high -q -o table
+    "$grype" dir:sgc-gateway/target --config .grype.yaml --fail-on high -q -o table
     echo "Review what is ignored (.grype.yaml):"
-    "$grype" dir:ddc-gateway/target --config .grype.yaml --show-suppressed -q -o table
+    "$grype" dir:sgc-gateway/target --config .grype.yaml --show-suppressed -q -o table
 }
 
 sonar_analysis() {

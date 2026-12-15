@@ -1,6 +1,6 @@
 ---
 name: maintain-multi-module-project
-description: Maintain the Maven multi-module build and the Spring Modulith application modules - add or remove a module, extract duplicated code into a cohesive module, review module dependencies for coupling, and keep the parent POM, ADRs, and docs in sync. Use when adding a module, moving code between modules, finding duplicated code, changing module dependencies, or reviewing module structure. Also generates every module's ddc_generated_parent.pom and updates the Maven dependencies (scripts/project-files.py).
+description: Maintain the Maven multi-module build and the Spring Modulith application modules - add or remove a module, extract duplicated code into a cohesive module, review module dependencies for coupling, and keep the parent POM, ADRs, and docs in sync. Use when adding a module, moving code between modules, finding duplicated code, changing module dependencies, or reviewing module structure. Also generates every module's sgc_generated_parent.pom and updates the Maven dependencies (scripts/project-files.py).
 argument-hint: "add <module> | update dependencies | extract <code> | review"
 ---
 
@@ -8,15 +8,15 @@ argument-hint: "add <module> | update dependencies | extract <code> | review"
 
 The rules are ADR-2 "Cohesive modules with low coupling and no duplication"
 and ADR-1 (deployables) in `doc/design/architecture_decisions.md`. They
-apply to Maven modules (`ddc-gateway`, the database and identity plugins
-behind `ddc-database-spi` and `ddc-identity-spi`, and extracted libraries)
-and to the Spring Modulith application modules inside `ddc-gateway`
+apply to Maven modules (`sgc-gateway`, the database and identity plugins
+behind `sgc-database-spi` and `sgc-identity-spi`, and extracted libraries)
+and to the Spring Modulith application modules inside `sgc-gateway`
 (`intake`, `access`, `operations`, `replication`).
 
 For a larger multi-module example, see the module table of
-`doc/design/building_block_view.md` and Rewind Bank in `ddc-demo`: an
-application that depends only on `ddc-client` and, at build time, on
-`ddc-composer`, with its test fixtures from `ddc-test-support`.
+`doc/design/building_block_view.md` and Rewind Bank in `sgc-demo`: an
+application that depends only on `sgc-client` and, at build time, on
+`sgc-composer`, with its test fixtures from `sgc-test-support`.
 
 ## Rules
 
@@ -28,7 +28,7 @@ application that depends only on `ddc-client` and, at build time, on
    * into a new Maven module, if it is a cohesive library used by several
      deployables (for example a record format or a client API);
    * into its own Spring Modulith application module, or the owning
-     module's API package, if it is domain logic inside `ddc-gateway`.
+     module's API package, if it is domain logic inside `sgc-gateway`.
 
    Extract only when the result is cohesive. If the duplicated pieces have
    different reasons to change, they are not the same thing: keep them
@@ -66,10 +66,10 @@ application that depends only on `ddc-client` and, at build time, on
    `dependencyManagement` of `parent/pom.xml`, and give it its error-code prefix
    in `error_code_config.yml` (ADR-48). Then run
    `scripts/project-files.py generate-poms`: it writes the module's
-   `ddc_generated_parent.pom` from `parent/pom.xml` and makes it the module's
+   `sgc_generated_parent.pom` from `parent/pom.xml` and makes it the module's
    parent (ADR-3). Never edit a generated parent; change `parent/pom.xml` and
    generate again.
-3. Use the package `io.github.skyglass.ddc.<area>` (`io.github.skyglass.ddc.gateway.<area>` inside the gateway); keep the module's API
+3. Use the package `net.skycomposer.sgc.<area>` (`net.skycomposer.sgc.gateway.<area>` inside the gateway); keep the module's API
    in its top-level package.
 4. Add the module to the Building Block View and, if it is a deployable,
    to ADR-1, the Deployment View, CI, and `scripts/sonar-local.sh` (if

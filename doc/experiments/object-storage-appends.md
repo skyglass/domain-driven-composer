@@ -8,11 +8,11 @@ events to SeaweedFS through the storage port of ADR-155, against appending them 
 
 ## How it was measured
 
-`ObjectStorageAppendBenchmarkIT` (`ddc-object-storage`, tag `Benchmark`), run once while no other
+`ObjectStorageAppendBenchmarkIT` (`sgc-object-storage`, tag `Benchmark`), run once while no other
 heavy job ran on the machine:
 
 ```shell
-./mvnw -pl ddc-object-storage -am verify -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false \
+./mvnw -pl sgc-object-storage -am verify -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false \
     -Dit.test=ObjectStorageAppendBenchmarkIT -Dtest.excludeTags=pending
 ```
 

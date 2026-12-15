@@ -7,7 +7,7 @@ Feature: Client Admission
   # Needs: at
   Scenario: An Enabled Account That Holds the Client Role Is Admitted
     Given the admission "role"
-    When an enabled account with the roles "ddc-gateway-client, DDC_GATEWAY_PRODUCER" logs in
+    When an enabled account with the roles "sgc-gateway-client, SGC_GATEWAY_PRODUCER" logs in
     Then the account is admitted
 
   @id:scn~domain-client-admission_refuses-an-account-without-the-role~1
@@ -15,7 +15,7 @@ Feature: Client Admission
   # Needs: at
   Scenario: An Account Without the Client Role Is Refused
     Given the admission "role"
-    When an enabled account with the roles "DDC_GATEWAY_PRODUCER" logs in
+    When an enabled account with the roles "SGC_GATEWAY_PRODUCER" logs in
     Then the account is refused
 
   @id:scn~domain-client-admission_refuses-a-disabled-account~1
@@ -23,7 +23,7 @@ Feature: Client Admission
   # Needs: at
   Scenario: A Disabled Account Is Refused Even With the Client Role
     Given the admission "role"
-    When a disabled account with the roles "ddc-gateway-client" logs in
+    When a disabled account with the roles "sgc-gateway-client" logs in
     Then the account is refused
 
   @id:scn~domain-client-admission_admits-everyone-without-admission~1
@@ -39,4 +39,4 @@ Feature: Client Admission
   # Needs: at
   Scenario: An Unknown Admission Setting Is Refused With Its Error Code
     When the admission is configured as "roles"
-    Then the setting is refused with the error code "E-DDC-79"
+    Then the setting is refused with the error code "E-SGC-79"

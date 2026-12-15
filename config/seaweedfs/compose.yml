@@ -2,7 +2,7 @@
 # Keycloak. The image is pinned by its digest (SeaweedFS 4.57), the same one SeaweedFsFixture starts in the tests. Its one
 # identity comes from the environment, and a missing secret fails; it sends no usage report
 # (constr~no-internal-telemetry~1). Create the gateway's bucket once with any S3 client, for example
-# `aws --endpoint-url http://localhost:8333 s3 mb s3://ddc-gateway`.
+# `aws --endpoint-url http://localhost:8333 s3 mb s3://sgc-gateway`.
 services:
   seaweedfs:
     image: chrislusf/seaweedfs@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f

@@ -12,22 +12,22 @@
 #   --stop        stop the local SonarQube container and exit
 set -euo pipefail
 
-readonly CONTAINER_NAME="ddc-sonarqube"
-readonly VOLUME_NAME="ddc-sonarqube-data"
+readonly CONTAINER_NAME="sgc-sonarqube"
+readonly VOLUME_NAME="sgc-sonarqube-data"
 readonly IMAGE="docker.io/library/sonarqube:community"
 readonly SONAR_PORT="${SONAR_PORT:-9001}"
 readonly SONAR_URL="${SONAR_HOST_URL:-http://localhost:${SONAR_PORT}}"
-readonly PROJECT_KEY="io.github.skyglass.ddc:domain-driven-composer"
-readonly PROJECT_NAME="Domain-Driven Composer"
+readonly PROJECT_KEY="net.skycomposer.sgc:sql-gateway-composer"
+readonly PROJECT_NAME="SQL Gateway Composer"
 readonly SONAR_MAVEN_PLUGIN="org.sonarsource.scanner.maven:sonar-maven-plugin:5.8.0.7211:sonar"
 # Closest local match to SonarCloud's default "Sonar way" Java profile; the
 # server default "Sonar way core" misses common rules such as S106 and S1068.
 readonly JAVA_QUALITY_PROFILE="Sonar way comprehensive"
-readonly STATE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/domain-driven-composer/sonar"
-# Separate JaCoCo reports over all modules (ddc-coverage/pom.xml), checked by scripts/check-coverage.sh.
+readonly STATE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/sql-gateway-composer/sonar"
+# Separate JaCoCo reports over all modules (sgc-coverage/pom.xml), checked by scripts/check-coverage.sh.
 # sonar.coverage.exclusions below repeats their exclusion of the test infrastructure.
-readonly UNIT_REPORT="ddc-coverage/target/site/jacoco-unit-tests/jacoco.xml"
-readonly IT_REPORT="ddc-coverage/target/site/jacoco-integration-tests/jacoco.xml"
+readonly UNIT_REPORT="sgc-coverage/target/site/jacoco-unit-tests/jacoco.xml"
+readonly IT_REPORT="sgc-coverage/target/site/jacoco-integration-tests/jacoco.xml"
 # Rule exceptions agreed with the maintainer: the naming fixtures break the naming rules on purpose; a module or
 # context package that holds only its package-info.java is accepted until its first class arrives (2026-12-07);
 # GatewayApplication, the three-line Spring Boot start, is covered by GatewayApplicationIT, not by unit tests.
@@ -178,23 +178,23 @@ run_analysis() {
         -Dsonar.host.url="$SONAR_URL" -Dsonar.projectKey="$PROJECT_KEY" \
         -Dsonar.projectName="$PROJECT_NAME" \
         -Dsonar.coverage.jacoco.xmlReportPaths="$PROJECT_ROOT/$UNIT_REPORT,$PROJECT_ROOT/$IT_REPORT" \
-        -Dsonar.coverage.exclusions='**/io/github/skyglass/ddc/testsupport/**,**/io/github/skyglass/ddc/gateway/GatewayApplication.java' \
+        -Dsonar.coverage.exclusions='**/net/skycomposer/sgc/testsupport/**,**/net/skycomposer/sgc/gateway/GatewayApplication.java' \
         -Dsonar.exclusions='**/generated-sources/**' \
         -Dsonar.issue.ignore.multicriteria=modulePackages,acceptanceGlue,namingFixtureConstant,namingFixtureType,jdbcTimeTypes,jdbcDeprecations,jdbcRefusals \
         -Dsonar.issue.ignore.multicriteria.namingFixtureConstant.ruleKey=java:S115 \
-        -Dsonar.issue.ignore.multicriteria.namingFixtureConstant.resourceKey='**/io/github/skyglass/fixtures/naming/**' \
+        -Dsonar.issue.ignore.multicriteria.namingFixtureConstant.resourceKey='**/net/skycomposer/fixtures/naming/**' \
         -Dsonar.issue.ignore.multicriteria.namingFixtureType.ruleKey=java:S3577 \
-        -Dsonar.issue.ignore.multicriteria.namingFixtureType.resourceKey='**/io/github/skyglass/fixtures/naming/**' \
+        -Dsonar.issue.ignore.multicriteria.namingFixtureType.resourceKey='**/net/skycomposer/fixtures/naming/**' \
         -Dsonar.issue.ignore.multicriteria.modulePackages.ruleKey=java:S4032 \
-        -Dsonar.issue.ignore.multicriteria.modulePackages.resourceKey='**/io/github/skyglass/ddc/**/package-info.java' \
+        -Dsonar.issue.ignore.multicriteria.modulePackages.resourceKey='**/net/skycomposer/sgc/**/package-info.java' \
         -Dsonar.issue.ignore.multicriteria.acceptanceGlue.ruleKey=java:S2187 \
         -Dsonar.issue.ignore.multicriteria.acceptanceGlue.resourceKey='**/*AcceptanceTest.java' \
         -Dsonar.issue.ignore.multicriteria.jdbcTimeTypes.ruleKey=java:S2143 \
-        -Dsonar.issue.ignore.multicriteria.jdbcTimeTypes.resourceKey='ddc-jdbc/src/main/java/**' \
+        -Dsonar.issue.ignore.multicriteria.jdbcTimeTypes.resourceKey='sgc-jdbc/src/main/java/**' \
         -Dsonar.issue.ignore.multicriteria.jdbcDeprecations.ruleKey=java:S1133 \
-        -Dsonar.issue.ignore.multicriteria.jdbcDeprecations.resourceKey='ddc-jdbc/src/main/java/**' \
+        -Dsonar.issue.ignore.multicriteria.jdbcDeprecations.resourceKey='sgc-jdbc/src/main/java/**' \
         -Dsonar.issue.ignore.multicriteria.jdbcRefusals.ruleKey=java:S4144 \
-        -Dsonar.issue.ignore.multicriteria.jdbcRefusals.resourceKey='ddc-jdbc/src/main/java/**' \
+        -Dsonar.issue.ignore.multicriteria.jdbcRefusals.resourceKey='sgc-jdbc/src/main/java/**' \
         -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=300) || {
         # A failed quality gate still uploads the analysis; the findings below explain it.
         echo "Maven/Sonar step reported a failure; listing findings." >&2

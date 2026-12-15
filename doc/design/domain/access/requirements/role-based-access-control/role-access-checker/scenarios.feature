@@ -9,7 +9,7 @@ Feature: role-based-access-control
   Scenario: Reject a skip by an auditor, who changes nothing
     Given the transaction log head is at position 20
     And target "primary" is "HALTED" at log position 14 with category "REJECTED"
-    And auditor "aria" is authenticated with role DDC_GATEWAY_AUDITOR
+    And auditor "aria" is authenticated with role SGC_GATEWAY_AUDITOR
     When the caller skips the halted log transaction of target "primary"
     Then the skip response status is 403
     And target "primary" is "HALTED" at log position 14
@@ -34,7 +34,7 @@ Feature: role-based-access-control
     Given the transaction log head is at position 41
     And the default schema of the submission is "SALES"
     And every submission carries a new correlation ID unless a scenario names one
-    And operator "olga" is authenticated with role DDC_GATEWAY_OPERATOR
+    And operator "olga" is authenticated with role SGC_GATEWAY_OPERATOR
     When the caller submits "INSERT INTO SALES.ORDERS VALUES (5, 'open')"
     Then the submission response status is 403
     And the transaction log head is still at position 41
@@ -48,7 +48,7 @@ Feature: role-based-access-control
     Given the transaction log head is at position 41
     And the default schema of the submission is "SALES"
     And every submission carries a new correlation ID unless a scenario names one
-    And producer "reports-script" is authenticated with role DDC_GATEWAY_PRODUCER
+    And producer "reports-script" is authenticated with role SGC_GATEWAY_PRODUCER
     And the producer has no role for schema HR
     When the producer submits "DELETE FROM HR.SALARIES"
     Then the submission response status is 403
@@ -64,7 +64,7 @@ Feature: role-based-access-control
     Given the transaction log head is at position 41
     And the default schema of the submission is "SALES"
     And every submission carries a new correlation ID unless a scenario names one
-    And producer "orders-service" is authenticated with role DDC_GATEWAY_PRODUCER
+    And producer "orders-service" is authenticated with role SGC_GATEWAY_PRODUCER
     And the producer may write schema SALES, and its PostgreSQL user has only INSERT on SALES.ORDERS
     When the producer submits "DELETE FROM SALES.ORDERS WHERE ID = 1"
     Then the submission response status is 403
@@ -83,7 +83,7 @@ Feature: role-based-access-control
   # Covers: req~role-based-access-control~2
   # Covers: uc~access.role-access-checker~1
   Scenario: Reject a status request from a producer without the operator role
-    Given producer "orders-service" is authenticated with role DDC_GATEWAY_PRODUCER
+    Given producer "orders-service" is authenticated with role SGC_GATEWAY_PRODUCER
     When the caller requests the log status
     Then the operations response status is 403
 
@@ -94,7 +94,7 @@ Feature: role-based-access-control
     Given the log holds positions 1 to 20 with batchable INSERTs, an UPDATE using current values, a DELETE, a MERGE, and a multi-statement transaction
     And log position 21 records that administrator "ada" skipped the log transaction at position 12
     And target "primary" started from an empty schema "SALES" and has applied position 21
-    And auditor "aria" is authenticated with role DDC_GATEWAY_AUDITOR
+    And auditor "aria" is authenticated with role SGC_GATEWAY_AUDITOR
     When the caller registers database "dr" as replay target "dr" with baseline position 0
     Then the registration response status is 403
     And no target "dr" exists
@@ -103,7 +103,7 @@ Feature: role-based-access-control
   # Covers: req~role-based-access-control~2
   # Covers: uc~access.role-access-checker~1
   Scenario: Reject a history request from a producer without the operator role
-    Given operator "olga" is authenticated with role DDC_GATEWAY_OPERATOR
-    And producer "orders-service" is authenticated with role DDC_GATEWAY_PRODUCER
+    Given operator "olga" is authenticated with role SGC_GATEWAY_OPERATOR
+    And producer "orders-service" is authenticated with role SGC_GATEWAY_PRODUCER
     When the caller requests the apply history
     Then the operations response status is 403

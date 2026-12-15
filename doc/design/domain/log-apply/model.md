@@ -13,7 +13,7 @@ order, exactly once, the reference database first, and replays it onto
 targets registered later from a baseline.
 
 * Inbound: the apply scheduler of every instance (each apply period);
-  `POST /api/v1/admin/targets` (role `DDC_GATEWAY_OPERATOR`, a design decision).
+  `POST /api/v1/admin/targets` (role `SGC_GATEWAY_OPERATOR`, a design decision).
 * Outbound: `TransactionLogApi.read` (conformist); the `LogApplier`
   dialect port to PostgreSQL (anticorruption layer).
 * Module API for log operations: the state of every target.
@@ -28,7 +28,7 @@ targets registered later from a baseline.
 * **APPLY_POSITION** (entity in each PostgreSQL target): the applied position,
   written in the same PostgreSQL transaction as the applied work. The PostgreSQL
   `LogApplier` creates the table in `journal.apply.schema` (default
-  `DDC_GATEWAY_APPLY`) and the target's row at position 0 on first use,
+  `SGC_GATEWAY_APPLY`) and the target's row at position 0 on first use,
   skips a transaction at or before the stored position (exactly once), and
   sets the declared session values of the transaction's declaration version on
   the target connection; it pauses a target whose system-only value differs

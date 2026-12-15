@@ -7,7 +7,7 @@ Replication keeps replicable schemas of the reference database the same on subsc
 Status: proposed
 
 Covers:
-- `feat~domain-driven-composer~1`
+- `feat~sql-gateway-composer~1`
 
 Needs: req
 

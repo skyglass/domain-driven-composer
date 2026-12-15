@@ -5,7 +5,7 @@ Feature: partition-change-write-router
 
   Background:
     Given the transaction log has partition buckets
-    And producer "orders-service" is authenticated with role DDC_GATEWAY_PRODUCER
+    And producer "orders-service" is authenticated with role SGC_GATEWAY_PRODUCER
 
   @id:scn~write-intake.partition-change-write-router-switches-partition-routing-at-one-global-position~1
   # Covers: req~partition-column-changes~1

@@ -25,7 +25,7 @@ Feature: Neutral Protocol Admission
   # Needs: at
   Scenario: A Handshake From Another Origin Is Refused
     When a handshake from "https://evil.example" is admitted
-    Then it is refused with the error code "E-DDC-50", whose mitigation names "ddc.gateway.ws.allowed-origins"
+    Then it is refused with the error code "E-SGC-50", whose mitigation names "sgc.gateway.ws.allowed-origins"
 
   @id:scn~domain-neutral-protocol-admission_admits-a-served-version~1
   # Covers: dom~neutral-protocol-admission~1
@@ -39,14 +39,14 @@ Feature: Neutral Protocol Admission
   # Needs: at
   Scenario: An Unknown Protocol Version Is Refused
     When a login with the protocol version 7 is admitted
-    Then it is refused with the error code "E-DDC-51", whose mitigation names the versions "1"
+    Then it is refused with the error code "E-SGC-51", whose mitigation names the versions "1"
 
   @id:scn~domain-neutral-protocol-admission_refuses-a-command-before-the-login~1
   # Covers: dom~neutral-protocol-admission~1
   # Needs: at
   Scenario: A Command Before the Login Is Refused
     When the first message "execute" of a session is admitted
-    Then it is refused with the error code "E-DDC-52", whose mitigation names "login"
+    Then it is refused with the error code "E-SGC-52", whose mitigation names "login"
 
   @id:scn~domain-neutral-protocol-admission_admits-the-login-first~1
   # Covers: dom~neutral-protocol-admission~1

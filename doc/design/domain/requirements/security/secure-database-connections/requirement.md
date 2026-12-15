@@ -12,7 +12,7 @@ appear in configuration values, logs, errors, or API responses.
 Status: proposed
 
 Covers:
-- `feat~domain-driven-composer~1`
+- `feat~sql-gateway-composer~1`
 
 Needs: scn
 

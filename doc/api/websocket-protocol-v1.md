@@ -6,20 +6,20 @@ Traefik TCP entry point of its own with TLS passed through, and trusts the gatew
 
 ## Connection
 
-* **TLS:** the gateway's own certificate; the port is `ddc.gateway.ws.port` (8765 by default).
-* **Browser pages:** a handshake that carries an `Origin` header is refused with HTTP 403 and `E-DDC-50`, unless the
-  origin is listed in `ddc.gateway.ws.allowed-origins`; database drivers send no `Origin` header (ADR-185).
-* **Messages:** one JSON object per text message, at most `ddc.gateway.ws.max-message-size` bytes (1 MiB by default);
-  a larger one ends the session with the close status 1009 and `E-DDC-53`.
+* **TLS:** the gateway's own certificate; the port is `sgc.gateway.ws.port` (8765 by default).
+* **Browser pages:** a handshake that carries an `Origin` header is refused with HTTP 403 and `E-SGC-50`, unless the
+  origin is listed in `sgc.gateway.ws.allowed-origins`; database drivers send no `Origin` header (ADR-185).
+* **Messages:** one JSON object per text message, at most `sgc.gateway.ws.max-message-size` bytes (1 MiB by default);
+  a larger one ends the session with the close status 1009 and `E-SGC-53`.
 * **Order:** the first message must be `login`; anything else ends the session with the close status 1008 and
-  `E-DDC-52`. The gateway answers each message in the order it came; `cancel` reaches the database at once, and its
-  answer follows the answer of the statement it cancelled. While 1024 messages or `ddc.gateway.ws.max-waiting-size`
+  `E-SGC-52`. The gateway answers each message in the order it came; `cancel` reaches the database at once, and its
+  answer follows the answer of the statement it cancelled. While 1024 messages or `sgc.gateway.ws.max-waiting-size`
   bytes (4 MiB by default) wait for their answers, the gateway reads no more of the session's messages, so that TCP slows
   a fast client down; it reads on once answers went out. A `cancel` sent then waits behind the messages before it.
-* **Idle sessions** close after `ddc.gateway.ws.idle-timeout` (1 hour by default).
+* **Idle sessions** close after `sgc.gateway.ws.idle-timeout` (1 hour by default).
 * **Limit and drain:** the sessions share the instance's limit with the database's own protocol
-  (`ddc.gateway.protocol.max-sessions`); one more is refused with SQLSTATE `53300` and `E-DDC-41`. When the instance
-  drains, an idle session ends at once and a session in a transaction when the transaction ends, with `E-DDC-42`.
+  (`sgc.gateway.protocol.max-sessions`); one more is refused with SQLSTATE `53300` and `E-SGC-41`. When the instance
+  drains, an idle session ends at once and a session in a transaction when the transaction ends, with `E-SGC-42`.
 
 ## Answers
 
@@ -52,7 +52,7 @@ are ISO 8601 text, bytes are base64 text. `resultSetHandle` is `0` when no rows 
 and `driverName` are optional; the gateway's log names them for the operator, and `clientName` becomes the database
 session's application name (PostgreSQL's `pg_stat_activity.application_name`), as with the database's own driver. A `database` that is not a configured
 reference uses the default reference. Answers `{"protocolVersion": 1, "provider": "postgresql", "sessionId": "..."}`.
-An unknown `protocolVersion` is refused with `E-DDC-51`, a refused token with `E-DDC-34`.
+An unknown `protocolVersion` is refused with `E-SGC-51`, a refused token with `E-SGC-34`.
 
 ### `execute`
 
@@ -84,7 +84,7 @@ that does not parse is passed on as text.
 ### `fetch`
 
 `{"command": "fetch", "resultSetHandle": 1, "numRows": 1000}`. Answers `{"resultSet": {...}}` with the next rows; the
-result closes when its last rows were fetched. An unknown handle is refused with `E-DDC-55`. A client may send the
+result closes when its last rows were fetched. An unknown handle is refused with `E-SGC-55`. A client may send the
 next fetches of a result before the answer of the one before has come, so that the answers travel while it reads; each
 is answered in order, at once when the gateway already read its chunk ahead, and a fetch sent after the result's last
 rows is refused like an unknown handle.
@@ -133,4 +133,4 @@ the attributes as `getAttributes` does.
 ## Malformed messages
 
 A message that is no JSON object with a known `command`, or that lacks a field its command needs, is answered with
-SQLSTATE `08P01` and `E-DDC-54`; the session goes on.
+SQLSTATE `08P01` and `E-SGC-54`; the session goes on.

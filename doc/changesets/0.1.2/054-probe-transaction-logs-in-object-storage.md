@@ -35,7 +35,7 @@ None of its own: it decides how the demo's transaction log and its source instal
 
 ## Acceptance Criteria
 
-Each answer is backed by `TransactionLogProbeIT` (`Slow`, in `ddc-gateway`, beside the instance group's test peers) and
+Each answer is backed by `TransactionLogProbeIT` (`Slow`, in `sgc-gateway`, beside the instance group's test peers) and
 recorded with its numbers and the machine's load average at its start and end; a probe that fails stops the work for
 the maintainer's decision.
 
@@ -70,7 +70,7 @@ Overall: PASS
 
 Sources read: `AGENTS.md`, this changeset, ADR-155, ADR-156, ADR-196, `dsn~transaction-log-in-object-storage~1`,
 `doc/experiments/object-storage-appends.md`, `doc/experiments/instance-group-throughput.md`,
-`config/keycloak/realm-ddc.json`, and the changesets of GH-39, GH-49, and GH-51 (gap review of the merge of GH-51,
+`config/keycloak/realm-sgc.json`, and the changesets of GH-39, GH-49, and GH-51 (gap review of the merge of GH-51,
 2026-12-13, confirmed by the maintainer).
 
 | Gate | Kind | Status | Why | Fix target |

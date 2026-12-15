@@ -6,7 +6,7 @@ Feature: hidden-non-determinism-detector
   Background:
     Given the transaction log head is at position 41
     And the default schema of the submission is "SALES"
-    And client "orders-service" is authenticated with role DDC_GATEWAY_PRODUCER
+    And client "orders-service" is authenticated with role SGC_GATEWAY_PRODUCER
 
   @id:scn~write-intake.hidden-non-determinism-detector-rejects-a-view-with-a-value-that-differs-per-database~2
   # Covers: req~detect-hidden-non-determinism~1

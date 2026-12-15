@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Reports unit test and integration test coverage separately, from the JaCoCo reports that
-# `./mvnw verify` writes in ddc-coverage (every product module, without ddc-test-support).
+# `./mvnw verify` writes in sgc-coverage (every product module, without sgc-test-support).
 # Coverage is computed like Sonar's: covered lines and branches over all lines and branches.
 # Prints the coverage and every class below the minimum. Unit test coverage is a gate; integration
 # test coverage is only reported, unless MIN_IT_COVERAGE is set (integration tests are chosen by
@@ -15,8 +15,8 @@ set -euo pipefail
 
 readonly MIN_UNIT_COVERAGE="${MIN_UNIT_COVERAGE:-90}"
 readonly MIN_IT_COVERAGE="${MIN_IT_COVERAGE:-0}"
-readonly UNIT_REPORT="ddc-coverage/target/site/jacoco-unit-tests/jacoco.xml"
-readonly IT_REPORT="ddc-coverage/target/site/jacoco-integration-tests/jacoco.xml"
+readonly UNIT_REPORT="sgc-coverage/target/site/jacoco-unit-tests/jacoco.xml"
+readonly IT_REPORT="sgc-coverage/target/site/jacoco-integration-tests/jacoco.xml"
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly PROJECT_ROOT
 
@@ -42,15 +42,15 @@ def coverage(element):
     return (100.0 * covered / total if total else 100.0), total - covered
 
 root = ET.parse(report).getroot()
-# With COVERAGE_CLASSES (comma-separated paths such as io/github/skyglass/ddc/gateway/eventstore/X.java), only those classes count:
+# With COVERAGE_CLASSES (comma-separated paths such as net/skycomposer/sgc/gateway/eventstore/X.java), only those classes count:
 # the scoped pre-merge check of scripts/local-ci.sh --affected gates the classes a change touched.
 import os
 # The Spring Boot start class runs only as a whole application; GatewayApplicationIT covers it (maintainer, 2026-12-07).
-NOT_UNIT_TESTABLE = {"io/github/skyglass/ddc/gateway/GatewayApplication.java"} if label == "Unit test" else set()
+NOT_UNIT_TESTABLE = {"net/skycomposer/sgc/gateway/GatewayApplication.java"} if label == "Unit test" else set()
 # Code that ANTLR generates from the statement grammars (ADR-178, the gateway statements) is not ours to cover: its rules are tested through
 # PostgresqlStatementAnalyzerTest and the scenarios, and Sonar excludes generated sources too (maintainer, 2026-12-10).
-GENERATED_PACKAGES = {"io/github/skyglass/ddc/database/postgresql/grammar",
-                      "io/github/skyglass/ddc/gateway/intake/internal/adapter/antlr/grammar"}
+GENERATED_PACKAGES = {"net/skycomposer/sgc/database/postgresql/grammar",
+                      "net/skycomposer/sgc/gateway/intake/internal/adapter/antlr/grammar"}
 for package in list(root.iter("package")):
     if package.get("name") in GENERATED_PACKAGES:
         for counter in package.findall("counter"):

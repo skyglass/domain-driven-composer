@@ -13,8 +13,8 @@ and every integration test, Cucumber scenario, and end-to-end scenario gets that
   blocks after markers `<!-- fresh-database-setup:<part> -->` with placeholders `${NAME}`: the DBA without superuser,
   the gateway's own user, each client's login (password or token), schemas, and grants, and the settings of managed
   PostgreSQL per provider. The `pg_hba.conf` and validator setting stay on the page of token logins, which links to it.
-* `FreshDatabaseSetup` (`ddc-test-support`) applies exactly those blocks, as the reference project does. The shared
-  container's DBA `ddc_dba` has `CREATEROLE` and the database's grants with grant option, no superuser, and is created
+* `FreshDatabaseSetup` (`sgc-test-support`) applies exactly those blocks, as the reference project does. The shared
+  container's DBA `sgc_dba` has `CREATEROLE` and the database's grants with grant option, no superuser, and is created
   once per build from the block `dba`; `SharedTestDatabase.applySetup` runs a part as that DBA. Every DBA fixture
   applies its parts with names of its own; its tables and rows are its own migration, run by the same DBA; dropping
   stays with the container's superuser.
@@ -66,7 +66,7 @@ Dana's setup SQL in the user guide is exactly what the demo and the tests run.
 | Acceptance criterion | Evidence | Status |
 |---|---|---|
 | No production code creates a role, grant, schema, or migration on a client's schema | `DbaProvidesIdentitiesArchitectureTest`: no role, grant, revoke, `ALTER SYSTEM`, or `CREATE SCHEMA` literal in production code, `CREATE SCHEMA` only in the client's session relay; it detects planted examples; 3 of 3, 2026-12-13 | Verified |
-| `FreshDatabaseSetup` applies the guide's setup as a role without superuser; the plugin issues no `ALTER SYSTEM` | `FreshDatabaseSetupTest` (every part of the page fills its placeholders, 3 of 3); `SharedTestDatabase.applySetup` as `ddc_dba` (`CREATEROLE`, no superuser) in every DBA fixture, green in `GatewayCucumberIT` (91 of 91), `PasswordRotationIT`, `StatementRoundTripIT`, `TokenLoginThroughTheGatewayIT`, `ClientSecretLoginThroughTheGatewayIT`, `JavaClientWritesWithItsOwnLoginIT`, `PostgresqlProviderCompatibilityIT`, `PostgresqlOpenidLoginProbeIT`; `ManagedPostgresqlArchitectureTest` 2 of 2 | Verified |
+| `FreshDatabaseSetup` applies the guide's setup as a role without superuser; the plugin issues no `ALTER SYSTEM` | `FreshDatabaseSetupTest` (every part of the page fills its placeholders, 3 of 3); `SharedTestDatabase.applySetup` as `sgc_dba` (`CREATEROLE`, no superuser) in every DBA fixture, green in `GatewayCucumberIT` (91 of 91), `PasswordRotationIT`, `StatementRoundTripIT`, `TokenLoginThroughTheGatewayIT`, `ClientSecretLoginThroughTheGatewayIT`, `JavaClientWritesWithItsOwnLoginIT`, `PostgresqlProviderCompatibilityIT`, `PostgresqlOpenidLoginProbeIT`; `ManagedPostgresqlArchitectureTest` 2 of 2 | Verified |
 | Every current test uses a DBA fixture, and the architecture test fails on one that does not | `IntegrationTestIsolationArchitectureTest.testsTakeTheirRolesAndGrantsFromTheUserGuidesSetup` and `detectsATestThatGrantsItself`; tests whose subject the SQL is are listed with their reason | Verified |
 | The demo slice's documents exist and are traced | `doc/user-guide/set-up-the-database.md`, Dana's setup SQL, is what the tests run; ADR-59 (`dsn~dba-provides-identities~1`) is draft with its `utest` and `itest`; trace clean | Verified |
 

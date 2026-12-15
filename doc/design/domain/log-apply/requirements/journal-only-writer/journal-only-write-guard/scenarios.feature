@@ -11,7 +11,7 @@ Feature: journal-only-write-guard
   # Covers: req~journal-only-writer~1
   # Covers: uc~write-intake.journal-only-write-guard~1
   Scenario: Reject an unapproved external read from a logged transaction
-    Given client "orders-service" is authenticated with role DDC_GATEWAY_PRODUCER
+    Given client "orders-service" is authenticated with role SGC_GATEWAY_PRODUCER
     And table STAGING.LOAD exists outside the logged scope
     When the client loads SALES.ORDERS with "INSERT INTO SALES.ORDERS SELECT * FROM STAGING.LOAD"
     Then the submission is refused with reason "CONFIGURATIONS_MIXED" naming STAGING

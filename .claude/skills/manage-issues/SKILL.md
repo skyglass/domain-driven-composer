@@ -38,7 +38,7 @@ numbers, and they are unrelated:
   finding. Never change the current GitHub issue number or its backlog
   identifier; remove its blocked criterion and place it with a later owner.
 * The GitHub issue number comes only from the user, for example as a link
-  `https://github.com/skyglass/domain-driven-composer/issues/<N>`. The user
+  `https://github.com/skyglass/sql-gateway-composer/issues/<N>`. The user
   creates GitHub issues manually, and their numbers do not follow the
   backlog order. Never derive a GitHub number from a backlog number or the
   next free number. The exceptions are the `create-pr-for-backlog-issue`

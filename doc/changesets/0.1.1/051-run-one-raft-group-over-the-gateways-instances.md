@@ -20,7 +20,7 @@ option a: one group over every instance in OS-1).
   `InstanceGroup` in `operations.application.port`, the use case `InstanceLeaderElectorUseCase` in
   `operations.application.service`, and the Ratis adapter in `operations.internal.adapter.raft`; no new module or
   context.
-* **Settings** `ddc.gateway.instance-group.*`: `instance-id`, `peers` (`<id>@<host>:<port>`, comma-separated; empty for
+* **Settings** `sgc.gateway.instance-group.*`: `instance-id`, `peers` (`<id>@<host>:<port>`, comma-separated; empty for
   a single peer), `port`, `directory`, `election-timeout` (default 1 s to 2 s, Ratis' range), and the installation's
   key store and trusted certificates for TLS, as secret references.
 * **A Raft entry holds metadata only:** its kind, the object key, the position and byte ranges of each log in the
@@ -124,8 +124,8 @@ The Compose environment runs three gateway instances; stopping the leader elects
 | An entry acknowledged by a majority survives killing any one peer, and a proposal on a follower is forwarded to the leader | scenario "Keep an acknowledged entry when an instance is lost" (proposed on a follower, the leader stopped, the entry applied on the survivors) | Verified |
 | An instance that knows no leader is not ready; readiness and metrics show the leader, term, and peers; a peer that lost its disk rejoins as a listener and catches up | scenarios "Report not ready while no leader is known" and "Let a peer that lost its storage catch up before it votes"; `InstanceGroupHealthIndicatorTest` (details and the four gauges) | Verified |
 | A state machine applies every committed entry once and in order, and after a restart of every peer equals its state before; a follower that reads the referenced objects reaches the leader's state | scenario "Restore the applied state after every instance restarts"; `RatisInstanceGroupTest.restoresItsStateFromTheSnapshotAndTheEntriesAfterIt`, `InstanceGroupStateMachineTest.appliesAResentEntryOnce`; `InstanceGroupObjectReadingTest.everyPeerReadsTheReferencedObjectsAndReachesTheSameState` (256 KiB objects in file-system object storage) | Verified |
-| An entry crosses between peers as metadata only | scenario "Refuse an entry that is larger than metadata" (`E-DDC-59`, 64 KiB limit); `InstanceGroupObjectReadingTest` (entries carry the key, not the 256 KiB object) | Verified |
-| A peer without the installation's certificate can neither join the group nor read its entries | scenario "Refuse a peer without the installation's certificate"; `InstanceGroupSettingsTest.refusesSeveralPeersWithoutTls`; `InstanceGroupConfigurationTest` (`E-DDC-64`, `E-DDC-62`) | Verified |
+| An entry crosses between peers as metadata only | scenario "Refuse an entry that is larger than metadata" (`E-SGC-59`, 64 KiB limit); `InstanceGroupObjectReadingTest` (entries carry the key, not the 256 KiB object) | Verified |
+| A peer without the installation's certificate can neither join the group nor read its entries | scenario "Refuse a peer without the installation's certificate"; `InstanceGroupSettingsTest.refusesSeveralPeersWithoutTls`; `InstanceGroupConfigurationTest` (`E-SGC-64`, `E-SGC-62`) | Verified |
 | Entries a second and bytes a second through three peers are measured with metadata entries and recorded | `InstanceGroupThroughputBenchmarkTest` (tag `Benchmark`), `doc/experiments/instance-group-throughput.md`: 24,213 entries/s at 256 B with 128 in flight, about 180 MiB/s at 64 KiB | Verified |
 | A single peer runs alone in development | scenario "Run a single instance alone in development"; `InstanceGroupSettingsTest.runsAloneWithoutPeers` | Verified |
 | The demo slice works at its test level | `config/gateway/compose.yml` with `scripts/instance-group-certificates.sh`: three instances, gw-1 leader in term 1; after stopping it gw-3 leader in term 2 within about 3.5 s (checked by hand on 2026-12-13); `RaftGroupIT` proves the same at its test level | Verified |

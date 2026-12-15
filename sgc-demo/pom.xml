@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>net.skycomposer.sgc</groupId>
+        <artifactId>sgc-demo-generated-parent</artifactId>
+        <version>${revision}</version>
+        <relativePath>sgc_generated_parent.pom</relativePath>
+    </parent>
+    <artifactId>sgc-demo</artifactId>
+    <name>Demo application</name>
+    <description>Rewind Bank: customer accounts and transfers, specified in Gherkin and the domain model, persisted as events through the gateway on a reference and a subscriber database, with travel back in time, replay, and corrections</description>
+    <dependencies>
+        <dependency>
+            <groupId>net.skycomposer.sgc</groupId>
+            <artifactId>sgc-client</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>net.skycomposer.sgc</groupId>
+            <artifactId>sgc-model</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>net.skycomposer.sgc</groupId>
+            <artifactId>sgc-composer</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.cucumber</groupId>
+            <artifactId>cucumber-java</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.cucumber</groupId>
+            <artifactId>cucumber-junit-platform-engine</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.platform</groupId>
+            <artifactId>junit-platform-suite</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.assertj</groupId>
+            <artifactId>assertj-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <!-- The composer compiles the annotated domain model into META-INF/sgc/domain-schema.json and
+                         generates the tables' migrations in db/migration/sgc/ with the PostgreSQL plugin (ADR-72, ADR-56). -->
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>net.skycomposer.sgc</groupId>
+                            <artifactId>sgc-composer</artifactId>
+                            <version>${revision}</version>
+                        </path>
+                        <path>
+                            <groupId>net.skycomposer.sgc</groupId>
+                            <artifactId>sgc-database-postgresql</artifactId>
+                            <version>${revision}</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
+                <executions>
+                    <execution>
+                        <!-- Only the main sources hold annotated aggregates; the test compile runs no processor that
+                             reads the option. -->
+                        <id>default-compile</id>
+                        <configuration>
+                            <compilerArgs>
+                                <arg>-Asgc.database=postgresql</arg>
+                            </compilerArgs>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

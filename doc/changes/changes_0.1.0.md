@@ -1,4 +1,4 @@
-# Domain-Driven Composer 0.1.0, released 2026-12-07
+# SQL Gateway Composer 0.1.0, released 2026-12-07
 
 ## Summary
 
@@ -7,13 +7,13 @@ yet; it delivers the project's foundation:
 
 * **A spec-driven project.** Requirements, design, ADRs, the domain model, and the Rewind Bank demo specification are
   traced with OpenFastTrace, and every planned issue of the backlog carries its demo slice and planning audit.
-* **A gateway skeleton on Jetty with HTTP/2.** `ddc-gateway` starts as a Spring Boot application on embedded Jetty with
+* **A gateway skeleton on Jetty with HTTP/2.** `sgc-gateway` starts as a Spring Boot application on embedded Jetty with
   cleartext HTTP/2 (h2c) behind Traefik, request handling on virtual threads, and a readiness drain on shutdown.
 * **The checks a change needs, in minutes.** `scripts/local-ci.sh --affected` runs the tests of the touched modules,
   the architecture and layout tests, the trace, the coverage gate of the changed classes, Grype, and the local Sonar
   analysis; `Daily CI` runs the full build on `main`.
 * **The plan to the JDBC driver.** The backlog leads with Keycloak login forwarded to PostgreSQL, the database-neutral
-  gateway protocol, the thin `ddc-jdbc` driver, and pluggable database providers, with Apache Iceberg as the event
+  gateway protocol, the thin `sgc-jdbc` driver, and pluggable database providers, with Apache Iceberg as the event
   history in OS-2.
 
 ## Features

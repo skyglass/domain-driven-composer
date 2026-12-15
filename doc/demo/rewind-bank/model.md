@@ -8,7 +8,7 @@ The composer generates the command and event records and the abstract `<Aggregat
 
 Each context owns its schema, publishes its slice of the Event API, and reaches the others only through their events or
 application services (`constr~contexts-work-as-microservices~1`, ADR-126). See the [context map](context_map.md).
-Each context offers its data as a data product with declared ports (ADR-127), listed in the catalog `ddc_catalog`
+Each context offers its data as a data product with declared ports (ADR-127), listed in the catalog `sgc_catalog`
 (ADR-129). Analysts read the `<context>_published` views (ADR-128), never the internal tables. `Account.owner` is
 personal data (`@PersonalData`, ADR-131, forgotten in OS-2 by `forget-personal-data-in-an-append-only-log`), and `MoneyDeposited` carries its business time (`@EventTime`, ADR-130).
 
@@ -68,12 +68,12 @@ row into a `Deposit` command keyed by the feed's message ID (ADR-124, ADR-117).
 | `account-summary` | event processor, consumer group `summaries` (ADR-103) | `ledger` | keeps a per-customer summary table, resettable and replayable |
 | `statement-worker` | channel consumer, consumer group `statements` | `ledger` | writes statements; failures become dead letters |
 
-Dead letters, corrections (`EventCorrected`), deadlines, and replay come from the product (`ddc-model`), not from the bank.
+Dead letters, corrections (`EventCorrected`), deadlines, and replay come from the product (`sgc-model`), not from the bank.
 
 ## Actors
 
 Every `Account` and every `Transfer` (with its `TransferProcess`) runs as an actor on the node that owns its segment
-(ADR-111). The bank's code does not change for it: the same `@Aggregate` class, hosted by `ddc-client`.
+(ADR-111). The bank's code does not change for it: the same `@Aggregate` class, hosted by `sgc-client`.
 
 | Actor | Mailbox | Passivated after | Deadlines | On failure |
 |---|---|---|---|---|
@@ -125,12 +125,12 @@ channel:
   health shows lag, dead letters, and unaccounted events per group. A standby `bank-app` node takes over the claims of
   a failed one.
 
-Settings: `ddc.consumer-groups.<group>.retry.max-attempts`, `.retry.backoff`, `.retry.retryable`,
+Settings: `sgc.consumer-groups.<group>.retry.max-attempts`, `.retry.backoff`, `.retry.retryable`,
 `.dead-letter.channel`, `.dead-letter.auto-retry-after`, and `.lag-limit`.
 
 ## Error codes
 
-Every refusal of the bank has a code of `ddc-errors` and a mitigation (ADR-48); the domain scenarios name the codes.
+Every refusal of the bank has a code of `sgc-errors` and a mitigation (ADR-48); the domain scenarios name the codes.
 
 | Code | Refusal | Mitigation |
 |---|---|---|
@@ -150,7 +150,7 @@ Every refusal of the bank has a code of `ddc-errors` and a mitigation (ADR-48); 
 | `account_pit` | point in time, daily | month-end balances |
 | `account_snapshot` | snapshots every 100 events and daily, revision `1` | recovering actors, rewind, correction |
 
-`Account` is annotated `@Aggregate(snapshotEvery = 100)` with `@SnapshotRevision("1")`; `ddc.snapshots.account.at-points=daily`
+`Account` is annotated `@Aggregate(snapshotEvery = 100)` with `@SnapshotRevision("1")`; `sgc.snapshots.account.at-points=daily`
 adds a snapshot at the end of each day, so a rewind to any time starts at most a day before it.
 
 ## Nodes and configuration
@@ -158,7 +158,7 @@ adds a snapshot at the end of each day, so a rewind to any time starts at most a
 | Setting | Rewind Bank's value | Meaning |
 |---|---|---|
 | `replicas` of `bank-app` (Compose) | 3 | the number of nodes; change it freely |
-| `ddc.consumer-groups.<group>.segments` | see the README | fixed per group; the most nodes that can share the group |
-| `ddc.consumer-groups.<group>.threads` | 2 | threads per node for the group's claimed segments |
-| `ddc.commands.segments` | 64 | command segments for routing by account (ADR-106) |
-| `spring.datasource.url` | `jdbc:ddc://gw-1:8765/bank?login=token` | the gateway through the product's JDBC driver; from OS-2 it lists several |
+| `sgc.consumer-groups.<group>.segments` | see the README | fixed per group; the most nodes that can share the group |
+| `sgc.consumer-groups.<group>.threads` | 2 | threads per node for the group's claimed segments |
+| `sgc.commands.segments` | 64 | command segments for routing by account (ADR-106) |
+| `spring.datasource.url` | `jdbc:sgc://gw-1:8765/bank?login=token` | the gateway through the product's JDBC driver; from OS-2 it lists several |

@@ -40,8 +40,8 @@ versions and steps to reproduce (`document-database-issue`). Entries are `DB-<n>
 * **What happens:** the validator checks the signature by `kid` from the issuer's JWKS, the issuer, the expiry, and the
   scope (`scp` or `scope`), but no `aud`. A token signed by the realm for another audience logs in.
 * **Reproduce:** `PostgresqlOpenidLoginProbeIT`, case `other-audience` (`aud` `elsewhere`): `ok bank_app`.
-* **Workaround:** the database-only scope `ddc-database` of the realm `ddc` (ADR-164), which only clients allowed to log
-  in to the database receive; `pg_hba.conf` requires it (`scope="ddc-database"`), and a token without it is refused
+* **Workaround:** the database-only scope `sgc-database` of the realm `sgc` (ADR-164), which only clients allowed to log
+  in to the database receive; `pg_hba.conf` requires it (`scope="sgc-database"`), and a token without it is refused
   (`Access token contains no scopes`).
 * **Depends on it:** ADR-164, `log-in-with-an-openid-token-through-the-postgresql-protocol`,
   `doc/experiments/postgresql-openid-login.md`.
@@ -62,7 +62,7 @@ versions and steps to reproduce (`document-database-issue`). Entries are `DB-<n>
 * **Versions:** libpq 19 with `libpq-oauth`; 2026-12-08.
 * **What happens:** libpq refuses an `http://` issuer and discovery URL; only `PGOAUTHDEBUG=UNSAFE` allows them, which
   also prints secrets. The shared Keycloak of the tests therefore serves HTTPS with the test CA
-  (`https://keycloak:8443/realms/ddc`), and every container that talks to it trusts that CA.
+  (`https://keycloak:8443/realms/sgc`), and every container that talks to it trusts that CA.
 * **Reproduce:** documented for libpq's `oauth_issuer` (PostgreSQL 18, "OAuth Authorization"); not run, since the
   probe serves HTTPS.
 * **Workaround:** HTTPS with a trusted CA, as in production; never `PGOAUTHDEBUG=UNSAFE`.
@@ -73,7 +73,7 @@ versions and steps to reproduce (`document-database-issue`). Entries are `DB-<n>
 * **Versions:** pgx v5.13.0; 2026-12-08.
 * **What happens:** a token login with pgx's `OAuthTokenProvider` and no `user` in the connection string sends the
   operating system's user (`root` in a container). PostgreSQL then maps the token's subject against that user and
-  refuses: `no match in usermap "ddc"`.
+  refuses: `no match in usermap "sgc"`.
 * **Reproduce:** `probe.go` of `PostgresqlOpenidLoginProbeIT` without `user=bank_app`.
 * **Workaround:** the connection names the role the subject is mapped to (`user=bank_app`).
 * **Depends on it:** `PostgresqlOpenidLoginProbeIT`, the user guide of token logins.
@@ -115,21 +115,21 @@ versions and steps to reproduce (`document-database-issue`). Entries are `DB-<n>
   apart. `getObject(column, LocalDateTime.class)` on such a column is refused: `Cannot convert the column of type
   TIMESTAMPTZ to requested type java.time.LocalDateTime.` We assumed the JDBC type tells a time zone apart.
 * **Reproduce:** `SELECT TIMESTAMPTZ '2026-12-08 09:59:30+01'` through PostgreSQL's driver, then
-  `getMetaData().getColumnType(1)` and `getObject(1, LocalDateTime.class)`; found by `DdcJdbcBenchmarkIT` on a
+  `getMetaData().getColumnType(1)` and `getObject(1, LocalDateTime.class)`; found by `SgcJdbcBenchmarkIT` on a
   transfer's `booked_at`, now in the conformance corpus.
 * **Workaround:** the PostgreSQL provider names `timestamptz` and `timetz` as zoned type names, which the provider
   session reads as `OffsetDateTime` and `OffsetTime`, while it still announces PostgreSQL's driver's types (93 and 92),
-  so that `ddc-jdbc` answers as that driver does.
+  so that `sgc-jdbc` answers as that driver does.
 * **Depends on it:** `JdbcProviderSession`, `PostgresqlDatabaseProvider`, ADR-153, the conformance corpus of
   `connect-with-the-jdbc-driver`.
 
 ### DB-10 A superuser's `DROP OWNED BY` keeps a database privilege another grantor gave (SURPRISE)
 
 * **Versions:** PostgreSQL 18.7 (`postgres:18`); 2026-12-13.
-* **What happens:** a DBA without superuser, holding `CREATE, TEMPORARY ON DATABASE ddc` with grant option, grants
-  `CREATE ON DATABASE ddc` to a role it created. The superuser's `DROP OWNED BY` of that role leaves the privilege
-  (`teller=C/ddc_dba` in `datacl`), and `DROP ROLE` then fails: `role "teller" cannot be dropped because some objects
-  depend on it`, `privileges for database ddc`. The superuser's `REVOKE ... GRANTED BY ddc_dba` is refused with
+* **What happens:** a DBA without superuser, holding `CREATE, TEMPORARY ON DATABASE sgc` with grant option, grants
+  `CREATE ON DATABASE sgc` to a role it created. The superuser's `DROP OWNED BY` of that role leaves the privilege
+  (`teller=C/sgc_dba` in `datacl`), and `DROP ROLE` then fails: `role "teller" cannot be dropped because some objects
+  depend on it`, `privileges for database sgc`. The superuser's `REVOKE ... GRANTED BY sgc_dba` is refused with
   `grantor must be current user`. We assumed that the superuser's `DROP OWNED BY` revokes every privilege of the role.
 * **Reproduce:** as the DBA of the block `dba` of the user guide's page "Set up the database", apply
   `client-login-with-password` and `client-creates-schemas`; then, as the superuser, `DROP OWNED BY <role>` and

@@ -2,28 +2,28 @@
 
 ```mermaid
 C4Container
-    title Domain-Driven Composer: modules
+    title SQL Gateway Composer: modules
     Person(developer, "Developer")
     System_Boundary(build, "Build time") {
-        Container(composer, "ddc-composer", "Annotation processor", "Model, domain schema, repositories, DDL")
-        Container(model, "ddc-model", "Library", "Annotations, actors, domain schema")
+        Container(composer, "sgc-composer", "Annotation processor", "Model, domain schema, repositories, DDL")
+        Container(model, "sgc-model", "Library", "Annotations, actors, domain schema")
     }
     System_Boundary(run, "Run time") {
-        Container(gateway, "ddc-gateway", "Spring Boot on Jetty", "intake, access, operations, replication; WebSocket protocol, REST API, wire protocol")
-        Container(client, "ddc-client", "Library", "CommandGateway, actor host, consumer groups")
-        Container(jdbc, "ddc-jdbc", "JDBC driver", "Thin driver over the gateway protocol: failover, Keycloak login, messages")
-        Container(cloudbeaver, "ddc-cloudbeaver", "CloudBeaver plugin", "Adds ddc-jdbc to CloudBeaver Community Edition, and its image")
-        Container(demo, "ddc-demo", "Spring Boot", "Rewind Bank")
+        Container(gateway, "sgc-gateway", "Spring Boot on Jetty", "intake, access, operations, replication; WebSocket protocol, REST API, wire protocol")
+        Container(client, "sgc-client", "Library", "CommandGateway, actor host, consumer groups")
+        Container(jdbc, "sgc-jdbc", "JDBC driver", "Thin driver over the gateway protocol: failover, Keycloak login, messages")
+        Container(cloudbeaver, "sgc-cloudbeaver", "CloudBeaver plugin", "Adds sgc-jdbc to CloudBeaver Community Edition, and its image")
+        Container(demo, "sgc-demo", "Spring Boot", "Rewind Bank")
     }
     System_Boundary(plugins, "Plugins and support") {
-        Container(errors, "ddc-errors", "Library", "Error codes with mitigations")
-        Container(dbspi, "ddc-database-spi", "Library", "Database provider SPI")
-        Container(postgresql, "ddc-database-postgresql", "Provider", "PostgreSQL, the first database provider")
-        Container(idspi, "ddc-identity-spi", "Library", "Token validation ports")
-        Container(keycloak, "ddc-identity-keycloak", "Plugin", "Keycloak")
-        Container(objectstorage, "ddc-object-storage", "Library", "Object storage port: a directory, SeaweedFS, Amazon S3")
-        Container(testsupport, "ddc-test-support", "Test library", "Shared test database, fixtures")
-        Container(coverage, "ddc-coverage", "Build report", "Combined test coverage of every product module, never shipped")
+        Container(errors, "sgc-errors", "Library", "Error codes with mitigations")
+        Container(dbspi, "sgc-database-spi", "Library", "Database provider SPI")
+        Container(postgresql, "sgc-database-postgresql", "Provider", "PostgreSQL, the first database provider")
+        Container(idspi, "sgc-identity-spi", "Library", "Token validation ports")
+        Container(keycloak, "sgc-identity-keycloak", "Plugin", "Keycloak")
+        Container(objectstorage, "sgc-object-storage", "Library", "Object storage port: a directory, SeaweedFS, Amazon S3")
+        Container(testsupport, "sgc-test-support", "Test library", "Shared test database, fixtures")
+        Container(coverage, "sgc-coverage", "Build report", "Combined test coverage of every product module, never shipped")
     }
     Rel(developer, composer, "Builds with")
     Rel(demo, client, "Uses")

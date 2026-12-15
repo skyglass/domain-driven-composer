@@ -11,7 +11,7 @@ Give the project its working method before any feature: the skills, the document
 * The skeleton exists: `AGENTS.md`, `.claude/skills/`, the document layout, the eleven Maven modules (ADR-1), the scripts, `daily-ci.yml` (ADR-34), and `ModularityTest` (ADR-4).
 * Add the architecture tests that guard what exists now, each promoting its ADR to `draft`: `SpecificationLayoutTest` (ADR-9; it also parses every `.feature` file with the Gherkin parser), `WorkflowArchitectureTest` (ADR-12, ADR-13), `DatabaseNeutralityArchitectureTest` (ADR-56), `StaticStateArchitectureTest` (ADR-51), and `C4ArchitectureDocumentationTest` (ADR-36). The other tests of the developer guide's table come with the first issue that creates what they check.
 * Add `GatewayApplicationIT`: the gateway starts against the shared PostgreSQL container and reports ready; it is the smoke set until `AggregateTransactionIT` joins it with `save-and-load-an-aggregate-with-a-generated-repository`. `SharedTestDatabase` starts here as start-or-reuse of one container; `share-one-postgresql-container-across-test-jvms` makes it safe across test JVMs.
-* Add the JaCoCo aggregate reports in `ddc-gateway` that `scripts/check-coverage.sh` reads (`jacoco-unit-tests`, `jacoco-integration-tests`), the dependency analysis and the copy-paste check of ADR-2, and the C1-C2 views in `doc/design/c4/` (ADR-36).
+* Add the JaCoCo aggregate reports in `sgc-gateway` that `scripts/check-coverage.sh` reads (`jacoco-unit-tests`, `jacoco-integration-tests`), the dependency analysis and the copy-paste check of ADR-2, and the C1-C2 views in `doc/design/c4/` (ADR-36).
 * Run `scripts/local-ci.sh --affected` and `scripts/sonar-local.sh` once green, so every later issue starts from a working check.
 
 ## Dependencies

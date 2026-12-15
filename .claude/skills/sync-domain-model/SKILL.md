@@ -32,7 +32,7 @@ Change the documents in the same commit as the code:
 
    ```text
    | Model element | Java type | Status | Attributes outside the type |
-   | JOURNAL_ENTRY | `io.github.skyglass.ddc.gateway.journal.domain.JournalEntry` | IMPLEMENTED | position |
+   | JOURNAL_ENTRY | `net.skycomposer.sgc.gateway.journal.domain.JournalEntry` | IMPLEMENTED | position |
    ```
 
    * A planned element is `PLANNED`, with the type name it will have. The issue that
@@ -40,7 +40,7 @@ Change the documents in the same commit as the code:
    * "Attributes outside the type" lists documented attributes that are stored elsewhere,
      not in the record.
    * Mark the type with its building block (ADR-42, `design-domain-architecture`, "Where each thing goes"): the
-     jMolecules annotation, or `@ApplicationService`, `@DomainService`, or `@ChannelAdapter` of `io.github.skyglass.ddc.ddd`. An
+     jMolecules annotation, or `@ApplicationService`, `@DomainService`, or `@ChannelAdapter` of `net.skycomposer.sgc.ddd`. An
      aggregate root or entity declares its `@Identity`: the identifying field, or for a composite identity an
      `@Identity` method returning a key value object (`SchemaClientKey`, `ConfigurationSettingKey`), which gets its own
      Code Mapping row. An adapter is `@PrimaryAdapter` when it calls a use case and `@SecondaryAdapter` when it
@@ -48,7 +48,7 @@ Change the documents in the same commit as the code:
 4. **Run the test:**
 
    ```shell
-   ./mvnw test -Dtest=DomainModelSynchronizationArchitectureTest --projects ddc-gateway -am -Dsurefire.failIfNoSpecifiedTests=false
+   ./mvnw test -Dtest=DomainModelSynchronizationArchitectureTest --projects sgc-gateway -am -Dsurefire.failIfNoSpecifiedTests=false
    ```
 
    If the Code Mapping or module boundary changes a C4 code view or its C4

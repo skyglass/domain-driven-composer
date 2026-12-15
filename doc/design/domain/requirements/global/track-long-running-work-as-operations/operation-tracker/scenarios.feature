@@ -7,7 +7,7 @@ Feature: track-long-running-work-as-operations
   # Covers: req~track-long-running-work-as-operations~1
   # Covers: uc~operations.operation-tracker~1
   Scenario: Answer work that outlasts its request with an operation
-    Given an administrator is authenticated with role DDC_GATEWAY_OPERATOR
+    Given an administrator is authenticated with role SGC_GATEWAY_OPERATOR
     When the administrator creates a replay target
     Then the answer status is 202 with an operation that is not done
     And the operation is done with the created target as its result once the replay has finished

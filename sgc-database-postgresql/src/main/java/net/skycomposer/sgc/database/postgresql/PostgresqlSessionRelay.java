@@ -1,0 +1,572 @@
+package net.skycomposer.sgc.database.postgresql;
+
+import java.io.EOFException;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.ExecutionException;
+import java.util.regex.Pattern;
+
+import net.skycomposer.sgc.database.spi.ClientSessionAccess;
+import net.skycomposer.sgc.database.spi.ClientSessionFacts;
+import net.skycomposer.sgc.database.spi.GatewayAnswer;
+import net.skycomposer.sgc.database.spi.ProtocolSession;
+import net.skycomposer.sgc.database.spi.ProtocolStreams;
+import net.skycomposer.sgc.database.spi.SessionLease;
+import net.skycomposer.sgc.database.spi.SessionSearchPath;
+import net.skycomposer.sgc.errors.ErrorMessage;
+
+/**
+ * Relays one logged-in session in both directions, message by message and unchanged (ADR-57). Before a simple query
+ * or a {@code Parse} goes on, the gateway decides its route by the session's schema (ADR-177):
+ * <ul>
+ * <li>A refused statement does not reach the database: the relay sends it a {@code Sync} in its place, and answers
+ * the client with an {@code ErrorResponse} (SQLSTATE {@code 0A000}) just before the {@code ReadyForQuery} that the
+ * {@code Sync} returns, so the answers of a pipeline keep their order; in the extended protocol it drops the client's
+ * messages until its {@code Sync}, as PostgreSQL does after an error.</li>
+ * <li>After a statement that can change the search path, the relay asks the database for {@code current_schema()}
+ * and holds the statement's {@code ReadyForQuery} back until the answer arrived, so the client's next statement is
+ * routed by its new schema.</li>
+ * <li>One of the gateway's own statements (ADR-66) never reaches the database: the gateway answers it, in the simple
+ * protocol and in the extended one, after the answers before it, with the session's own transaction status; it asks
+ * the client's own session what the gateway needs to know, with queries whose answers the client never sees.</li>
+ * </ul>
+ * Every simple query, {@code Sync}, and function call returns exactly one {@code ReadyForQuery}; the relay keeps what
+ * it expects of each in the order it sent them.
+ */
+final class PostgresqlSessionRelay {
+    static final String CURRENT_SCHEMA = "SELECT current_schema(), array_to_string(current_schemas(true), ',')";
+    private static final List<Pattern> CHANGES_SEARCH_PATH = List.of(
+            Pattern.compile("(?is)(^|;)\\s*SET\\s+((SESSION|LOCAL)\\s+)?search_path\\b"),
+            Pattern.compile("(?is)(^|;)\\s*RESET\\s+(search_path|ALL)\\b"),
+            Pattern.compile("(?is)(^|;)\\s*DISCARD\\s+ALL\\b"));
+    private static final String NOT_SUPPORTED = "0A000";
+    private static final char IDLE = 'I';
+
+    private final ProtocolStreams client;
+    private final ProtocolStreams database;
+    private final CoalescingOutput toDatabase;
+    private final ProtocolSession session;
+    private final String reference;
+    private final SessionLease lease;
+    /** Whether the lease was last told the session is idle; the two directions race, so this is a hint only. */
+    private volatile boolean reportedIdle = true;
+    private final ConcurrentLinkedDeque<Expected> expected = new ConcurrentLinkedDeque<>();
+    private volatile SessionSearchPath searchPath;
+    private volatile boolean closed;
+    private volatile char transactionStatus = IDLE;
+
+    private GatewayAnswer.Refused refusalUntilSync;
+    private boolean refreshAtSync;
+    private boolean forwardedSinceSync;
+    private final Map<String, String> gatewayStatements = new HashMap<>();
+    private final Map<String, String> gatewayPortals = new HashMap<>();
+    private final List<PostgresqlMessage> gatewayGroup = new ArrayList<>();
+
+    private boolean errorSinceReady;
+    private PostgresqlMessage heldReady;
+
+    /** What the relay expects of the database up to its next {@code ReadyForQuery}. */
+    private record Expected(Optional<InternalQuery> internal, Optional<GatewayAnswer.Refused> refusal,
+            boolean refreshSchema) {
+        static Expected client(final boolean refreshSchema) {
+            return new Expected(Optional.empty(), Optional.empty(), refreshSchema);
+        }
+
+        static Expected refused(final GatewayAnswer.Refused refusal) {
+            return new Expected(Optional.empty(), Optional.of(refusal), false);
+        }
+
+        static Expected internal(final InternalQuery query) {
+            return new Expected(Optional.of(query), Optional.empty(), false);
+        }
+    }
+
+    /** What the relay does when the answer of one of its own queries is complete, on the answers' thread. */
+    @FunctionalInterface
+    private interface Completion {
+        void complete(InternalQuery query) throws IOException;
+    }
+
+    /** A query of the gateway's own on the client's session, whose answer the client never sees. */
+    private static final class InternalQuery {
+        private final List<List<String>> rows = new ArrayList<>();
+        private final CompletableFuture<InternalQuery> done = new CompletableFuture<>();
+        private final Completion completion;
+        private PostgresqlMessage error;
+
+        InternalQuery(final Completion completion) {
+            this.completion = completion;
+        }
+    }
+
+    PostgresqlSessionRelay(final ProtocolStreams client, final ProtocolStreams database, final ProtocolSession session,
+            final String reference, final SessionSearchPath searchPath, final SessionLease lease) {
+        this.lease = lease;
+        this.client = new ProtocolStreams(client.input(),
+                new CoalescingOutput(client.output(), () -> CoalescingOutput.waiting(database.input())));
+        this.toDatabase = new CoalescingOutput(database.output(), () -> CoalescingOutput.waiting(client.input()));
+        this.database = new ProtocolStreams(database.input(), this.toDatabase);
+        this.session = session;
+        this.reference = reference;
+        this.searchPath = searchPath;
+    }
+
+    /**
+     * @param values the row of {@link #CURRENT_SCHEMA}: the session's schema, which is {@code null} when no schema of
+     *               its path exists, and its search path, separated by commas
+     * @return the session's search path
+     */
+    static SessionSearchPath searchPath(final List<String> values) {
+        final String schema = values.isEmpty() || values.getFirst() == null ? "" : values.getFirst();
+        final String path = values.size() < 2 || values.get(1) == null ? "" : values.get(1);
+        return path.isEmpty() ? SessionSearchPath.of(schema)
+                : new SessionSearchPath(schema, List.of(path.split(",")));
+    }
+
+    /**
+     * Relays until either side closes; the caller closes both connections afterwards.
+     *
+     * @throws InterruptedException if the relay is interrupted
+     */
+    void run() throws InterruptedException {
+        final CompletableFuture<Void> answers = CompletableFuture.runAsync(this::relayAnswers, this.session.threads());
+        try {
+            relayRequests();
+        } catch (final IOException _) {
+            // the client closed the connection, or the database did and the answers stopped
+        } finally {
+            this.closed = true;
+            close(this.database);
+        }
+        try {
+            answers.get();
+        } catch (final ExecutionException _) {
+            // the answers' relay ended with the connection
+        }
+    }
+
+    private void relayRequests() throws IOException {
+        while (true) {
+            final PostgresqlMessage message = PostgresqlMessage.read(this.client.input());
+            working();
+            switch (message.type()) {
+                case 'Q' -> query(message);
+                case 'P' -> parse(message);
+                case 'B' -> extended(message, this.gatewayStatements.containsKey(message.secondText()));
+                case 'D', 'C' -> extended(message, message.describedKind() == 'S'
+                        ? this.gatewayStatements.containsKey(message.describedName())
+                        : this.gatewayPortals.containsKey(message.describedName()));
+                case 'E' -> extended(message, this.gatewayPortals.containsKey(message.firstText()));
+                case 'H' -> extended(message, !this.gatewayGroup.isEmpty());
+                case 'S' -> sync(message);
+                case 'F' -> {
+                    this.expected.add(Expected.client(false));
+                    message.write(this.database.output());
+                }
+                case 'X' -> {
+                    message.write(this.database.output());
+                    return;
+                }
+                default -> {
+                    if (this.refusalUntilSync == null) {
+                        message.write(this.database.output());
+                    }
+                }
+            }
+        }
+    }
+
+    private void query(final PostgresqlMessage message) throws IOException {
+        final String statement = message.firstText();
+        final Optional<List<String>> columns = describe(statement);
+        if (columns.isPresent()) {
+            answerSimple(statement, columns.get());
+            return;
+        }
+        final Optional<GatewayAnswer.Refused> refusal = refusal(statement);
+        if (refusal.isPresent()) {
+            this.expected.add(Expected.refused(refusal.get()));
+            PostgresqlMessage.empty('S').write(this.database.output());
+            return;
+        }
+        final boolean refresh = changesSearchPath(statement);
+        this.expected.add(Expected.client(refresh));
+        message.write(this.database.output());
+        askSchemaIf(refresh);
+    }
+
+    private void parse(final PostgresqlMessage message) throws IOException {
+        if (this.refusalUntilSync != null) {
+            return;
+        }
+        final String name = message.firstText();
+        final String statement = message.parsedStatement();
+        if (describe(statement).isPresent()) {
+            this.gatewayStatements.put(name, statement);
+            extended(message, true);
+            return;
+        }
+        if (!this.gatewayGroup.isEmpty()) {
+            refuseMixed();
+            return;
+        }
+        this.gatewayStatements.remove(name);
+        final Optional<GatewayAnswer.Refused> refusal = refusal(statement);
+        if (refusal.isPresent()) {
+            this.refusalUntilSync = refusal.get();
+            return;
+        }
+        this.refreshAtSync |= changesSearchPath(statement);
+        message.write(this.database.output());
+        this.forwardedSinceSync = true;
+    }
+
+    /**
+     * Sends a message of the extended protocol on, or keeps it for the gateway's answer at the next {@code Sync}; the
+     * gateway's statements and the database's do not share the messages between two {@code Sync}s.
+     */
+    private void extended(final PostgresqlMessage message, final boolean gateways) throws IOException {
+        if (this.refusalUntilSync != null) {
+            return;
+        }
+        if (gateways) {
+            if (this.forwardedSinceSync) {
+                refuseMixed();
+                return;
+            }
+            if (message.type() == 'B') {
+                this.gatewayPortals.put(message.firstText(), this.gatewayStatements.get(message.secondText()));
+            }
+            this.gatewayGroup.add(message);
+            return;
+        }
+        if (!this.gatewayGroup.isEmpty()) {
+            refuseMixed();
+            return;
+        }
+        if (message.type() == 'B') {
+            this.gatewayPortals.remove(message.firstText());
+        }
+        message.write(this.database.output());
+        this.forwardedSinceSync = true;
+    }
+
+    private void refuseMixed() {
+        this.gatewayGroup.clear();
+        this.refusalUntilSync = new GatewayAnswer.Refused(NOT_SUPPORTED, ErrorMessage.error("E-PG-7")
+                .message("A gateway statement and a database statement were sent between the same two Syncs.")
+                .mitigation("Send the gateway statement on its own, followed by Sync, as a single statement does.")
+                .toString());
+    }
+
+    private void sync(final PostgresqlMessage message) throws IOException {
+        this.forwardedSinceSync = false;
+        if (this.refusalUntilSync == null && !this.gatewayGroup.isEmpty()) {
+            answerExtended();
+            this.gatewayGroup.clear();
+            this.gatewayPortals.clear();
+            return;
+        }
+        this.gatewayPortals.clear();
+        if (this.refusalUntilSync != null) {
+            this.expected.add(Expected.refused(this.refusalUntilSync));
+            this.refusalUntilSync = null;
+        } else {
+            this.expected.add(Expected.client(this.refreshAtSync));
+        }
+        message.write(this.database.output());
+        final boolean refresh = this.refreshAtSync;
+        this.refreshAtSync = false;
+        askSchemaIf(refresh);
+    }
+
+    private static boolean changesSearchPath(final String statement) {
+        return CHANGES_SEARCH_PATH.stream().anyMatch(pattern -> pattern.matcher(statement).find());
+    }
+
+    private void askSchemaIf(final boolean refresh) throws IOException {
+        if (refresh) {
+            this.expected.add(Expected.internal(new InternalQuery(query -> {
+                if (!query.rows.isEmpty() && query.error == null) {
+                    this.searchPath = searchPath(query.rows.getFirst());
+                }
+                if (this.heldReady != null) {
+                    this.heldReady.write(this.client.output());
+                    this.heldReady = null;
+                }
+            })));
+            PostgresqlMessage.ofText('Q', CURRENT_SCHEMA).write(this.database.output());
+        }
+    }
+
+    private Optional<GatewayAnswer.Refused> refusal(final String statement) {
+        try {
+            return this.session.refusal(statement, this.searchPath, this.reference);
+        } catch (final RuntimeException exception) {
+            return Optional.of(new GatewayAnswer.Refused(NOT_SUPPORTED, ErrorMessage.error("E-PG-5")
+                    .message("The gateway cannot decide the route of the statement: {{reason}}.",
+                            exception.getClass().getSimpleName())
+                    .mitigation("Send the statement again; if it keeps failing, check the gateway's log and its "
+                            + "configuration database.")
+                    .toString()));
+        }
+    }
+
+    private Optional<List<String>> describe(final String statement) {
+        return this.session.describeGatewayStatement(statement);
+    }
+
+    /** Answers a gateway statement of a simple query: its rows or its command, then the session's status. */
+    private void answerSimple(final String statement, final List<String> columns) throws IOException {
+        waitForEarlierAnswers();
+        final List<PostgresqlMessage> answer = new ArrayList<>();
+        final GatewayAnswer executed = execute(statement);
+        if (executed instanceof GatewayAnswer.Rows) {
+            answer.add(PostgresqlMessage.rowDescription(columns));
+        }
+        executed(executed, answer);
+        answer.add(PostgresqlMessage.ready(this.transactionStatus));
+        PostgresqlMessage.writeAll(this.client.output(), answer);
+    }
+
+    /**
+     * Answers the gateway's messages of the extended protocol between two {@code Sync}s, each as PostgreSQL would, and
+     * skips the rest after an error, as PostgreSQL does.
+     */
+    private void answerExtended() throws IOException {
+        waitForEarlierAnswers();
+        final List<PostgresqlMessage> answer = new ArrayList<>();
+        for (final PostgresqlMessage message : this.gatewayGroup) {
+            if (!answerExtended(message, answer)) {
+                break;
+            }
+        }
+        answer.add(PostgresqlMessage.ready(this.transactionStatus));
+        PostgresqlMessage.writeAll(this.client.output(), answer);
+    }
+
+    private boolean answerExtended(final PostgresqlMessage message, final List<PostgresqlMessage> answer) {
+        switch (message.type()) {
+            case 'P' -> answer.add(PostgresqlMessage.empty('1'));
+            case 'B' -> answer.add(PostgresqlMessage.empty('2'));
+            case 'D' -> {
+                final boolean statement = message.describedKind() == 'S';
+                if (statement) {
+                    answer.add(PostgresqlMessage.noParameters());
+                }
+                final String described = (statement ? this.gatewayStatements : this.gatewayPortals)
+                        .get(message.describedName());
+                final List<String> columns = describe(described).orElse(List.of());
+                answer.add(columns.isEmpty() ? PostgresqlMessage.empty('n') : PostgresqlMessage.rowDescription(columns));
+            }
+            case 'E' -> {
+                return executed(execute(this.gatewayPortals.get(message.firstText())), answer);
+            }
+            case 'C' -> {
+                (message.describedKind() == 'S' ? this.gatewayStatements : this.gatewayPortals)
+                        .remove(message.describedName());
+                answer.add(PostgresqlMessage.empty('3'));
+            }
+            default -> {
+                // a Flush: the answer follows at the Sync
+            }
+        }
+        return true;
+    }
+
+    /** @return whether the statement succeeded */
+    private static boolean executed(final GatewayAnswer executed, final List<PostgresqlMessage> answer) {
+        switch (executed) {
+            case final GatewayAnswer.Rows rows -> {
+                rows.rows().forEach(row -> answer.add(PostgresqlMessage.dataRow(row)));
+                answer.add(PostgresqlMessage.ofText('C', rows.commandTag()));
+            }
+            case GatewayAnswer.Completed(final String commandTag) -> answer.add(
+                    PostgresqlMessage.ofText('C', commandTag));
+            case GatewayAnswer.Refused(final String sqlState, final String message) -> {
+                answer.add(PostgresqlMessage.error("ERROR", sqlState, message));
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private GatewayAnswer execute(final String statement) {
+        try {
+            return this.session.gatewayStatement(statement, this.searchPath.schema(), this.reference, new SessionAccess())
+                    .orElseThrow(() -> new IllegalStateException("The statement is not the gateway's."));
+        } catch (final RuntimeException exception) {
+            return new GatewayAnswer.Refused("58000", ErrorMessage.error("E-PG-6")
+                    .message("The gateway cannot answer its statement: {{reason}}.", exception.getMessage())
+                    .mitigation("Send the statement again; if it keeps failing, check the gateway's log and its "
+                            + "configuration database.")
+                    .toString());
+        }
+    }
+
+    /** Sends a {@code Sync} of the gateway's own, whose answer comes after every earlier one, with the status. */
+    private void waitForEarlierAnswers() throws IOException {
+        internal(PostgresqlMessage.empty('S'));
+    }
+
+    private InternalQuery internal(final PostgresqlMessage message) throws IOException {
+        final InternalQuery query = new InternalQuery(_ -> {
+            // the requests' thread waits for it
+        });
+        this.expected.add(Expected.internal(query));
+        message.write(this.database.output());
+        this.toDatabase.send();
+        try {
+            return query.done.get();
+        } catch (final InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("The session was interrupted.", interrupted);
+        } catch (final ExecutionException failed) {
+            throw new IOException("The database closed the session.", failed.getCause());
+        }
+    }
+
+    /** The client's own session, as the gateway asks it about one of its statements. */
+    private final class SessionAccess implements ClientSessionAccess {
+        @Override
+        public ClientSessionFacts facts(final String schemaName) {
+            if (PostgresqlSessionRelay.this.transactionStatus != IDLE) {
+                return new ClientSessionFacts("", true, Optional.empty());
+            }
+            final InternalQuery query = ask("SELECT current_user, (SELECT pg_catalog.pg_has_role(current_user, "
+                    + "n.nspowner, 'MEMBER') FROM pg_catalog.pg_namespace n WHERE n.nspname = " + literal(schemaName)
+                    + ")");
+            if (query.error != null || query.rows.isEmpty()) {
+                throw new IllegalStateException(query.error == null ? "no answer" : query.error.errorField('M'));
+            }
+            final List<String> row = query.rows.getFirst();
+            return new ClientSessionFacts(row.get(0), false, Optional.ofNullable(row.get(1)).map("t"::equals));
+        }
+
+        @Override
+        public Optional<GatewayAnswer.Refused> createSchema(final String schemaName) {
+            final InternalQuery query = ask("CREATE SCHEMA " + identifier(schemaName));
+            return Optional.ofNullable(query.error)
+                    .map(error -> new GatewayAnswer.Refused(error.errorField('C'), error.errorField('M')));
+        }
+
+        private InternalQuery ask(final String sql) {
+            try {
+                return internal(PostgresqlMessage.ofText('Q', sql));
+            } catch (final IOException exception) {
+                throw new IllegalStateException(exception.getMessage(), exception);
+            }
+        }
+    }
+
+    /** @return a string constant that means the text whatever {@code standard_conforming_strings} is */
+    static String literal(final String text) {
+        return "E'" + text.replace("\\", "\\\\").replace("'", "''") + "'";
+    }
+
+    /** @return a quoted identifier */
+    static String identifier(final String name) {
+        return "\"" + name.replace("\"", "\"\"") + "\"";
+    }
+
+    private void relayAnswers() {
+        try {
+            while (!this.closed) {
+                answer(PostgresqlMessage.read(this.database.input()));
+            }
+        } catch (final IOException _) {
+            // the database closed the connection, or the client did and the requests stopped
+        } finally {
+            this.expected.forEach(next -> next.internal()
+                    .ifPresent(query -> query.done.completeExceptionally(new EOFException("The session closed."))));
+            close(this.client);
+        }
+    }
+
+    private void answer(final PostgresqlMessage message) throws IOException {
+        final Expected next = this.expected.peek();
+        final Optional<InternalQuery> internal = next == null ? Optional.empty() : next.internal();
+        if (internal.isPresent()) {
+            internalAnswer(internal.get(), message);
+            return;
+        }
+        switch (message.type()) {
+            case 'E' -> {
+                this.errorSinceReady = true;
+                message.write(this.client.output());
+            }
+            case 'Z' -> ready(message);
+            default -> message.write(this.client.output());
+        }
+    }
+
+    private void ready(final PostgresqlMessage message) throws IOException {
+        this.transactionStatus = message.transactionStatus();
+        final Expected done = this.expected.poll();
+        final Optional<GatewayAnswer.Refused> refusal = done == null ? Optional.empty() : done.refusal();
+        if (refusal.isPresent() && !this.errorSinceReady) {
+            PostgresqlMessage.error("ERROR", refusal.get().sqlState(), refusal.get().message())
+                    .write(this.client.output());
+        }
+        this.errorSinceReady = false;
+        if (done != null && done.refreshSchema()) {
+            this.heldReady = message;
+        } else {
+            message.write(this.client.output());
+            idleIfDone();
+        }
+    }
+
+    /** Tells the lease that the session works, from the client's request on. */
+    private void working() {
+        if (this.reportedIdle) {
+            this.reportedIdle = false;
+            this.lease.inTransaction(true);
+        }
+    }
+
+    /**
+     * Tells the lease that the session is idle once the client has its {@code ReadyForQuery} outside a transaction
+     * and nothing else is pending. A statement the client sends at that very moment may still be ended by a drain,
+     * as PostgreSQL's own fast shutdown ends it.
+     */
+    private void idleIfDone() {
+        if (this.transactionStatus == IDLE && this.expected.isEmpty() && this.heldReady == null
+                && !this.reportedIdle) {
+            this.reportedIdle = true;
+            this.lease.inTransaction(false);
+        }
+    }
+
+    private void internalAnswer(final InternalQuery query, final PostgresqlMessage message) throws IOException {
+        switch (message.type()) {
+            case 'D' -> query.rows.add(message.values());
+            case 'E' -> query.error = message;
+            case 'T', 'C', 'I', 'n' -> {
+                // the gateway's own query: its answer is not the client's
+            }
+            case 'Z' -> {
+                this.expected.poll();
+                this.transactionStatus = message.transactionStatus();
+                query.completion.complete(query);
+                query.done.complete(query);
+                idleIfDone();
+            }
+            default -> message.write(this.client.output());
+        }
+    }
+
+    private static void close(final ProtocolStreams side) {
+        try {
+            side.output().close();
+        } catch (final IOException _) {
+            // already closed
+        }
+    }
+}

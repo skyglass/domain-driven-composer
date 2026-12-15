@@ -101,7 +101,7 @@ handoff of `doc/developer_guide.md` ("Workflow handoff").
    Java code with the `sync-domain-model` skill, including its review of what
    the test cannot see, and check the structure with the
    `design-domain-architecture` skill, including the building-block markers of the PR's types (jMolecules and the
-   DDD-named markers of `io.github.skyglass.ddc.ddd`, ADR-42) and a green `JMoleculesArchitectureTest`. Report each gap with a concrete
+   DDD-named markers of `net.skycomposer.sgc.ddd`, ADR-42) and a green `JMoleculesArchitectureTest`. Report each gap with a concrete
    failing scenario and a proposed follow-up backlog issue. Wait for user
    confirmation. Place a confirmed follow-up at the earliest
    dependency-correct position using recursive decimal identifiers beside its

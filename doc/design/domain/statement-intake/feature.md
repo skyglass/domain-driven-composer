@@ -7,7 +7,7 @@ Statement Intake serves the wire protocol of the reference database (the Postgre
 Status: proposed
 
 Covers:
-- `feat~domain-driven-composer~1`
+- `feat~sql-gateway-composer~1`
 
 Needs: req
 

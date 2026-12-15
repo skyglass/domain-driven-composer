@@ -19,7 +19,7 @@ database and use keycloak as authorization server").
   the client for a cleartext password over TLS and sends it to PostgreSQL as the OAUTHBEARER token. Every driver logs
   in the same way; a person using `psql` passes the token as `PGPASSWORD` instead of libpq's device flow.
 * **Password logins, one kind per installation:** a user and a password arrive the same way for a database password and
-  for a client secret, so `ddc.gateway.protocol.password-logins` decides: `postgresql` (default) relays them to
+  for a client secret, so `sgc.gateway.protocol.password-logins` decides: `postgresql` (default) relays them to
   PostgreSQL; `client-secret` exchanges the secret at Keycloak for the client's token (client credentials grant) and
   logs into PostgreSQL with it. The user is both the Keycloak client ID and the PostgreSQL role: the DBA names the
   client after its role (`payments_feed`), so the gateway keeps no map (maintainer, 2026-12-10). A client whose tokens are DPoP-bound, such as `payments_feed`, gets its token
@@ -29,7 +29,7 @@ database and use keycloak as authorization server").
   PostgreSQL's alone, and Keycloak's roles never grant a right on data.
 * **The token as it is:** the gateway checks a forwarded token's signature, issuer, and expiry as extra proof that can
   only refuse. The validator checks no audience (DB-3), so `pg_hba.conf` requires the database-only scope
-  `ddc-database` (ADR-164); no token exchange.
+  `sgc-database` (ADR-164); no token exchange.
 * **The client's role from PostgreSQL:** the gateway learns it from the session (`current_user`), never from a map of
   its own; PostgreSQL's audit names the real role.
 * **A long session and its token (G1, maintainer, 2026-12-10, after the reference project):** PostgreSQL checks a token
@@ -44,13 +44,13 @@ database and use keycloak as authorization server").
 * **A refused login for an unknown subject** tells the operator, never the client, which subject to map, so the DBA can
   copy it.
 * **A refused token login teaches:** PostgreSQL tells the client only `OAuth bearer authentication failed`; the gateway
-  answers with an error code whose mitigation names what to check (the scope `ddc-database`, the token's expiry, the
+  answers with an error code whose mitigation names what to check (the scope `sgc-database`, the token's expiry, the
   mapping of its subject) without revealing which one failed (`answer-errors-with-codes-and-mitigations`).
 * **No validator, no token login:** on a database without a validator module, which managed services may not allow
   (`probe-postgresqls-openid-login`, `constr~managed-postgresql-supported~1`), readiness reports token logins as
   unavailable with an error code whose mitigation names `password-logins=postgresql`, and the user guide says which
   managed services support them (maintainer, 2026-12-08).
-* `ddc-identity-spi` keeps the provider replaceable (ADR-61); `ddc-identity-keycloak` is the first.
+* `sgc-identity-spi` keeps the provider replaceable (ADR-61); `sgc-identity-keycloak` is the first.
 
 ## Dependencies
 
@@ -95,17 +95,17 @@ database and use keycloak as authorization server").
 | Acceptance criterion | Evidence | Status |
 |---|---|---|
 | The scenarios pass in the Cucumber suite on stand-ins; a contract test proves the realm's stand-in against the real Keycloak | `GatewayCucumberIT`: the 8 scenarios of `req~log-in-with-an-openid-token~1` (`TokenLoginAdmitterUseCaseAcceptanceTest`, `[at -> scn~...]`) on `StandInIdentityProvider`, `StandInDatabase`, and `ScenarioLoginTimer`, 40 scenarios in all: passed; `IdentityProviderContractTest` run by `StandInIdentityProviderContractTest` (4 tests) and `KeycloakIdentityProviderContractIT` (4 tests, real Keycloak): passed | Verified |
-| One end-to-end test through the gateway against the real Keycloak and PostgreSQL 18 with its validator; the shared database unchanged | `TokenLoginThroughTheGatewayIT` (`Keycloak`, `Slow`, 5 tests: token as password with its grants, an expired token refused with E-DDC-34, no scope and an unmapped subject refused with E-PG-8, SCRAM with `channelBinding=require`, the session ended with SQLSTATE 08xxx and E-DDC-35) and `ClientSecretLoginThroughTheGatewayIT` (`payments_feed` with its secret): passed, in their own PostgreSQL 18 container (`OpenidReferenceDatabase`); the renewal is proven by its scenario | Verified |
+| One end-to-end test through the gateway against the real Keycloak and PostgreSQL 18 with its validator; the shared database unchanged | `TokenLoginThroughTheGatewayIT` (`Keycloak`, `Slow`, 5 tests: token as password with its grants, an expired token refused with E-SGC-34, no scope and an unmapped subject refused with E-PG-8, SCRAM with `channelBinding=require`, the session ended with SQLSTATE 08xxx and E-SGC-35) and `ClientSecretLoginThroughTheGatewayIT` (`payments_feed` with its secret): passed, in their own PostgreSQL 18 container (`OpenidReferenceDatabase`); the renewal is proven by its scenario | Verified |
 | `current_user` is the client's own role, and no gateway user is a member of a client role | `TokenLoginThroughTheGatewayIT.aTokenGivenAsThePasswordRunsAsTheClientsRoleWithItsGrants` (`current_user` = `bank_app`, `withheld` refused with 42501, no member of `bank_app` or `payments_feed` in `pg_auth_members`); `ClientSecretLoginThroughTheGatewayIT` (`current_user` = `payments_feed`) | Verified |
-| Without a plugin or issuer, readiness reports token logins as unavailable with its code and mitigation | `IdentityProviderConfigurationTest.refusesEveryTokenLoginAndReportsWhyWhenNoIssuerIsSet` (health UP, `available: false`, reason E-DDC-39) and `namesTheMissingPluginWhenNoneOnTheClassPathHasItsName`: passed | Verified |
+| Without a plugin or issuer, readiness reports token logins as unavailable with its code and mitigation | `IdentityProviderConfigurationTest.refusesEveryTokenLoginAndReportsWhyWhenNoIssuerIsSet` (health UP, `available: false`, reason E-SGC-39) and `namesTheMissingPluginWhenNoneOnTheClassPathHasItsName`: passed | Verified |
 | ADR-58, ADR-61, and ADR-169 are `draft`, each with `Needs` and a test traced to it | `doc/design/architecture_decisions.md`: all three `Status: draft` with `Needs: impl, utest, itest`; `utest` and `itest` tags on `dsn~forwarded-client-login~1` (13 tags), `dsn~pluggable-openid-provider~1` (14), `dsn~gateway-ends-token-sessions~1` (7); the trace found no defects (1012 items) | Verified |
 | The demo slice's documents or generated artifacts exist and are traced | `bank_app` with its token, `ben` with his password and `payments_feed` with its client secret in `OpenidReferenceDatabase` and the two end-to-end tests; the DBA's guide page `doc/user-guide/log-in-with-an-openid-token.md` | Verified |
 
 The modularity baseline (ADR-54) rises for `access.efferentCoupling` from 0 to 1 and the whole NCCD from 0.636 to 0.727:
 the access context now uses the shared kernel of the gateway's root package (`BackgroundWork` for the login timer,
 `SecretStore` and `TrustedCertificates` for the realm's TLS trust), as intake already does, instead of copying them.
-`ddc-database-spi` depends on `ddc-identity-spi` for the redacting `AccessToken` of ADR-136 (maintainer, 2026-12-10).
-A refused renewal of a client-secret session is logged as W-DDC-40; the unit tests record the operator's log instead of
+`sgc-database-spi` depends on `sgc-identity-spi` for the redacting `AccessToken` of ADR-136 (maintainer, 2026-12-10).
+A refused renewal of a client-secret session is logged as W-SGC-40; the unit tests record the operator's log instead of
 printing it.
 
 ## Trace Targets

@@ -8,7 +8,7 @@ Feature: session-value-checker
     Given the transaction log head is at position 41
     And the default schema of the submission is "SALES"
     And the declared session parameters set NLS_DATE_FORMAT to 'YYYY-MM-DD'
-    And client "orders-service" is authenticated with role DDC_GATEWAY_PRODUCER
+    And client "orders-service" is authenticated with role SGC_GATEWAY_PRODUCER
     And table SALES.ORDERS has a column ORDERED of type DATE
 
   @id:scn~write-intake.session-value-checker-rejects-another-value-of-a-declared-session-parameter~2

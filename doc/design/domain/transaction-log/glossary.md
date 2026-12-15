@@ -103,4 +103,4 @@ The ubiquitous language of the transaction log bounded context ([model](model.md
 | Row image | The column values of one row in a row change, with the schema version of its table: the after-image a database writes, and for an update or delete the before-image it expects. |
 | Key set | The keys of the rows a set-based write with only constant values, or a delete, changes, stored instead of row images. |
 | Leader Startup Step | A step of the start that only the transaction log's leader runs while every instance waits until the transaction log records it, reacting to the transaction log's events, for example a schema's initial image. |
-| Startup Work | The work an instance runs on its own threads during its start, such as a step only the transaction log's leader runs; a stopping instance lets it finish or stop at a safe point, waiting up to `ddc.gateway.shutdown.work-wait`. |
+| Startup Work | The work an instance runs on its own threads during its start, such as a step only the transaction log's leader runs; a stopping instance lets it finish or stop at a safe point, waiting up to `sgc.gateway.shutdown.work-wait`. |
