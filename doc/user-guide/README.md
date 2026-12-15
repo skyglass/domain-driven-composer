@@ -3,8 +3,8 @@
 The user guide grows with each issue and gets a ten-minute path per persona with Rewind Bank
 (`run-the-first-orientation-scenario-with-rewind-bank`).
 
-* **Developers:** annotate or specify your aggregates, add `ddc-composer` as an annotation processor with
-  `-Addc.database=postgresql`, and use the generated repositories.
+* **Developers:** annotate or specify your aggregates, add `sgc-composer` as an annotation processor with
+  `-Asgc.database=postgresql`, and use the generated repositories.
 * **DBAs:** the setup SQL of roles, grants, and schemas for the gateway and its clients, and the settings of managed
   PostgreSQL, in [Set up the database](set-up-the-database.md); token logins in
   [Log in with an OpenID token](log-in-with-an-openid-token.md).
@@ -17,9 +17,9 @@ The user guide grows with each issue and gets a ten-minute path per persona with
 
 ## Describing aggregates with annotations
 
-Annotate an aggregate and its events, and add `ddc-composer` and a database plugin as annotation processors: every
-build writes the domain schema, `META-INF/ddc/domain-schema.json`, and the migrations of your tables into your jar.
-Rewind Bank's `Account` (`ddc-demo`):
+Annotate an aggregate and its events, and add `sgc-composer` and a database plugin as annotation processors: every
+build writes the domain schema, `META-INF/sgc/domain-schema.json`, and the migrations of your tables into your jar.
+Rewind Bank's `Account` (`sgc-demo`):
 
 ```xml
 <plugin>
@@ -28,18 +28,18 @@ Rewind Bank's `Account` (`ddc-demo`):
     <configuration>
         <annotationProcessorPaths>
             <path>
-                <groupId>io.github.skyglass.ddc</groupId>
-                <artifactId>ddc-composer</artifactId>
-                <version>${ddc.version}</version>
+                <groupId>net.skycomposer.sgc</groupId>
+                <artifactId>sgc-composer</artifactId>
+                <version>${sgc.version}</version>
             </path>
             <path>
-                <groupId>io.github.skyglass.ddc</groupId>
-                <artifactId>ddc-database-postgresql</artifactId>
-                <version>${ddc.version}</version>
+                <groupId>net.skycomposer.sgc</groupId>
+                <artifactId>sgc-database-postgresql</artifactId>
+                <version>${sgc.version}</version>
             </path>
         </annotationProcessorPaths>
         <compilerArgs>
-            <arg>-Addc.database=postgresql</arg>
+            <arg>-Asgc.database=postgresql</arg>
         </compilerArgs>
     </configuration>
 </plugin>
@@ -80,8 +80,8 @@ E-COMP-3: The decimal field 'Account.balance' names no precision and scale. Decl
 
 ### The generated tables
 
-The build also writes one migration per aggregate into `db/migration/ddc/`, numbered by the aggregates' names
-(`V1_1__ddc_account.sql`, `V1_2__ddc_transfer.sql`). You write no DDL. Each migration creates, for PostgreSQL:
+The build also writes one migration per aggregate into `db/migration/sgc/`, numbered by the aggregates' names
+(`V1_1__sgc_account.sql`, `V1_2__sgc_transfer.sql`). You write no DDL. Each migration creates, for PostgreSQL:
 
 | Table | What it holds |
 |---|---|
@@ -93,7 +93,7 @@ The build also writes one migration per aggregate into `db/migration/ddc/`, numb
 
 Domain types become `text`, `bigint`, `numeric(p,s)`, `boolean`, `timestamptz`, `uuid`, and `jsonb`. Run the
 migrations with a Flyway instance of their own, apart from your application's migrations, with
-`locations=classpath:db/migration/ddc` and the history table `table=ddc_schema_history`.
+`locations=classpath:db/migration/sgc` and the history table `table=sgc_schema_history`.
 
 The state tables need the PostgreSQL extension `btree_gist`, which the DBA creates once per database with the roles and
 grants: `CREATE EXTENSION btree_gist;`. Without it, the migration stops before it changes anything:
@@ -105,7 +105,7 @@ E-PG-1: The extension btree_gist, which the state tables' validity periods need,
 A build without a database plugin, or with one that is not on the annotation processor path, writes nothing:
 
 ```text
-E-COMP-7: No database plugin of the name '' is on the annotation processor path; available: postgresql. Add a database plugin, such as ddc-database-postgresql, to the annotation processor path and choose it with -Addc.database=<name>.
+E-COMP-7: No database plugin of the name '' is on the annotation processor path; available: postgresql. Add a database plugin, such as sgc-database-postgresql, to the annotation processor path and choose it with -Asgc.database=<name>.
 ```
 
 ## Connecting through the gateway
@@ -132,19 +132,19 @@ name its host (`E-PG-2`), or that it cannot reach (`E-PG-3`).
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `ddc.gateway.protocol.port` | `5432` | the port of the protocol connector, a second connector of the gateway's Jetty server |
-| `ddc.gateway.protocol.keystore` | none | a secret reference to the PKCS12 key store of the certificate the connector presents, base64-encoded: the gateway's own (recommended) or a reference database's; the connector starts only when it is set |
-| `ddc.gateway.protocol.keystore-password` | none | a secret reference to the key store's password |
-| `ddc.gateway.protocol.upstream-trust` | none | a secret reference to the PEM certificates of the CA that signed the reference databases' certificates |
-| `ddc.gateway.protocol.login-timeout` | `10s` | how long connecting to a reference database and its login may take |
-| `ddc.gateway.protocol.idle-timeout` | `1h` | how long a session may stay idle before the gateway closes it; keep a connection pool's maximum lifetime below it |
-| `ddc.gateway.references.<name>.url` | none | where reference `<name>` is: `<provider>://<host>:<port>/<database>`, such as `postgresql://db:5432/bank`; the scheme names its [database provider](write-a-database-provider.md), which must be installed, or the instance refuses to start with `E-DDC-49` |
-| `ddc.gateway.protocol.max-sessions` | `10000` | the most protocol sessions one instance takes; each holds one database connection, so size it with the database's `max_connections` |
-| `ddc.gateway.protocol.drain-timeout` | `20s` | how long a session in a transaction may still run when its instance shuts down; above 20s, raise `spring.lifecycle.timeout-per-shutdown-phase` and the pod's grace period with it |
+| `sgc.gateway.protocol.port` | `5432` | the port of the protocol connector, a second connector of the gateway's Jetty server |
+| `sgc.gateway.protocol.keystore` | none | a secret reference to the PKCS12 key store of the certificate the connector presents, base64-encoded: the gateway's own (recommended) or a reference database's; the connector starts only when it is set |
+| `sgc.gateway.protocol.keystore-password` | none | a secret reference to the key store's password |
+| `sgc.gateway.protocol.upstream-trust` | none | a secret reference to the PEM certificates of the CA that signed the reference databases' certificates |
+| `sgc.gateway.protocol.login-timeout` | `10s` | how long connecting to a reference database and its login may take |
+| `sgc.gateway.protocol.idle-timeout` | `1h` | how long a session may stay idle before the gateway closes it; keep a connection pool's maximum lifetime below it |
+| `sgc.gateway.references.<name>.url` | none | where reference `<name>` is: `<provider>://<host>:<port>/<database>`, such as `postgresql://db:5432/bank`; the scheme names its [database provider](write-a-database-provider.md), which must be installed, or the instance refuses to start with `E-SGC-49` |
+| `sgc.gateway.protocol.max-sessions` | `10000` | the most protocol sessions one instance takes; each holds one database connection, so size it with the database's `max_connections` |
+| `sgc.gateway.protocol.drain-timeout` | `20s` | how long a session in a transaction may still run when its instance shuts down; above 20s, raise `spring.lifecycle.timeout-per-shutdown-phase` and the pod's grace period with it |
 
 ### Choosing the certificate
 
-The certificate in `ddc.gateway.protocol.keystore` decides what a compromised gateway instance could take, and what
+The certificate in `sgc.gateway.protocol.keystore` decides what a compromised gateway instance could take, and what
 clients change. The gateway's own certificate is the safest choice and costs nothing in speed:
 
 | Certificate the connector presents | What a compromised instance could take | What clients change | Cost |
@@ -155,8 +155,8 @@ clients change. The gateway's own certificate is the safest choice and costs not
 With the gateway's own certificate, a password client that keeps channel binding on (`prefer`, the driver's default,
 or `require`) is refused with `E-PG-9`, whose mitigation names `channel_binding=disable` and token logins. The gateway
 compares the two certificates when it connects to each reference: when it presents a database's own, it warns once per
-reference with `W-DDC-45` in its own log, and with `W-DDC-46` at every start when
-`ddc.gateway.protocol.password-logins` is `client-secret`, because clients' reusable secrets then pass through it.
+reference with `W-SGC-45` in its own log, and with `W-SGC-46` at every start when
+`sgc.gateway.protocol.password-logins` is `client-secret`, because clients' reusable secrets then pass through it.
 Nothing leaves the installation: the warnings are only in the operator's log.
 
 ### When an instance is full or shuts down
@@ -167,29 +167,29 @@ once, and lets a transaction commit within the drain timeout; your pool sees Pos
 reconnects to a running instance:
 
 ```text
-FATAL: E-DDC-42: This gateway instance is shutting down. Reconnect: the new connection goes to a running gateway instance.
+FATAL: E-SGC-42: This gateway instance is shutting down. Reconnect: the new connection goes to a running gateway instance.
 ```
 
 | What happened | SQLSTATE | Error code |
 |---|---|---|
-| the instance already serves `ddc.gateway.protocol.max-sessions` sessions: run more instances or raise the limit | `53300` | `E-DDC-41` |
-| the instance shuts down: reconnect | `57P01` | `E-DDC-42` |
+| the instance already serves `sgc.gateway.protocol.max-sessions` sessions: run more instances or raise the limit | `53300` | `E-SGC-41` |
+| the instance shuts down: reconnect | `57P01` | `E-SGC-42` |
 
 Each instance counts its protocol sessions, so you see when to add instances or why logins fail:
 
 | Meter | Tags | What it shows |
 |---|---|---|
-| `ddc.gateway.protocol.sessions.open` | `protocol`: `postgresql` or `websocket` | the open sessions of the instance; both protocols together count against `ddc.gateway.protocol.max-sessions` |
-| `ddc.gateway.protocol.sessions.refused` | `protocol`; `reason`: `limit` or `drain` | the sessions the instance refused |
-| `ddc.gateway.protocol.logins` | `protocol`; `kind`: `password`, `token`, or `client-secret`; `outcome`: `accepted` or `refused` | the logins, with their outcome |
-| `ddc.gateway.ws.idle-cursors` | `outcome`: `released` or `closed` | the WebSocket results whose clients stopped reading them: `released` kept their rest in memory, `closed` were above `ddc.gateway.ws.idle-cursor-max-bytes`; many `closed` mean the limit is too small for your readers |
+| `sgc.gateway.protocol.sessions.open` | `protocol`: `postgresql` or `websocket` | the open sessions of the instance; both protocols together count against `sgc.gateway.protocol.max-sessions` |
+| `sgc.gateway.protocol.sessions.refused` | `protocol`; `reason`: `limit` or `drain` | the sessions the instance refused |
+| `sgc.gateway.protocol.logins` | `protocol`; `kind`: `password`, `token`, or `client-secret`; `outcome`: `accepted` or `refused` | the logins, with their outcome |
+| `sgc.gateway.ws.idle-cursors` | `outcome`: `released` or `closed` | the WebSocket results whose clients stopped reading them: `released` kept their rest in memory, `closed` were above `sgc.gateway.ws.idle-cursor-max-bytes`; many `closed` mean the limit is too small for your readers |
 
 The meters are in the instance's Micrometer registry. The actuator does not publish them by default; to read them over
 HTTP, add `metrics` to `management.endpoints.web.exposure.include` on the internal network only:
 
 ```shell
-curl http://gateway:8080/actuator/metrics/ddc.gateway.protocol.sessions.open
-{"name":"ddc.gateway.protocol.sessions.open","measurements":[{"statistic":"VALUE","value":42.0}],...}
+curl http://gateway:8080/actuator/metrics/sgc.gateway.protocol.sessions.open
+{"name":"sgc.gateway.protocol.sessions.open","measurements":[{"statistic":"VALUE","value":42.0}],...}
 ```
 
 ### The gateway's own protocol over WebSocket
@@ -210,13 +210,13 @@ driver: [Connect with the JDBC driver](connect-with-the-jdbc-driver.md).
 
 | Setting | Default | What it does |
 |---|---|---|
-| `ddc.gateway.ws.port` | `8765` | the port of the protocol's TLS connector, with the protocol's certificate (`ddc.gateway.protocol.keystore`) |
-| `ddc.gateway.ws.max-message-size` | `1048576` | the largest message a client may send, in bytes; a larger one ends the session with `E-DDC-53` |
-| `ddc.gateway.ws.max-waiting-size` | `4194304` | the most bytes of a session's messages that may wait for their answers; above it, or at 1024 waiting messages, the gateway stops reading the session's messages until answers went out, so a fast client is slowed down instead of cut off |
-| `ddc.gateway.ws.idle-timeout` | `1h` | how long a session may stay silent before the gateway closes it |
-| `ddc.gateway.ws.idle-cursor-timeout` | `30s` | how long a client may leave an autocommit result unread before the gateway keeps its rest in memory and ends the transaction that held it |
-| `ddc.gateway.ws.idle-cursor-max-bytes` | `16777216` | the most bytes of such a rest the gateway keeps; above it, the result is closed, and the client's next fetch gets SQLSTATE `54000` and `E-SPI-6` |
-| `ddc.gateway.ws.allowed-origins` | empty | the web pages (`https://host`) whose browsers may open the protocol; a handshake from any other page is refused with HTTP 403 and `E-DDC-50`, and drivers send no origin |
+| `sgc.gateway.ws.port` | `8765` | the port of the protocol's TLS connector, with the protocol's certificate (`sgc.gateway.protocol.keystore`) |
+| `sgc.gateway.ws.max-message-size` | `1048576` | the largest message a client may send, in bytes; a larger one ends the session with `E-SGC-53` |
+| `sgc.gateway.ws.max-waiting-size` | `4194304` | the most bytes of a session's messages that may wait for their answers; above it, or at 1024 waiting messages, the gateway stops reading the session's messages until answers went out, so a fast client is slowed down instead of cut off |
+| `sgc.gateway.ws.idle-timeout` | `1h` | how long a session may stay silent before the gateway closes it |
+| `sgc.gateway.ws.idle-cursor-timeout` | `30s` | how long a client may leave an autocommit result unread before the gateway keeps its rest in memory and ends the transaction that held it |
+| `sgc.gateway.ws.idle-cursor-max-bytes` | `16777216` | the most bytes of such a rest the gateway keeps; above it, the result is closed, and the client's next fetch gets SQLSTATE `54000` and `E-SPI-6` |
+| `sgc.gateway.ws.allowed-origins` | empty | the web pages (`https://host`) whose browsers may open the protocol; a handshake from any other page is refused with HTTP 403 and `E-SGC-50`, and drivers send no origin |
 
 A client can also log in with an OpenID access token of the identity provider as its password: the DBA's setup, the
 gateway's settings, and the refusals are on the page [Log in with an OpenID token](log-in-with-an-openid-token.md).
@@ -230,8 +230,8 @@ gateway treats one schema:
 | Mode | A read | A write or a structure change |
 |---|---|---|
 | `PASS_THROUGH` | goes unchanged to the schema's reference | goes unchanged to the schema's reference |
-| `BUFFERED` | goes unchanged to the schema's reference | is refused with `E-DDC-20` until buffered writes arrive |
-| `REPLICABLE` | goes unchanged to the schema's reference | is refused with `E-DDC-20` until replication arrives |
+| `BUFFERED` | goes unchanged to the schema's reference | is refused with `E-SGC-20` until buffered writes arrive |
+| `REPLICABLE` | goes unchanged to the schema's reference | is refused with `E-SGC-20` until replication arrives |
 
 ### Declaring a schema with SQL
 
@@ -253,22 +253,22 @@ SHOW GATEWAY SCHEMAS;
 
 PostgreSQL decides who may, in your own session: the schema's owner, a member of its owner role, or a superuser. A
 schema that does not exist yet is created first with `CREATE SCHEMA`, as your grants allow (`CREATE` on the database).
-Every declaration and its end are audited with your role in `ddc.ddc_gateway_schema_audit` (who, when, before, and
+Every declaration and its end are audited with your role in `sgc.sgc_gateway_schema_audit` (who, when, before, and
 after; an ended declaration has no mode and reference after it), and route the next statement on every instance.
 `SHOW GATEWAY SCHEMAS` lists the declarations for anyone logged in. A name folds to lower case unless it is quoted, as
 in SQL; a reference's name with a hyphen is quoted.
 
 | Refused when | SQLSTATE | Error code |
 |---|---|---|
-| your role neither owns the schema nor is a member of its owner role | `42501` | `E-DDC-29` |
-| it runs inside a transaction: run it after `COMMIT` or `ROLLBACK` | `25001` | `E-DDC-30` |
-| the schema is declared already: `DROP GATEWAY SCHEMA` first | `42710` | `E-DDC-31` |
-| `DROP GATEWAY SCHEMA` names an undeclared schema | `3F000` | `E-DDC-32` |
-| `USING` names another database than the gateway's | `0A000` | `E-DDC-33` |
-| `AT` names another reference than your session's: connect to that reference instead | `0A000` | `E-DDC-28` |
+| your role neither owns the schema nor is a member of its owner role | `42501` | `E-SGC-29` |
+| it runs inside a transaction: run it after `COMMIT` or `ROLLBACK` | `25001` | `E-SGC-30` |
+| the schema is declared already: `DROP GATEWAY SCHEMA` first | `42710` | `E-SGC-31` |
+| `DROP GATEWAY SCHEMA` names an undeclared schema | `3F000` | `E-SGC-32` |
+| `USING` names another database than the gateway's | `0A000` | `E-SGC-33` |
+| `AT` names another reference than your session's: connect to that reference instead | `0A000` | `E-SGC-28` |
 
 ```text
-ERROR:  E-DDC-30: A gateway statement cannot run inside a transaction: the gateway's configuration cannot join it. End
+ERROR:  E-SGC-30: A gateway statement cannot run inside a transaction: the gateway's configuration cannot join it. End
 the transaction with COMMIT or ROLLBACK, and run the statement outside a transaction.
 ```
 
@@ -279,7 +279,7 @@ Buffered and replicable schemas are declared with their own statements when thei
 writes those configurations into the configuration database, without an audit row:
 
 ```sql
-INSERT INTO ddc.ddc_gateway_schema (schema_name, mode, reference, declared_by, declared_at)
+INSERT INTO sgc.sgc_gateway_schema (schema_name, mode, reference, declared_by, declared_at)
 VALUES ('transfers', 'BUFFERED', 'rewind-bank', 'dba', now());
 ```
 
@@ -290,27 +290,27 @@ gateway reads a statement:
 * Transaction control and session settings (`BEGIN`, `COMMIT`, `SET`, `SHOW`) go to the session schema's reference.
 * A statement the gateway's grammar does not cover, such as `CALL` or `GRANT`, is routed as a write on the session's
   schema: it passes through on a `PASS_THROUGH` schema and is refused on the others.
-* A statement that names schemas on two reference databases is refused with `E-DDC-21`; send one statement per
+* A statement that names schemas on two reference databases is refused with `E-SGC-21`; send one statement per
   database.
 * Through a client's session, a schema without a configuration belongs to the session's own reference, and a statement
-  on another reference than the session's is refused with `E-DDC-28`: connect to that reference's database instead.
+  on another reference than the session's is refused with `E-SGC-28`: connect to that reference's database instead.
 * A refused statement reaches the client as a database error with SQLSTATE `0A000` and the gateway's message, and
   the session goes on; after `SET search_path`, the next statement is routed by the new schema.
 
 A refusal names the route and the issue that brings it:
 
 ```text
-E-DDC-20: The route 'BUFFER' of schema 'transfers' is not available yet: it comes with the issue
+E-SGC-20: The route 'BUFFER' of schema 'transfers' is not available yet: it comes with the issue
 'buffer-asynchronous-writes-of-a-schema-in-the-gateway'. Configure the schema as PASS_THROUGH until then.
 ```
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `ddc.gateway.database` | `postgresql` | the database plugin whose grammar reads the statements; an unknown plugin stops the start with `E-DDC-22` |
-| `ddc.gateway.default-reference` | `reference` | the reference database of every schema without a configuration |
-| `ddc.gateway.schema-configurations.refresh-interval` | `5s` | how long routing uses one read of every schema's configuration; a schema declared, changed, or ended on another instance is routed by its new configuration within this time, on the instance that changed it at once; `0s` reads the configuration database for every statement |
+| `sgc.gateway.database` | `postgresql` | the database plugin whose grammar reads the statements; an unknown plugin stops the start with `E-SGC-22` |
+| `sgc.gateway.default-reference` | `reference` | the reference database of every schema without a configuration |
+| `sgc.gateway.schema-configurations.refresh-interval` | `5s` | how long routing uses one read of every schema's configuration; a schema declared, changed, or ended on another instance is routed by its new configuration within this time, on the instance that changed it at once; `0s` reads the configuration database for every statement |
 
-The counter `ddc.gateway.statement.route`, tagged with `route` and `schema`, shows which routes the statements take.
+The counter `sgc.gateway.statement.route`, tagged with `route` and `schema`, shows which routes the statements take.
 
 ### Checks of buffered writes
 
@@ -320,15 +320,15 @@ certainly refuse later:
 
 | The write names | SQLSTATE | Error code |
 |---|---|---|
-| a relation that no schema of the session's search path has | `42P01` | `E-DDC-85` |
-| a column its relation does not have | `42703` | `E-DDC-86` |
-| a function that no function of its name takes that many arguments, defaults and `VARIADIC` counted | `42883` | `E-DDC-87` |
-| a column that several of its relations have, unqualified | `42702` | `E-DDC-88` |
-| a value whose type its column cannot take, such as `true` or a `date` for a `numeric` column | `42804` | `E-DDC-91` |
-| a literal its column cannot read in any session: not a number for a number, out of an integer's range, longer than a `varchar(n)` or `char(n)`, not a `boolean`, `uuid`, or `json` | `22P02`, `22003`, `22001` | `E-DDC-92` |
+| a relation that no schema of the session's search path has | `42P01` | `E-SGC-85` |
+| a column its relation does not have | `42703` | `E-SGC-86` |
+| a function that no function of its name takes that many arguments, defaults and `VARIADIC` counted | `42883` | `E-SGC-87` |
+| a column that several of its relations have, unqualified | `42702` | `E-SGC-88` |
+| a value whose type its column cannot take, such as `true` or a `date` for a `numeric` column | `42804` | `E-SGC-91` |
+| a literal its column cannot read in any session: not a number for a number, out of an integer's range, longer than a `varchar(n)` or `char(n)`, not a `boolean`, `uuid`, or `json` | `22P02`, `22003`, `22001` | `E-SGC-92` |
 
 ```text
-E-DDC-86: The column 'colour' of relation 'transfer' does not exist. Check the column's name against the relation's
+E-SGC-86: The column 'colour' of relation 'transfer' does not exist. Check the column's name against the relation's
 columns.
 ```
 
@@ -339,31 +339,31 @@ gateway cannot type, such as a function call.
 
 What the checks cannot judge passes, and PostgreSQL decides: a common table expression, a subquery in `FROM`, a
 `NATURAL` join, `ON CONFLICT`, a temporary table that could hide another, or a name the catalog did not answer for
-within `ddc.gateway.intake.metadata-wait`. A column the DBA added a moment ago is never refused: before a refusal, the
+within `sgc.gateway.intake.metadata-wait`. A column the DBA added a moment ago is never refused: before a refusal, the
 gateway reads the name's structure from the catalog again. It reads them with each reference's
 [catalog login](set-up-the-database.md#the-gateways-catalog-login); a reference without one passes every write, and the
-warning `W-DDC-90` says why. A structure change through the gateway forgets the cached structures of its schemas at
+warning `W-SGC-90` says why. A structure change through the gateway forgets the cached structures of its schemas at
 once.
 
-Every statement is refused with SQLSTATE `54001` and `E-DDC-89` when it nests brackets or `CASE` expressions deeper
-than `ddc.gateway.intake.max-expression-depth`, before the gateway parses it.
+Every statement is refused with SQLSTATE `54001` and `E-SGC-89` when it nests brackets or `CASE` expressions deeper
+than `sgc.gateway.intake.max-expression-depth`, before the gateway parses it.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `ddc.gateway.references.<name>.catalog-user` | none | the catalog login of reference `<name>`, which reads its structures and no row |
-| `ddc.gateway.references.<name>.catalog-password` | none | a secret reference to the catalog login's password |
-| `ddc.gateway.intake.metadata-wait` | `1s` | how long a write waits for the catalog to read a name it has not cached; a slower name passes |
-| `ddc.gateway.intake.unknown-name-ttl` | `10s` | how long a refused name is refused without reading the catalog again |
-| `ddc.gateway.intake.structure-max-age` | `60s` | how old a cached structure may become before it is read again, which catches a change the DBA made directly |
-| `ddc.gateway.intake.max-expression-depth` | `200` | the deepest nesting the gateway parses; the parser takes about 1200 on the default 1 MB thread stack |
-| `ddc.gateway.intake.analysis-cache-size` | `10000` | how many statement texts each instance keeps parsed, the least recently used dropped first |
-| `ddc.gateway.intake.analysis-cache-max-statement-length` | `4096` | the longest statement text, in characters, that is kept parsed; a longer one is parsed every time |
+| `sgc.gateway.references.<name>.catalog-user` | none | the catalog login of reference `<name>`, which reads its structures and no row |
+| `sgc.gateway.references.<name>.catalog-password` | none | a secret reference to the catalog login's password |
+| `sgc.gateway.intake.metadata-wait` | `1s` | how long a write waits for the catalog to read a name it has not cached; a slower name passes |
+| `sgc.gateway.intake.unknown-name-ttl` | `10s` | how long a refused name is refused without reading the catalog again |
+| `sgc.gateway.intake.structure-max-age` | `60s` | how old a cached structure may become before it is read again, which catches a change the DBA made directly |
+| `sgc.gateway.intake.max-expression-depth` | `200` | the deepest nesting the gateway parses; the parser takes about 1200 on the default 1 MB thread stack |
+| `sgc.gateway.intake.analysis-cache-size` | `10000` | how many statement texts each instance keeps parsed, the least recently used dropped first |
+| `sgc.gateway.intake.analysis-cache-max-statement-length` | `4096` | the longest statement text, in characters, that is kept parsed; a longer one is parsed every time |
 
-The counter `ddc.intake.refused`, tagged with `check` (`unknown-table`, `unknown-column`, `unknown-function`,
-`ambiguous-column`, `nesting`, `type`, `value`), counts the refusals; `ddc.intake.structure.reads`, tagged with
+The counter `sgc.intake.refused`, tagged with `check` (`unknown-table`, `unknown-column`, `unknown-function`,
+`ambiguous-column`, `nesting`, `type`, `value`), counts the refusals; `sgc.intake.structure.reads`, tagged with
 `reference` and `relation`, counts the reads of the catalog. The gateway parses a statement text once: the counter
-`ddc.intake.analysis.cache`, tagged with `result` (`hit`, `miss`), counts the texts it found parsed, and the timer
-`ddc.intake.analysis.time` measures the analysis; on a developer machine a kept text takes about 0.1 µs and a new 10 KB
+`sgc.intake.analysis.cache`, tagged with `result` (`hit`, `miss`), counts the texts it found parsed, and the timer
+`sgc.intake.analysis.time` measures the analysis; on a developer machine a kept text takes about 0.1 µs and a new 10 KB
 statement under 2 ms at p99.
 
 ## Running the gateway behind Traefik
@@ -385,18 +385,18 @@ Settings, with their defaults:
 
 | Setting | Default | What it limits |
 |---|---|---|
-| `ddc.gateway.http2.max-concurrent-streams` | 128 | HTTP/2 streams per connection |
-| `ddc.gateway.http2.max-frames-per-second` | 10000 | frames per connection and second, against floods |
-| `ddc.gateway.http2.max-settings-keys` | 16 | entries of one SETTINGS frame |
-| `ddc.gateway.http2.stream-receive-window` | 2MB | the window of each request stream |
-| `ddc.gateway.http2.session-receive-window` | 16MB | the window of each connection, shared by its streams |
-| `ddc.gateway.http.max-concurrent-requests` | 10000 | requests in progress per instance, each on a virtual thread |
+| `sgc.gateway.http2.max-concurrent-streams` | 128 | HTTP/2 streams per connection |
+| `sgc.gateway.http2.max-frames-per-second` | 10000 | frames per connection and second, against floods |
+| `sgc.gateway.http2.max-settings-keys` | 16 | entries of one SETTINGS frame |
+| `sgc.gateway.http2.stream-receive-window` | 2MB | the window of each request stream |
+| `sgc.gateway.http2.session-receive-window` | 16MB | the window of each connection, shared by its streams |
+| `sgc.gateway.http.max-concurrent-requests` | 10000 | requests in progress per instance, each on a virtual thread |
 | `server.jetty.max-connections` | 10000 | open connections per instance |
 | `server.jetty.connection-idle-timeout` | 5s | how long an idle connection stays open |
-| `ddc.gateway.shutdown.readiness-drain` | 10s | how long readiness is down before the server stops |
-| `ddc.gateway.background.shutdown-timeout` | 30s | how long a stopping instance waits for running background work: jobs, retries, and module listeners |
-| `ddc.gateway.background.heartbeat-interval` | 5s | how often the shared scheduler proves that it ticks |
-| `ddc.gateway.background.heartbeat-misses` | 3 | missed heartbeats after which liveness is DOWN and the instance restarts |
+| `sgc.gateway.shutdown.readiness-drain` | 10s | how long readiness is down before the server stops |
+| `sgc.gateway.background.shutdown-timeout` | 30s | how long a stopping instance waits for running background work: jobs, retries, and module listeners |
+| `sgc.gateway.background.heartbeat-interval` | 5s | how often the shared scheduler proves that it ticks |
+| `sgc.gateway.background.heartbeat-misses` | 3 | missed heartbeats after which liveness is DOWN and the instance restarts |
 
 ## API documentation
 
@@ -408,7 +408,7 @@ Each instance publishes its OpenAPI document and an interactive Swagger UI:
 
 ```shell
 curl http://gateway:8080/v3/api-docs
-{"openapi":"3.1.0","info":{"title":"Domain-Driven Composer Gateway API","version":"v1",...}
+{"openapi":"3.1.0","info":{"title":"SQL Gateway Composer Gateway API","version":"v1",...}
 ```
 
 The database wire protocol gets its own Traefik TCP entry point with TLS passed through to the gateway; it comes with
@@ -422,10 +422,10 @@ resubmitted, and an instance that starts delivers what a stopped one left incomp
 
 | Setting | Default | What it limits |
 |---|---|---|
-| `ddc.gateway.module-events.retry.max-retries` | 3 | retries after a listener's first failed attempt |
-| `ddc.gateway.module-events.retry.delay` | 1s | the wait before the first retry |
-| `ddc.gateway.module-events.retry.multiplier` | 2 | how much each further wait grows |
-| `ddc.gateway.module-events.retry.max-delay` | 30s | the longest wait between two attempts |
+| `sgc.gateway.module-events.retry.max-retries` | 3 | retries after a listener's first failed attempt |
+| `sgc.gateway.module-events.retry.delay` | 1s | the wait before the first retry |
+| `sgc.gateway.module-events.retry.multiplier` | 2 | how much each further wait grows |
+| `sgc.gateway.module-events.retry.max-delay` | 30s | the longest wait between two attempts |
 
 ## Background jobs and the record purge
 
@@ -443,8 +443,8 @@ curl http://gateway:8080/actuator/jobs
   the instance. An outage of a dependency never touches liveness.
 * **Readiness** (`/actuator/health/readiness`) lists overdue jobs in its details but stays UP, so an overdue job alerts
   without taking the instance out of traffic.
-* **Metrics:** `ddc.gateway.job.runs`, `ddc.gateway.job.failures`, and `ddc.gateway.job.overdue` per job, and
-  `ddc.gateway.scheduler.heartbeat.age` in seconds.
+* **Metrics:** `sgc.gateway.job.runs`, `sgc.gateway.job.failures`, and `sgc.gateway.job.overdue` per job, and
+  `sgc.gateway.scheduler.heartbeat.age` in seconds.
 
 A `LEADER` job runs only on the leader of the instance group (see "The instance group" below): it starts when the
 instance becomes the leader and stops at once when it loses the leadership, so stopping the leader moves its jobs to the
@@ -453,15 +453,15 @@ active job counts as overdue.
 
 * **Heartbeat:** each success is committed through the instance group, so every instance knows when a job last
   succeeded, also after a restart or a change of leader. A job that has not succeeded within its overdue limit raises
-  `W-DDC-66` and the counter `ddc.gateway.leader-job.overdue`.
-* **A stuck run** past its run timeout (by default `ddc.gateway.instance-group.request-timeout`) is cancelled and
+  `W-SGC-66` and the counter `sgc.gateway.leader-job.overdue`.
+* **A stuck run** past its run timeout (by default `sgc.gateway.instance-group.request-timeout`) is cancelled and
   started again on the same instance.
-* **Failures:** a failure of a dependency, such as the configuration database being down, only alerts (`W-DDC-67`),
-  because every instance sees the same outage. A local failure (`W-DDC-68`) three times in a row transfers the
-  leadership to another peer, at most once a minute; with no healthy peer it warns `W-DDC-69`. The counters
-  `ddc.gateway.leader-job.dependency-failures`, `.local-failures`, and `.transfers` count them per job.
+* **Failures:** a failure of a dependency, such as the configuration database being down, only alerts (`W-SGC-67`),
+  because every instance sees the same outage. A local failure (`W-SGC-68`) three times in a row transfers the
+  leadership to another peer, at most once a minute; with no healthy peer it warns `W-SGC-69`. The counters
+  `sgc.gateway.leader-job.dependency-failures`, `.local-failures`, and `.transfers` count them per job.
 * **Fencing:** a job's writes to the configuration database carry the leader's term and are refused once a later
-  leader wrote (`E-DDC-65`), so a former leader that was only paused changes nothing.
+  leader wrote (`E-SGC-65`), so a former leader that was only paused changes nothing.
 
 The record purge deletes, every hour, what ended longer than the retention ago: completed module event publications,
 failed publications (each named in the log first), and processed marks. Two consequences of the retention:
@@ -471,9 +471,9 @@ failed publications (each named in the log first), and processed marks. Two cons
 
 | Setting | Default | What it limits |
 |---|---|---|
-| `ddc.gateway.purge.interval` | 1h | how often the purge runs |
-| `ddc.gateway.purge.retention` | 7d | how long a record stays after it ended |
-| `ddc.gateway.purge.batch-size` | 1000 | most records of each kind deleted in one run; the rest go in the next runs |
+| `sgc.gateway.purge.interval` | 1h | how often the purge runs |
+| `sgc.gateway.purge.retention` | 7d | how long a record stays after it ended |
+| `sgc.gateway.purge.batch-size` | 1000 | most records of each kind deleted in one run; the rest go in the next runs |
 
 The gateway refuses to start on a JVM whose default charset is not UTF-8; start it with `-Dfile.encoding=UTF-8`.
 
@@ -484,12 +484,12 @@ lives, and reads it at the moment of use (ADR-137). A rotated secret takes effec
 
 | Reference | Reads | Example |
 |---|---|---|
-| `vault:<mount>/<path>#<field>` | a field of a Vault KV version 2 secret | `vault:secret/ddc-gateway/configuration-database#password` |
+| `vault:<mount>/<path>#<field>` | a field of a Vault KV version 2 secret | `vault:secret/sgc-gateway/configuration-database#password` |
 | `file:<path>`, or a plain path | a mounted file, trimmed | `file:/run/secrets/configuration-database-password` |
-| `env:<NAME>` | an environment variable; refused by the `production` profile | `env:DDC_CONFIGURATION_DATABASE_PASSWORD` |
+| `env:<NAME>` | an environment variable; refused by the `production` profile | `env:SGC_CONFIGURATION_DATABASE_PASSWORD` |
 
-**The configuration database's password** is `ddc.gateway.configuration-database.password`, a reference (environment
-variable `DDC_CONFIGURATION_DATABASE_PASSWORD_REFERENCE`, by default `env:DDC_CONFIGURATION_DATABASE_PASSWORD`). The
+**The configuration database's password** is `sgc.gateway.configuration-database.password`, a reference (environment
+variable `SGC_CONFIGURATION_DATABASE_PASSWORD_REFERENCE`, by default `env:SGC_CONFIGURATION_DATABASE_PASSWORD`). The
 pool reads it for every new connection: to rotate it, write the new password where the reference points, then change
 it in PostgreSQL. Open connections keep working, and the next one uses the new password.
 
@@ -497,34 +497,34 @@ it in PostgreSQL. Open connections keep working, and the next one uses the new p
 can rotate it too:
 
 ```properties
-ddc.gateway.vault.uri=https://vault.example.com:8200
-ddc.gateway.vault.app-role.role-id=<the role ID>
-ddc.gateway.vault.app-role.secret-id-file=/run/secrets/vault-secret-id
+sgc.gateway.vault.uri=https://vault.example.com:8200
+sgc.gateway.vault.app-role.role-id=<the role ID>
+sgc.gateway.vault.app-role.secret-id-file=/run/secrets/vault-secret-id
 ```
 
 The role needs only read access to its secrets, for example:
 
 ```shell
 vault auth enable approle
-vault policy write ddc-gateway - <<'POLICY'
-path "secret/data/ddc-gateway/*" { capabilities = ["read"] }
+vault policy write sgc-gateway - <<'POLICY'
+path "secret/data/sgc-gateway/*" { capabilities = ["read"] }
 POLICY
-vault write auth/approle/role/ddc-gateway token_policies=ddc-gateway token_ttl=1h token_max_ttl=24h
-vault read auth/approle/role/ddc-gateway/role-id
-vault write -f auth/approle/role/ddc-gateway/secret-id
+vault write auth/approle/role/sgc-gateway token_policies=sgc-gateway token_ttl=1h token_max_ttl=24h
+vault read auth/approle/role/sgc-gateway/role-id
+vault write -f auth/approle/role/sgc-gateway/secret-id
 ```
 
 The gateway renews its token before it expires and logs in again when it can no longer renew it.
 
-**While Vault is down,** a secret read before stays in use, and the warning `W-DDC-15` names its reference once; a
-secret never read fails with `E-DDC-16` and keeps readiness down, its reference listed under the health check
+**While Vault is down,** a secret read before stays in use, and the warning `W-SGC-15` names its reference once; a
+secret never read fails with `E-SGC-16` and keeps readiness down, its reference listed under the health check
 `secrets`. Neither a log line, a message, a metric, nor the health shows a value.
 
-**The production profile** (`spring.profiles.active=production`) refuses an `env:` reference (`E-DDC-13`), a secret
-file that others than the gateway's user may read (`E-DDC-14`, use `chmod 400`), and Vault without TLS (`E-DDC-18`).
+**The production profile** (`spring.profiles.active=production`) refuses an `env:` reference (`E-SGC-13`), a secret
+file that others than the gateway's user may read (`E-SGC-14`, use `chmod 400`), and Vault without TLS (`E-SGC-18`).
 
-**Metrics:** `ddc.gateway.secret.reads` and `ddc.gateway.secret.failures` count the reads by store kind (`env`, `file`,
-`vault`), and `ddc.gateway.secret.stale` the values served from the last read while Vault cannot be reached.
+**Metrics:** `sgc.gateway.secret.reads` and `sgc.gateway.secret.failures` count the reads by store kind (`env`, `file`,
+`vault`), and `sgc.gateway.secret.stale` the values served from the last read while Vault cannot be reached.
 
 ## Object storage
 
@@ -534,21 +534,21 @@ endpoint is set, and the two credentials are secret references, read at every ca
 next one:
 
 ```properties
-ddc.gateway.object-storage.endpoint=http://seaweedfs:8333
-ddc.gateway.object-storage.bucket=ddc-gateway
-ddc.gateway.object-storage.access-key-id=vault:secret/ddc-gateway/object-storage#access-key-id
-ddc.gateway.object-storage.secret-access-key=vault:secret/ddc-gateway/object-storage#secret-access-key
+sgc.gateway.object-storage.endpoint=http://seaweedfs:8333
+sgc.gateway.object-storage.bucket=sgc-gateway
+sgc.gateway.object-storage.access-key-id=vault:secret/sgc-gateway/object-storage#access-key-id
+sgc.gateway.object-storage.secret-access-key=vault:secret/sgc-gateway/object-storage#secret-access-key
 ```
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `ddc.gateway.object-storage.endpoint` | none: no store | the storage's URL; for Amazon S3 `https://s3.<region>.amazonaws.com` |
-| `ddc.gateway.object-storage.bucket` | required with an endpoint | the bucket, which you create; the gateway refuses to start without it (`E-OBJ-3`) |
-| `ddc.gateway.object-storage.region` | `us-east-1` | the signing region; Amazon S3 needs the bucket's, SeaweedFS accepts any |
-| `ddc.gateway.object-storage.access-key-id` | required with an endpoint | a secret reference |
-| `ddc.gateway.object-storage.secret-access-key` | required with an endpoint | a secret reference |
-| `ddc.gateway.object-storage.connect-timeout` | 5s | how long opening a connection may take |
-| `ddc.gateway.object-storage.request-timeout` | 30s | how long a whole call may take |
+| `sgc.gateway.object-storage.endpoint` | none: no store | the storage's URL; for Amazon S3 `https://s3.<region>.amazonaws.com` |
+| `sgc.gateway.object-storage.bucket` | required with an endpoint | the bucket, which you create; the gateway refuses to start without it (`E-OBJ-3`) |
+| `sgc.gateway.object-storage.region` | `us-east-1` | the signing region; Amazon S3 needs the bucket's, SeaweedFS accepts any |
+| `sgc.gateway.object-storage.access-key-id` | required with an endpoint | a secret reference |
+| `sgc.gateway.object-storage.secret-access-key` | required with an endpoint | a secret reference |
+| `sgc.gateway.object-storage.connect-timeout` | 5s | how long opening a connection may take |
+| `sgc.gateway.object-storage.request-timeout` | 30s | how long a whole call may take |
 
 Give the gateway a bucket of its own, with credentials of its own and a bucket policy that grants only them
 (`thrt~others-than-the-gateway-use-its-bucket~1`). The gateway never overwrites an object: a write that finds its key
@@ -559,12 +559,12 @@ the key and the bucket policy), a missing bucket (create it), or an unreachable 
 
 The instances of an installation elect one leader among themselves and agree on one order of their entries, in one
 Raft group embedded in each instance (ADR-196). Nothing proposes entries yet; the transaction log will be the first.
-The group is on when `ddc.gateway.instance-group.instance-id` is set. One instance without peers runs alone, as in
+The group is on when `sgc.gateway.instance-group.instance-id` is set. One instance without peers runs alone, as in
 development:
 
 ```properties
-ddc.gateway.instance-group.instance-id=gw-1
-ddc.gateway.instance-group.directory=/var/lib/ddc-gateway/instance-group
+sgc.gateway.instance-group.instance-id=gw-1
+sgc.gateway.instance-group.directory=/var/lib/sgc-gateway/instance-group
 ```
 
 An installation of three instances lists every peer on each instance, the same list everywhere, and gives each its own
@@ -574,36 +574,36 @@ installation's CA, so a process without that certificate can neither join nor re
 among its extended key usages, and its names must cover every peer's host:
 
 ```properties
-ddc.gateway.instance-group.instance-id=gw-1
-ddc.gateway.instance-group.peers=gw-1@gw-1.internal:9871,gw-2@gw-2.internal:9871,gw-3@gw-3.internal:9871
-ddc.gateway.instance-group.host=0.0.0.0
-ddc.gateway.instance-group.port=9871
-ddc.gateway.instance-group.directory=/var/lib/ddc-gateway/instance-group
-ddc.gateway.instance-group.keystore=vault:secret/ddc-gateway/instance-group#keystore
-ddc.gateway.instance-group.keystore-password=vault:secret/ddc-gateway/instance-group#keystore-password
-ddc.gateway.instance-group.trusted-certificates=vault:secret/ddc-gateway/instance-group#ca
+sgc.gateway.instance-group.instance-id=gw-1
+sgc.gateway.instance-group.peers=gw-1@gw-1.internal:9871,gw-2@gw-2.internal:9871,gw-3@gw-3.internal:9871
+sgc.gateway.instance-group.host=0.0.0.0
+sgc.gateway.instance-group.port=9871
+sgc.gateway.instance-group.directory=/var/lib/sgc-gateway/instance-group
+sgc.gateway.instance-group.keystore=vault:secret/sgc-gateway/instance-group#keystore
+sgc.gateway.instance-group.keystore-password=vault:secret/sgc-gateway/instance-group#keystore-password
+sgc.gateway.instance-group.trusted-certificates=vault:secret/sgc-gateway/instance-group#ca
 ```
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `ddc.gateway.instance-group.instance-id` | none: no group | this instance's peer |
-| `ddc.gateway.instance-group.peers` | none: alone | every peer of the installation, this one included, as `<id>@<host>:<port>`, comma-separated |
-| `ddc.gateway.instance-group.host` | `127.0.0.1` | where this peer listens |
-| `ddc.gateway.instance-group.port` | `0`: any free port | its port; open it only between the instances |
-| `ddc.gateway.instance-group.directory` | required | where the peer keeps the group's log and snapshots; on a volume of its own |
-| `ddc.gateway.instance-group.election-timeout` | `1s` | how long a follower waits for its leader before it asks for votes, at most twice as long |
-| `ddc.gateway.instance-group.request-timeout` | `5s` | how long a proposal waits for its acknowledgement |
-| `ddc.gateway.instance-group.snapshot-entries` | `10000` | after how many entries a peer takes a snapshot |
-| `ddc.gateway.instance-group.keystore` | required with peers | a secret reference to the installation's PKCS12 key store, base64-encoded |
-| `ddc.gateway.instance-group.keystore-password` | required with peers | a secret reference to its password |
-| `ddc.gateway.instance-group.trusted-certificates` | required with peers | a secret reference to the PEM certificate of the installation's CA |
+| `sgc.gateway.instance-group.instance-id` | none: no group | this instance's peer |
+| `sgc.gateway.instance-group.peers` | none: alone | every peer of the installation, this one included, as `<id>@<host>:<port>`, comma-separated |
+| `sgc.gateway.instance-group.host` | `127.0.0.1` | where this peer listens |
+| `sgc.gateway.instance-group.port` | `0`: any free port | its port; open it only between the instances |
+| `sgc.gateway.instance-group.directory` | required | where the peer keeps the group's log and snapshots; on a volume of its own |
+| `sgc.gateway.instance-group.election-timeout` | `1s` | how long a follower waits for its leader before it asks for votes, at most twice as long |
+| `sgc.gateway.instance-group.request-timeout` | `5s` | how long a proposal waits for its acknowledgement |
+| `sgc.gateway.instance-group.snapshot-entries` | `10000` | after how many entries a peer takes a snapshot |
+| `sgc.gateway.instance-group.keystore` | required with peers | a secret reference to the installation's PKCS12 key store, base64-encoded |
+| `sgc.gateway.instance-group.keystore-password` | required with peers | a secret reference to its password |
+| `sgc.gateway.instance-group.trusted-certificates` | required with peers | a secret reference to the PEM certificate of the installation's CA |
 
 Readiness shows the group as `instanceGroup`: the leader, the term, the peers, and this peer's role. An instance that
 knows no leader is out of service, because nothing it proposes can be acknowledged; start enough instances that a
-majority of the peers runs. The gauges `ddc.gateway.instance-group.term`, `.leader`, `.peers`, and `.ready` show the
+majority of the peers runs. The gauges `sgc.gateway.instance-group.term`, `.leader`, `.peers`, and `.ready` show the
 same. A peer whose storage is lost rejoins the running group as a listener and votes again only once it caught up.
 Start the JVM with `--sun-misc-unsafe-memory-access=allow`: the group's gRPC transport uses `sun.misc.Unsafe`. A
-refusal names its cause and what to do: `E-DDC-59` for an entry above 64 KiB (keep the data in object storage),
-`E-DDC-60` when no majority acknowledged an entry, `E-DDC-61` for invalid settings, `E-DDC-64` for a key store
-without its password or trusted certificates, `E-DDC-62` for unreadable TLS material, and `E-DDC-63` when the peer
+refusal names its cause and what to do: `E-SGC-59` for an entry above 64 KiB (keep the data in object storage),
+`E-SGC-60` when no majority acknowledged an entry, `E-SGC-61` for invalid settings, `E-SGC-64` for a key store
+without its password or trusted certificates, `E-SGC-62` for unreadable TLS material, and `E-SGC-63` when the peer
 cannot start.

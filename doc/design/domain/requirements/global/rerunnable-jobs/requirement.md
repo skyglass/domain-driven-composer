@@ -10,7 +10,7 @@ an outage must be recorded as skipped, with at most one catch-up run.
 Status: proposed
 
 Covers:
-- `feat~domain-driven-composer~1`
+- `feat~sql-gateway-composer~1`
 
 Needs: scn
 

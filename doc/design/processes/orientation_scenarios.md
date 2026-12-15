@@ -45,7 +45,7 @@ These are the [personas of the end-to-end tests](../../end_to_end_testing_scenar
      login, in one transaction on `pg-reference`: the events at their next versions, the state rows, and the outbox.
    * `payments-feed` sends the deposits of an external payment provider as event-sourcing messages. The gateway
      translates them into the same SQL.
-   * Priya's `bank-backoffice`, a plain Java application on the gateway's JDBC driver `ddc-jdbc`, the main supported
+   * Priya's `bank-backoffice`, a plain Java application on the gateway's JDBC driver `sgc-jdbc`, the main supported
      client of OS-1, logs in over WebSocket with its Keycloak token and inserts a fee with plain SQL. PostgreSQL
      validates the token, runs the `INSERT` under the client's own role, and Dana sees the row on `pg-reference`
      with that role as its author. Ben's analyst token is refused by PostgreSQL itself, because his role may only

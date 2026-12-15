@@ -4,11 +4,11 @@
 
 ## Goal
 
-Make the code of an application written with Domain-Driven Composer replayable, not only its state: every execution
+Make the code of an application written with SQL Gateway Composer replayable, not only its state: every execution
 step (a command handler, a process step, a policy) can run again against the recorded event history. A developer runs
 a new version of the code against the recorded histories before it is deployed and sees where it would decide
 differently, and an analyst sees which events and which version of the code led to an outcome (maintainer, 2026-12-11:
-"make the code, which is written with ddc replayable").
+"make the code, which is written with sgc replayable").
 
 Builds on what OS-1 already makes replayable: the state (`prove-replay-determinism-on-generated-histories`, ADR-99),
 process managers (`coordinate-aggregates-with-process-managers-that-are-safe-to-replay`, ADR-102), new process versions

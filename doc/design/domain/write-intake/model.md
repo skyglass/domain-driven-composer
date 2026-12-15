@@ -1,6 +1,6 @@
 # Write Intake Context Model
 
-Bounded context of the `writeintake` module of `ddc-gateway` (spec capability `write-intake`).
+Bounded context of the `writeintake` module of `sgc-gateway` (spec capability `write-intake`).
 Status: the intake validation of a buffered schema's writes is implemented (`intake-validator`); the submission of
 logged writes follows in `implement-submit-write-statement-use-case` and the issues before it. See
 the [Context Map](../context_map.md) for its relationships.
@@ -12,7 +12,7 @@ logged with fixed values and where they belong (partition bucket or global log),
 appends each accepted submission to the transaction log as one log
 transaction. Nothing is executed in PostgreSQL while a request is answered.
 
-* Inbound: `POST /api/v1/statements:submit` (role `DDC_GATEWAY_PRODUCER`).
+* Inbound: `POST /api/v1/statements:submit` (role `SGC_GATEWAY_PRODUCER`).
 * Inbound from the statement intake: the shared port `IntakeChecks`, which the statement intake calls for every write of a
   buffered schema and the write intake implements; outbound: the shared port `ReferenceCatalogs`, which the statement
   intake implements with each reference's catalog login (ADR-206). Both live in the shared kernel, so the write intake
@@ -43,7 +43,7 @@ transaction. Nothing is executed in PostgreSQL while a request is answered.
   schema is declared in the access model, as the accepted writes are; a schema declared neither way is unconfigured
   (delegate only, synchronous); a replicable virtual schema is asynchronous by default until the synchronous answer exists.
 * **Replicable schema statement** (value object, an earlier issue): a parsed `CREATE` or `DROP REPLICABLE VIRTUAL SCHEMA`, with
-  its schema, its connections (the reference first), and whether it carries `/* ddc: async */`.
+  its schema, its connections (the reference first), and whether it carries `/* sgc: async */`.
 * **Replicable schema state** (value object, an earlier issue): `RECONCILING` until the reference matches the declaration, then
   `READY`.
 * **Replicable schema statement kind** (value object, an earlier issue): `CREATE` declares a schema, `DROP` ends its declaration.
@@ -62,7 +62,7 @@ transaction. Nothing is executed in PostgreSQL while a request is answered.
 * **Replicable schema declaration domain service** (`dom~replicable-schema-declaration-domain-service~1`, an earlier issue): decides a replicable schema statement from the facts the
   use case gathers (an open transaction, the known connections, the access model's declarations, the client's write
   privilege, the reference's schema and its tables), in the order of the rule under "Invariants".
-* **WRITE MODE MARKER** (value object, `dom~write-mode-marker~1`): the leading `ddc:` comment of a write that
+* **WRITE MODE MARKER** (value object, `dom~write-mode-marker~1`): the leading `sgc:` comment of a write that
   chooses its transaction's write mode.
 * **Route domain service** (`dom~route-domain-service~1`): decides each write's route from its classification and,
   for its schema, the configuration with the transaction's write mode: `JOURNAL` on a replicable virtual schema, `DELEGATE` for
@@ -189,7 +189,7 @@ Business rules of the domain classes, each specified by its dom item:
   client's own session, where PostgreSQL decides; a client whose PostgreSQL user holds `INSERT`, `UPDATE`, or `DELETE` on it
   (`VIRTUAL_SCHEMA_STATEMENT_NOT_PERMITTED`, a design decision); and an empty schema (`REPLICABLE_SCHEMA_NOT_EMPTY`). The
   declaration starts at structure version 1 in the state `RECONCILING` and is `READY` once the reference matches it;
-  `CREATE` answers once it is `READY`, or once it is in the transaction log with `/* ddc: async */`.
+  `CREATE` answers once it is `READY`, or once it is in the transaction log with `/* sgc: async */`.
 
 ## Lifecycle
 
@@ -242,11 +242,11 @@ checksum function and any refusal follow the strategy that a design decision sel
 
 | Model element | Java type | Status | Attributes outside the type |
 |---------------|-----------|--------|-----------------------------|
-| IntakeValidationDomainService | `io.github.skyglass.ddc.gateway.writeintake.domain.IntakeValidationDomainService` | IMPLEMENTED | stateless |
-| IntakeRefusal | `io.github.skyglass.ddc.gateway.writeintake.domain.IntakeRefusal` | IMPLEMENTED | none |
-| StructureLookup | `io.github.skyglass.ddc.gateway.writeintake.domain.StructureLookup` | IMPLEMENTED | none |
-| StructureView | `io.github.skyglass.ddc.gateway.writeintake.domain.StructureView` | IMPLEMENTED | the cached catalog reads behind it |
-| IntakeValidatorUseCase | `io.github.skyglass.ddc.gateway.writeintake.application.service.IntakeValidatorUseCase` | IMPLEMENTED | none |
+| IntakeValidationDomainService | `net.skycomposer.sgc.gateway.writeintake.domain.IntakeValidationDomainService` | IMPLEMENTED | stateless |
+| IntakeRefusal | `net.skycomposer.sgc.gateway.writeintake.domain.IntakeRefusal` | IMPLEMENTED | none |
+| StructureLookup | `net.skycomposer.sgc.gateway.writeintake.domain.StructureLookup` | IMPLEMENTED | none |
+| StructureView | `net.skycomposer.sgc.gateway.writeintake.domain.StructureView` | IMPLEMENTED | the cached catalog reads behind it |
+| IntakeValidatorUseCase | `net.skycomposer.sgc.gateway.writeintake.application.service.IntakeValidatorUseCase` | IMPLEMENTED | none |
 
 ## Specifications and Requirements
 

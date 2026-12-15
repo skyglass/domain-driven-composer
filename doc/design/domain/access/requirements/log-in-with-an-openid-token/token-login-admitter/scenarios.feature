@@ -2,7 +2,7 @@ Feature: token-login-admitter
   A client must be able to log in through the database protocol with an OpenID access token of the configured identity provider; the gateway validates the token and forwards the login of the role the DBA mapped to its subject; an invalid or expired token is refused before anything reaches the database.
 
   Background:
-    Given the DBA lets the roles "bank_app" and "payments_feed" log in with tokens of the realm "ddc" and the scope "ddc-database"
+    Given the DBA lets the roles "bank_app" and "payments_feed" log in with tokens of the realm "sgc" and the scope "sgc-database"
     And the DBA mapped the subject of client "bank-app" to role "bank_app" and of client "payments_feed" to role "payments_feed"
 
   @id:scn~access.token-login-admitter-admits-a-valid-token~1
@@ -27,7 +27,7 @@ Feature: token-login-admitter
   # Covers: uc~access.token-login-admitter~1
   # Needs: at
   Scenario: Refuse a token without the database scope
-    When client "bank-app" logs in through the gateway as "bank_app" with an access token without the scope "ddc-database"
+    When client "bank-app" logs in through the gateway as "bank_app" with an access token without the scope "sgc-database"
     Then the login is refused with SQLSTATE "28000" and an error code whose mitigation names the scope, the expiry, and the subject's mapping
 
   @id:scn~access.token-login-admitter-refuses-an-unmapped-subject~1
@@ -54,7 +54,7 @@ Feature: token-login-admitter
   # Covers: uc~access.token-login-admitter~1
   # Needs: at
   Scenario: Exchange a client secret for the client's token
-    Given the installation sets "ddc.gateway.protocol.password-logins" to "client-secret"
+    Given the installation sets "sgc.gateway.protocol.password-logins" to "client-secret"
     When client "payments_feed" logs in through the gateway as "payments_feed" with its client secret as the password
     Then the session runs as "payments_feed"
     And neither the secret nor the token reached the client's side of the connection again
@@ -73,7 +73,7 @@ Feature: token-login-admitter
   # Covers: uc~access.token-login-admitter~1
   # Needs: at
   Scenario: Keep a client-secret session open past its first token
-    Given the installation sets "ddc.gateway.protocol.password-logins" to "client-secret"
+    Given the installation sets "sgc.gateway.protocol.password-logins" to "client-secret"
     And client "payments_feed" logged in through the gateway with its client secret, and its first token expires in 5 seconds
     When the first token expires
     Then the gateway has renewed the token with the client's secret, and the session still runs as "payments_feed"
@@ -83,7 +83,7 @@ Feature: token-login-admitter
   # Covers: uc~access.token-login-admitter~1
   # Needs: at
   Scenario Outline: Refuse a wrong secret, an unknown client, and a disabled client alike
-    Given the installation sets "ddc.gateway.protocol.password-logins" to "client-secret"
+    Given the installation sets "sgc.gateway.protocol.password-logins" to "client-secret"
     When <login>
     Then the login is refused with SQLSTATE "28P01" and "password authentication failed for user", which does not say why
     And the gateway's log names the client and why it was refused, but not the secret
@@ -99,7 +99,7 @@ Feature: token-login-admitter
   # Covers: uc~access.token-login-admitter~1
   # Needs: at
   Scenario: End the session of a client the administrator disabled, at its next renewal
-    Given the installation sets "ddc.gateway.protocol.password-logins" to "client-secret"
+    Given the installation sets "sgc.gateway.protocol.password-logins" to "client-secret"
     And client "payments_feed" logged in through the gateway with its client secret, and its first token expires in 5 seconds
     When the administrator disables client "payments_feed" and the first token expires
     Then the gateway ends the session with an error code whose mitigation names the client's secret and its account
@@ -140,7 +140,7 @@ Feature: token-login-admitter
       | case                 | state                                                            |
       | revoked              | aria logged out of the identity provider                        |
       | disabled account     | the administrator disabled aria's account                        |
-      | without the role     | aria's account lacks "ddc-gateway-client"                        |
+      | without the role     | aria's account lacks "sgc-gateway-client"                        |
 
   @id:scn~access.token-login-admitter-ends-a-refresh-token-session-the-provider-refuses~1
   # Covers: req~log-in-with-an-openid-token~1

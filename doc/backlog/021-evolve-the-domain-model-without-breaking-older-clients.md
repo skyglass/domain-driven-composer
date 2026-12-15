@@ -8,7 +8,7 @@ Refuse breaking domain-model changes at build time unless an upcast is declared,
 
 ## Design (proposed, to be confirmed with the maintainer)
 
-* The processor reads the previous published schema (`ddc.previousSchema` option or the last released artifact) and classifies each change: an added optional field with a default is compatible, a removed or retyped field needs an `@Upcast` (ADR-73).
+* The processor reads the previous published schema (`sgc.previousSchema` option or the last released artifact) and classifies each change: an added optional field with a default is compatible, a removed or retyped field needs an `@Upcast` (ADR-73).
 * Generated repositories upcast older events when loading and older commands when saving; the stored event keeps its version.
 
 ## Dependencies

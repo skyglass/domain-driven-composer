@@ -45,7 +45,7 @@ demos; benchmarks beyond a quick comparison run there, not on a development mach
 
 Synchronized with the reference project's implemented issues on 2026-12-14 (`follow-the-reference-project`).
 
-**The JDBC driver first (maintainer, 2026-12-10):** `ddc-jdbc` is the main client, needed as soon as possible so that
+**The JDBC driver first (maintainer, 2026-12-10):** `sgc-jdbc` is the main client, needed as soon as possible so that
 its defects are found early and real data is benchmarked before the demo; its chain (provider SPI, WebSocket protocol,
 driver, benchmark) comes right after the PostgreSQL protocol, ahead of the DBA fixtures, the leader-only jobs, and the
 Keycloak roles, none of which it depends on.
@@ -63,7 +63,7 @@ module views, the OpenAPI document, and the general architecture tests). GH-6 `r
 the record purge). GH-8 `read-every-secret-through-secret-references-from-vault` (error codes with mitigations, and
 secret references read from Vault or mounted files at the moment of use). GH-11 `share-one-postgresql-container-across-test-jvms` (one PostgreSQL
 container per build for every test JVM, the shared test network, and the Failsafe groups by Docker environment). GH-13
-`share-a-real-keycloak-and-vault-in-the-test-environment` (the realm `ddc` of Rewind Bank, the demo's Keycloak, and one
+`share-a-real-keycloak-and-vault-in-the-test-environment` (the realm `sgc` of Rewind Bank, the demo's Keycloak, and one
 shared Keycloak for the machine's tests, beside Vault on the test network). GH-15 `probe-which-protocol-postgresql-drivers-speak` (what the JDBC driver, psycopg, pgx, and `psql` send through a
 proxy that ends TLS; the gateway presents the reference database's own certificate, so channel binding passes, ADR-161). GH-17 `probe-postgresqls-openid-login` (PostgreSQL 18 with Percona's `pg_oidc_validator` logs in pgx, `psql`,
 and psycopg with Keycloak tokens, maps their subject to a role whose grants decide, and checks no audience, so the realm
@@ -71,11 +71,11 @@ gives the database its own scope, ADR-164). GH-19 `describe-aggregates-with-anno
 composer's annotations and its annotation processor write the domain schema of Rewind Bank's `Account` into its jar,
 with domain types inferred or declared, and refusals with error codes, ADR-72). GH-21
 `generate-the-event-state-and-outbox-tables-in-the-dialect-of-a-plugin` (the database SPI's `SqlDialect` and the
-PostgreSQL plugin generate one migration per aggregate, `V1_<n>__ddc_<aggregate>.sql`, with the time-partitioned event
+PostgreSQL plugin generate one migration per aggregate, `V1_<n>__sgc_<aggregate>.sql`, with the time-partitioned event
 table, the stream, state, idempotency, and outbox tables; Rewind Bank's `account` and `transfer`, ADR-56, ADR-70). GH-25
 `declare-each-schemas-configuration-and-route-statements-by-it` (one statement router decides every route from the
-schemas' configurations in `ddc_gateway_schema`, read on every transaction; the PostgreSQL plugin's own ANTLR grammar
-analyzes statements behind `StatementAnalyzer`; a route without its path is refused with `E-DDC-20`, ADR-177, ADR-178).
+schemas' configurations in `sgc_gateway_schema`, read on every transaction; the PostgreSQL plugin's own ANTLR grammar
+analyzes statements behind `StatementAnalyzer`; a route without its path is refused with `E-SGC-20`, ADR-177, ADR-178).
 GH-27 `pass-postgresql-statements-through-with-the-clients-own-login` (the PostgreSQL protocol on its own connector of
 the instance's Jetty server; the plugin relays each session with the client's own login to the reference its `database`
 names, ends TLS with the database's own certificate for channel binding, and refuses a statement without its path with
@@ -102,36 +102,36 @@ Traefik's own entry point: password, token, and client-secret logins, statements
 statements, transactions, metadata, and cancel on the provider SPI; browser origins, a first message other than
 `login`, and oversized messages refused; the session limit and drain shared with the PostgreSQL protocol; a fast client
 slowed down instead of ended; autocommit results read with a cursor, ADR-152, ADR-185 to ADR-187). GH-39
-`connect-with-the-jdbc-driver` (`ddc-jdbc`, a JDBC driver of its own over the gateway's WebSocket protocol, with token
+`connect-with-the-jdbc-driver` (`sgc-jdbc`, a JDBC driver of its own over the gateway's WebSocket protocol, with token
 and client-secret logins, PostgreSQL's options, cancel, and a self-contained jar; the conformance corpus against
 PostgreSQL's own driver; idle autocommit results released or closed and counted, ADR-153, ADR-187, ADR-192). GH-41
-`benchmark-ddc-jdbc-against-postgresqls-driver-with-rewind-bank-data` (seven client paths on Rewind Bank's data at two
+`benchmark-sgc-jdbc-against-postgresqls-driver-with-rewind-bank-data` (seven client paths on Rewind Bank's data at two
 volumes; it found and fixed zoned times through the gateway, a 42 ms delay per statement, one write per row in the
 relay, and a configuration read per statement; routing from a snapshot, ADR-193, ADR-194). GH-43
-`log-in-with-ddc-jdbc-through-traefik-and-keycloak-and-reconnect` (token, token-supplier, and client-secret logins
+`log-in-with-sgc-jdbc-through-traefik-and-keycloak-and-reconnect` (token, token-supplier, and client-secret logins
 through Traefik and the real Keycloak, refusals that teach, reconnect only between statements to the next host or
 through Traefik's health check, a statement in flight never sent twice, prepared statements and attributes restored,
-ADR-195). GH-45 `use-dbeaver-and-cloudbeaver-with-ddc-jdbc` (DBeaver with the user guide's template, checked by hand;
-CloudBeaver Community Edition through a plugin of our own, `ddc-cloudbeaver`, proven through its API with a password, a
-token, the navigator, a query, and a grid edit; a wrong password refused with `E-DDC-58`; a lost commit reported as
+ADR-195). GH-45 `use-dbeaver-and-cloudbeaver-with-sgc-jdbc` (DBeaver with the user guide's template, checked by hand;
+CloudBeaver Community Edition through a plugin of our own, `sgc-cloudbeaver`, proven through its API with a password, a
+token, the navigator, a query, and a grid edit; a wrong password refused with `E-SGC-58`; a lost commit reported as
 `08007`, ADR-199). GH-47 `bring-large-results-and-batches-through-the-gateway-close-to-the-direct-baseline` (the gateway
 reads and encodes a result's next chunks ahead and answers a ready one at once, the driver keeps two fetches on their
-way, `fetchesAhead`, and reads rows as plain values; `ddc-jdbc`'s large result from 351 ms to 72 ms against 39 ms
+way, `fetchesAhead`, and reads rows as plain values; `sgc-jdbc`'s large result from 351 ms to 72 ms against 39 ms
 direct, its batches at 82%; the rest of the gap goes to the production-like profile of OS-2). GH-49 `keep-objects-in-s3-compatible-storage-behind-one-port` (the module
-`ddc-object-storage`: one port with a conditional create that lets exactly one of two writers win, on a directory and
+`sgc-object-storage`: one port with a conditional create that lets exactly one of two writers win, on a directory and
 on SeaweedFS or Amazon S3; one contract test for all three; credentials as secret references; SeaweedFS in Compose;
 Kafka-style batches appended 440,000 events a second to SeaweedFS, which led to ADR-204, the event history as a log in
 object storage). GH-60 `authorize-clients-with-keycloak-roles-and-postgresql-grants` (Keycloak admits by
-`ddc-gateway-client` at token logins, renewals, and before a password login is relayed; each instance ends the open
+`sgc-gateway-client` at token logins, renewals, and before a password login is relayed; each instance ends the open
 password sessions of a disabled account; refusals look like a wrong password; PostgreSQL's grants decide, ADR-145).
 GH-62 `refuse-every-failed-protocol-login-alike-and-end-a-disabled-clients-session` (every refused client-secret
-login answers like a wrong password, `E-DDC-81`; a disabled client's open session ends at its next renewal).
+login answers like a wrong password, `E-SGC-81`; a disabled client's open session ends at its next renewal).
 GH-64 `log-in-with-a-refresh-token` (a person's refresh token as the password, exchanged and renewed with the newest
-one, ADR-205; refusals `E-DDC-82` to `E-DDC-84`; idle protocol sessions keep their own idle timeout).
+one, ADR-205; refusals `E-SGC-82` to `E-SGC-84`; idle protocol sessions keep their own idle timeout).
 GH-66 `check-buffered-writes-against-cached-structures-at-intake` (a buffered schema's writes checked against cached
-structures read with a catalog login, refused only with PostgreSQL's certain SQLSTATE, `E-DDC-85` to `E-DDC-89`,
+structures read with a catalog login, refused only with PostgreSQL's certain SQLSTATE, `E-SGC-85` to `E-SGC-89`,
 ADR-206 to ADR-208; nesting limited before parsing).
 GH-68 `infer-types-and-cache-the-analysis-at-intake` (the types and literals a write assigns, refused only with
-PostgreSQL's certain `42804`, `22P02`, `22003`, `22001`, `E-DDC-91` and `E-DDC-92`; each text parsed once, ADR-209).
+PostgreSQL's certain `42804`, `22P02`, `22003`, `22001`, `E-SGC-91` and `E-SGC-92`; each text parsed once, ADR-209).
 
 Planned, in order: [`doc/backlog/`](doc/backlog/) `001` to `025` with their dotted issues for OS-1, then `026` to `030`; `031` to `044` later (`018.5`, time-series schemas, is OS-1).

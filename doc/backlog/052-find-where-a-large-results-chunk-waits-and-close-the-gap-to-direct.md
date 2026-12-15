@@ -5,7 +5,7 @@ groups and the sharding demos, maintainer, 2026-12-12)
 
 ## Goal
 
-`ddc-jdbc`'s large result through Traefik and the gateway reaches at least 70% of the direct baseline, the threshold of
+`sgc-jdbc`'s large result through Traefik and the gateway reaches at least 70% of the direct baseline, the threshold of
 ADR-193, on the `production-like` load profile of `define-and-prove-the-products-quality-goals-on-load-profiles` on AWS:
 on one shared development machine the same measurement moved by 10 to 15 points between runs, too much to find the
 remaining gap (maintainer, 2026-12-12: no extensive benchmarking of the local environment). Handed over from
@@ -39,19 +39,19 @@ almost nothing.
 
 ## Demo Slice (Rewind Bank)
 
-Rewind Bank's transfer history reads through `ddc-jdbc` and Traefik at no less than 70% of PostgreSQL's driver direct.
+Rewind Bank's transfer history reads through `sgc-jdbc` and Traefik at no less than 70% of PostgreSQL's driver direct.
 
 ## Acceptance Criteria
 
 * A recorded trace splits a chunk's time between the driver, Traefik, the gateway, and PostgreSQL, with the median of
   each stage.
-* On the production-like profile, `ddc-jdbc`'s large result through Traefik reaches no less than 70% of PostgreSQL's
+* On the production-like profile, `sgc-jdbc`'s large result through Traefik reaches no less than 70% of PostgreSQL's
   driver direct, as the median of 15 repeats with its spread, or the remaining gap has its measured stage and a
   confirmed owner.
 * On the same profile, the other gateway paths below 70% on 2026-12-12 reach it too, or have their measured cause and
   a confirmed owner: PostgreSQL's driver's large result through the gateway's PostgreSQL protocol (51%) and psycopg's
   batches (57%).
-* On the same profile, `ddc-jdbc`'s transaction adds no more than 2 ms to the direct median at the full volume, handed
+* On the same profile, `sgc-jdbc`'s transaction adds no more than 2 ms to the direct median at the full volume, handed
   over from the same issue.
 * Each change is measured in the same run against the path without it.
 
@@ -59,7 +59,7 @@ Rewind Bank's transfer history reads through `ddc-jdbc` and Traefik at no less t
 
 - [ ] Add the per-chunk timestamps and the wall-clock profile, and record the split.
 - [ ] Change the stage the trace names, with its tests, and measure it.
-- [ ] Update `doc/experiments/ddc-jdbc-benchmark.md` and the driver's user-guide page.
+- [ ] Update `doc/experiments/sgc-jdbc-benchmark.md` and the driver's user-guide page.
 
 ## Trace Targets
 

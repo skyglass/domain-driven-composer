@@ -5,7 +5,7 @@ Feature: row-naming-write-checker
   Background:
     Given the transaction log head is at position 41
     And the default schema of the submission is "SALES"
-    And client "orders-service" is authenticated with role DDC_GATEWAY_PRODUCER
+    And client "orders-service" is authenticated with role SGC_GATEWAY_PRODUCER
     And the owner of SALES set it to accept only writes that name their rows
 
   @id:scn~write-intake.row-naming-write-checker-accepts-a-write-that-names-its-rows~2

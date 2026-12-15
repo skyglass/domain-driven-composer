@@ -10,7 +10,7 @@ cannot. A full disk makes a database fail with a misleading error.
 
 ## One shared database container per build (ADR-35)
 
-`SharedTestDatabase` (module `ddc-test-support`) starts or reuses **one** PostgreSQL container for every test JVM of a
+`SharedTestDatabase` (module `sgc-test-support`) starts or reuses **one** PostgreSQL container for every test JVM of a
 build (`withReuse(true)`, `TESTCONTAINERS_REUSE_ENABLE=true` from `scripts/testcontainers-env.sh`). It locks
 `shared-test-database.lock` in the temporary folder while it starts the container, so two JVMs never create two.
 Three rules keep it single and safe; `SharedTestDatabaseTest` proves each:
@@ -20,7 +20,7 @@ Three rules keep it single and safe; `SharedTestDatabaseTest` proves each:
 2. **A JVM that created the container fresh counts the once-per-build purge as done.** Otherwise a second JVM, seeing
    a reused container, purges the database while the first one's tests run. The purge marker lives in the database
    (a row of the build ID), never only in a JVM.
-3. **Creating the shared Docker network `ddc_test_network` tolerates a `409 Conflict`** from a JVM that created it at
+3. **Creating the shared Docker network `sgc_test_network` tolerates a `409 Conflict`** from a JVM that created it at
    the same moment: look the network up by name and use it.
 
 `scripts/docker-test-cleanup.sh` removes a running duplicate with the same reuse hash (never during a test run).
@@ -60,7 +60,7 @@ to `doc/experiments/`. `/tmp` is a `tmpfs` on Fedora, so leftovers there take me
 
 | Resource | Keep it? | Why |
 |---|---|---|
-| Docker network `ddc_test_network` | **Yes, always** | Every test container joins it, and the reused database stays on it (`TestNetwork`) |
+| Docker network `sgc_test_network` | **Yes, always** | Every test container joins it, and the reused database stays on it (`TestNetwork`) |
 | The running shared PostgreSQL container | **Yes, between runs** | `SharedTestDatabase` reuses it, so the next run starts at once |
 | Images of the supported versions (PostgreSQL, Keycloak) | **Yes** | Pulling them again costs time |
 | SonarQube container and its data volume | **Yes** | `scripts/sonar-local.sh --stop` stops it when the memory is needed |

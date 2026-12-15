@@ -10,7 +10,7 @@ Feature: durable-log-appender
   # Covers: uc~write-intake.durable-log-appender~1
   Scenario: Order concurrent submissions from two instances without gaps
     Given the transaction log head is at position 41
-    And client "orders-service" is authenticated with role DDC_GATEWAY_PRODUCER
+    And client "orders-service" is authenticated with role SGC_GATEWAY_PRODUCER
     When the client submits 3 statements through instance "api-1" and 3 statements through instance "api-2" at the same time
     Then the log holds positions 42 to 47 without gaps
     And the positions follow the commit order of the 6 submissions

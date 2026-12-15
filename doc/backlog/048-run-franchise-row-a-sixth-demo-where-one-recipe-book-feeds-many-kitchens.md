@@ -51,7 +51,7 @@ Sharding pays off once the gateway scales (OS-2), but its demo is set now, so th
   7. **A till cannot walk into the wrong kitchen.** `till-2` tries to read *Harbor*'s schema directly. The gateway
      routes only by the signed `client_id` of the token, and *Harbor*'s database grants nothing to *Uptown*'s login:
      the database refuses, as it would without the gateway (ADR-58).
-  8. **The register is shown.** CloudBeaver (`use-dbeaver-and-cloudbeaver-with-ddc-jdbc`) shows the shard map, the two
+  8. **The register is shown.** CloudBeaver (`use-dbeaver-and-cloudbeaver-with-sgc-jdbc`) shows the shard map, the two
      kitchens with the same tables and different rows, and each kitchen's checksum next to its backup's.
 * **Sharding, in the product:**
   * the shard of a client is derived from its `client_id`, read from a claim of its own token, never from a value

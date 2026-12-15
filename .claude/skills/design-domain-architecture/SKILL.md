@@ -14,7 +14,7 @@ changing the code, never by weakening the rule.
 ## The layers of a module
 
 ```text
-io.github.skyglass.ddc.gateway.<module>                 module API: the published language other modules use
+net.skycomposer.sgc.gateway.<module>                 module API: the published language other modules use
   domain                                       the center: depends on nothing outside it
   application
     service                                    <UseCaseName>UseCase, the application services
@@ -33,7 +33,7 @@ through a helper class. The only way out is a port, which an adapter implements.
 ## Where each thing goes
 
 Markers are jMolecules annotations (`org.jmolecules.ddd.annotation`, `org.jmolecules.architecture.hexagonal`,
-`org.jmolecules.event.annotation`), except the three DDD-named ones of `io.github.skyglass.ddc.ddd`, which are meta-annotated with
+`org.jmolecules.event.annotation`), except the three DDD-named ones of `net.skycomposer.sgc.ddd`, which are meta-annotated with
 their jMolecules term (ADR-42).
 
 | Building block | Marker | Where | Rules |
@@ -59,7 +59,7 @@ The HTTP shape of an endpoint comes from the `design-rest-endpoint` skill.
 A controller holds the API, its annotations, and the delegation to one use case per endpoint. So:
 
 * its only fields are final use cases, and it depends only on use cases, API types of
-  `io.github.skyglass.ddc.gateway.model`, and web annotations, never on the domain, ports, or adapters;
+  `net.skycomposer.sgc.gateway.model`, and web annotations, never on the domain, ports, or adapters;
 * every method is a public endpoint: no helpers, static methods, or lambdas;
 * an endpoint calls exactly one use case method, and nothing else except response building from
   `org.springframework.http`;
@@ -77,7 +77,7 @@ or different failure behavior), split it into two top-level modules, each with i
 
 ## The API model at the boundary (ADR-22)
 
-There is one domain model. The records of `ddc-model` are its published contract, in the same
+There is one domain model. The records of `sgc-model` are its published contract, in the same
 words, and not a second model:
 
 ```text
@@ -335,7 +335,7 @@ system, deployable, application module, or a code boundary, inspect
 * **C2 container:** separately deployable processes and their data stores. A
   C4 container is a process, not a Docker container.
 * **C3 component:** Spring Modulith application modules within
-  `ddc-gateway`. `ModularityTest` generates these diagrams under
+  `sgc-gateway`. `ModularityTest` generates these diagrams under
   `doc/design/modules/`; never edit generated `.puml` files.
 * **C4 code:** use the bounded-context Code Mapping tables and architecture
   tests instead of a hand-maintained class diagram.

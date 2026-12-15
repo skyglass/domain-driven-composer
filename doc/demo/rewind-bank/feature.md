@@ -9,7 +9,7 @@ transfers, interest, travel back in time, corrections by replay, dead letters, r
 Status: proposed
 
 Covers:
-- `feat~domain-driven-composer~1`
+- `feat~sql-gateway-composer~1`
 
 Needs: req, dom
 

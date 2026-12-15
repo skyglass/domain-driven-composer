@@ -14,6 +14,6 @@ Feature: grant-readiness-checker
   # Covers: req~check-the-provided-grants-at-readiness~1
   # Covers: uc~access.grant-readiness-checker~1
   Scenario: Name a missing grant
-    Given the configuration role lacks the grant "USAGE" on schema "ddc"
+    Given the configuration role lacks the grant "USAGE" on schema "sgc"
     When the instance checks its readiness
     Then it reports not ready and names the missing grant, and grants nothing

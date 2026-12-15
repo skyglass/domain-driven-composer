@@ -18,9 +18,9 @@ private repository.
    from the repository root (the integration tests need Docker). It needs
    JDK 25 (the build enforces it), podman or docker, network access for the first image pull, and runs without
    the command sandbox (it talks to `localhost:9000` and the container runtime).
-   - First run creates container `ddc-sonarqube`, waits for
+   - First run creates container `sgc-sonarqube`, waits for
      startup (a minute or two), replaces the default admin password, and stores
-     credentials in `~/.config/domain-driven-composer/sonar/` — never in the repo.
+     credentials in `~/.config/sql-gateway-composer/sonar/` — never in the repo.
    - It builds with `./mvnw clean verify` (JaCoCo coverage), analyzes with the
      "Sonar way comprehensive" Java profile (closest to SonarCloud's default),
      waits for the quality gate, and prints each finding as
@@ -45,7 +45,7 @@ build of the current code (the recheck's `clean verify`), otherwise Sonar logs "
    the style of the surrounding code. Close coverage gaps with tests of the kind
    that is missing (see `implement-issue`, "Choosing unit or integration
    tests"); add a coverage exclusion only with the user's consent, in both
-   `ddc-gateway/pom.xml` and `sonar.coverage.exclusions` in the script. Look up an unfamiliar rule on the
+   `sgc-gateway/pom.xml` and `sonar.coverage.exclusions` in the script. Look up an unfamiliar rule on the
    dashboard URL the script prints (rule details explain the compliant form).
 3. Do not suppress findings (`@SuppressWarnings`, `//NOSONAR`) or mark them
    "won't fix" without asking the user first; explain why the rule does not

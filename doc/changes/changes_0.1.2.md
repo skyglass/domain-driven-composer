@@ -1,8 +1,8 @@
-# Domain-Driven Composer 0.1.2, released ????-??-??
+# SQL Gateway Composer 0.1.2, released ????-??-??
 
 ## Summary
 
-* `ddc-jdbc` reads a time with a time zone in the application's time zone, as PostgreSQL's driver does.
+* `sgc-jdbc` reads a time with a time zone in the application's time zone, as PostgreSQL's driver does.
 * The transaction log's own format is proven on SeaweedFS: mixed batches of several logs are uploaded, committed in
   the instance group, and compacted into per-log objects with a chained checksum, every entry once and in order; two
   compactors racing for one position never overwrite each other (`doc/experiments/transaction-logs.md`).
@@ -14,20 +14,20 @@
   when a job last succeeded; a stuck run is restarted, a job that keeps failing locally moves the leadership, and a
   former leader's writes are refused once its successor wrote.
 * Keycloak admits, PostgreSQL authorizes: a client reaches the database through the gateway only while its Keycloak
-  account is enabled and holds `ddc-gateway-client`, checked at a token login and its renewals, before a password login
+  account is enabled and holds `sgc-gateway-client`, checked at a token login and its renewals, before a password login
   is relayed, and every few minutes for open password sessions, which end when their account is disabled. A refused
   login looks like a wrong password; a client refused 20 times a minute raises one warning and a metric. Error codes of
-  the gateway are now `E-DDC-<n>` and `W-DDC-<n>`.
+  the gateway are now `E-SGC-<n>` and `W-SGC-<n>`.
 * A client-secret login that fails, for a wrong secret, an unknown client, or a disabled one, gets the same answer as a
   wrong password, so nobody learns which clients exist; a client disabled in Keycloak loses its open session at its
   next token renewal.
-* A person's tool, such as DBeaver, `psql`, or `ddc-jdbc` with `refreshToken`, logs in with her refresh token instead
+* A person's tool, such as DBeaver, `psql`, or `sgc-jdbc` with `refreshToken`, logs in with her refresh token instead
   of a short-lived access token: the gateway exchanges it for her own access token and keeps her session going with
   the newest refresh token, until the realm refuses a renewal.
 * A write to a buffered schema that names a table, column, or function PostgreSQL does not have, or an ambiguous
   column, is refused at once with PostgreSQL's own SQLSTATE and an error code; what the checks cannot judge passes, a
   column the DBA just added is never refused, and every statement nested deeper than
-  `ddc.gateway.intake.max-expression-depth` is refused before parsing. The gateway reads structures with a catalog login
+  `sgc.gateway.intake.max-expression-depth` is refused before parsing. The gateway reads structures with a catalog login
   that reads no row.
 * A deposit whose amount is `'eleven'`, or a `true` for a number, is refused at once with PostgreSQL's own SQLSTATE,
   naming the column and never the value; a date and anything the gateway cannot type pass. Each statement text is parsed
@@ -46,8 +46,8 @@
 
 ## Bug Fixes
 
-* `ddc-jdbc` returned a `timetz` value in its own offset instead of the application's time zone.
+* `sgc-jdbc` returned a `timetz` value in its own offset instead of the application's time zone.
 * The realm's own application clients were refused at token and client-secret logins after GH-60, because their
-  tokens lacked `ddc-gateway-client`; their scope mappings now carry it.
+  tokens lacked `sgc-gateway-client`; their scope mappings now carry it.
 * A PostgreSQL-protocol session idle for more than 5 seconds was closed without an answer, because Spring Boot set
-  `server.jetty.connection-idle-timeout` on the protocol connector too; it now keeps `ddc.gateway.protocol.idle-timeout`.
+  `server.jetty.connection-idle-timeout` on the protocol connector too; it now keeps `sgc.gateway.protocol.idle-timeout`.

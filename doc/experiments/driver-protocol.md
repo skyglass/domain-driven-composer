@@ -62,7 +62,7 @@ server that does support it refuses as a downgrade (RFC 5802), and the flag is p
 a gateway that ends TLS keeps clients' defaults only if it presents PostgreSQL's own certificate, or talks to
 PostgreSQL without TLS (DB-1).
 
-The raw results and transcripts of a run are in `ddc-gateway/target/driver-protocol/results.md`.
+The raw results and transcripts of a run are in `sgc-gateway/target/driver-protocol/results.md`.
 
 ## Second run: verified in both directions (2026-12-08)
 

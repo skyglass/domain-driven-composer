@@ -76,7 +76,7 @@ Needs: uc
 
 `act~operator~1`
 
-Observes the transaction log's status and each database's apply history, and changes nothing. Role `DDC_GATEWAY_OPERATOR`.
+Observes the transaction log's status and each database's apply history, and changes nothing. Role `SGC_GATEWAY_OPERATOR`.
 
 Status: proposed
 
@@ -86,7 +86,7 @@ Needs: uc
 
 `act~auditor~1`
 
-Reads what administrators did, and changes nothing. Role `DDC_GATEWAY_AUDITOR`.
+Reads what administrators did, and changes nothing. Role `SGC_GATEWAY_AUDITOR`.
 
 Status: proposed
 

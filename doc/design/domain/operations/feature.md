@@ -7,7 +7,7 @@ Operations keeps the gateway's own configuration in a configuration database mig
 Status: proposed
 
 Covers:
-- `feat~domain-driven-composer~1`
+- `feat~sql-gateway-composer~1`
 
 Needs: req
 

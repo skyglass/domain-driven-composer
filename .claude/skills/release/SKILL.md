@@ -13,7 +13,7 @@ repository unless the user asks for it.
 ## How a release happens
 
 * The release notes are `doc/changes/changes_<version>.md`. The file exists during the whole development of a version,
-  with the header `# Domain-Driven Composer <version>, released ????-??-??`; `scripts/project-files.py
+  with the header `# SQL Gateway Composer <version>, released ????-??-??`; `scripts/project-files.py
   dependency-updates` writes its `## Dependency Updates`, and `doc/changes/changelog.md` lists every version.
 * The `Release` workflow (`.github/workflows/release.yml`) runs only when started by hand, on `main`. It refuses a
   changes file without a release date, builds the project, and creates the GitHub release `v<version>` with the
@@ -55,7 +55,7 @@ After the prepare pull request is merged, and only with the user's permission to
 2. `gh workflow run release.yml --ref main`, then watch it to its end (`gh run watch`).
 3. Check the release: `gh release view v<version>` shows the notes and the attached jar and checksum.
 4. **Manual fallback,** when the workflow cannot run (a provider block): tag `v<version>` on `main` and
-   `gh release create v<version> --target main --title "Domain-Driven Composer <version>" --notes-file
+   `gh release create v<version> --target main --title "SQL Gateway Composer <version>" --notes-file
    doc/changes/changes_<version>.md`, and say that no artifact is attached.
 
 ## next `<version>`
@@ -64,7 +64,7 @@ After the GitHub release exists:
 
 1. Branch from `main` (`start-development-<version>`), and set `revision` in `parent/pom.xml` to `<version>` (patch by
    default; ask for minor or major).
-2. Create `doc/changes/changes_<version>.md` with the header `# Domain-Driven Composer <version>, released ????-??-??`
+2. Create `doc/changes/changes_<version>.md` with the header `# SQL Gateway Composer <version>, released ????-??-??`
    and an empty `## Summary`, add it at the top of `doc/changes/changelog.md`, and create `doc/changesets/<version>/`.
 3. Run `scripts/project-files.py generate-poms` and `./mvnw verify`, commit, and open a pull request
    `Start development of <version>`.

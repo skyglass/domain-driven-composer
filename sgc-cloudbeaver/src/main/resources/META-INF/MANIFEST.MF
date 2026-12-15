@@ -1,0 +1,7 @@
+Manifest-Version: 1.0
+Bundle-ManifestVersion: 2
+Bundle-Name: sgc-jdbc for CloudBeaver
+Bundle-SymbolicName: net.skycomposer.sgc.cloudbeaver;singleton:=true
+Bundle-Version: ${revision}
+Bundle-Vendor: SQL Gateway Composer
+Require-Bundle: org.jkiss.dbeaver.model,org.jkiss.dbeaver.ext.generic

@@ -12,9 +12,9 @@ administrators repair it: view the log status and the apply history, skip
 a failed log transaction, and measure the service objectives.
 
 * Inbound: `GET /api/v1/log/status` and `GET /api/v1/log/applies` (role
-  `DDC_GATEWAY_OPERATOR`), `POST /api/v1/admin/targets/{targetId}:skip` (role
-  `DDC_GATEWAY_OPERATOR`, a design decision), `GET /api/v1/service-information` (roles
-  `DDC_GATEWAY_PRODUCER`, `DDC_GATEWAY_OPERATOR`, and `DDC_GATEWAY_AUDITOR`), the
+  `SGC_GATEWAY_OPERATOR`), `POST /api/v1/admin/targets/{targetId}:skip` (role
+  `SGC_GATEWAY_OPERATOR`, a design decision), `GET /api/v1/service-information` (roles
+  `SGC_GATEWAY_PRODUCER`, `SGC_GATEWAY_OPERATOR`, and `SGC_GATEWAY_AUDITOR`), the
   operator UI.
 * Outbound to the build: the product version reader
   (`ProductVersionReader.read()`), implemented by the build info product

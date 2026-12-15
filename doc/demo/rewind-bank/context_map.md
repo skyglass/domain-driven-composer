@@ -19,5 +19,5 @@ flowchart LR
 * **Anti-corruption layer:** `payments-feed` speaks its own format; only the translator in `accounts` knows it
   (ADR-124).
 * **Own data:** each context has its own schema; no context reads another's tables (ADR-126).
-* **Data products:** each context's output ports are described and listed in `ddc_catalog` (ADR-127, ADR-129);
+* **Data products:** each context's output ports are described and listed in `sgc_catalog` (ADR-127, ADR-129);
   `reporting` builds `daily-balances` only from the published ports of `accounts` (ADR-128).

@@ -8,7 +8,7 @@ Generate the annotated aggregate model from the domain specification of a bounde
 
 ## Design (proposed, to be confirmed with the maintainer)
 
-* The composer reads the context's `model.md` Commands table (command, actor, aggregate, fields, events, failures; ADR-44) and the types of its `glossary.md`, given by the processor option `ddc.specification`.
+* The composer reads the context's `model.md` Commands table (command, actor, aggregate, fields, events, failures; ADR-44) and the types of its `glossary.md`, given by the processor option `sgc.specification`.
 * It generates the command records (`@TargetAggregateId`), the event records (`@DomainEvent`), and `<Aggregate>Base` with the identity, abstract command handlers, and event-sourcing handlers that set the fields; the developer's `<Aggregate> extends <Aggregate>Base` is never written (ADR-82).
 * A command without events or aggregate fails the build with an error code.
 

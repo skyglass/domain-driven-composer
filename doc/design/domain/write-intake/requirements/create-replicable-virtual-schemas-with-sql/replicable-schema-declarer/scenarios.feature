@@ -81,7 +81,7 @@ Feature: replicable-schema-declarer
     Examples:
       | statement                                                                          | state       |
       | CREATE REPLICABLE VIRTUAL SCHEMA SALES USING POSTGRESQL AT REFERENCE                   | READY       |
-      | /* ddc: async */ CREATE REPLICABLE VIRTUAL SCHEMA SALES USING POSTGRESQL AT REFERENCE | RECONCILING |
+      | /* sgc: async */ CREATE REPLICABLE VIRTUAL SCHEMA SALES USING POSTGRESQL AT REFERENCE | RECONCILING |
 
   @id:scn~write-intake.replicable-schema-declarer-refuses-a-schema-already-declared~1
   # Covers: req~create-replicable-virtual-schemas-with-sql~1

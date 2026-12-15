@@ -17,7 +17,7 @@ Feature: acknowledgement-order-keeper
   # Covers: uc~write-intake.acknowledgement-order-keeper~1
   Scenario: Place a global transaction after a partitioned write acknowledged before it
     Given the transaction log has partition buckets
-    And producer "orders-service" is authenticated with role DDC_GATEWAY_PRODUCER
+    And producer "orders-service" is authenticated with role SGC_GATEWAY_PRODUCER
     And instance "api-1" acknowledged "UPDATE SALES.ORDERS SET STATUS = 'closed' WHERE ID = 5" in the bucket of ID 5
     And that bucket has not been consolidated since
     When the producer submits "DELETE FROM SALES.ORDERS WHERE STATUS = 'closed'" through instance "api-2"

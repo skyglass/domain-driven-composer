@@ -1,4 +1,4 @@
-# Domain-Driven Composer 0.1.1, released 2026-12-13
+# SQL Gateway Composer 0.1.1, released 2026-12-13
 
 Code name: Your Own Login Through the Gateway
 
@@ -28,12 +28,12 @@ Code name: Your Own Login Through the Gateway
 * A client talks to the gateway in its own database-neutral protocol on WebSocket (`/ws/v1`), logging in with its own
   Keycloak token or database password, and runs SQL, batches, transactions, and large results in chunks as its own
   role; the protocol is documented message by message, and a fast client is slowed down instead of cut off.
-* Java applications and JDBC tools use `ddc-jdbc`, the gateway's own JDBC driver: it logs in with Keycloak through
+* Java applications and JDBC tools use `sgc-jdbc`, the gateway's own JDBC driver: it logs in with Keycloak through
   Traefik, renews its token, reconnects after a dropped connection or to another host when one drains, and works in
   DBeaver and CloudBeaver with a connection template.
 * What the gateway costs is measured against PostgreSQL's own driver on Rewind Bank data, and the defects found were
   fixed: large results and batches reach 70% to 93% of the direct baseline on most paths; three paths stay below 70%
-  with their measured cause, handed to OS-2 (`doc/experiments/ddc-jdbc-benchmark.md`).
+  with their measured cause, handed to OS-2 (`doc/experiments/sgc-jdbc-benchmark.md`).
 * Files are kept in S3-compatible object storage behind one port, on SeaweedFS locally and S3 on AWS, with conditional
   creates so that two writers never overwrite each other.
 * The gateway's instances form one instance group: three instances elect one leader over mutual TLS, elect another
@@ -55,9 +55,9 @@ Code name: Your Own Login Through the Gateway
 * GH-35: Define a Pluggable Database Provider SPI
 * GH-37: Serve the Gateway's Database-Neutral Protocol over WebSocket
 * GH-39: Connect with the JDBC Driver
-* GH-41: Benchmark ddc-jdbc Against PostgreSQL's Driver with Rewind Bank Data
-* GH-43: Log In with ddc-jdbc Through Traefik and Keycloak, and Reconnect
-* GH-45: Use DBeaver and CloudBeaver with ddc-jdbc
+* GH-41: Benchmark sgc-jdbc Against PostgreSQL's Driver with Rewind Bank Data
+* GH-43: Log In with sgc-jdbc Through Traefik and Keycloak, and Reconnect
+* GH-45: Use DBeaver and CloudBeaver with sgc-jdbc
 * GH-47: Bring Large Results and Batches Through the Gateway Close to the Direct Baseline
 * GH-49: Keep Objects in S3-Compatible Storage Behind One Port
 * GH-51: Run One Raft Group over the Gateway's Instances
@@ -75,8 +75,8 @@ Code name: Your Own Login Through the Gateway
 
 #### Compile Dependency Updates
 
-* Updated `io.github.skyglass.ddc:ddc-errors:0.1.0` to `0.1.1`
-* Added `io.github.skyglass.ddc:ddc-identity-spi:0.1.1`
+* Updated `net.skycomposer.sgc:sgc-errors:0.1.0` to `0.1.1`
+* Added `net.skycomposer.sgc:sgc-identity-spi:0.1.1`
 
 #### Test Dependency Updates
 
@@ -86,36 +86,36 @@ Code name: Your Own Login Through the Gateway
 
 #### Compile Dependency Updates
 
-* Updated `io.github.skyglass.ddc:ddc-database-spi:0.1.0` to `0.1.1`
-* Added `io.github.skyglass.ddc:ddc-errors:0.1.1`
-* Added `io.github.skyglass.ddc:ddc-identity-spi:0.1.1`
+* Updated `net.skycomposer.sgc:sgc-database-spi:0.1.0` to `0.1.1`
+* Added `net.skycomposer.sgc:sgc-errors:0.1.1`
+* Added `net.skycomposer.sgc:sgc-identity-spi:0.1.1`
 * Added `org.antlr:antlr4-runtime:4.13.2`
 
 #### Test Dependency Updates
 
 * Added `ch.qos.logback:logback-classic:1.5.38`
-* Added `io.github.skyglass.ddc:ddc-test-support:0.1.1`
+* Added `net.skycomposer.sgc:sgc-test-support:0.1.1`
 * Added `org.testcontainers:testcontainers-postgresql:2.0.5`
 
 ### Identity SPI
 
 #### Compile Dependency Updates
 
-* Updated `io.github.skyglass.ddc:ddc-errors:0.1.0` to `0.1.1`
+* Updated `net.skycomposer.sgc:sgc-errors:0.1.0` to `0.1.1`
 
 ### Keycloak identity plugin
 
 #### Compile Dependency Updates
 
 * Added `com.nimbusds:nimbus-jose-jwt:10.11`
-* Added `io.github.skyglass.ddc:ddc-errors:0.1.1`
-* Updated `io.github.skyglass.ddc:ddc-identity-spi:0.1.0` to `0.1.1`
+* Added `net.skycomposer.sgc:sgc-errors:0.1.1`
+* Updated `net.skycomposer.sgc:sgc-identity-spi:0.1.0` to `0.1.1`
 
 ### Object Storage
 
 #### Compile Dependency Updates
 
-* Added `io.github.skyglass.ddc:ddc-errors:0.1.1`
+* Added `net.skycomposer.sgc:sgc-errors:0.1.1`
 * Added `software.amazon.awssdk:auth:2.60.4`
 * Added `software.amazon.awssdk:aws-core:2.60.4`
 * Added `software.amazon.awssdk:http-client-spi:2.60.4`
@@ -128,7 +128,7 @@ Code name: Your Own Login Through the Gateway
 #### Test Dependency Updates
 
 * Added `ch.qos.logback:logback-classic:1.5.38`
-* Added `io.github.skyglass.ddc:ddc-test-support:0.1.1`
+* Added `net.skycomposer.sgc:sgc-test-support:0.1.1`
 * Added `org.assertj:assertj-core:3.27.7`
 * Added `org.junit.jupiter:junit-jupiter:6.0.3`
 * Added `org.postgresql:postgresql:42.7.14`
@@ -167,9 +167,9 @@ Code name: Your Own Login Through the Gateway
 
 #### Compile Dependency Updates
 
-* Updated `io.github.skyglass.ddc:ddc-database-spi:0.1.0` to `0.1.1`
-* Added `io.github.skyglass.ddc:ddc-errors:0.1.1`
-* Updated `io.github.skyglass.ddc:ddc-model:0.1.0` to `0.1.1`
+* Updated `net.skycomposer.sgc:sgc-database-spi:0.1.0` to `0.1.1`
+* Added `net.skycomposer.sgc:sgc-errors:0.1.1`
+* Updated `net.skycomposer.sgc:sgc-model:0.1.0` to `0.1.1`
 * Added `org.jmolecules:jmolecules-ddd:2.0.1`
 * Added `org.jmolecules:jmolecules-hexagonal-architecture:2.0.1`
 * Added `tools.jackson.core:jackson-databind:3.1.7`
@@ -178,7 +178,7 @@ Code name: Your Own Login Through the Gateway
 
 * Added `io.cucumber:cucumber-java:8.0.4`
 * Added `io.cucumber:cucumber-junit-platform-engine:8.0.4`
-* Updated `io.github.skyglass.ddc:ddc-database-postgresql:0.1.0` to `0.1.1`
+* Updated `net.skycomposer.sgc:sgc-database-postgresql:0.1.0` to `0.1.1`
 * Added `org.junit.platform:junit-platform-suite-api:6.0.3`
 * Added `org.junit.platform:junit-platform-suite:6.0.3`
 
@@ -186,14 +186,14 @@ Code name: Your Own Login Through the Gateway
 
 #### Compile Dependency Updates
 
-* Updated `io.github.skyglass.ddc:ddc-model:0.1.0` to `0.1.1`
+* Updated `net.skycomposer.sgc:sgc-model:0.1.0` to `0.1.1`
 
 ### JDBC driver
 
 #### Compile Dependency Updates
 
-* Removed `io.github.skyglass.ddc:ddc-database-spi:0.1.0`
-* Added `io.github.skyglass.ddc:ddc-errors:0.1.1`
+* Removed `net.skycomposer.sgc:sgc-database-spi:0.1.0`
+* Added `net.skycomposer.sgc:sgc-errors:0.1.1`
 * Added `tools.jackson.core:jackson-core:3.1.7`
 * Added `tools.jackson.core:jackson-databind:3.1.7`
 
@@ -240,8 +240,8 @@ Code name: Your Own Login Through the Gateway
 * Added `ch.qos.logback:logback-classic:1.5.38`
 * Added `ch.qos.logback:logback-core:1.5.38`
 * Added `com.github.docker-java:docker-java-api:3.7.1`
-* Added `io.github.skyglass.ddc:ddc-database-spi:0.1.1`
-* Added `io.github.skyglass.ddc:ddc-identity-spi:0.1.1`
+* Added `net.skycomposer.sgc:sgc-database-spi:0.1.1`
+* Added `net.skycomposer.sgc:sgc-identity-spi:0.1.1`
 * Added `org.assertj:assertj-core:3.27.7`
 * Added `org.bouncycastle:bcpkix-jdk18on:1.85`
 * Added `org.bouncycastle:bcprov-jdk18on:1.85`
@@ -272,11 +272,11 @@ Code name: Your Own Login Through the Gateway
 #### Compile Dependency Updates
 
 * Added `com.zaxxer:HikariCP:7.0.2`
-* Updated `io.github.skyglass.ddc:ddc-database-spi:0.1.0` to `0.1.1`
-* Updated `io.github.skyglass.ddc:ddc-errors:0.1.0` to `0.1.1`
-* Updated `io.github.skyglass.ddc:ddc-identity-spi:0.1.0` to `0.1.1`
-* Updated `io.github.skyglass.ddc:ddc-model:0.1.0` to `0.1.1`
-* Added `io.github.skyglass.ddc:ddc-object-storage:0.1.1`
+* Updated `net.skycomposer.sgc:sgc-database-spi:0.1.0` to `0.1.1`
+* Updated `net.skycomposer.sgc:sgc-errors:0.1.0` to `0.1.1`
+* Updated `net.skycomposer.sgc:sgc-identity-spi:0.1.0` to `0.1.1`
+* Updated `net.skycomposer.sgc:sgc-model:0.1.0` to `0.1.1`
+* Added `net.skycomposer.sgc:sgc-object-storage:0.1.1`
 * Added `io.micrometer:micrometer-core:1.17.2`
 * Added `io.swagger.core.v3:swagger-core-jakarta:2.2.55`
 * Added `io.swagger.core.v3:swagger-models-jakarta:2.2.55`
@@ -299,8 +299,8 @@ Code name: Your Own Login Through the Gateway
 #### Runtime Dependency Updates
 
 * Added `com.github.therapi:therapi-runtime-javadoc:0.15.0`
-* Updated `io.github.skyglass.ddc:ddc-database-postgresql:0.1.0` to `0.1.1`
-* Updated `io.github.skyglass.ddc:ddc-identity-keycloak:0.1.0` to `0.1.1`
+* Updated `net.skycomposer.sgc:sgc-database-postgresql:0.1.0` to `0.1.1`
+* Updated `net.skycomposer.sgc:sgc-identity-keycloak:0.1.0` to `0.1.1`
 * Added `org.apache.ratis:ratis-metrics-default:3.3.1`
 * Added `org.springdoc:springdoc-openapi-starter-webmvc-ui:3.1.1`
 
@@ -308,9 +308,9 @@ Code name: Your Own Login Through the Gateway
 
 * Added `com.github.docker-java:docker-java-api:3.7.1`
 * Added `com.nimbusds:nimbus-jose-jwt:10.11`
-* Added `io.github.skyglass.ddc:ddc-cloudbeaver:0.1.1`
-* Added `io.github.skyglass.ddc:ddc-jdbc:0.1.1`
-* Updated `io.github.skyglass.ddc:ddc-test-support:0.1.0` to `0.1.1`
+* Added `net.skycomposer.sgc:sgc-cloudbeaver:0.1.1`
+* Added `net.skycomposer.sgc:sgc-jdbc:0.1.1`
+* Updated `net.skycomposer.sgc:sgc-test-support:0.1.0` to `0.1.1`
 * Added `org.awaitility:awaitility:4.3.0`
 * Added `org.junit.platform:junit-platform-suite-api:6.0.3`
 * Added `org.testcontainers:testcontainers:2.0.5`
@@ -319,26 +319,26 @@ Code name: Your Own Login Through the Gateway
 
 #### Compile Dependency Updates
 
-* Updated `io.github.skyglass.ddc:ddc-client:0.1.0` to `0.1.1`
-* Updated `io.github.skyglass.ddc:ddc-composer:0.1.0` to `0.1.1`
-* Added `io.github.skyglass.ddc:ddc-model:0.1.1`
+* Updated `net.skycomposer.sgc:sgc-client:0.1.0` to `0.1.1`
+* Updated `net.skycomposer.sgc:sgc-composer:0.1.0` to `0.1.1`
+* Added `net.skycomposer.sgc:sgc-model:0.1.1`
 
 ### Coverage report
 
 #### Compile Dependency Updates
 
-* Added `io.github.skyglass.ddc:ddc-client:0.1.1`
-* Added `io.github.skyglass.ddc:ddc-composer:0.1.1`
-* Added `io.github.skyglass.ddc:ddc-database-postgresql:0.1.1`
-* Added `io.github.skyglass.ddc:ddc-database-spi:0.1.1`
-* Added `io.github.skyglass.ddc:ddc-demo:0.1.1`
-* Added `io.github.skyglass.ddc:ddc-errors:0.1.1`
-* Added `io.github.skyglass.ddc:ddc-gateway:0.1.1`
-* Added `io.github.skyglass.ddc:ddc-identity-keycloak:0.1.1`
-* Added `io.github.skyglass.ddc:ddc-identity-spi:0.1.1`
-* Added `io.github.skyglass.ddc:ddc-jdbc:0.1.1`
-* Added `io.github.skyglass.ddc:ddc-model:0.1.1`
-* Added `io.github.skyglass.ddc:ddc-object-storage:0.1.1`
+* Added `net.skycomposer.sgc:sgc-client:0.1.1`
+* Added `net.skycomposer.sgc:sgc-composer:0.1.1`
+* Added `net.skycomposer.sgc:sgc-database-postgresql:0.1.1`
+* Added `net.skycomposer.sgc:sgc-database-spi:0.1.1`
+* Added `net.skycomposer.sgc:sgc-demo:0.1.1`
+* Added `net.skycomposer.sgc:sgc-errors:0.1.1`
+* Added `net.skycomposer.sgc:sgc-gateway:0.1.1`
+* Added `net.skycomposer.sgc:sgc-identity-keycloak:0.1.1`
+* Added `net.skycomposer.sgc:sgc-identity-spi:0.1.1`
+* Added `net.skycomposer.sgc:sgc-jdbc:0.1.1`
+* Added `net.skycomposer.sgc:sgc-model:0.1.1`
+* Added `net.skycomposer.sgc:sgc-object-storage:0.1.1`
 
 #### Plugin Dependency Updates
 

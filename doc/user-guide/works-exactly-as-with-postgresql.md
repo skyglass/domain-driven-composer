@@ -3,7 +3,7 @@
 Through the gateway, a client gets what it gets from its PostgreSQL database directly: every statement goes to the
 database unchanged, with the client's own login, and every answer, error, and transaction comes back unchanged. The
 only differences are the routes the gateway does not serve yet, which it refuses as database errors (SQLSTATE `0A000`,
-`E-DDC-20`, `E-DDC-21`, or `E-DDC-28`), and the connection rules of [Connecting through the gateway](README.md#connecting-through-the-gateway).
+`E-SGC-20`, `E-SGC-21`, or `E-SGC-28`), and the connection rules of [Connecting through the gateway](README.md#connecting-through-the-gateway).
 
 `StatementRoundTripIT` proves this list: it runs the same corpus of statements directly and through the gateway with
 each driver and compares the answers, and it runs the driver features below.

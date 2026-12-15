@@ -5,29 +5,29 @@
 ## Goal
 
 Large results and batches through the gateway reach at least 70% of the direct baseline, the threshold of ADR-193, on
-`ddc-jdbc` and on the gateway's PostgreSQL protocol. Handed over from
-`benchmark-ddc-jdbc-against-postgresqls-driver-with-rewind-bank-data` on 2026-12-11 (maintainer: "confirm all"). At the
-default volume, after that issue's fixes (`doc/experiments/ddc-jdbc-benchmark.md`):
+`sgc-jdbc` and on the gateway's PostgreSQL protocol. Handed over from
+`benchmark-sgc-jdbc-against-postgresqls-driver-with-rewind-bank-data` on 2026-12-11 (maintainer: "confirm all"). At the
+default volume, after that issue's fixes (`doc/experiments/sgc-jdbc-benchmark.md`):
 
-* `ddc-jdbc`: a large result of 100 000 rows in 351 ms against 106 ms direct (30%) and 175 ms through the PostgreSQL
+* `sgc-jdbc`: a large result of 100 000 rows in 351 ms against 106 ms direct (30%) and 175 ms through the PostgreSQL
   protocol; batches at 68% of direct;
 * PostgreSQL's driver through the gateway: large result 61%, batches 64% of direct;
 * psycopg through the gateway: large result 54% (a named cursor fetches in chunks), batches 49%.
 
-At the full volume `ddc-jdbc` also added 2.28 ms to a transaction's median (2.82 ms against 0.54 ms, a spread of 1.90
+At the full volume `sgc-jdbc` also added 2.28 ms to a transaction's median (2.82 ms against 0.54 ms, a spread of 1.90
 to 2.95 ms), above ADR-193's 2 ms; its time per statement is part of the same profile.
 
 ## Design (proposed, to be confirmed with the maintainer)
 
 * **Find the cost first:** profile the gateway (`-Dbenchmark.profile=true`, a flight recording) and the clients on the
-  large result and the batch of `DdcJdbcBenchmarkIT`, and split the time between encoding the rows as JSON, the
+  large result and the batch of `SgcJdbcBenchmarkIT`, and split the time between encoding the rows as JSON, the
   WebSocket frames, the fetch round trips, the provider's JDBC reads, the relay of the PostgreSQL protocol, and the
   analysis of each statement at intake.
-* **Candidate improvements, in order of how little they change:** a larger default fetch size of `ddc-jdbc`; reading
+* **Candidate improvements, in order of how little they change:** a larger default fetch size of `sgc-jdbc`; reading
   and writing the PostgreSQL protocol's messages in larger blocks; fetching the next chunk
   while the client reads the current one; a compact encoding of a chunk's rows in the database-neutral protocol
   (ADR-152), versioned so that older drivers keep working; sending a batch's parameter sets in one command.
-* **Measured by** `DdcJdbcBenchmarkIT`, every gateway path against its direct baseline, as the median of 5 repeats with
+* **Measured by** `SgcJdbcBenchmarkIT`, every gateway path against its direct baseline, as the median of 5 repeats with
   its spread, so that one noisy run decides nothing (G1).
 * **A chunk is bounded by bytes as well as rows,** and the driver fetches at most one chunk ahead, so a wide row cannot
   make a session hold many megabytes (G3).
@@ -41,18 +41,18 @@ to 2.95 ms), above ADR-193's 2 ms; its time per statement is part of the same pr
 
 ## Dependencies
 
-* `benchmark-ddc-jdbc-against-postgresqls-driver-with-rewind-bank-data`
+* `benchmark-sgc-jdbc-against-postgresqls-driver-with-rewind-bank-data`
 
 ## Demo Slice (Rewind Bank)
 
-Rewind Bank's card feed and its transfer history run through `ddc-jdbc` at the speed of PostgreSQL's driver through the
+Rewind Bank's card feed and its transfer history run through `sgc-jdbc` at the speed of PostgreSQL's driver through the
 gateway.
 
 ## Acceptance Criteria
 
 * A benchmark run records the batch rows per second and the large-result time of every gateway path at no less than 70%
   of its direct baseline, or the remaining gap has its measured cause and a confirmed owner.
-* `ddc-jdbc`'s transaction adds no more than 2 ms to the direct median at the full volume, or the gap has its measured
+* `sgc-jdbc`'s transaction adds no more than 2 ms to the direct median at the full volume, or the gap has its measured
   cause and a confirmed owner.
 * A changed protocol keeps the drivers of the previous protocol version working, and a new driver keeps working with an
   instance of the previous version.
@@ -64,7 +64,7 @@ gateway.
 ## Tasks
 
 - [x] Profile the large result and the batch, and record the split of the time. The large result (2026-12-12,
-  default volume, `java-ddc-jdbc` only, timed per fetch in both processes): a chunk of 1000 rows is 47 KB of JSON and
+  default volume, `java-sgc-jdbc` only, timed per fetch in both processes): a chunk of 1000 rows is 47 KB of JSON and
   takes a median of 2.9 to 4.7 ms from the driver's request to its parsed answer. Of that, the gateway reads the rows
   from PostgreSQL and converts them in 1.95 ms, encodes them as JSON in 0.77 ms, and sends them in 0.29 ms; the rest
   (about 1 to 1.7 ms) is the way through Traefik and the driver's parsing. Every step runs after the previous one: no
@@ -106,7 +106,7 @@ gateway.
     through Traefik, about 0.8 ms each, and a faster encoding shortens neither, and a second wire format that every
     driver must carry did not pay for itself.
   - [x] The driver keeps two fetches of a result on their way while the application reads (`fetchesAhead`, `0` turns
-    it off; `DdcStatementTest`, `ConnectionSettingsTest`), and the gateway answers a fetch whose chunk it already read
+    it off; `SgcStatementTest`, `ConnectionSettingsTest`), and the gateway answers a fetch whose chunk it already read
     and encoded at once, without waiting on the session's queue, unless another command waits there; a fetch no longer
     drops the chunk read ahead, and the gateway reads PostgreSQL's rows 5000 at a time instead of 1000
     (`WebSocketConnectorTest`). Each alone gained nothing, because two costs of about 0.8 ms per chunk each limit the
@@ -117,9 +117,9 @@ gateway.
     writing the answers without blocking the session's queue added nothing (without it, 73 against 84 ms), so it was
     dropped. A client that stopped reading still reads the rows its driver already holds after the gateway closed
     the result for its idleness; its next fetch beyond them is refused with `54000`.
-- [x] Rerun the benchmark and update `doc/experiments/ddc-jdbc-benchmark.md` and the driver's user-guide page: at
-  the default volume with 15 repeats (2026-12-12), `ddc-jdbc`'s large result took 72 ms against 39 ms direct (55%),
-  PostgreSQL's driver's through the gateway 77 ms (51%); `ddc-jdbc`'s batches reached 82%, psycopg's 57%. The full
+- [x] Rerun the benchmark and update `doc/experiments/sgc-jdbc-benchmark.md` and the driver's user-guide page: at
+  the default volume with 15 repeats (2026-12-12), `sgc-jdbc`'s large result took 72 ms against 39 ms direct (55%),
+  PostgreSQL's driver's through the gateway 77 ms (51%); `sgc-jdbc`'s batches reached 82%, psycopg's 57%. The full
   volume and the rest of the gap move to the production-like profile of OS-2 (maintainer, 2026-12-12: no extensive
   benchmarking of the local environment): `find-where-a-large-results-chunk-waits-and-close-the-gap-to-direct`.
 
@@ -127,9 +127,9 @@ gateway.
 
 | Acceptance criterion | Evidence | Status |
 |---|---|---|
-| Every gateway path at no less than 70% of its direct baseline, or the gap with its measured cause and a confirmed owner | `DdcJdbcBenchmarkIT`, default volume, 15 repeats, 2026-12-12 (`doc/experiments/ddc-jdbc-benchmark.md`): `ddc-jdbc`'s batches 82%, pgx's large result 93%, psycopg's large result 70%, PostgreSQL's driver's batches 74%; below 70% `ddc-jdbc`'s large result (55%), PostgreSQL's driver's large result (51%), psycopg's batches (57%). Measured cause for `ddc-jdbc`: about 0.8 ms per chunk for the gateway's read and 0.8 ms for the fetch's round trip (task items above); owner `find-where-a-large-results-chunk-waits-and-close-the-gap-to-direct`, OS-2 (maintainer, 2026-12-12) | Verified |
-| `ddc-jdbc`'s transaction adds no more than 2 ms at the full volume, or the gap with its cause and owner | 0.86 ms more at the default volume (1.06 against 0.20 ms); the full volume moves to the production-like profile of the same owner (maintainer, 2026-12-12: "confirm both") | Verified |
-| A changed protocol keeps the previous drivers and instances working | No protocol version changed: the fetches ahead are ordinary `fetch` commands, answered in order as before (`doc/api/websocket-protocol-v1.md`); a driver without them is the path `fetchesAhead=0` (`DdcStatementTest.fetchesOneChunkAtATimeWithoutFetchesAhead`, `java-ddc-jdbc-no-fetches-ahead`); an instance without the immediate answer answers early fetches from its queue (`WebSocketConnectorTest.keepsReadingAheadWhenTheClientSendsTheNextFetchesEarly`); the binary encoding was dropped | Verified |
+| Every gateway path at no less than 70% of its direct baseline, or the gap with its measured cause and a confirmed owner | `SgcJdbcBenchmarkIT`, default volume, 15 repeats, 2026-12-12 (`doc/experiments/sgc-jdbc-benchmark.md`): `sgc-jdbc`'s batches 82%, pgx's large result 93%, psycopg's large result 70%, PostgreSQL's driver's batches 74%; below 70% `sgc-jdbc`'s large result (55%), PostgreSQL's driver's large result (51%), psycopg's batches (57%). Measured cause for `sgc-jdbc`: about 0.8 ms per chunk for the gateway's read and 0.8 ms for the fetch's round trip (task items above); owner `find-where-a-large-results-chunk-waits-and-close-the-gap-to-direct`, OS-2 (maintainer, 2026-12-12) | Verified |
+| `sgc-jdbc`'s transaction adds no more than 2 ms at the full volume, or the gap with its cause and owner | 0.86 ms more at the default volume (1.06 against 0.20 ms); the full volume moves to the production-like profile of the same owner (maintainer, 2026-12-12: "confirm both") | Verified |
+| A changed protocol keeps the previous drivers and instances working | No protocol version changed: the fetches ahead are ordinary `fetch` commands, answered in order as before (`doc/api/websocket-protocol-v1.md`); a driver without them is the path `fetchesAhead=0` (`SgcStatementTest.fetchesOneChunkAtATimeWithoutFetchesAhead`, `java-sgc-jdbc-no-fetches-ahead`); an instance without the immediate answer answers early fetches from its queue (`WebSocketConnectorTest.keepsReadingAheadWhenTheClientSendsTheNextFetchesEarly`); the binary encoding was dropped | Verified |
 | Each figure is the median of 5 repeats with its spread | 15 repeats, median with range, `results.md` of the run and the experiment's tables | Verified |
 | A session holds at most two chunks of a result, each bounded by its byte budget | `WebSocketConnectorTest.keepsTheChunkReadAheadForEachOpenResultWhenTheClientFetchesFromTwoInTurn`, `keepsReadingAheadWhenTheClientSendsTheNextFetchesEarly` (reads stop at two ahead) | Verified |
 | The conformance corpus against PostgreSQL's driver passes unchanged | `scn~statement-intake.jdbc-driver-gives-the-same-answers-as-postgresqls-driver~1` in `GatewayCucumberIT`, green in the scoped check of 2026-12-12 (`scripts/local-ci.sh --affected`) | Verified |
@@ -144,9 +144,9 @@ gateway.
 Overall: PASS
 
 Sources read: `AGENTS.md`, `PLAN.md`, `doc/developer_guide.md` ("Workflow handoff", "Which checks to run when"),
-`doc/experiments/ddc-jdbc-benchmark.md`, `doc/changesets/0.1.1/041-benchmark-ddc-jdbc-against-postgresqls-driver-with-rewind-bank-data.md`,
-`doc/changesets/0.1.1/045-use-dbeaver-and-cloudbeaver-with-ddc-jdbc.md`, `doc/user-guide/connect-with-the-jdbc-driver.md`,
-ADR-52, ADR-152, ADR-193, ADR-195, `DdcStatement` and `DdcResultSet` (fetch size, `numRows`), the reference project's
+`doc/experiments/sgc-jdbc-benchmark.md`, `doc/changesets/0.1.1/041-benchmark-sgc-jdbc-against-postgresqls-driver-with-rewind-bank-data.md`,
+`doc/changesets/0.1.1/045-use-dbeaver-and-cloudbeaver-with-sgc-jdbc.md`, `doc/user-guide/connect-with-the-jdbc-driver.md`,
+ADR-52, ADR-152, ADR-193, ADR-195, `SgcStatement` and `SgcResultSet` (fetch size, `numRows`), the reference project's
 study of its drivers' protocol (fetch by bytes, negotiated compression) and its work since 2026-12-10.
 
 Gap review of 2026-12-11, confirmed by the maintainer on 2026-12-12 ("confirm all"): G1 the median of 5 repeats, G2 the
@@ -155,7 +155,7 @@ G5 a scenario and an ADR only if the protocol changes, S1 compression not pursue
 
 | Gate | Kind | Status | Why | Fix target |
 |---|---|---|---|---|
-| acceptance-criteria-traced | REQUIRED | PASS | every criterion is measured by `DdcJdbcBenchmarkIT` or the conformance corpus, under ADR-193; a protocol change adds its scenario (G5) | |
+| acceptance-criteria-traced | REQUIRED | PASS | every criterion is measured by `SgcJdbcBenchmarkIT` or the conformance corpus, under ADR-193; a protocol change adds its scenario (G5) | |
 | trace-targets-exist | REQUIRED | PASS | `dsn~benchmark-a-client-against-its-direct-baseline~1` exists | |
 | dependencies-done | REQUIRED | PASS | GH-41 is merged | |
 | open-questions-resolved | REQUIRED | PASS | G1 to G5 and S1 confirmed; `open_issues.md` has none | |

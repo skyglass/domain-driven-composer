@@ -10,7 +10,7 @@ The ubiquitous language of the log operations bounded context ([model](model.md)
 | Dead letter | A journal listener that failed its last retry, kept with its attempts and last error until a later run resolves it. |
 | Dead letter purge | The port that deletes the dead letters resolved before a cutoff; an open one stays. |
 | Completed event purge | The port that deletes completed publications of the persisted domain events older than an age; incomplete ones are never deleted. |
-| Retention of operational records | How long a resolved dead letter or a completed event publication is kept (`ddc.gateway.purge.retention`, 7 days); an open dead letter stays until its listener recovers. Records that matter only for a time have a retention of their own, such as the administrator actions (`ddc.gateway.purge.administrator-actions.retention`, 30 days, a design decision). |
+| Retention of operational records | How long a resolved dead letter or a completed event publication is kept (`sgc.gateway.purge.retention`, 7 days); an open dead letter stays until its listener recovers. Records that matter only for a time have a retention of their own, such as the administrator actions (`sgc.gateway.purge.administrator-actions.retention`, 30 days, a design decision). |
 | Log status | Read model with the log head and, per target, applied position, lag, oldest unapplied age, applying instance, and halted state. |
 | Needs rebaseline | `NEEDS_REBASELINE`: the state of a former reference after a failover; it gets a new baseline before it applies the log again (`req~verify-a-database-at-decisive-moments~1`, a design decision). Planned. |
 | Oldest unapplied age | Time since the oldest log entry a target has not applied was accepted. |

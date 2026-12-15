@@ -7,7 +7,7 @@ Feature: jdbc-driver
   # Covers: uc~statement-intake.jdbc-driver~1
   # Needs: at
   Scenario: Connect a JDBC tool to the gateway
-    Given the analyst adds the driver to a JDBC tool with URL "jdbc:ddc://gateway/bank?provider=postgresql"
+    Given the analyst adds the driver to a JDBC tool with URL "jdbc:sgc://gateway/bank?provider=postgresql"
     When the analyst logs in as "analyst" and reads "account_state"
     Then the tool lists the schemas and returns the balances as from the database
 
@@ -88,7 +88,7 @@ Feature: jdbc-driver
   # Covers: uc~statement-intake.jdbc-driver~1
   # Needs: at
   Scenario: Fail over to another gateway instance
-    Given "bank-app" is connected through "gw-1" with URL "jdbc:ddc://gw-1,gw-2/bank?provider=postgresql"
+    Given "bank-app" is connected through "gw-1" with URL "jdbc:sgc://gw-1,gw-2/bank?provider=postgresql"
     When "gw-1" stops between two statements
     Then the next statement runs through "gw-2" without an error to "bank-app"
     And a transaction in progress when "gw-1" stopped is reported as failed with SQLSTATE "08006" and a mitigation to retry it
@@ -98,7 +98,7 @@ Feature: jdbc-driver
   # Covers: uc~statement-intake.jdbc-driver~1
   # Needs: at
   Scenario: Reconnect to the same address when an instance drains
-    Given "bank-app" is connected with URL "jdbc:ddc://gateway/bank?provider=postgresql", one address in front of the instances
+    Given "bank-app" is connected with URL "jdbc:sgc://gateway/bank?provider=postgresql", one address in front of the instances
     When its instance drains between two statements
     Then the driver connects to "gateway" again, and the next statement runs without an error to "bank-app"
 

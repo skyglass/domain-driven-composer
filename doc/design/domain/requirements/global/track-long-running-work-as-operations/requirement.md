@@ -11,7 +11,7 @@ expire a fixed time after it is done, and an expired one must say that it expire
 Status: proposed
 
 Covers:
-- `feat~domain-driven-composer~1`
+- `feat~sql-gateway-composer~1`
 
 Needs: scn
 

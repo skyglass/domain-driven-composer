@@ -1,8 +1,8 @@
 # Deployment View
 
-OS-1 runs locally on Docker Compose (`ddc-demo`) with these services:
+OS-1 runs locally on Docker Compose (`sgc-demo`) with these services:
 
-* Keycloak, with the realm `config/keycloak/realm-ddc.json` that the tests use;
+* Keycloak, with the realm `config/keycloak/realm-sgc.json` that the tests use;
 * Vault, from which the gateway reads its secrets (ADR-137);
 * Traefik, in front of the gateway: it terminates TLS for HTTP and forwards HTTP/2 as `h2c`, and it passes the database
   wire protocol's TLS through on its own TCP entry point to a protocol connector of the gateway (ADR-133);

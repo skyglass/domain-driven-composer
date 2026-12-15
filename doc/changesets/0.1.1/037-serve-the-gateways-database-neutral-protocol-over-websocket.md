@@ -21,13 +21,13 @@ to its Python and Java clients.
   types, warnings, and errors are the provider's, mapped to the protocol's neutral types; nothing is re-encoded beyond
   that mapping.
 * Fetches are pulled by the client, so a slow client slows only its own session; each session runs on a virtual thread
-  (ADR-75), with `ddc.gateway.ws.max-message-size` and `ddc.gateway.ws.idle-timeout`.
+  (ADR-75), with `sgc.gateway.ws.max-message-size` and `sgc.gateway.ws.idle-timeout`.
 * **One session limit and one drain for both protocols (P1, maintainer, 2026-12-10):** each WebSocket session leases
   from the session keeper of `serve-the-postgresql-protocol-through-traefik-and-drain-it`, so
-  `ddc.gateway.protocol.max-sessions` bounds an instance's sessions of both protocols together, each of which holds one
-  database connection; one more session is refused with the provider's answer to too many connections and `E-DDC-41`;
-  a draining instance takes no new WebSocket session, ends idle ones at once with `E-DDC-42`, lets one in a transaction
-  finish within `ddc.gateway.protocol.drain-timeout`, and the protocol meters count them (ADR-181).
+  `sgc.gateway.protocol.max-sessions` bounds an instance's sessions of both protocols together, each of which holds one
+  database connection; one more session is refused with the provider's answer to too many connections and `E-SGC-41`;
+  a draining instance takes no new WebSocket session, ends idle ones at once with `E-SGC-42`, lets one in a transaction
+  finish within `sgc.gateway.protocol.drain-timeout`, and the protocol meters count them (ADR-181).
 * The admission of `authorize-clients-with-keycloak-roles-and-postgresql-grants` applies to these sessions once that
   issue is done.
 * The protocol is documented in `doc/api/websocket-protocol-v1.md`, checked against the code, so a Python or Go client
@@ -43,8 +43,8 @@ to its Python and Java clients.
   by ADR-185 (the handshake refuses browser origins unless allowed, `login` first, a message size limit);
   `affects_authentication_authorization.md`: the token login of GH-31, unchanged.
 * **One token login:** a token login and a client-secret login reuse the token login admitter of
-  `log-in-with-an-openid-token-through-the-postgresql-protocol`, with its refusals and session end (`E-DDC-34`, `E-DDC-35`,
-  `E-DDC-36`), instead of a second implementation (P3, maintainer, 2026-12-10).
+  `log-in-with-an-openid-token-through-the-postgresql-protocol`, with its refusals and session end (`E-SGC-34`, `E-SGC-35`,
+  `E-SGC-36`), instead of a second implementation (P3, maintainer, 2026-12-10).
 
 ## Dependencies
 
@@ -70,10 +70,10 @@ A test client logs in with `bank-app`'s token and reads an account through `/ws/
 * The session and login meters carry the protocol, and the session's log entry names the client and driver (G3, G5).
 * The protocol document equals the messages the code accepts.
 * ADR-152 is `draft` with `Needs` and a test traced to it.
-* A session whose token expires, or whose renewal is refused, ends with a protocol message that carries `E-DDC-35` or
-  `E-DDC-36`.
+* A session whose token expires, or whose renewal is refused, ends with a protocol message that carries `E-SGC-35` or
+  `E-SGC-36`.
 * WebSocket sessions share the session limit and the drain of the PostgreSQL protocol: one session above the limit is
-  refused with `E-DDC-41`, and a drain ends an idle session at once with `E-DDC-42` and lets a transaction commit.
+  refused with `E-SGC-41`, and a drain ends an idle session at once with `E-SGC-42` and lets a transaction commit.
 * The demo slice's documents or generated artifacts exist and are traced.
 
 ## Tasks
@@ -93,12 +93,12 @@ A test client logs in with `bank-app`'s token and reads an account through `/ws/
 |---|---|---|
 | The scenarios of `req~serve-a-database-neutral-protocol~1` pass in `GatewayCucumberIT` | `GatewayCucumberIT` with the requirement's features: 17 scenarios, 0 failures, 2026-12-10 22:31; each message, token and client-secret login, refused login, unknown version, chunked fetch, cancel, and dropped connection (`scn~statement-intake.neutral-protocol-session-server-...~1`, `[at ->]` tags in `NeutralProtocolSessionServerUseCaseAcceptanceTest`); the trace passes | Verified |
 | `WebSocketProtocolThroughTraefikIT` logs in through Traefik with a real Keycloak token and queries as its own role | `WebSocketProtocolThroughTraefikIT` (`ReverseProxy`, `Slow`): 3 tests, 0 failures, 2026-12-10 22:34, on Traefik's own entry point with TLS passed through and a real Keycloak token; `current_user` is the client's role | Verified |
-| A browser origin, a first message other than `login`, and an oversized message are refused with an error code; ADR-185 is `draft` with its test | scenarios `scn~statement-intake.neutral-protocol-session-server-refuses-a-browser-origin~1`, `scn~statement-intake.neutral-protocol-session-server-refuses-a-statement-before-the-login~1`, `scn~statement-intake.neutral-protocol-session-server-ends-a-session-on-an-oversized-message~1` (E-DDC-50, E-DDC-52, E-DDC-53); `NeutralProtocolAdmissionDomainAcceptanceTest` and `WebSocketConnectorTest` (`[utest -> dsn~websocket-handshake-refuses-browser-origins~1]`); ADR-185 `draft`, `Needs: impl, utest, itest` | Verified |
+| A browser origin, a first message other than `login`, and an oversized message are refused with an error code; ADR-185 is `draft` with its test | scenarios `scn~statement-intake.neutral-protocol-session-server-refuses-a-browser-origin~1`, `scn~statement-intake.neutral-protocol-session-server-refuses-a-statement-before-the-login~1`, `scn~statement-intake.neutral-protocol-session-server-ends-a-session-on-an-oversized-message~1` (E-SGC-50, E-SGC-52, E-SGC-53); `NeutralProtocolAdmissionDomainAcceptanceTest` and `WebSocketConnectorTest` (`[utest -> dsn~websocket-handshake-refuses-browser-origins~1]`); ADR-185 `draft`, `Needs: impl, utest, itest` | Verified |
 | The session and login meters carry the protocol, and the log entry names the client and driver | `MicrometerProtocolSessionCounterTest.countsOpenAndRefusedSessionsAndLoginsByKindAndOutcome`, `ProtocolSessionKeeperUseCaseTest.countsTheSessionsOfEachProtocolAgainstOneLimit`, `NeutralProtocolSessionServerUseCaseTest.opensAPasswordSessionAndLogsTheClient` | Verified |
 | The protocol document equals the messages the code accepts | `NeutralMessagesTest.theProtocolDocumentListsExactlyTheCommandsTheCodeAccepts` against `doc/api/websocket-protocol-v1.md` | Verified |
 | ADR-152 is `draft` with `Needs` and a test traced to it | ADR-152 `draft`; `[utest ->]` in `NeutralMessagesTest` and `NeutralProtocolAdmissionDomainAcceptanceTest`, `[itest ->]` in `WebSocketProtocolThroughTraefikIT`; the trace passes | Verified |
-| A session whose token expires or whose renewal is refused ends with `E-DDC-35` or `E-DDC-36` | scenario `scn~statement-intake.neutral-protocol-session-server-ends-a-session-when-its-token-expires~1` (E-DDC-35); the refused renewal shares the token's session end: `TokenLoginAdmitterUseCaseTest.endsTheSessionWithItsErrorWhenARenewalIsRefused` (E-DDC-36) and `NeutralSessionTest.endsWhenTheLeaseOrTheTokenEnds` | Verified |
-| WebSocket sessions share the session limit and the drain: `E-DDC-41` above the limit, `E-DDC-42` for an idle session, a transaction commits | scenarios `scn~statement-intake.neutral-protocol-session-server-shares-the-session-limit~1` and `scn~statement-intake.neutral-protocol-session-server-drains-its-sessions~1`; `WebSocketConnectorTest.endsATokenSessionWhenItsTokenExpiresAndAnIdleSessionWhenTheInstanceDrains` | Verified |
+| A session whose token expires or whose renewal is refused ends with `E-SGC-35` or `E-SGC-36` | scenario `scn~statement-intake.neutral-protocol-session-server-ends-a-session-when-its-token-expires~1` (E-SGC-35); the refused renewal shares the token's session end: `TokenLoginAdmitterUseCaseTest.endsTheSessionWithItsErrorWhenARenewalIsRefused` (E-SGC-36) and `NeutralSessionTest.endsWhenTheLeaseOrTheTokenEnds` | Verified |
+| WebSocket sessions share the session limit and the drain: `E-SGC-41` above the limit, `E-SGC-42` for an idle session, a transaction commits | scenarios `scn~statement-intake.neutral-protocol-session-server-shares-the-session-limit~1` and `scn~statement-intake.neutral-protocol-session-server-drains-its-sessions~1`; `WebSocketConnectorTest.endsATokenSessionWhenItsTokenExpiresAndAnIdleSessionWhenTheInstanceDrains` | Verified |
 | The demo slice's documents or generated artifacts exist and are traced | `WebSocketProtocolThroughTraefikIT`: `bank-app`'s token reads `granted` as `bank_app` and is refused `withheld` with 42501 | Verified |
 
 Checks, 2026-12-10: the recheck of the developer guide (`clean verify` with the scoped unit tests, 597 run, `GatewayApplicationIT` 5, `AutocommitCursorReadIT` 2), the coverage gate (91.8% of 24 changed classes), Grype (no vulnerabilities), Sonar (0 issues, 0 hotspots, quality gate passed). The acceptance tests were written after the first code, not red first. Added on the quality goal review (maintainer, 2026-12-10, "confirm all in OS-1"): ADR-186 (a fast client is slowed down by its waiting bytes, `WebSocketConnectorTest.slowsAClientThatLeavesTooManyMessagesWaitingDownAndAnswersThemAll`) and ADR-187 (autocommit results read with a cursor, `JdbcProviderSessionTest`, `AutocommitCursorReadIT`).
@@ -131,4 +131,4 @@ drop-in driver's work (the protocol version and driver attributes forwarded).
 | failure-paths-tested | FLAG | PASS | refused login, unknown version, browser origin, oversized message, cancel, dropped connection, limit, drain, token expiry | |
 | scales-without-architecture-change | FLAG | PASS | one virtual thread and one provider session per client session, bounded by the shared session keeper (ADR-75, ADR-181) | |
 | events-stay-the-source-of-truth | FLAG | PASS | no stored state of its own; sessions are counted, not kept (phase 1, ADR-77 waits for phase 3) | |
-| built-as-the-gateways-own-client | FLAG | PASS | phase 1 keeps no aggregate; the protocol is the one `ddc-jdbc` uses, so the gateway's own clients take the same path | |
+| built-as-the-gateways-own-client | FLAG | PASS | phase 1 keeps no aggregate; the protocol is the one `sgc-jdbc` uses, so the gateway's own clients take the same path | |

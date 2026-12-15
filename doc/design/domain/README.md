@@ -15,12 +15,12 @@ holds the following files:
 
 | Context | Module | Milestone |
 |---|---|---|
-| [Composition](composition/model.md) | `ddc-composer` (build time) and the generated repositories | OS-1 |
-| [Statement Intake](statement-intake/model.md) | `ddc-gateway` `intake` | OS-1 |
-| [Access](access/model.md) | `ddc-gateway` `access` | OS-1 |
-| [Operations](operations/model.md) | `ddc-gateway` `operations` | OS-1 |
-| [Replication](replication/model.md) | `ddc-gateway` `replication` | OS-1, promotion OS-2 |
-| [Write Intake](write-intake/model.md) | `ddc-gateway` `writeintake` | OS-1 |
+| [Composition](composition/model.md) | `sgc-composer` (build time) and the generated repositories | OS-1 |
+| [Statement Intake](statement-intake/model.md) | `sgc-gateway` `intake` | OS-1 |
+| [Access](access/model.md) | `sgc-gateway` `access` | OS-1 |
+| [Operations](operations/model.md) | `sgc-gateway` `operations` | OS-1 |
+| [Replication](replication/model.md) | `sgc-gateway` `replication` | OS-1, promotion OS-2 |
+| [Write Intake](write-intake/model.md) | `sgc-gateway` `writeintake` | OS-1 |
 
 See the [context map](context_map.md), the [glossary](glossary.md), the [actors](actors.md), the
 [use cases](use_cases.md), and the [entity model](entity_model_relationship.md).

@@ -15,7 +15,7 @@ Feature: intake-validator
     When the teller sends "INSERT INTO transfers.transfr (id, amount) VALUES (7, 10)" through the gateway
     Then the gateway refuses it with SQLSTATE "42P01" naming "transfr"
     And PostgreSQL refuses the same statement directly with SQLSTATE "42P01"
-    And the counter "ddc.intake.refused" with check "unknown-table" rose by 1
+    And the counter "sgc.intake.refused" with check "unknown-table" rose by 1
 
   @id:scn~write-intake.intake-validator-refuses-an-unknown-column~2
   # Covers: req~intake-validation~1
@@ -71,7 +71,7 @@ Feature: intake-validator
     When the teller sends "UPDATE transfers.transfer SET amount = true WHERE id = 7" through the gateway
     Then the gateway refuses it with SQLSTATE "42804" naming "amount"
     And PostgreSQL refuses the same statement directly with SQLSTATE "42804"
-    And the counter "ddc.intake.refused" with check "type" rose by 1
+    And the counter "sgc.intake.refused" with check "type" rose by 1
 
   @id:scn~write-intake.intake-validator-refuses-a-literal-its-column-cannot-read~1
   # Covers: req~intake-validation~1
@@ -82,7 +82,7 @@ Feature: intake-validator
     Then the gateway refuses it with SQLSTATE "22P02" naming "amount"
     And the refusal does not contain "eleven"
     And PostgreSQL refuses the same statement directly with SQLSTATE "22P02"
-    And the counter "ddc.intake.refused" with check "value" rose by 1
+    And the counter "sgc.intake.refused" with check "value" rose by 1
 
   @id:scn~write-intake.intake-validator-parses-a-statement-text-once~1
   # Covers: req~intake-validation~1
@@ -90,8 +90,8 @@ Feature: intake-validator
   # Needs: at
   Scenario: Parse a statement text once and serve it from the analysis cache afterwards
     When the teller sends an update of "transfers.transfer" it has not sent before through the gateway 3 times in one session
-    Then the counter "ddc.intake.analysis.cache" with result "miss" rose by 1
-    And the counter "ddc.intake.analysis.cache" with result "hit" rose by 2
+    Then the counter "sgc.intake.analysis.cache" with result "miss" rose by 1
+    And the counter "sgc.intake.analysis.cache" with result "hit" rose by 2
 
   @id:scn~write-intake.intake-validator-passes-what-it-cannot-judge~1
   # Covers: req~intake-validation~1
@@ -106,8 +106,8 @@ Feature: intake-validator
   # Covers: uc~write-intake.intake-validator~1
   # Needs: at
   Scenario: Refuse a statement nested deeper than the limit before it is parsed
-    When the teller sends a SELECT on "accounts.account" nested 1 level deeper than "ddc.gateway.intake.max-expression-depth" through the gateway
-    Then the gateway refuses it with SQLSTATE "54001" naming "ddc.gateway.intake.max-expression-depth"
+    When the teller sends a SELECT on "accounts.account" nested 1 level deeper than "sgc.gateway.intake.max-expression-depth" through the gateway
+    Then the gateway refuses it with SQLSTATE "54001" naming "sgc.gateway.intake.max-expression-depth"
 
   @pending @id:scn~write-intake.intake-validator-refuses-a-syntax-error~2
   # Covers: req~intake-validation~1

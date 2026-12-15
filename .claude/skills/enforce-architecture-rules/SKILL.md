@@ -76,7 +76,7 @@ ADR-166 decides what an ADR needs; this is the review that places its tags:
    class TransactionArchitectureTest {
        private static final JavaClasses CLASSES = new ClassFileImporter()
                .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-               .importPackages("io.github.skyglass.ddc.gateway");
+               .importPackages("net.skycomposer.sgc.gateway");
 
        // [utest -> dsn~transactional-application-services~1]
        @Test
@@ -93,8 +93,8 @@ ADR-166 decides what an ADR needs; this is the review that places its tags:
    `@Service` classes are `@Transactional`". Write such a rule only when an
    ADR makes that decision.
 3. **Prove the rule fails**: write a deliberate violation as a test fixture
-   in a package outside `io.github.skyglass.ddc.gateway` (as
-   `io.github.skyglass.ddc.modularityfixture` does for `ModularityTest`), import it with
+   in a package outside `net.skycomposer.sgc.gateway` (as
+   `net.skycomposer.sgc.modularityfixture` does for `ModularityTest`), import it with
    `ImportOption.Predefined.ONLY_INCLUDE_TESTS`, and assert that
    `rule.check(...)` throws `AssertionError`.
 4. **Fix existing violations** before merging, or record approved exceptions

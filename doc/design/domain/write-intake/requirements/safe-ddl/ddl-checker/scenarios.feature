@@ -11,7 +11,7 @@ Feature: ddl-checker
   # Covers: req~safe-ddl~5
   # Covers: uc~write-intake.ddl-checker~1
   Scenario: Reject DDL sent through the gateway
-    Given client "orders-service" is authenticated with role DDC_GATEWAY_PRODUCER
+    Given client "orders-service" is authenticated with role SGC_GATEWAY_PRODUCER
     When the client sends the DDL "ALTER TABLE SALES.ORDERS ADD NOTE VARCHAR(100)"
     Then the submission is refused with reason "DDL_NOT_ACCEPTED"
     And the DDL was not run on the reference
@@ -21,7 +21,7 @@ Feature: ddl-checker
   # Covers: req~safe-ddl~5
   # Covers: uc~write-intake.ddl-checker~1
   Scenario: Reject a whole transaction that holds DDL
-    Given client "orders-service" is authenticated with role DDC_GATEWAY_PRODUCER
+    Given client "orders-service" is authenticated with role SGC_GATEWAY_PRODUCER
     When the client submits a transaction of "INSERT INTO SALES.ORDERS (ID, STATUS) VALUES (1, 'new')" and the DDL "DROP TABLE SALES.ORDERS"
     Then the submission is refused with reason "DDL_NOT_ACCEPTED"
     And the transaction log head is still at position 41
@@ -32,7 +32,7 @@ Feature: ddl-checker
   # Covers: req~safe-ddl~5
   # Covers: uc~write-intake.ddl-checker~1
   Scenario: Accept a client that still uses an older release of the schema
-    Given producer "reports-script" is authenticated with role DDC_GATEWAY_PRODUCER
+    Given producer "reports-script" is authenticated with role SGC_GATEWAY_PRODUCER
     And the latest release of schema SALES is newer than the one the producer uses
     When the producer submits "INSERT INTO SALES.ORDERS (ID) VALUES (1)"
     Then the submission is acknowledged
