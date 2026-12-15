@@ -1,8 +1,7 @@
-# SQL Gateway Composer
+# SQL Gateway Composer (`sql-gateway-composer`)
 
-A scalable SQL gateway for the relational database you already have: a load balancer in front of a group of gateway
-instances, high write throughput through buffered asynchronous writes, and databases replicated through the gateway's
-own transaction log. Event sourcing and generated persistence are composed on top.
+A scalable SQL gateway behind a load balancer, with high write throughput with buffered asynchronous writes and
+databases replicated with its own transaction log. Event sourcing and generated persistence are composed on top.
 
 * **A load-balanced gateway in front of your database.** Traefik spreads the clients over several gateway instances
   on Jetty with HTTP/2; the instances elect a leader and agree on one order of their entries, so any instance serves
