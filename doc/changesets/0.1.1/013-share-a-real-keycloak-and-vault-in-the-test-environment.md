@@ -9,27 +9,27 @@ authorization, and secrets are proven against the servers that run in the demo a
 
 ## Design
 
-* **One realm file for tests and the demo:** `config/keycloak/realm-ddc.json`, with the rules of the reference setup
+* **One realm file for tests and the demo:** `config/keycloak/realm-sgc.json`, with the rules of the reference setup
   the maintainer named (2026-12-07), mapped onto Rewind Bank:
-  * realm roles `DDC_GATEWAY_PRODUCER`, `DDC_GATEWAY_OPERATOR`, `DDC_GATEWAY_SECURITY_ADMIN`, `DDC_GATEWAY_AUDITOR`,
-    and `ddc-gateway-client` (a person allowed to log in through the wire protocol);
-  * the resource-server client `ddc-gateway` with the client roles `schema-owner:<schema>`, `schema-writer:<schema>`,
+  * realm roles `SGC_GATEWAY_PRODUCER`, `SGC_GATEWAY_OPERATOR`, `SGC_GATEWAY_SECURITY_ADMIN`, `SGC_GATEWAY_AUDITOR`,
+    and `sgc-gateway-client` (a person allowed to log in through the wire protocol);
+  * the resource-server client `sgc-gateway` with the client roles `schema-owner:<schema>`, `schema-writer:<schema>`,
     `schema-reader:<schema>`, and `schema-admin:<schema>` for the schemas of Rewind Bank's contexts;
-  * the public client `ddc-gateway-ui` (authorization code with PKCE) for people, and the public client `ddc-console`
+  * the public client `sgc-gateway-ui` (authorization code with PKCE) for people, and the public client `sgc-console`
     (direct access grant) for a person's SQL tool;
   * confidential service-account clients with DPoP-bound tokens for REST producers, and without DPoP for wire-protocol
     applications: `bank-app` (`schema-owner` of `accounts` and `transfers`), `payments-feed` (`schema-writer` of
     `transfers`), `statement-worker` (`schema-reader` of `accounts`), `reporting-job` (`schema-reader` of
     `reporting`);
   * people: `ada` (security administrator and `schema-admin`), `olga` (operator), `aria` (auditor), `ben` (analyst,
-    `ddc-gateway-client`), and `noel` without any role, for the refusals;
-  * `ddc-gateway-admission`, a service account with `realm-management: view-users`, which checks forwarded logins
+    `sgc-gateway-client`), and `noel` without any role, for the refusals;
+  * `sgc-gateway-admission`, a service account with `realm-management: view-users`, which checks forwarded logins
     again every admission interval;
   * access tokens of 300 s, brute-force protection, `sslRequired: external`, no self-registration, and no secret or
     private key in the file: its `${VAR}` placeholders take the secrets and passwords from the environment of
     `config/keycloak/compose.yml`, which fails when one is missing (`${VAR:?}`).
-* **`KeycloakFixture`** in `ddc-test-support`: the one reused Keycloak container of the machine's tests, found by
-  name, its reuse hash made of the image, the realm file, and the environment, on `ddc_test_network` under the alias
+* **`KeycloakFixture`** in `sgc-test-support`: the one reused Keycloak container of the machine's tests, found by
+  name, its reuse hash made of the image, the realm file, and the environment, on `sgc_test_network` under the alias
   `keycloak` with `KC_HOSTNAME=http://keycloak:8080`, so its tokens name the issuer the gateway checks. The fixture
   finds the one Keycloak by its container name and a label with the hash of its configuration (the image, the realm
   file, and the environment), under `BuildLock`, and replaces a stale one: Testcontainers' reuse hash differs between
@@ -40,7 +40,7 @@ authorization, and secrets are proven against the servers that run in the demo a
   (DPoP-bound tokens), is pinned once in `compose.yml`, and `KeycloakImage` reads it from there (maintainer,
   2026-12-08: the reference setup).
 * **`VaultFixture`**, written by `read-every-secret-through-secret-references-from-vault`: a Vault container (OpenBao also
-  passes) with KV version 2, an AppRole login, and a policy per test; this issue puts it on `ddc_test_network` beside
+  passes) with KV version 2, an AppRole login, and a policy per test; this issue puts it on `sgc_test_network` beside
   Keycloak, so a test can run the gateway with both. Tests that start it are tagged `ReverseProxy`.
 * Tests that use Keycloak are tagged `Keycloak` and run in their own Failsafe group, each in two JVMs (ADR-35).
 
@@ -51,7 +51,7 @@ authorization, and secrets are proven against the servers that run in the demo a
 
 ## Demo Slice (Rewind Bank)
 
-The demo's Keycloak imports `realm-ddc.json`: `bank-app`, `payments-feed`, and `statement-worker` get their tokens
+The demo's Keycloak imports `realm-sgc.json`: `bank-app`, `payments-feed`, and `statement-worker` get their tokens
 from it, and Ada, Olga, Aria, Ben, and Noel log in to it.
 
 ## Acceptance Criteria
@@ -68,10 +68,10 @@ from it, and Ada, Olga, Aria, Ben, and Noel log in to it.
 
 ## Tasks
 
-- [x] Write `realm-ddc.json` and `config/keycloak/compose.yml`.
+- [x] Write `realm-sgc.json` and `config/keycloak/compose.yml`.
 - [x] Write `KeycloakFixture` and put `VaultFixture` on the shared network; tag their tests `Keycloak` or
       `ReverseProxy`, whose Failsafe groups `share-one-postgresql-container-across-test-jvms` added; turn on the
-      `Keycloak` group in `ddc-gateway/pom.xml` (`failsafe.keycloak-group.skip=false`).
+      `Keycloak` group in `sgc-gateway/pom.xml` (`failsafe.keycloak-group.skip=false`).
 - [x] Write `KeycloakFixtureIT` and `KeycloakRealmIT`.
 - [x] Document the local Keycloak and the test groups in the developer guide.
 - [x] Run the product discovery review before committing a visible change.
@@ -87,12 +87,12 @@ from it, and Ada, Olga, Aria, Ben, and Noel log in to it.
 |---|---|---|
 | `KeycloakRealmIT` against the pinned image: each service account's token carries its realm and client roles, a DPoP-bound client gets only bound tokens, `noel` gets no role, a public client cannot use client credentials, brute-force protection locks an account | `KeycloakRealmIT` (`Keycloak`, `Slow`, 5 tests, run locally on `quay.io/keycloak/keycloak:26.7.5`: passed; the account logs in before its failures and is locked after five) (`[itest -> dsn~shared-test-database-container~1]`) | Verified |
 | `config/keycloak/compose.yml` refuses to start without its secrets and keeps no database | `KeycloakRealmFileTest.composeFailsOnAMissingSecretAndKeepsNoDatabase` (every placeholder of the realm is `${NAME:?}`, `start-dev --import-realm`, no `KC_DB`); `docker compose -f config/keycloak/compose.yml config` refuses: "required variable ADA_PASSWORD is missing a value"; `theRealmHoldsOnlyPlaceholdersForSecrets` | Verified |
-| Two JVMs that need Keycloak at once share one container | `KeycloakFixtureIT.twoJvmsThatNeedKeycloakShareOneContainer` (one running container of the name `ddc-test-keycloak` with its configuration label), `aServiceAccountGetsATokenSignedWithThePinnedKey`; `KeycloakFixtureTest` (the same configuration hash in every JVM, a value for every placeholder, the same pinned key in every run); the gateway's `Keycloak` Failsafe group is turned on | Verified |
-| The demo slice's documents or generated artifacts exist and are traced | `config/keycloak/realm-ddc.json` with `bank-app`, `payments-feed`, `statement-worker`, `reporting-job` and Ada, Olga, Aria, Ben, Noel, run by `compose.yml` (developer guide, "Keycloak of the demo"); the trace found no defects | Verified |
+| Two JVMs that need Keycloak at once share one container | `KeycloakFixtureIT.twoJvmsThatNeedKeycloakShareOneContainer` (one running container of the name `sgc-test-keycloak` with its configuration label), `aServiceAccountGetsATokenSignedWithThePinnedKey`; `KeycloakFixtureTest` (the same configuration hash in every JVM, a value for every placeholder, the same pinned key in every run); the gateway's `Keycloak` Failsafe group is turned on | Verified |
+| The demo slice's documents or generated artifacts exist and are traced | `config/keycloak/realm-sgc.json` with `bank-app`, `payments-feed`, `statement-worker`, `reporting-job` and Ada, Olga, Aria, Ben, Noel, run by `compose.yml` (developer guide, "Keycloak of the demo"); the trace found no defects | Verified |
 
 The finding S4347 (a seeded random generator) is suppressed on `KeycloakFixture.pinnedKeyPair()`: the predictable key is
-the point, it signs only tokens of local test containers, and `ddc-test-support` is a test-scoped dependency that never
-ships (maintainer, 2026-12-08). The gateway's architecture tests leave `ddc-test-support` out of the production classes
+the point, it signs only tokens of local test containers, and `sgc-test-support` is a test-scoped dependency that never
+ships (maintainer, 2026-12-08). The gateway's architecture tests leave `sgc-test-support` out of the production classes
 for the same reason (`ProductionClasses.NO_TEST_SUPPORT`, maintainer, 2026-12-08).
 
 ## Planning Audit

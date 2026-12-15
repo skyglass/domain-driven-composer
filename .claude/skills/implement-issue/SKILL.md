@@ -345,7 +345,7 @@ infrastructure, so each test needs only what its claim needs.
   Keycloak stand-in for the token endpoint, the PostgreSQL stand-in) is the consumer's side of an agreement. The same
   interactions, requests and the answers the stand-in gives, run against the real system in an integration test, so a
   stand-in never answers what the real system does not; a behavior learned in a probe is added to both sides. For the
-  gateway as provider, the published client (`ddc-client`), the OpenAPI document, and the drivers' conformance
+  gateway as provider, the published client (`sgc-client`), the OpenAPI document, and the drivers' conformance
   corpus are the agreements: the controller tests and the corpus run on the server's side, the client's tests on the
   client's.
 * **No business rule in a technical test, no technical detail in a scenario:** a technical test never becomes the only

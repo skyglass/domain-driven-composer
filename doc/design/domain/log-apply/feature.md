@@ -7,7 +7,7 @@ Applies the transaction log to every registered PostgreSQL target in position or
 Status: proposed
 
 Covers:
-- `feat~domain-driven-composer~1`
+- `feat~sql-gateway-composer~1`
 
 Needs: req
 

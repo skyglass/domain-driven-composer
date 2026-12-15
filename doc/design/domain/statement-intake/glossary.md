@@ -9,7 +9,7 @@ The ubiquitous language of the statement intake bounded context (naming: ADR-23)
 | Pass-through | Forwarding a statement unchanged to the reference database and its answer unchanged to the client. |
 | Wire protocol | The network protocol of a database, served by the gateway through the database plugin. |
 | Neutral protocol | The gateway's own protocol: JSON messages over a WebSocket, the same for every database provider (ADR-152). |
-| JDBC driver | The product's driver `ddc-jdbc` for `jdbc:ddc://` URLs: it speaks the neutral protocol, so the database's own driver is not needed on the client; an application that wants only the database's own behaviour keeps the database's own driver instead (ADR-153). |
+| JDBC driver | The product's driver `sgc-jdbc` for `jdbc:sgc://` URLs: it speaks the neutral protocol, so the database's own driver is not needed on the client; an application that wants only the database's own behaviour keeps the database's own driver instead (ADR-153). |
 | Conformance corpus | The statements and calls that run through the database's own driver on the database and through the JDBC driver on the gateway, whose answers must be the same. |
 | Reconnect | The JDBC driver's new connection after its connection dropped or the gateway ended its session: only between statements and outside a transaction, to the next host of its URL or to the same address in front of the instances; a statement already sent is never sent again (ADR-195). |
 | Token supplier | What an application gives the JDBC driver instead of a fixed access token: the driver asks it for a fresh token at every login, so it can reconnect after a token expired. |
@@ -22,23 +22,23 @@ The ubiquitous language of the statement intake bounded context (naming: ADR-23)
 | Published domain schema | A domain schema the gateway accepts messages for; its publication is an event of the gateway's configuration. |
 | Schema configuration | How the gateway treats one schema: its mode and its reference database, a row of the configuration database until phase 3 (ADR-173). |
 | Schema mode | `PASS_THROUGH`, `BUFFERED`, or `REPLICABLE`; a schema without a configuration is pass-through on the default reference. |
-| Default reference | The reference database of every schema without a configuration (`ddc.gateway.default-reference`), and of a login whose `database` names no reference. In a client session, a schema without a configuration belongs to the session's reference. |
+| Default reference | The reference database of every schema without a configuration (`sgc.gateway.default-reference`), and of a login whose `database` names no reference. In a client session, a schema without a configuration belongs to the session's reference. |
 | Session schema | The schema a session's unqualified names belong to: the first schema of its `search_path`. |
 | Statement analysis | What the database plugin's grammar finds in a statement: its kind (`READ`, `WRITE`, `DDL`, `SESSION`, or `UNRECOGNIZED`) and the relations it names (ADR-178). |
-| Write mode marker | The block comment `/* ddc: async */` or `/* ddc: sync */` before the first word of a statement, in any letter case and spacing, which chooses its transaction's write mode; an asynchronous one may carry the idempotency key, `/* ddc: async key='pay-4711' */`. Any other comment is no marker, and a leading `ddc:` comment with another value is refused (`dom~write-mode-marker~1`). |
+| Write mode marker | The block comment `/* sgc: async */` or `/* sgc: sync */` before the first word of a statement, in any letter case and spacing, which chooses its transaction's write mode; an asynchronous one may carry the idempotency key, `/* sgc: async key='pay-4711' */`. Any other comment is no marker, and a leading `sgc:` comment with another value is refused (`dom~write-mode-marker~1`). |
 | Route | Where a statement goes: `PASS_THROUGH` to a reference, or `BUFFER` or `REPLICATE`, which are refused until their issues add the path (ADR-177). |
 | Statement router | The domain service that decides one statement's route from its analysis and the configurations of the schemas it names. |
-| Reference database | A database the gateway passes statements through to, configured as `ddc.gateway.references.<name>.url`; a login's `database` names it. |
+| Reference database | A database the gateway passes statements through to, configured as `sgc.gateway.references.<name>.url`; a login's `database` names it. |
 | Database provider | Everything database-specific of the gateway for one database, in a jar beside the gateway: its sessions with the client's own login, and optionally its wire protocol, grammar, and dialect (ADR-151). A reference's address names it by its scheme, such as `postgresql://db:5432/bank`. |
 | Provider discovery | What the gateway found where providers are installed: a provider, with its name and its jar, or one that cannot be loaded, with the reason. |
 | Database provider catalog | The providers an instance found, which its readiness lists; an instance starts only when every provider loads, no two share a name, and every reference names an installed one. |
 | Provider session | A client's session on a provider's database, opened with its own login; its errors are the database's, unchanged. |
 | Client session | One client connection through the gateway, logged in with the client's own login on its reference database; the gateway keeps nothing of it beyond the connection. |
-| Protocol connector | The gateway's port for the database's wire protocol (`ddc.gateway.protocol.port`), a connector of the instance's Jetty server whose sessions the database's plugin serves (ADR-57). |
+| Protocol connector | The gateway's port for the database's wire protocol (`sgc.gateway.protocol.port`), a connector of the instance's Jetty server whose sessions the database's plugin serves (ADR-57). |
 | Connection opening | What a connection's first bytes on the protocol connector ask for, as the database's plugin reads them: an answer, the start of TLS, or the session itself (ADR-57). |
 | Gateway statement | A statement of the gateway's own, recognized by its grammar and answered by the gateway in the database's protocol, never sent to the database: `CREATE GATEWAY SCHEMA`, `DROP GATEWAY SCHEMA`, `SHOW GATEWAY SCHEMAS` (ADR-66). |
-| Schema declaration | How the gateway treats one schema, declared with a gateway statement by the schema's owner or the DBA, with who declared it and when; a row of `ddc_gateway_schema` until phase 3 (ADR-173). |
+| Schema declaration | How the gateway treats one schema, declared with a gateway statement by the schema's owner or the DBA, with who declared it and when; a row of `sgc_gateway_schema` until phase 3 (ADR-173). |
 | Session facts | What the client's own session tells the gateway before a schema declaration: its role, whether it is inside a transaction, and whether the role administers the schema, which may not exist yet. |
-| Session limit | The most protocol sessions one gateway instance takes (`ddc.gateway.protocol.max-sessions`); one more is refused with the database's answer to too many connections. |
+| Session limit | The most protocol sessions one gateway instance takes (`sgc.gateway.protocol.max-sessions`); one more is refused with the database's answer to too many connections. |
 | Drain | An instance's stop of protocol sessions before it shuts down: it takes no new session, ends idle sessions at once so that their clients reconnect to another instance, and lets a session in a transaction finish. |
-| Drain timeout | How long a session in a transaction may still run after its instance starts to drain (`ddc.gateway.protocol.drain-timeout`). |
+| Drain timeout | How long a session in a transaction may still run after its instance starts to drain (`sgc.gateway.protocol.drain-timeout`). |

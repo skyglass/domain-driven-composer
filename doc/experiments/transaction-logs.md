@@ -7,7 +7,7 @@ whose item is `dsn~transaction-log-in-object-storage~1`). Iceberg is not part of
 
 ## Setup
 
-`TransactionLogProbeIT` (`ddc-gateway`, tag `Slow`), run on 2026-12-13:
+`TransactionLogProbeIT` (`sgc-gateway`, tag `Slow`), run on 2026-12-13:
 
 * SeaweedFS of `SeaweedFsFixture`, through `S3ObjectStorage` with conditional creates;
 * the instance group of `run-one-raft-group-over-the-gateways-instances` on one peer, and on three peers with mutual

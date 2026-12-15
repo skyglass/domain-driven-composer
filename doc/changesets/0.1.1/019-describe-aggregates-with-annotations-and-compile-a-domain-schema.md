@@ -8,7 +8,7 @@ Let a developer describe aggregates, identity, fields and their types, commands,
 
 ## Design (confirmed by the maintainer, 2026-12-08)
 
-* `ddc-model` holds the annotations that the domain schema needs (ADR-72, ADR-81): `@Aggregate(name)`, `@AggregateId`,
+* `sgc-model` holds the annotations that the domain schema needs (ADR-72, ADR-81): `@Aggregate(name)`, `@AggregateId`,
   `@Field(type)`, `@CommandHandler`, `@EventSourcingHandler`, `@TargetAggregateId`, and
   `@DomainEvent(name, version, aggregate, channels)`. `@Aggregate` and `@DomainEvent` are meta-annotated with their
   jMolecules terms (ADR-42).
@@ -20,9 +20,9 @@ Let a developer describe aggregates, identity, fields and their types, commands,
   root of `save-and-load-an-aggregate-with-a-generated-repository`, `@SqlQuery` with
   `query-with-raw-sql-in-a-domain-repository`, `@EventHandler` and `@ResetHandler` with
   `replay-events-into-event-handlers`, `@Upcast` with `evolve-the-domain-model-without-breaking-older-clients`.
-* `ddc-composer` is an annotation processor (`DomainSchemaProcessor`, a primary adapter) that reads the annotated
+* `sgc-composer` is an annotation processor (`DomainSchemaProcessor`, a primary adapter) that reads the annotated
   elements into a `DomainSchema` through the use case `DomainSchemaCompilerUseCase` and writes
-  `META-INF/ddc/domain-schema.json` with Jackson.
+  `META-INF/sgc/domain-schema.json` with Jackson.
 * Errors are processor errors on the element, with error codes (ADR-48, `E-COMP-<n>`).
 * `ComposerCucumberIT` compiles fixture sources with the processor (`javax.tools`) and checks the schema and the messages.
 * ADR-72 becomes `draft` with the domain schema as its first evidence; ADR-81 stays `proposed` until
@@ -61,8 +61,8 @@ Hand-annotated `Account` compiles into the domain schema of Rewind Bank.
 
 | Acceptance criterion | Evidence | Status |
 |---|---|---|
-| The scenarios of `domain-schema-compiler` pass | `ComposerCucumberIT`, 3 scenarios with `[at]` tags on `DomainSchemaCompilerUseCaseAcceptanceTest`, and the domain rules of `dom~domain-type~1` and `dom~aggregate-descriptor~1` in `ComposerDomainClassCucumberTest`, 20 scenarios, passed locally on 2026-12-08; unit coverage of `ddc-composer` 99.6%; `scripts/local-ci.sh --affected --sonar` passed every step, with 96.8% unit coverage of the 23 changed classes in the combined report of the new module `ddc-coverage` (maintainer, 2026-12-08), Sonar without issues or hotspots and its quality gate passed, and Grype clean | Verified |
-| The demo slice's documents or generated artifacts exist and are traced | Rewind Bank's hand-annotated `Account`, `AccountOpened`, and `MoneyDeposited` (`ddc-demo`) compile into `META-INF/ddc/domain-schema.json`; `RewindBankDomainSchemaIT` (`[itest -> dsn~build-time-repository-generation~1]`, ADR-72 now `draft`) passed locally on 2026-12-08 | Verified |
+| The scenarios of `domain-schema-compiler` pass | `ComposerCucumberIT`, 3 scenarios with `[at]` tags on `DomainSchemaCompilerUseCaseAcceptanceTest`, and the domain rules of `dom~domain-type~1` and `dom~aggregate-descriptor~1` in `ComposerDomainClassCucumberTest`, 20 scenarios, passed locally on 2026-12-08; unit coverage of `sgc-composer` 99.6%; `scripts/local-ci.sh --affected --sonar` passed every step, with 96.8% unit coverage of the 23 changed classes in the combined report of the new module `sgc-coverage` (maintainer, 2026-12-08), Sonar without issues or hotspots and its quality gate passed, and Grype clean | Verified |
+| The demo slice's documents or generated artifacts exist and are traced | Rewind Bank's hand-annotated `Account`, `AccountOpened`, and `MoneyDeposited` (`sgc-demo`) compile into `META-INF/sgc/domain-schema.json`; `RewindBankDomainSchemaIT` (`[itest -> dsn~build-time-repository-generation~1]`, ADR-72 now `draft`) passed locally on 2026-12-08 | Verified |
 
 ## Planning Audit
 

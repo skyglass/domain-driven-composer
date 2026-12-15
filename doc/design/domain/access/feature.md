@@ -7,7 +7,7 @@ Access admits logins with OpenID tokens through a pluggable identity provider (K
 Status: proposed
 
 Covers:
-- `feat~domain-driven-composer~1`
+- `feat~sql-gateway-composer~1`
 
 Needs: req
 

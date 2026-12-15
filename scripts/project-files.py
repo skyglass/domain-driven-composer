@@ -4,7 +4,7 @@
 Usage: scripts/project-files.py <command> [options]
 
   check                    fails when a generated parent POM, the changelog, or a changes file is out of step
-  generate-poms            writes every module's ddc_generated_parent.pom from the root and parent POMs, and points
+  generate-poms            writes every module's sgc_generated_parent.pom from the root and parent POMs, and points
                            the module's own POM at it
   sync-changes             adds every completed changeset to its version's changes file, in the section of its GitHub
                            label, and rewrites doc/changes/changelog.md from the changes files
@@ -34,8 +34,8 @@ POM_NS = "http://maven.apache.org/POM/4.0.0"
 NS = {"m": POM_NS}
 CHANGES = ROOT / "doc" / "changes"
 CHANGESETS = ROOT / "doc" / "changesets"
-GENERATED = "ddc_generated_parent.pom"
-HEADING = re.compile(r"^# Domain-Driven Composer (\d+\.\d+\.\d+), released (\d{4}-\d{2}-\d{2}|\?{4}-\?{2}-\?{2})$")
+GENERATED = "sgc_generated_parent.pom"
+HEADING = re.compile(r"^# SQL Gateway Composer (\d+\.\d+\.\d+), released (\d{4}-\d{2}-\d{2}|\?{4}-\?{2}-\?{2})$")
 SECTIONS = ["Summary", "Security Issues", "Documentation", "Features", "Bug Fixes", "Refactorings",
             "Dependency Updates"]
 LABEL_SECTIONS = {"documentation": "Documentation", "feature": "Features", "enhancement": "Features",
@@ -85,7 +85,7 @@ def generated_parent(module):
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>{group}</groupId>
-        <artifactId>ddc-parent</artifactId>
+        <artifactId>sgc-parent</artifactId>
         <version>${{revision}}</version>
         <relativePath>../parent/pom.xml</relativePath>
     </parent>
@@ -235,7 +235,7 @@ def change_problems(fix):
         first = document.splitlines()[0] if document else ""
         match = HEADING.match(first)
         if not match or match.group(1) != version:
-            problems.append(f"{path.name}: the heading must be '# Domain-Driven Composer {version}, released "
+            problems.append(f"{path.name}: the heading must be '# SQL Gateway Composer {version}, released "
                             f"<yyyy-MM-dd>' or '????-??-??' before the release")
         head, sections = parse_sections(document)
         listed = "\n".join("\n".join(body) for body in sections.values())
@@ -266,21 +266,21 @@ def snapshot(directory):
     common = ["package", "-DskipTests", "-DskipUnitTests=true", "-Djacoco.skip=true", "-Dpmd.skip=true",
               "-Dcpd.skip=true", "-Denforcer.skip=true", "-DappendOutput=false"]
     subprocess.run(MAVEN + common + ["dependency:list", "-DexcludeTransitive=true", "-DoutputScope=true",
-                                     "-DoutputFile=target/ddc-dependencies.txt"], cwd=directory, check=True)
+                                     "-DoutputFile=target/sgc-dependencies.txt"], cwd=directory, check=True)
     subprocess.run(MAVEN + ["dependency:resolve-plugins", "-DexcludeTransitive=true",
-                            "-DoutputFile=target/ddc-plugins.txt"], cwd=directory, check=True)
+                            "-DoutputFile=target/sgc-plugins.txt"], cwd=directory, check=True)
     result = {}
     for module_pom in sorted(Path(directory).glob("*/pom.xml")):
         module = module_pom.parent
-        if module.name == "parent" or not (module / "target" / "ddc-dependencies.txt").exists():
+        if module.name == "parent" or not (module / "target" / "sgc-dependencies.txt").exists():
             continue
         name = text(ET.parse(module_pom).getroot(), "m:name", module.name)
         entries = {}
-        for line in (module / "target" / "ddc-dependencies.txt").read_text(encoding="utf-8").splitlines():
+        for line in (module / "target" / "sgc-dependencies.txt").read_text(encoding="utf-8").splitlines():
             match = DEPENDENCY_LINE.match(line)
             if match:
                 entries[f"{match.group(1)}:{match.group(2)}|{match.group(4)}"] = match.group(3)
-        plugins = module / "target" / "ddc-plugins.txt"
+        plugins = module / "target" / "sgc-plugins.txt"
         if plugins.exists():
             for line in plugins.read_text(encoding="utf-8").splitlines():
                 match = PLUGIN_LINE.match(line)
@@ -363,7 +363,7 @@ def update_dependencies():
 def new_version(version):
     path = changes_file(version)
     if not path.exists():
-        path.write_text(f"# Domain-Driven Composer {version}, released ????-??-??\n\n## Summary\n\n## Features\n\n"
+        path.write_text(f"# SQL Gateway Composer {version}, released ????-??-??\n\n## Summary\n\n## Features\n\n"
                         "## Documentation\n\n## Dependency Updates\n", encoding="utf-8")
     folder = CHANGESETS / version
     folder.mkdir(parents=True, exist_ok=True)
@@ -379,7 +379,7 @@ def release_date(date):
         sys.exit("release-date needs yyyy-MM-dd")
     path = changes_file(revision())
     lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
-    lines[0] = f"# Domain-Driven Composer {revision()}, released {date}\n"
+    lines[0] = f"# SQL Gateway Composer {revision()}, released {date}\n"
     path.write_text("".join(lines), encoding="utf-8")
 
 

@@ -109,23 +109,23 @@ A backlog issue that is not yet started carries `Overall: PENDING`; the issue's 
 ## Source layout
 
 * `pom.xml`: the root aggregator, with the module list and the OpenFastTrace trace over `doc/` and every module.
-* `parent/pom.xml`: `ddc-parent`, with the project version (`revision`), every library and plugin version, and the
+* `parent/pom.xml`: `sgc-parent`, with the project version (`revision`), every library and plugin version, and the
   test configuration (ADR-3).
-* `<module>/ddc_generated_parent.pom`: each module's generated parent, between the module and `ddc-parent`; never edit
+* `<module>/sgc_generated_parent.pom`: each module's generated parent, between the module and `sgc-parent`; never edit
   it, run `scripts/project-files.py generate-poms` (ADR-3).
-* `ddc-errors/`: error codes with mitigations (ADR-48).
-* `ddc-database-spi/`: the database-neutral ports (ADR-56). `ddc-database-postgresql/` is the PostgreSQL plugin.
-* `ddc-identity-spi/`: the OpenID Connect ports (ADR-61). `ddc-identity-keycloak/` is the Keycloak plugin.
-* `ddc-object-storage/`: one port to keep objects in S3-compatible storage, a directory in tests (ADR-155; "Object
+* `sgc-errors/`: error codes with mitigations (ADR-48).
+* `sgc-database-spi/`: the database-neutral ports (ADR-56). `sgc-database-postgresql/` is the PostgreSQL plugin.
+* `sgc-identity-spi/`: the OpenID Connect ports (ADR-61). `sgc-identity-keycloak/` is the Keycloak plugin.
+* `sgc-object-storage/`: one port to keep objects in S3-compatible storage, a directory in tests (ADR-155; "Object
   storage" below).
-* `ddc-model/`: the domain annotations, the JSON domain schema, the event envelope, and the REST API model (ADR-22).
-* `ddc-composer/`: the annotation processor that generates domain schemas, repositories, and DDL (ADR-72).
-* `ddc-client/`: the Java client of the gateway's admin and event APIs.
-* `ddc-test-support/`: the shared PostgreSQL and SeaweedFS containers of every test JVM (ADR-35).
-* `ddc-gateway/`: the Spring Boot gateway. Its Spring Modulith modules are `intake`, `access`, `operations`, and
+* `sgc-model/`: the domain annotations, the JSON domain schema, the event envelope, and the REST API model (ADR-22).
+* `sgc-composer/`: the annotation processor that generates domain schemas, repositories, and DDL (ADR-72).
+* `sgc-client/`: the Java client of the gateway's admin and event APIs.
+* `sgc-test-support/`: the shared PostgreSQL and SeaweedFS containers of every test JVM (ADR-35).
+* `sgc-gateway/`: the Spring Boot gateway. Its Spring Modulith modules are `intake`, `access`, `operations`, and
   `replication` (ADR-4), and its own aggregates are event-sourced with the composer (ADR-77).
-* `ddc-demo/`: Rewind Bank, the demo (accounts, transfers, interest, corrections), run with a reference and a subscriber database.
-* `ddc-coverage/`: the combined unit and integration test coverage reports of every product module, read by
+* `sgc-demo/`: Rewind Bank, the demo (accounts, transfers, interest, corrections), run with a reference and a subscriber database.
+* `sgc-coverage/`: the combined unit and integration test coverage reports of every product module, read by
   `scripts/check-coverage.sh` and Sonar; built, never shipped.
 * `doc/design/domain/`: the domain model of each bounded context, with its requirements and executable scenarios
   (`<context>/requirements/<requirement>/<use-case>/scenarios.feature`, ADR-9).
@@ -153,7 +153,7 @@ The changeset that implements an item does the following in the same pull reques
 
 ## Error codes
 
-Every exception and warning message is built with `ddc-errors` (ADR-48). It looks like `E-<PREFIX>-<n>` (error),
+Every exception and warning message is built with `sgc-errors` (ADR-48). It looks like `E-<PREFIX>-<n>` (error),
 `W-...` (warning), or `F-...` (fatal), and has at least one mitigation. Each module's prefix and highest index are in
 `error_code_config.yml`, and `ErrorCatalogTest` checks every code against it. Only `requireNonNull` null contracts
 stay plain.
@@ -161,12 +161,12 @@ stay plain.
 ## The generated persistence (composer)
 
 The composer runs as an annotation processor of the application that uses it, the gateway included (ADR-77). It
-needs the database plugin on the processor path and the option `-Addc.database=postgresql`. For each `@Aggregate` it
+needs the database plugin on the processor path and the option `-Asgc.database=postgresql`. For each `@Aggregate` it
 writes:
 
-* `META-INF/ddc/domain-schema.json`: the domain schema, compared with the previously published one (ADR-73);
+* `META-INF/sgc/domain-schema.json`: the domain schema, compared with the previously published one (ADR-73);
 * `<Aggregate>Repository`: `save` and `load`, plus `replay` and `asOf`, as plain SQL of the dialect;
-* `db/migration/V<n>__ddc_<aggregate>.sql`: the event, state, idempotency, and outbox tables. The event table is
+* `db/migration/V<n>__sgc_<aggregate>.sql`: the event, state, idempotency, and outbox tables. The event table is
   append-only, enforced by a trigger (ADR-76), and partitioned by recording time (ADR-70).
 
 A developer never edits generated code; to change it, change the annotations or the dialect.
@@ -175,8 +175,8 @@ A developer never edits generated code; to change it, change the annotations or 
 
 * Source `scripts/testcontainers-env.sh` before Maven. It reuses the shared container and finds Docker or the
   rootless podman socket.
-* `SharedTestDatabase` (`ddc-test-support`) starts or reuses one PostgreSQL 18 container for every test JVM of a
-  build, on the network `ddc_test_network` as `ddc-postgresql`. It follows these rules (ADR-35, `manage-test-docker`):
+* `SharedTestDatabase` (`sgc-test-support`) starts or reuses one PostgreSQL 18 container for every test JVM of a
+  build, on the network `sgc_test_network` as `sgc-postgresql`. It follows these rules (ADR-35, `manage-test-docker`):
   1. It starts the container under a lock of the machine, before any `Testcontainers.exposeHostPorts`
      (`SharedTestDatabase.exposeHostPorts`): port forwarding changes the reuse hash.
   2. The build is its `target/` folder: the first JVM purges the database once under `BuildLock`
@@ -192,11 +192,11 @@ A developer never edits generated code; to change it, change the annotations or 
   has tests for (`failsafe.keycloak-group.skip`, `failsafe.reverse-proxy-group.skip`: `false`). The Cucumber suites run in one
   JVM of their own (ADR-7). `IntegrationTestIsolationArchitectureTest` refuses a test that starts a container without
   its tag.
-* `KeycloakFixture.shared()` (`ddc-test-support`) is the one Keycloak of the machine's tests, with the realm `ddc` of
-  `config/keycloak/realm-ddc.json` and the image `config/keycloak/compose.yml` pins (`KeycloakImage`). Every test JVM
-  finds it by its name `ddc-test-keycloak` and a label with the hash of its configuration; a changed realm file,
-  image, or environment replaces it. It is on `ddc_test_network` as `keycloak`, its tokens name the issuer
-  `https://keycloak:8443/realms/ddc` (HTTPS with the test CA's certificate, as libpq's device flow requires; a container
+* `KeycloakFixture.shared()` (`sgc-test-support`) is the one Keycloak of the machine's tests, with the realm `sgc` of
+  `config/keycloak/realm-sgc.json` and the image `config/keycloak/compose.yml` pins (`KeycloakImage`). Every test JVM
+  finds it by its name `sgc-test-keycloak` and a label with the hash of its configuration; a changed realm file,
+  image, or environment replaces it. It is on `sgc_test_network` as `keycloak`, its tokens name the issuer
+  `https://keycloak:8443/realms/sgc` (HTTPS with the test CA's certificate, as libpq's device flow requires; a container
   that talks to it trusts the CA with `update-ca-certificates`), and every container signs with the same pinned key. A
   container it finds whose port no longer answers is replaced. A test that needs a subject or failed logins of its own
   creates an account (`newAccount`) and deletes it afterwards; `approveDevice` approves a device code as a person of
@@ -211,34 +211,34 @@ A developer never edits generated code; to change it, change the annotations or 
 
 ## Keycloak of the demo
 
-`config/keycloak/compose.yml` runs Rewind Bank's Keycloak on port 8180 with the realm `ddc`: the clients `bank-app`,
+`config/keycloak/compose.yml` runs Rewind Bank's Keycloak on port 8180 with the realm `sgc`: the clients `bank-app`,
 `payments_feed` (DPoP-bound tokens), `statement-worker`, and `reporting-job`, and the people Ada, Olga, Aria, Ben, and
 Noel. It keeps no database, so a changed realm file applies at the next start, and it refuses to start while a secret
 of its environment is missing:
 
 ```shell
-export KC_BOOTSTRAP_ADMIN_USERNAME=admin KC_BOOTSTRAP_ADMIN_PASSWORD=... DDC_GATEWAY_UI_URL=http://localhost:4200
+export KC_BOOTSTRAP_ADMIN_USERNAME=admin KC_BOOTSTRAP_ADMIN_PASSWORD=... SGC_GATEWAY_UI_URL=http://localhost:4200
 export BANK_APP_SECRET=... PAYMENTS_FEED_SECRET=... STATEMENT_WORKER_SECRET=... REPORTING_JOB_SECRET=...
-export DDC_GATEWAY_ADMISSION_SECRET=... ADA_PASSWORD=... OLGA_PASSWORD=... ARIA_PASSWORD=... BEN_PASSWORD=... NOEL_PASSWORD=...
+export SGC_GATEWAY_ADMISSION_SECRET=... ADA_PASSWORD=... OLGA_PASSWORD=... ARIA_PASSWORD=... BEN_PASSWORD=... NOEL_PASSWORD=...
 docker compose -f config/keycloak/compose.yml up -d
 ```
 
 ## Object storage
 
-`ddc-object-storage` keeps objects behind one port (ADR-155): `FileSystemObjectStorage` in a directory, and
+`sgc-object-storage` keeps objects behind one port (ADR-155): `FileSystemObjectStorage` in a directory, and
 `S3ObjectStorage` for SeaweedFS and Amazon S3. One contract test runs the same cases against all three places:
 
 * the directory: `FileSystemObjectStorageTest`, a unit test;
-* SeaweedFS: `S3ObjectStorageContractIT`, on the build's shared `SeaweedFsFixture` (`ddc-test-support`), a container
+* SeaweedFS: `S3ObjectStorageContractIT`, on the build's shared `SeaweedFsFixture` (`sgc-test-support`), a container
   reused like the shared database, each test in a bucket of its own;
 * Amazon S3, by hand in the AWS run: `AmazonS3ObjectStorageContractIT`, skipped unless its bucket is set. The
   credentials come from the environment, never from the command line; each test works under a key prefix of its own
   and deletes its objects afterwards:
 
 ```shell
-export DDC_TEST_S3_BUCKET=<an existing bucket> DDC_TEST_S3_REGION=<its region>
+export SGC_TEST_S3_BUCKET=<an existing bucket> SGC_TEST_S3_REGION=<its region>
 export AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=...
-./mvnw -pl ddc-object-storage -am verify -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false \
+./mvnw -pl sgc-object-storage -am verify -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false \
     -Dit.test=AmazonS3ObjectStorageContractIT
 ```
 
@@ -255,8 +255,8 @@ database. The peers talk mutual TLS with the installation's certificate, which `
 creates in `config/gateway/certificates` (ignored by git); readiness shows the leader on ports 8081, 8082, and 8083:
 
 ```shell
-export DDC_CONFIGURATION_DATABASE_PASSWORD=... INSTANCE_GROUP_KEYSTORE_PASSWORD=...
-./mvnw -pl ddc-gateway -am package -DskipTests
+export SGC_CONFIGURATION_DATABASE_PASSWORD=... INSTANCE_GROUP_KEYSTORE_PASSWORD=...
+./mvnw -pl sgc-gateway -am package -DskipTests
 scripts/instance-group-certificates.sh
 docker compose -f config/gateway/compose.yml up -d
 curl -s localhost:8081/actuator/health/readiness
@@ -354,7 +354,7 @@ eval "$(python3 -I scripts/affected-tests.py origin/main)"
 ./mvnw --batch-mode clean verify -Dtest.excludeTags=pending,Slow,Benchmark -Dtest="$UNIT_TESTS" \
     -Dsurefire.failIfNoSpecifiedTests=false -Dit.test=GatewayApplicationIT -Dfailsafe.failIfNoSpecifiedTests=false
 COVERAGE_CLASSES="$CHANGED_CLASSES" scripts/check-coverage.sh unit
-.tools/grype/grype dir:ddc-gateway/target --config .grype.yaml --fail-on high -q -o table
+.tools/grype/grype dir:sgc-gateway/target --config .grype.yaml --fail-on high -q -o table
 # only in the final pre-merge check:
 COVERAGE_CLASSES="$CHANGED_CLASSES" scripts/sonar-local.sh --skip-build
 ```
@@ -371,8 +371,8 @@ A check passes only with proof that it ran on something. Report:
 |---|---|---|
 | `ModuleEventsIT.deliversAnEventLeftIncompleteAfterARestart` | starts a second gateway (about 11 s) | a change to module events, the registry migration, or startup (ADR-134) |
 | `ProtocolThroughTraefikIT`, `ClientSecretLoginThroughTheGatewayIT` (`ReverseProxy`) | start Traefik beside the shared Keycloak and PostgreSQL with its OpenID validator, the first also a `psql` container (about 35 s and 17 s) | a change to the protocol connector, the session limit, the drain, the protocol's certificate, or logins (ADR-161, ADR-181) |
-| `JavaClientThroughTraefikIT` (`ReverseProxy`) | starts Traefik in front of the test's instance and a second instance in a JVM of its own, beside the shared Keycloak and PostgreSQL with its OpenID validator | a change to `ddc-jdbc`'s login or reconnect, the WebSocket protocol's drain, or token logins (ADR-195) |
-| Every test tagged `Keycloak`, and every integration test that uses `KeycloakFixture` or `OpenidReferenceDatabase` | the shared Keycloak, PostgreSQL with its OpenID validator, and some Traefik | before the merge of any change to login admission, token logins, the identity provider plugin, or `config/keycloak/realm-ddc.json`: a token the real realm issues can differ from the stand-in's (maintainer, 2026-12-14, after GH-60 refused the realm's own clients) |
+| `JavaClientThroughTraefikIT` (`ReverseProxy`) | starts Traefik in front of the test's instance and a second instance in a JVM of its own, beside the shared Keycloak and PostgreSQL with its OpenID validator | a change to `sgc-jdbc`'s login or reconnect, the WebSocket protocol's drain, or token logins (ADR-195) |
+| Every test tagged `Keycloak`, and every integration test that uses `KeycloakFixture` or `OpenidReferenceDatabase` | the shared Keycloak, PostgreSQL with its OpenID validator, and some Traefik | before the merge of any change to login admission, token logins, the identity provider plugin, or `config/keycloak/realm-sgc.json`: a token the real realm issues can differ from the stand-in's (maintainer, 2026-12-14, after GH-60 refused the realm's own clients) |
 
 ## Test coverage
 
@@ -382,7 +382,7 @@ gate passes the first time. Integration coverage is reported, not gated.
 ## Local SonarQube analysis
 
 `scripts/sonar-local.sh` runs SonarQube in a local container on port 9001 (`SONAR_PORT`). Credentials are stored under
-`~/.config/domain-driven-composer/sonar/`, never in the repository. It is part of every pre-merge check (`sonar-local`).
+`~/.config/sql-gateway-composer/sonar/`, never in the repository. It is part of every pre-merge check (`sonar-local`).
 
 ## Releases
 

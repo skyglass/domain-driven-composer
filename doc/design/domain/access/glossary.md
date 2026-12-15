@@ -12,6 +12,6 @@ The ubiquitous language of the access bounded context (naming: ADR-23). Actors a
 | Token session | A client session that logged in with a token: it ends when its token expires, unless the gateway renews the token of a client-secret login. |
 | Subject mapping | The DBA's mapping of an OpenID subject to one database role. |
 | Readiness check | The check of an instance, before it serves clients, that every role and grant it needs exists. |
-| Client admission | Whether the identity provider admits a client's account to the database through the gateway: with `role`, only an enabled account that holds `ddc-gateway-client`; with `none`, every login the database accepts. It can only refuse. |
+| Client admission | Whether the identity provider admits a client's account to the database through the gateway: with `role`, only an enabled account that holds `sgc-gateway-client`; with `none`, every login the database accepts. It can only refuse. |
 | Password session | A client session that logged in with a database password; each instance checks the accounts of its own open password sessions every admission interval. |
 | Repeated refusal | A client refused 20 times within a minute, reported once per minute. |

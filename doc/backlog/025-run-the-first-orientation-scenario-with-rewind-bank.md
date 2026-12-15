@@ -8,15 +8,15 @@ Run the whole OS-1 story of Rewind Bank, grown slice by slice since `prove-rewin
 
 ## Design (proposed, to be confirmed with the maintainer)
 
-* `ddc-demo`: the slices already built from `doc/demo/rewind-bank/`; this issue adds `bank-app` with its `CommandGateway`, repositories, raw-SQL queries, and the `account-summary` processor, `payments-feed` sending messages, and `statement-worker` on channel `ledger`.
-* A Docker Compose file with Keycloak importing `config/keycloak/realm-ddc.json` (the same rules as the tests), Vault
+* `sgc-demo`: the slices already built from `doc/demo/rewind-bank/`; this issue adds `bank-app` with its `CommandGateway`, repositories, raw-SQL queries, and the `account-summary` processor, `payments-feed` sending messages, and `statement-worker` on channel `ledger`.
+* A Docker Compose file with Keycloak importing `config/keycloak/realm-sgc.json` (the same rules as the tests), Vault
   with the AppRole and the secrets of the gateway and the demo's applications, Traefik in front of the gateway (HTTP/2 as `h2c` and the wire protocol as TCP, ADR-133), the gateway, `bank-app` with `replicas: 3`, CloudBeaver with the product's JDBC driver, `pg-config`, `pg-reference`, and `pg-replica`, and the user guide's DBA setup SQL.
 * `EndToEndScenariosIT#theFirstEventReachesEveryDatabase` runs the nine steps of OS-1 (`maintain-end-to-end-scenarios`), and the user guide gets a ten-minute path per persona, ending with the correction of Anna's deposit.
 * `ActorProcessUseCaseArchitectureTest` (ADR-10) and `EndToEndScenarioArchitectureTest` (ADR-31) check the actors, processes, use cases, and the end-to-end scenario.
 
 ## Dependencies
 
-* `use-dbeaver-and-cloudbeaver-with-ddc-jdbc`
+* `use-dbeaver-and-cloudbeaver-with-sgc-jdbc`
 * `measure-the-gateways-throughput-against-direct-connections`
 * `park-events-that-a-correction-cannot-replay`
 * `schedule-durable-deadlines`
@@ -33,13 +33,13 @@ Run the whole OS-1 story of Rewind Bank, grown slice by slice since `prove-rewin
 
 ## Demo Slice (Rewind Bank)
 
-E2E-1: the whole story on Docker Compose, with step 14: the analyst finds the data products in `ddc_catalog` and reads
+E2E-1: the whole story on Docker Compose, with step 14: the analyst finds the data products in `sgc_catalog` and reads
 `reporting_published.daily_balances`, built by the `reporting` context only from published ports.
 
 ## Acceptance Criteria
 
-* The demo's closing queries show their results in CloudBeaver through `ddc-jdbc`, proven by the reusable
-  CloudBeaver check of `use-dbeaver-and-cloudbeaver-with-ddc-jdbc` (C4, maintainer, 2026-12-11).
+* The demo's closing queries show their results in CloudBeaver through `sgc-jdbc`, proven by the reusable
+  CloudBeaver check of `use-dbeaver-and-cloudbeaver-with-sgc-jdbc` (C4, maintainer, 2026-12-11).
 * Before the demo, the maintainer uses CloudBeaver's web interface by hand, started by the Compose file, with the user
   guide's template: logs in with a password and with a pasted token, browses Rewind Bank's accounts in the navigator,
   runs a query, edits a row in the grid, and sees a wrong password's refusal with what to check; the result is recorded

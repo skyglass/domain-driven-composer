@@ -24,7 +24,7 @@ Feature: buffered-batch-applier
     When the teller sends asynchronous deposits 19, 20, and 21 through the gateway
     Then the deposits 19 and 21 are in "transfers.transfer" once the gateway applied the log
     And the deposit 20 is a dead letter with SQLSTATE "23505"
-    And the teller's next statement in the session gets a notice of warning code "W-DDC-97" naming it
+    And the teller's next statement in the session gets a notice of warning code "W-SGC-97" naming it
 
   @id:scn~log-apply.buffered-batch-applier-applies-with-its-own-login~1
   # Covers: req~apply-buffered-writes-in-batches~1

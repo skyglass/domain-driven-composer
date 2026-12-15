@@ -11,7 +11,7 @@ with PostgreSQL's permission SQLSTATE `42501`, an error code, and a mitigation t
 schema is validated against the requirements of its kind before it is registered, and a schema that already holds
 tables is refused until `BASED ON` can copy it. The statement declares it logged at one journal position and starts its reconciliation, so every
 database holds the same schema at the same structure version. It answers once the schema is ready on every database, or,
-with `/* ddc: async */`, once the declaration is in the transaction log. `DROP REPLICABLE VIRTUAL SCHEMA` ends the
+with `/* sgc: async */`, once the declaration is in the transaction log. `DROP REPLICABLE VIRTUAL SCHEMA` ends the
 declaration. A statement inside an open transaction, by a client whose PostgreSQL user holds no write privilege on the
 schema, naming a schema that is not empty, or naming a schema an earlier statement already declares is refused with its
 reason, and every statement is in the audit. A client sees each schema's state per database in the view

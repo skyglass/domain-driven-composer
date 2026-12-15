@@ -4,7 +4,7 @@
 
 A client that writes many small transactions into any schema it may write, outside a replicable one, must be able to
 choose, per transaction, to be answered as soon as the transaction is durable in the gateway's write log, before
-PostgreSQL applies it: the first write carries `/* ddc: async */`, or the session sets `ddc.write_mode`; otherwise the
+PostgreSQL applies it: the first write carries `/* sgc: async */`, or the session sets `sgc.write_mode`; otherwise the
 transaction is synchronous. No statement declares a buffered schema: the gateway registers the schema itself at its
 first asynchronous write, once the schema exists and the DBA granted the gateway's apply login the writes on its
 tables; a missing schema and a missing grant of the apply login get the same refusal as a missing privilege, so a

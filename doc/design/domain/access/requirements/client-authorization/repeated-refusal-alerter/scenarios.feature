@@ -6,7 +6,7 @@ Feature: repeated-refusal-alerter
   # Covers: uc~access.repeated-refusal-alerter~1
   # Needs: at
   Scenario: Alert once when one client is refused 20 times within a minute
-    Given client "reports-script" does not hold "ddc-gateway-client"
+    Given client "reports-script" does not hold "sgc-gateway-client"
     When client "reports-script" is refused 20 times within a minute
     Then the gateway warns once with an error code that names client "reports-script"
-    And the counter "ddc.gateway.login.repeated-refusals" is 1
+    And the counter "sgc.gateway.login.repeated-refusals" is 1

@@ -17,13 +17,13 @@ Keep throughput high and steady when many clients write at once, on the ordered 
 
 * **Adaptive batches.** A partition collects the waiting transactions of one login identity into a batch, never mixing
   logins (ADR-85). The batch size follows the measurements:
-  * it grows by one while throughput rises and commit latency stays below `ddc.gateway.batching.target-latency`;
+  * it grows by one while throughput rises and commit latency stays below `sgc.gateway.batching.target-latency`;
   * it halves when latency passes the target or the share of conflicts rises.
 
-  The bounds are `ddc.gateway.batching.min-size` (1), `ddc.gateway.batching.max-size`, and
-  `ddc.gateway.batching.max-wait`, the longest time a transaction waits for its batch.
-* **Batching mode.** `ddc.gateway.batching.mode` is `adaptive` (default from this issue), `fixed` (always
-  `ddc.gateway.batching.max-size`), or `off` (one transaction per batch, the behavior of
+  The bounds are `sgc.gateway.batching.min-size` (1), `sgc.gateway.batching.max-size`, and
+  `sgc.gateway.batching.max-wait`, the longest time a transaction waits for its batch.
+* **Batching mode.** `sgc.gateway.batching.mode` is `adaptive` (default from this issue), `fixed` (always
+  `sgc.gateway.batching.max-size`), or `off` (one transaction per batch, the behavior of
   `order-client-transactions-in-partitions-of-their-aggregate-roots`).
 * **Joined transactions, and failed ones as dead letters (maintainer, 2026-12-07).** A batch joins its client
   transactions, in partition order, into one database transaction. Each client transaction's events, state rows, and
@@ -40,18 +40,18 @@ Keep throughput high and steady when many clients write at once, on the ordered 
   * **A retry at the original place:** besides a retry at the end of the partition, an administrator can apply a dead
     letter at its original place by rewinding and replaying the affected streams (ADR-74,
     `correct-an-event-by-rewinding-and-replaying`). Every later event is replayed after it in order.
-  * **Limits:** `ddc.gateway.batching.max-batch-retries` bounds the splitting. After that, the rest of the batch is
+  * **Limits:** `sgc.gateway.batching.max-batch-retries` bounds the splitting. After that, the rest of the batch is
     applied one transaction at a time, so many bad transactions cost no more than having no batches. A run of failures
     also halves the batch size.
   * **Transient errors** (a lost connection, a serialization failure, a deadlock) retry the whole batch by the retry
     policy and exclude nothing.
   * **An expected-version conflict** is excluded from the batch the same way, and then follows
-    `ddc.gateway.batching.on-version-conflict` (`refuse` by default, or `dead-letter`).
+    `sgc.gateway.batching.on-version-conflict` (`refuse` by default, or `dead-letter`).
   * A replay gives the same result as without batching (ADR-99).
 * **Backpressure.** Every partition's queue is bounded, and the gateway gives each session credits.
   * The product's JDBC driver waits for a credit without blocking a thread.
   * A PostgreSQL-protocol client is slowed by the gateway reading its socket later.
-  * At `ddc.gateway.backpressure.timeout`, the transaction is refused with a warning code of `ddc-errors` and a
+  * At `sgc.gateway.backpressure.timeout`, the transaction is refused with a warning code of `sgc-errors` and a
     mitigation (ADR-48), never with latency that keeps growing (ADR-86, ADR-113).
   * A busy partition slows down only the clients that write to it; other partitions keep their speed.
 * **Moving partitions between instances.** The instance that owns an aggregate's command segment owns its partition
@@ -93,8 +93,8 @@ Keep throughput high and steady when many clients write at once, on the ordered 
 * Nothing is blocked. Later transactions of a session are retried without the failed one and never refused in advance.
   When order matters, a replay applies the dead letter at its original place afterwards.
 * Expected-version conflicts, physical partitions, and batching are configurable, each with a default:
-  `ddc.gateway.batching.on-version-conflict` (`refuse`), `ddc.composer.event-tables.partition-by`
-  (`time-and-partition` where the dialect supports it), and `ddc.gateway.batching.mode` (`adaptive`).
+  `sgc.gateway.batching.on-version-conflict` (`refuse`), `sgc.composer.event-tables.partition-by`
+  (`time-and-partition` where the dialect supports it), and `sgc.gateway.batching.mode` (`adaptive`).
 * The tables are physically partitioned by partition number where that is efficient for event sourcing, from OS-1
   (`order-client-transactions-in-partitions-of-their-aggregate-roots`). Queries across many partitions rely on the
   database's analytical capabilities (pruning, parallel scans, partition-wise aggregates and joins), added here.

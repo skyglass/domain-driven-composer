@@ -3,13 +3,13 @@
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
-    <groupId>io.github.skyglass.ddc</groupId>
-    <artifactId>ddc-parent</artifactId>
+    <groupId>net.skycomposer.sgc</groupId>
+    <artifactId>sgc-parent</artifactId>
     <version>${revision}</version>
     <packaging>pom</packaging>
-    <name>Domain-Driven Composer parent</name>
+    <name>SQL Gateway Composer parent</name>
     <description>Versions, dependency management, and plugin configuration of every module (ADR-3)</description>
-    <url>https://github.com/skyglass/domain-driven-composer</url>
+    <url>https://github.com/skyglass/sql-gateway-composer</url>
     <!--
         The build uses plain Maven plugins (ADR-3): every library version comes from dependencyManagement here (mostly
         the Spring Boot BOM), every plugin version from pluginManagement here. Modules declare neither.
@@ -38,7 +38,7 @@
         <therapi-javadoc.version>0.15.0</therapi-javadoc.version>
         <!-- The swagger models of the springdoc version above, which OpenApiConfiguration builds. -->
         <swagger.version>2.2.55</swagger.version>
-        <!-- The S3 client of ddc-object-storage (ADR-155). -->
+        <!-- The S3 client of sgc-object-storage (ADR-155). -->
         <aws-sdk.version>2.60.4</aws-sdk.version>
         <!-- The instance group (ADR-196), as the reference project runs it: Ratis 3.3.1 was built with ratis-thirdparty
              1.1.0; 1.1.1 keeps its shaded protobuf, which must match, and brings the fixes of Netty and Guava. -->
@@ -135,63 +135,63 @@
                 <version>${therapi-javadoc.version}</version>
             </dependency>
             <dependency>
-                <groupId>io.github.skyglass.ddc</groupId>
-                <artifactId>ddc-errors</artifactId>
+                <groupId>net.skycomposer.sgc</groupId>
+                <artifactId>sgc-errors</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
-                <groupId>io.github.skyglass.ddc</groupId>
-                <artifactId>ddc-database-spi</artifactId>
+                <groupId>net.skycomposer.sgc</groupId>
+                <artifactId>sgc-database-spi</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
-                <groupId>io.github.skyglass.ddc</groupId>
-                <artifactId>ddc-database-postgresql</artifactId>
+                <groupId>net.skycomposer.sgc</groupId>
+                <artifactId>sgc-database-postgresql</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
-                <groupId>io.github.skyglass.ddc</groupId>
-                <artifactId>ddc-identity-spi</artifactId>
+                <groupId>net.skycomposer.sgc</groupId>
+                <artifactId>sgc-identity-spi</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
-                <groupId>io.github.skyglass.ddc</groupId>
-                <artifactId>ddc-identity-keycloak</artifactId>
+                <groupId>net.skycomposer.sgc</groupId>
+                <artifactId>sgc-identity-keycloak</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
-                <groupId>io.github.skyglass.ddc</groupId>
-                <artifactId>ddc-model</artifactId>
+                <groupId>net.skycomposer.sgc</groupId>
+                <artifactId>sgc-model</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
-                <groupId>io.github.skyglass.ddc</groupId>
-                <artifactId>ddc-composer</artifactId>
+                <groupId>net.skycomposer.sgc</groupId>
+                <artifactId>sgc-composer</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
-                <groupId>io.github.skyglass.ddc</groupId>
-                <artifactId>ddc-client</artifactId>
+                <groupId>net.skycomposer.sgc</groupId>
+                <artifactId>sgc-client</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
-                <groupId>io.github.skyglass.ddc</groupId>
-                <artifactId>ddc-jdbc</artifactId>
+                <groupId>net.skycomposer.sgc</groupId>
+                <artifactId>sgc-jdbc</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
-                <groupId>io.github.skyglass.ddc</groupId>
-                <artifactId>ddc-cloudbeaver</artifactId>
+                <groupId>net.skycomposer.sgc</groupId>
+                <artifactId>sgc-cloudbeaver</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
-                <groupId>io.github.skyglass.ddc</groupId>
-                <artifactId>ddc-object-storage</artifactId>
+                <groupId>net.skycomposer.sgc</groupId>
+                <artifactId>sgc-object-storage</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
-                <groupId>io.github.skyglass.ddc</groupId>
-                <artifactId>ddc-test-support</artifactId>
+                <groupId>net.skycomposer.sgc</groupId>
+                <artifactId>sgc-test-support</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
@@ -440,13 +440,13 @@
                                 <failOnWarning>true</failOnWarning>
                                 <ignoreNonCompile>true</ignoreNonCompile>
                                 <ignoredUnusedDeclaredDependencies>
-                                    <ignoredUnusedDeclaredDependency>io.github.skyglass.ddc:*</ignoredUnusedDeclaredDependency>
+                                    <ignoredUnusedDeclaredDependency>net.skycomposer.sgc:*</ignoredUnusedDeclaredDependency>
                                     <ignoredUnusedDeclaredDependency>org.springframework.boot:spring-boot-starter*</ignoredUnusedDeclaredDependency>
                                     <ignoredUnusedDeclaredDependency>org.springframework.modulith:*</ignoredUnusedDeclaredDependency>
                                     <ignoredUnusedDeclaredDependency>org.jmolecules:*</ignoredUnusedDeclaredDependency>
                                     <ignoredUnusedDeclaredDependency>org.flywaydb:*</ignoredUnusedDeclaredDependency>
                                     <ignoredUnusedDeclaredDependency>org.postgresql:*</ignoredUnusedDeclaredDependency>
-                                    <!-- ddc-model writes the domain schema with it from describe-aggregates-with-annotations-and-compile-a-domain-schema. -->
+                                    <!-- sgc-model writes the domain schema with it from describe-aggregates-with-annotations-and-compile-a-domain-schema. -->
                                     <ignoredUnusedDeclaredDependency>tools.jackson.core:jackson-databind</ignoredUnusedDeclaredDependency>
                                 </ignoredUnusedDeclaredDependencies>
                                 <!-- These come through starters and aggregators (spring-boot-starter-*, junit-jupiter,

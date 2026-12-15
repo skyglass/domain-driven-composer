@@ -56,8 +56,8 @@ CREATE ROLE ${ROLE} LOGIN PASSWORD '${PASSWORD}';
 GRANT CONNECT ON DATABASE ${DATABASE} TO ${ROLE}
 ```
 
-Configure it as `ddc.gateway.references.<name>.catalog-user` and, as a secret reference,
-`ddc.gateway.references.<name>.catalog-password`.
+Configure it as `sgc.gateway.references.<name>.catalog-user` and, as a secret reference,
+`sgc.gateway.references.<name>.catalog-password`.
 
 ## The gateway's apply login
 
@@ -79,8 +79,8 @@ GRANT USAGE ON SCHEMA ${SCHEMA} TO ${ROLE};
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${SCHEMA} TO ${ROLE}
 ```
 
-Configure it as `ddc.gateway.references.<name>.apply-user` and, as a secret reference,
-`ddc.gateway.references.<name>.apply-password`.
+Configure it as `sgc.gateway.references.<name>.apply-user` and, as a secret reference,
+`sgc.gateway.references.<name>.apply-password`.
 
 ## Each client's login
 

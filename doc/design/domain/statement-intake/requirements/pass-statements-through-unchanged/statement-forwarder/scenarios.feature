@@ -37,7 +37,7 @@ Feature: statement-forwarder
   # Needs: at
   Scenario: Refuse a route not served yet as a database error, and go on
     When the teller runs "INSERT INTO transfers.transfer (id, amount) VALUES (1, 10)" through the gateway
-    Then the error has SQLSTATE "0A000" and a message with error code "E-DDC-20" and its mitigation
+    Then the error has SQLSTATE "0A000" and a message with error code "E-SGC-20" and its mitigation
     And the teller's next statement "SELECT count(*) FROM accounts.account" in the same session returns 3
 
   @id:scn~statement-intake.statement-forwarder-routes-an-unqualified-statement-by-the-search-path~1
@@ -46,7 +46,7 @@ Feature: statement-forwarder
   # Needs: at
   Scenario: Route an unqualified statement by the search path the client set
     When the teller runs "SET search_path TO transfers" and then "INSERT INTO transfer (id, amount) VALUES (1, 10)" through the gateway
-    Then the error has SQLSTATE "0A000" and a message with error code "E-DDC-20" naming schema "transfers"
+    Then the error has SQLSTATE "0A000" and a message with error code "E-SGC-20" naming schema "transfers"
 
   @id:scn~statement-intake.statement-forwarder-reaches-the-reference-the-database-parameter-names~1
   # Covers: req~pass-statements-through-unchanged~1

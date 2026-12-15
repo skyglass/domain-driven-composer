@@ -18,7 +18,7 @@ Needs: dsn
 ### Database-Neutral Core
 `constr~database-neutral-core~1`
 
-No module except a database plugin depends on a specific database: the gateway, the composer, and the generated code reach a database only through the ports of `ddc-database-spi`. PostgreSQL is the only plugin for now.
+No module except a database plugin depends on a specific database: the gateway, the composer, and the generated code reach a database only through the ports of `sgc-database-spi`. PostgreSQL is the only plugin for now.
 
 Rationale:
 

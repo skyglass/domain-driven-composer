@@ -7,6 +7,6 @@ A product-wide requirement: every error the product reports, in the build, in th
 Status: proposed
 
 Covers:
-- `feat~domain-driven-composer~1`
+- `feat~sql-gateway-composer~1`
 
 Needs: scn

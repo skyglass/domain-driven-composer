@@ -9,7 +9,7 @@ Each decision is an OpenFastTrace `dsn` item that covers the [constraint](constr
 #### ADR-1: A multi-module Maven build with one gateway deployable and plugin modules
 `dsn~multi-module-maven-build~1`
 
-One root aggregator and `parent/pom.xml` build the modules `ddc-errors`, `ddc-database-spi`, `ddc-database-postgresql`, `ddc-identity-spi`, `ddc-identity-keycloak`, `ddc-model`, `ddc-composer`, `ddc-client`, `ddc-test-support`, `ddc-gateway` (the one Spring Boot deployable), `ddc-demo`, and `ddc-coverage` (the combined coverage reports, never shipped). A database or identity provider is added as a new plugin module, never inside the gateway.
+One root aggregator and `parent/pom.xml` build the modules `sgc-errors`, `sgc-database-spi`, `sgc-database-postgresql`, `sgc-identity-spi`, `sgc-identity-keycloak`, `sgc-model`, `sgc-composer`, `sgc-client`, `sgc-test-support`, `sgc-gateway` (the one Spring Boot deployable), `sgc-demo`, and `sgc-coverage` (the combined coverage reports, never shipped). A database or identity provider is added as a new plugin module, never inside the gateway.
 
 Status: proposed
 
@@ -49,16 +49,16 @@ replaces `GOAWAY`.
 
 Settings, each with its default (`application.properties`):
 
-* `ddc.gateway.http2.max-concurrent-streams` 128 streams per connection, so the connections Traefik multiplexes are
+* `sgc.gateway.http2.max-concurrent-streams` 128 streams per connection, so the connections Traefik multiplexes are
   served fairly;
-* `ddc.gateway.http2.max-frames-per-second` 10,000 and `ddc.gateway.http2.max-settings-keys` 16, against frame floods;
-* `ddc.gateway.http2.stream-receive-window` 2 MiB and `ddc.gateway.http2.session-receive-window` 16 MiB, so a large
+* `sgc.gateway.http2.max-frames-per-second` 10,000 and `sgc.gateway.http2.max-settings-keys` 16, against frame floods;
+* `sgc.gateway.http2.stream-receive-window` 2 MiB and `sgc.gateway.http2.session-receive-window` 16 MiB, so a large
   request never waits a round trip for a window update; Jetty's defaults (512 KiB, 1 MiB) would throttle batches
   behind Traefik's few connections;
 * `server.jetty.max-connections` 10,000 and `server.jetty.connection-idle-timeout` 5 s;
-* `ddc.gateway.http.max-concurrent-requests` 10,000: every request runs on a virtual thread from Jetty's
+* `sgc.gateway.http.max-concurrent-requests` 10,000: every request runs on a virtual thread from Jetty's
   `VirtualThreadPool` (ADR-75), whose own limit would be 200; Spring's executors keep their settings (ADR-55);
-* `ddc.gateway.shutdown.readiness-drain` 10 s: on shutdown the instance reports readiness down and waits before Jetty
+* `sgc.gateway.shutdown.readiness-drain` 10 s: on shutdown the instance reports readiness down and waits before Jetty
   drains, so Traefik stops choosing it. Jetty has no supported API to send `GOAWAY` to live HTTP/2 sessions.
 
 Considered alternatives: Tomcat 11, tuned to pass the concurrency and overload criteria with extra settings; it stays
@@ -107,13 +107,13 @@ Covers:
 `dsn~module-events-in-the-publication-registry~1`
 
 Events between the gateway's application modules are published with Spring Modulith and recorded in its JDBC event
-publication registry, in the `ddc` schema of the configuration database, created by a Flyway migration. A publication
+publication registry, in the `sgc` schema of the configuration database, created by a Flyway migration. A publication
 commits with the transaction that publishes it and is delivered to `@ApplicationModuleListener`s after the commit;
 an incomplete one is resubmitted on restart, so every instance sees the registry, not a local cache (ADR-52). Each
 listener is a consumer with a retry policy and a dead-letter channel, and declares its effect (ADR-115 to ADR-118).
 
 Until the consumer groups of ADR-115 to ADR-118 exist, a listener is annotated `@ModuleEventListener`: it retries by
-the policy of `ddc.gateway.module-events.retry.*` (Spring's `@Retryable`, each attempt in a new transaction); after
+the policy of `sgc.gateway.module-events.retry.*` (Spring's `@Retryable`, each attempt in a new transaction); after
 the last attempt its publication stays `FAILED` in the registry, which is its dead-letter channel, and is delivered
 again when `FailedEventPublications` resubmits it (maintainer, 2026-12-07). A listener writes its processed mark
 `(listener, event ID)` with `ProcessedModuleEvents` in the transaction of its effect, so a redelivered or resent event
@@ -206,7 +206,7 @@ Covers:
 `dsn~old-records-purged-after-their-retention~1`
 
 A leader job deletes, in batches, completed event publications, failed publications, processed marks, and the records
-of every `ExpiringRecords` source that ended longer than `ddc.gateway.purge.retention` ago. The libraries' own purges
+of every `ExpiringRecords` source that ended longer than `sgc.gateway.purge.retention` ago. The libraries' own purges
 are off, so every deletion runs once and on the shared scheduler. Failed publications are purged too, each with a log
 line, so a dead letter must be decided within the retention. Deleting processed marks makes the retention the
 idempotency window: an event resent after it has its effect again. Event-sourced history is never purged by this job:
@@ -224,7 +224,7 @@ Covers:
 #### ADR-4: Spring Modulith application modules per bounded context
 `dsn~spring-modulith-application-modules~1`
 
-Each bounded context of the gateway is a package under `io.github.skyglass.ddc.gateway` marked `@ApplicationModule` (`intake`, `access`, `operations`, `replication`); `ModularityTest` verifies the module boundaries on every build.
+Each bounded context of the gateway is a package under `net.skycomposer.sgc.gateway` marked `@ApplicationModule` (`intake`, `access`, `operations`, `replication`); `ModularityTest` verifies the module boundaries on every build.
 
 Status: draft
 
@@ -313,7 +313,7 @@ Covers:
 #### ADR-22: The API model is the contract at the application boundary
 `dsn~api-model-is-the-contract~1`
 
-`ddc-model` holds the domain annotations, the JSON domain schema, the event envelope, and the REST API model; domain types never cross the boundary.
+`sgc-model` holds the domain annotations, the JSON domain schema, the event envelope, and the REST API model; domain types never cross the boundary.
 
 Status: proposed
 
@@ -385,7 +385,7 @@ Covers:
 #### ADR-42: jMolecules marks the building blocks
 `dsn~jmolecules-building-blocks~1`
 
-Aggregates, entities, value objects, repositories, domain events, and hexagonal ports carry jMolecules annotations; the product's own DDD names (`@ApplicationService`, `@DomainService`, `@ChannelAdapter`) live in `io.github.skyglass.ddc.ddd`. The composer's `@Aggregate` and `@DomainEvent` of `ddc-model` are meta-annotated with the jMolecules ones.
+Aggregates, entities, value objects, repositories, domain events, and hexagonal ports carry jMolecules annotations; the product's own DDD names (`@ApplicationService`, `@DomainService`, `@ChannelAdapter`) live in `net.skycomposer.sgc.ddd`. The composer's `@Aggregate` and `@DomainEvent` of `sgc-model` are meta-annotated with the jMolecules ones.
 
 Status: proposed
 
@@ -418,7 +418,7 @@ Covers:
 #### ADR-48: Every message has an error code with mitigations
 `dsn~error-codes-with-mitigations~1`
 
-`ddc-errors` builds every exception and warning message as `E-`/`W-`/`F-<MODULE>-<n>` with mitigations; each module's prefix and highest index are in `error_code_config.yml`, checked by `ErrorCatalogTest`. Only `requireNonNull` contracts stay plain.
+`sgc-errors` builds every exception and warning message as `E-`/`W-`/`F-<MODULE>-<n>` with mitigations; each module's prefix and highest index are in `error_code_config.yml`, checked by `ErrorCatalogTest`. Only `requireNonNull` contracts stay plain.
 
 `ErrorMessage.error(code).message(...).mitigation(...)` (and `warning`, `failure`) is the builder; a message without a
 mitigation has no text. `ErrorCatalogTest` scans every module's main sources: a code must have the prefix that
@@ -465,7 +465,7 @@ Covers:
 #### ADR-138: Client transactions are ordered in partitions derived from their aggregate roots
 `dsn~ordered-partitions-from-aggregate-roots~1`
 
-A client transaction goes to partition `hash_key mod ddc.gateway.partitions` (64), with the hash key of its aggregate root's business key (ADR-88). A partition applies its transactions one at a time in the order each session numbered them, and different partitions in parallel; a gap waits up to the reorder timeout, a resend keeps its first position, a transaction spanning partitions claims them in hash-key order, and a failed transaction becomes a dead letter that blocks nothing (`order-client-transactions-in-partitions-of-their-aggregate-roots`).
+A client transaction goes to partition `hash_key mod sgc.gateway.partitions` (64), with the hash key of its aggregate root's business key (ADR-88). A partition applies its transactions one at a time in the order each session numbered them, and different partitions in parallel; a gap waits up to the reorder timeout, a resend keeps its first position, a transaction spanning partitions claims them in hash-key order, and a failed transaction becomes a dead letter that blocks nothing (`order-client-transactions-in-partitions-of-their-aggregate-roots`).
 
 Status: proposed
 
@@ -485,7 +485,7 @@ Covers:
 #### ADR-140: Event tables are physically partitioned by partition number where that is efficient
 `dsn~physical-partitions-for-event-sourcing~1`
 
-`ddc.composer.event-tables.partition-by` is `time-and-partition` (default where the dialect supports it and the study tests show it efficient) or `time`. With `time-and-partition`, each time partition is list-partitioned by a stored `partition_no`, grouped into `physical-partitions` (16), which must divide the logical partitions; segment counts of consumer groups must divide them as well. Append, load, segment read, and as-of read are proven to prune with `EXPLAIN`.
+`sgc.composer.event-tables.partition-by` is `time-and-partition` (default where the dialect supports it and the study tests show it efficient) or `time`. With `time-and-partition`, each time partition is list-partitioned by a stored `partition_no`, grouped into `physical-partitions` (16), which must divide the logical partitions; segment counts of consumer groups must divide them as well. Append, load, segment read, and as-of read are proven to prune with `EXPLAIN`.
 
 Status: proposed
 
@@ -495,7 +495,7 @@ Covers:
 #### ADR-141: Batch sizes adapt to measured throughput and latency
 `dsn~adaptive-batches-from-measured-throughput~1`
 
-A partition joins waiting transactions of one login identity into one database transaction. The batch grows by one while throughput rises and latency stays below `ddc.gateway.batching.target-latency`, and halves when latency or the share of conflicts rises; `ddc.gateway.batching.mode` is `adaptive`, `fixed`, or `off` (`apply-client-transactions-in-adaptive-batches-with-backpressure`).
+A partition joins waiting transactions of one login identity into one database transaction. The batch grows by one while throughput rises and latency stays below `sgc.gateway.batching.target-latency`, and halves when latency or the share of conflicts rises; `sgc.gateway.batching.mode` is `adaptive`, `fixed`, or `off` (`apply-client-transactions-in-adaptive-batches-with-backpressure`).
 
 Status: proposed
 
@@ -505,7 +505,7 @@ Covers:
 #### ADR-142: A failed transaction of a batch becomes a dead letter and the rest is applied again
 `dsn~failed-batch-transactions-become-dead-letters~1`
 
-A failure rolls back the whole batch; the failing transaction is found from the error or by bisection, recorded as a dead letter before the rest is applied again in partition order, and never blocks its partition, session, or streams. `ddc.gateway.batching.max-batch-retries` bounds the bisection, after which the rest is applied one transaction at a time; transient errors retry the whole batch.
+A failure rolls back the whole batch; the failing transaction is found from the error or by bisection, recorded as a dead letter before the rest is applied again in partition order, and never blocks its partition, session, or streams. `sgc.gateway.batching.max-batch-retries` bounds the bisection, after which the rest is applied one transaction at a time; transient errors retry the whole batch.
 
 Status: proposed
 
@@ -515,7 +515,7 @@ Covers:
 #### ADR-143: Clients are slowed by credits, never by latency that keeps growing
 `dsn~credit-based-backpressure-for-client-transactions~1`
 
-Every partition's queue is bounded, and each session gets credits; the product's JDBC driver waits for a credit without blocking a thread, and a PostgreSQL-protocol client is slowed by reading its socket later. At `ddc.gateway.backpressure.timeout` a transaction is refused with a warning code and a mitigation (ADR-48); a busy partition slows only its own clients.
+Every partition's queue is bounded, and each session gets credits; the product's JDBC driver waits for a credit without blocking a thread, and a PostgreSQL-protocol client is slowed by reading its socket later. At `sgc.gateway.backpressure.timeout` a transaction is refused with a warning code and a mitigation (ADR-48); a busy partition slows only its own clients.
 
 Status: proposed
 
@@ -526,7 +526,7 @@ Covers:
 #### ADR-144: Long reads run asynchronously, with results kept for the client's role
 `dsn~asynchronous-queries-with-expiring-results~1`
 
-A client submits a read and gets a query ID at once; the gateway runs it on the reference as the client's own role and keeps the result in an unlogged table of the schema `ddc_results`, owned by that role, until it is fetched or `ddc.gateway.async-queries.result-ttl` passes. The query's lifecycle is an event-sourced `AsynchronousQuery` aggregate of the gateway (ADR-77), so every instance can report and fetch it (`run-long-reads-asynchronously-and-fetch-their-results-later`).
+A client submits a read and gets a query ID at once; the gateway runs it on the reference as the client's own role and keeps the result in an unlogged table of the schema `sgc_results`, owned by that role, until it is fetched or `sgc.gateway.async-queries.result-ttl` passes. The query's lifecycle is an event-sourced `AsynchronousQuery` aggregate of the gateway (ADR-77), so every instance can report and fetch it (`run-long-reads-asynchronously-and-fetch-their-results-later`).
 
 Status: proposed
 
@@ -618,7 +618,7 @@ Covers:
 `dsn~buffered-asynchronous-writes~1`
 
 On any schema the client may write, outside a replicable one, asynchronous transactions are gathered for at most
-`ddc.gateway.buffer.flush-interval` and written as one immutable chunk of the schema's write log in S3-compatible
+`sgc.gateway.buffer.flush-interval` and written as one immutable chunk of the schema's write log in S3-compatible
 object storage in ADR-156's proprietary format as GH-54 measured it: each instance uploads its batch as one immutable
 object with a conditional create, commits the batch's metadata in the instance group, which gives the transactions their
 positions per log in commit order, and a compactor writes one object per log with a chained checksum; each transaction
@@ -628,7 +628,7 @@ transaction. A leader-only applier reads the log in order and applies many trans
 with the gateway's own apply login, which acts for no one (ADR-145), each in a savepoint of its own with the session's
 `search_path` of its intake, on the apply sessions of ADR-180, recording the applied position in the same transaction;
 a transaction that fails is rolled back to its savepoint and kept with its error while the rest of the batch is
-applied, and a backlog past `ddc.gateway.buffer.max-backlog` is refused with a retryable error
+applied, and a backlog past `sgc.gateway.buffer.max-backlog` is refused with a retryable error
 (`buffer-asynchronous-writes-of-a-schema-in-the-gateway`; maintainer, 2026-12-09 and 2026-12-14: "confirm all", after
 the reference project).
 
@@ -640,8 +640,8 @@ and uploads it to object storage afterwards.
 
 No statement declares a buffered schema (maintainer, 2026-12-14): the first asynchronous transaction on a schema
 checks that it exists and that the DBA granted the apply login the writes on its tables, then registers it internally,
-with its write log, in `ddc_gateway_schema`, and goes on; a missing schema and a missing grant of the apply login get
-one refusal, like a missing privilege (`42501`, `E-DDC-98`, ADR-173), whose mitigation names both of the DBA's steps,
+with its write log, in `sgc_gateway_schema`, and goes on; a missing schema and a missing grant of the apply login get
+one refusal, like a missing privilege (`42501`, `E-SGC-98`, ADR-173), whose mitigation names both of the DBA's steps,
 so a client cannot tell whether the schema exists. A replicable schema is never
 buffered: its asynchronous writes go to its transaction log.
 
@@ -653,7 +653,7 @@ Covers:
 #### ADR-150: The client chooses synchronous or asynchronous writes per transaction
 `dsn~write-mode-chosen-per-transaction~1`
 
-The first write of a transaction carries `/* ddc: async */` or `/* ddc: sync */`, or the session sets `ddc.write_mode`; without either the transaction is synchronous, since a schema has no default write mode (maintainer, 2026-12-14), and a later write with the other choice is refused. Without the gateway the marker is a comment. An asynchronous transaction's idempotency key comes with the marker, `/* ddc: async key='pay-4711' */`, or, for a driver that strips comments, from `SET LOCAL ddc.idempotency_key` inside the transaction; a resend with the same key is answered with the first answer and applied once, and a transaction without a key is not deduplicated. An asynchronous write reports 0 rows in its command tag and a notice with a warning code and the transaction's ID, because its rows are known only at apply (maintainer, 2026-12-14).
+The first write of a transaction carries `/* sgc: async */` or `/* sgc: sync */`, or the session sets `sgc.write_mode`; without either the transaction is synchronous, since a schema has no default write mode (maintainer, 2026-12-14), and a later write with the other choice is refused. Without the gateway the marker is a comment. An asynchronous transaction's idempotency key comes with the marker, `/* sgc: async key='pay-4711' */`, or, for a driver that strips comments, from `SET LOCAL sgc.idempotency_key` inside the transaction; a resend with the same key is answered with the first answer and applied once, and a transaction without a key is not deduplicated. An asynchronous write reports 0 rows in its command tag and a notice with a warning code and the transaction's ID, because its rows are known only at apply (maintainer, 2026-12-14).
 
 Status: proposed
 
@@ -665,7 +665,7 @@ Covers:
 #### ADR-6: A PostgreSQL configuration database, migrated by Flyway, off the client's path
 `dsn~postgresql-configuration-database~1`
 
-Every instance shares one configuration database (PostgreSQL, schema `ddc`), migrated by Flyway at startup with Flyway's lock so instances that start together migrate once. Ordinary client statements never wait for it. Its tables are mostly the event and state tables the composer generates (ADR-77).
+Every instance shares one configuration database (PostgreSQL, schema `sgc`), migrated by Flyway at startup with Flyway's lock so instances that start together migrate once. Ordinary client statements never wait for it. Its tables are mostly the event and state tables the composer generates (ADR-77).
 
 Status: proposed
 
@@ -709,7 +709,7 @@ Covers:
 #### ADR-129: The gateway serves a catalog of data products as SQL, kept as events
 `dsn~event-sourced-data-product-catalog~1`
 
-Publishing a data product description records it in a `DataProductCatalog` aggregate of the configuration database (ADR-95); the gateway serves the catalog as views of the schema `ddc_catalog` (data products, ports, schemas, owners, service levels with their current values, and lineage), so an analyst finds every product with SQL from any tool, and the catalog can be travelled back in time.
+Publishing a data product description records it in a `DataProductCatalog` aggregate of the configuration database (ADR-95); the gateway serves the catalog as views of the schema `sgc_catalog` (data products, ports, schemas, owners, service levels with their current values, and lineage), so an analyst finds every product with SQL from any tool, and the catalog can be travelled back in time.
 
 Status: proposed
 
@@ -721,7 +721,7 @@ Covers:
 #### ADR-56: Databases join through plugins behind the database SPI
 `dsn~database-plugins-behind-spi~1`
 
-`ddc-database-spi` defines the ports: `SqlDialect` (DDL and DML of event, state, and outbox tables, replay and as-of queries), `WireProtocolServer`, `LoginForwarder`, `GrantInspector`, `NativeTransactionLogReader` (required of a reference database, ADR-160), `ChannelNotifier`. A plugin implements them and is found by `ServiceLoader` (composer) and Spring auto-configuration (gateway). `ddc-database-postgresql` is the only plugin for now; `DatabaseNeutralityArchitectureTest` refuses a database-specific dependency outside a plugin.
+`sgc-database-spi` defines the ports: `SqlDialect` (DDL and DML of event, state, and outbox tables, replay and as-of queries), `WireProtocolServer`, `LoginForwarder`, `GrantInspector`, `NativeTransactionLogReader` (required of a reference database, ADR-160), `ChannelNotifier`. A plugin implements them and is found by `ServiceLoader` (composer) and Spring auto-configuration (gateway). `sgc-database-postgresql` is the only plugin for now; `DatabaseNeutralityArchitectureTest` refuses a database-specific dependency outside a plugin.
 
 Status: draft
 
@@ -745,7 +745,7 @@ reference a login's `database` names, and the route of each statement (ADR-177).
 a refused statement is replaced by a `Sync`, and the gateway's `ErrorResponse` goes out just before the
 `ReadyForQuery` it returns, so a pipeline's answers keep their order; after a statement that can change the search
 path, the plugin asks the database for `current_schema()` before it passes the statement's `ReadyForQuery` on
-(maintainer, 2026-12-09). A session idle for `ddc.gateway.protocol.idle-timeout` (1 h) is closed, as the reference
+(maintainer, 2026-12-09). A session idle for `sgc.gateway.protocol.idle-timeout` (1 h) is closed, as the reference
 project does.
 
 Considered alternatives:
@@ -771,16 +771,16 @@ certificate names the gateway's host as well as the database's, and both rotate 
 password come from secret references (ADR-137).
 
 **Both directions (maintainer, 2026-12-08):** the key store is one Vault field holding the PKCS12 file
-(`ddc.gateway.protocol.keystore`, a secret reference like its password), read again when it rotates. Towards PostgreSQL
+(`sgc.gateway.protocol.keystore`, a secret reference like its password), read again when it rotates. Towards PostgreSQL
 the gateway is a TLS client with `verify-full`: it checks the database's certificate against the database's CA and its
-host name, with the CA certificate from `ddc.gateway.protocol.upstream-trust`, also a secret reference, which is not
+host name, with the CA certificate from `sgc.gateway.protocol.upstream-trust`, also a secret reference, which is not
 secret but is kept from tampering and rotates the same way. A database whose certificate does not match is refused
 with an error code and a mitigation, and readiness names the database. The gateway logs in with each client's own
 login (ADR-58) and presents no client certificate of its own; client certificates for its synchronization user wait
 until a database requires them.
 
 **The gateway's own certificate by default (maintainer, 2026-12-10, ADR-182):** the key store in
-`ddc.gateway.protocol.keystore` decides the mode, and the user guide and the deployment give the connector a
+`sgc.gateway.protocol.keystore` decides the mode, and the user guide and the deployment give the connector a
 certificate of the gateway's own, so that an instance holds no database key: the safest choice, at no cost in speed,
 and the only one for a managed database such as Amazon RDS, Cloud SQL, or Azure Database for PostgreSQL, whose provider
 never hands out the server's key (`constr~managed-postgresql-supported~1`). A password login then works only with
@@ -788,8 +788,8 @@ never hands out the server's key (`constr~managed-postgresql-supported~1`). A pa
 PostgreSQL refuses for its channel binding answers with `E-PG-9`, whose mitigation names both (maintainer, 2026-12-08).
 An installation may still present a reference database's own certificate, so that password clients keep channel
 binding and change only the host: the gateway compares the certificate it presents with each reference's when it
-connects, and warns once per reference with `W-DDC-45` in the operator's log; the `client-secret` mode of ADR-58 warns
-with `W-DDC-46` at every start. The warnings stay in the operator's own log (`constr~no-internal-telemetry~1`).
+connects, and warns once per reference with `W-SGC-45` in the operator's log; the `client-secret` mode of ADR-58 warns
+with `W-SGC-46` at every start. The warnings stay in the operator's own log (`constr~no-internal-telemetry~1`).
 
 Rationale:
 
@@ -805,7 +805,7 @@ Considered alternatives:
 2. The database's own certificate by default, as decided on 2026-12-08: password clients unchanged except for the
    host, but every instance holds the database's key; superseded as the default by ADR-182 (maintainer, 2026-12-10),
    and kept as the installation's choice, with its warning.
-3. A setting `ddc.gateway.protocol.certificate` naming the mode: it could disagree with the key store it describes;
+3. A setting `sgc.gateway.protocol.certificate` naming the mode: it could disagree with the key store it describes;
    the gateway compares the certificates instead.
 
 Status: draft
@@ -823,15 +823,15 @@ Needs: impl, utest, itest
 The PostgreSQL protocol reaches the gateway through its own Traefik TCP entry point (port 5432 by default), which passes
 TLS through to the protocol connector of an instance instead of ending it, both after an `SSLRequest` and with direct
 TLS. Traefik only picks an instance; the connector ends TLS itself (ADR-161). Each instance takes at most
-`ddc.gateway.protocol.max-sessions` sessions, apart from Jetty's request limit, and refuses one more with PostgreSQL's
+`sgc.gateway.protocol.max-sessions` sessions, apart from Jetty's request limit, and refuses one more with PostgreSQL's
 `53300` and an error code; during the readiness drain it accepts no new connection, ends idle sessions at once with
-`57P01`, and gives a session in a transaction until `ddc.gateway.protocol.drain-timeout`.
+`57P01`, and gives a session in a transaction until `sgc.gateway.protocol.drain-timeout`.
 
 Settings, each with its default:
 
-* `ddc.gateway.protocol.max-sessions` 10,000 per instance; every session holds one database connection, so the DBA
+* `sgc.gateway.protocol.max-sessions` 10,000 per instance; every session holds one database connection, so the DBA
   sizes it with the database's `max_connections`, which refuses beyond its own limit with the same `53300`;
-* `ddc.gateway.protocol.drain-timeout` 20 s, so the 10 s readiness drain and the protocol drain, which run at the same
+* `sgc.gateway.protocol.drain-timeout` 20 s, so the 10 s readiness drain and the protocol drain, which run at the same
   time, fit Kubernetes' default grace period of 30 s; a longer timeout needs a longer
   `spring.lifecycle.timeout-per-shutdown-phase` and grace period.
 
@@ -935,7 +935,7 @@ and the client gets a success answer. `DROP` removes only the registration and w
 schema stays for the DBA (maintainer, 2026-12-14: "schema, roles and permissions must be set by dba", after the
 reference project; `remove-pass-through-declarations-and-require-an-existing-schema`). A declaration names the session's own reference and runs outside a transaction
 (maintainer, 2026-12-09, gap review of `declare-gateway-schemas-with-sql`, as the reference project does); each declaration is
-a row of `ddc_gateway_schema` with its audit row until phase 3 moves it onto the schema-declaration aggregate (ADR-77), and
+a row of `sgc_gateway_schema` with its audit row until phase 3 moves it onto the schema-declaration aggregate (ADR-77), and
 tests and Rewind Bank declare their schemas in their fixtures (maintainer, 2026-12-08, confirming the review of the
 reference setup; 2026-12-09, phase 1 of the build order).
 
@@ -949,7 +949,7 @@ Covers:
 #### ADR-72: Repositories and DDL are generated at build time from annotations
 `dsn~build-time-repository-generation~1`
 
-The `ddc-composer` annotation processor reads `@Aggregate`, `@AggregateId`, `@Field`, `@CommandHandler`, `@EventSourcingHandler`, `@DomainEvent(version, channels)`, and `@Upcaster` (ADR-81), writes `META-INF/ddc/domain-schema.json`, and generates a `<Aggregate>Repository` and a Flyway migration with the chosen plugin's `SqlDialect`. The application sends that SQL through the gateway, which passes it through, so replication and checksums treat it like any SQL and no client depends on a gateway parser. Clients that do not use Java send JSON parameters, which the gateway turns into the same SQL (ADR-172).
+The `sgc-composer` annotation processor reads `@Aggregate`, `@AggregateId`, `@Field`, `@CommandHandler`, `@EventSourcingHandler`, `@DomainEvent(version, channels)`, and `@Upcaster` (ADR-81), writes `META-INF/sgc/domain-schema.json`, and generates a `<Aggregate>Repository` and a Flyway migration with the chosen plugin's `SqlDialect`. The application sends that SQL through the gateway, which passes it through, so replication and checksums treat it like any SQL and no client depends on a gateway parser. Clients that do not use Java send JSON parameters, which the gateway turns into the same SQL (ADR-172).
 
 The domain schema is written since `describe-aggregates-with-annotations-and-compile-a-domain-schema`; the
 repositories and the DDL come with their issues. The generated DDL also creates the PostgreSQL part of ADR-179: the time-partitioned
@@ -1171,7 +1171,7 @@ Covers:
 #### ADR-103: Event handlers run in consumer groups with configured segments
 `dsn~consumer-groups-with-segments~1`
 
-`@ConsumerGroup("statements")` on a handler class puts it into a group (the default group is the class name); `ddc.consumer-groups.<group>.segments` fixes the number of segments and `ddc.consumer-groups.<group>.threads` the threads per node; nodes claim segments with expiring claims in the database (ADR-87) and rebalance when a node starts or its claim expires, so the number of nodes is set only by how many run.
+`@ConsumerGroup("statements")` on a handler class puts it into a group (the default group is the class name); `sgc.consumer-groups.<group>.segments` fixes the number of segments and `sgc.consumer-groups.<group>.threads` the threads per node; nodes claim segments with expiring claims in the database (ADR-87) and rebalance when a node starts or its claim expires, so the number of nodes is set only by how many run.
 
 Status: proposed
 
@@ -1231,7 +1231,7 @@ Covers:
 #### ADR-110: Snapshots are configured per aggregate, derived, and used by every replay
 `dsn~configurable-derived-snapshots~1`
 
-Snapshots are off by default, a last resort for a stream that cannot be kept short (maintainer, 2026-12-11, E8); `@Aggregate(snapshotEvery = 100)` and `@SnapshotRevision("1")` turn them on, overridden by `ddc.snapshots.<aggregate>.every-events`, `.at-points` (for example `daily`, aligned with point-in-time tables), and `.mode` (`inline` in the save's transaction, or `background` by a consumer group, the default). `<aggregate>_snapshot(hash_key, version, recorded_at, revision, state)` is derived. The glossary calls it a **state
+Snapshots are off by default, a last resort for a stream that cannot be kept short (maintainer, 2026-12-11, E8); `@Aggregate(snapshotEvery = 100)` and `@SnapshotRevision("1")` turn them on, overridden by `sgc.snapshots.<aggregate>.every-events`, `.at-points` (for example `daily`, aligned with point-in-time tables), and `.mode` (`inline` in the save's transaction, or `background` by a consumer group, the default). `<aggregate>_snapshot(hash_key, version, recorded_at, revision, state)` is derived. The glossary calls it a **state
 checkpoint**, set apart from Iceberg's table snapshots; the IDs and slugs that say "snapshot" stay stable. Background
 checkpoints are written by the gateway instance that owns the aggregate's partition (ADR-138), not by a central job, so
 they scale with the partitions; each records the event position (and, on Iceberg, the table snapshot) it covers, is
@@ -1249,7 +1249,7 @@ Covers:
 #### ADR-111: Aggregates run as sharded, event-sourced actors
 `dsn~aggregates-as-sharded-event-sourced-actors~1`
 
-`ddc-client` hosts each aggregate and process-manager instance as an actor on the node that claims its command segment (ADR-106): one bounded mailbox, one message at a time, in-memory state recovered from its snapshot and later events (ADR-110), passivated after `ddc.actors.<aggregate>.passivate-after`. The in-memory state is a derived cache (ADR-52, ADR-100): the save's expected version fences a stale owner after a rebalance, so correctness never rests on the claim alone. `@Aggregate` classes need no change to run as actors.
+`sgc-client` hosts each aggregate and process-manager instance as an actor on the node that claims its command segment (ADR-106): one bounded mailbox, one message at a time, in-memory state recovered from its snapshot and later events (ADR-110), passivated after `sgc.actors.<aggregate>.passivate-after`. The in-memory state is a derived cache (ADR-52, ADR-100): the save's expected version fences a stale owner after a rebalance, so correctness never rests on the claim alone. `@Aggregate` classes need no change to run as actors.
 
 An instance recovered in the same code version is checked: the steps its code would take now must be the ones its stream recorded; a step that differs parks the instance as a dead letter (ADR-116) instead of letting it fork its history (maintainer, 2026-12-11, T2).
 
@@ -1424,12 +1424,12 @@ Covers:
 #### ADR-176: Generated repositories extend one hand-written runtime repository
 `dsn~generated-repositories-extend-a-runtime-repository~1`
 
-A generated `<Aggregate>Repository` extends `EventSourcedRepository<A, ID>` of `ddc-client`, which holds what every
+A generated `<Aggregate>Repository` extends `EventSourcedRepository<A, ID>` of `sgc-client`, which holds what every
 repository does the same way: the JDBC connection and transaction of a save (ADR-43), the JSON of payloads, the check of
 the expected version against the stream table (ADR-70), the idempotency key, and the replay of a load. The generated
 class supplies only what differs per aggregate: the database plugin's statements for its tables (`SqlDialect`), the
 mapping of its events' payloads, and the calls of its event-sourcing handlers. So no generated repository repeats the
-runtime code (ADR-2), and a fix of the runtime reaches every application with a new `ddc-client` (maintainer,
+runtime code (ADR-2), and a fix of the runtime reaches every application with a new `sgc-client` (maintainer,
 2026-12-09).
 
 Considered alternatives:
@@ -1448,7 +1448,7 @@ Covers:
 `dsn~one-statement-router-decides-every-route~1`
 
 One domain service, `StatementRouterDomainService`, decides the route of every statement (`PASS_THROUGH`, `BUFFER`, `REPLICATE`, or
-`REFUSE`) from the modes of the schemas it names and the transaction's write mode (`/* ddc: async */`). Every later path
+`REFUSE`) from the modes of the schemas it names and the transaction's write mode (`/* sgc: async */`). Every later path
 adds its route to this rule instead of deciding on its own, and a route whose path does not exist yet is refused with an
 error code that names the issue adding it (maintainer, 2026-12-09, after the reference project).
 
@@ -1468,7 +1468,7 @@ Needs: dsn, impl, utest
 `dsn~postgresql-grammar-behind-a-statement-analyzer~1`
 
 Each database plugin analyzes the statements of its dialect with its own ANTLR grammar, behind the port
-`StatementAnalyzer` of `ddc-database-spi`, which answers the schemas and tables a statement names. The grammar covers the
+`StatementAnalyzer` of `sgc-database-spi`, which answers the schemas and tables a statement names. The grammar covers the
 forms the gateway acts on and grows issue by issue, the extension statements of ADR-66 included; a statement outside it is `UNRECOGNIZED` and passes through, so the
 analysis is conservative by construction (maintainer, 2026-12-09, after the reference project's grammar).
 
@@ -1588,7 +1588,7 @@ Covers:
 #### ADR-164: Token logins need a database-only scope
 `dsn~database-only-scope-for-token-logins~1`
 
-`pg_hba.conf`'s `oauth` line requires the scope `ddc-database`, which the realm grants only to clients that may log in
+`pg_hba.conf`'s `oauth` line requires the scope `sgc-database`, which the realm grants only to clients that may log in
 to the database, because the chosen validator does not check a token's audience (`probe-postgresqls-openid-login`,
 maintainer, 2026-12-08). A token without the scope is refused.
 
@@ -1619,7 +1619,7 @@ The intake checks need the tables, columns, and functions of a reference databas
 The DBA provides one login per reference with `CONNECT` only: PostgreSQL's catalog is readable without data grants, so
 the login can read structures and no row. The gateway reads its password through a secret reference (ADR-137) and acts
 for no client with it (maintainer, 2026-12-14, `check-buffered-writes-against-cached-structures-at-intake`). A reference
-without a catalog login, or whose catalog login fails, passes every write with the warning `W-DDC-90`.
+without a catalog login, or whose catalog login fails, passes every write with the warning `W-SGC-90`.
 
 Considered alternatives:
 
@@ -1638,7 +1638,7 @@ Covers:
 `dsn~statement-nesting-limit-before-parsing~1`
 
 A scan of a statement's tokens counts its nesting (brackets and `CASE ... END`) without recursion, and a statement
-deeper than `ddc.gateway.intake.max-expression-depth` is refused before the parser runs, with SQLSTATE `54001`, so no
+deeper than `sgc.gateway.intake.max-expression-depth` is refused before the parser runs, with SQLSTATE `54001`, so no
 statement can overflow the parser's stack on a protocol thread. The default is measured against the configured stack,
 minus a margin (maintainer, 2026-12-14, after the reference project): the PostgreSQL grammar parses about 1200 nested
 brackets on a platform thread with the default 1 MB stack, 2450 nested function calls, and 3900 `CASE` levels, so the
@@ -1670,8 +1670,8 @@ Covers:
 `dsn~bounded-statement-analysis~1`
 
 Intake parses each statement text once: the analysis, which depends on the text alone, is cached per instance by the
-exact text, bounded by `ddc.gateway.intake.analysis-cache-size`, and a statement longer than
-`ddc.gateway.intake.analysis-cache-max-statement-length` is parsed every time and never kept. The checks against the
+exact text, bounded by `sgc.gateway.intake.analysis-cache-size`, and a statement longer than
+`sgc.gateway.intake.analysis-cache-max-statement-length` is parsed every time and never kept. The checks against the
 structures and the literal values run on every statement. The analysis stays within p99 1 ms for a cached text and 5 ms
 for a new 10 KB statement, measured by a JMH benchmark run on demand, never in CI (maintainer, 2026-12-14, after the
 reference project). `StatementAnalysisBenchmarkTest`, tagged `Benchmark`, measured p99 0.1 µs and 1.6 ms on a developer
@@ -1792,8 +1792,8 @@ Covers:
 PostgreSQL checks a token only at login (`probe-postgresqls-openid-login`), so the gateway ends a token session itself
 when its token expires without renewal, and when the admission check refuses the client or the person; the client sees
 an error code whose mitigation says to log in again (maintainer, 2026-12-08). A forwarded token's session ends at its
-expiry (`E-DDC-35`, SQLSTATE `08006`); a client-secret session's token is renewed before it expires, and its session ends
-when the realm refuses the renewal (`E-DDC-36`) (G1, maintainer, 2026-12-10). The admission check that ends a session of a
+expiry (`E-SGC-35`, SQLSTATE `08006`); a client-secret session's token is renewed before it expires, and its session ends
+when the realm refuses the renewal (`E-SGC-36`) (G1, maintainer, 2026-12-10). The admission check that ends a session of a
 refused client or person comes with the admission check itself (G2,
 `authorize-clients-with-keycloak-roles-and-postgresql-grants`).
 
@@ -1819,7 +1819,7 @@ Covers:
 #### ADR-113: Actors are supervised and apply backpressure
 `dsn~actor-supervision-and-backpressure~1`
 
-An unexpected failure of a handler restarts the actor from its events and retries the message with exponential backoff, up to `ddc.actors.<aggregate>.max-restarts`; then the message becomes a dead letter (ADR-95). A full mailbox (`ddc.actors.<aggregate>.mailbox-capacity`) refuses a message at once with a warning code and a mitigation, instead of letting latency grow.
+An unexpected failure of a handler restarts the actor from its events and retries the message with exponential backoff, up to `sgc.actors.<aggregate>.max-restarts`; then the message becomes a dead letter (ADR-95). A full mailbox (`sgc.actors.<aggregate>.mailbox-capacity`) refuses a message at once with a warning code and a mitigation, instead of letting latency grow.
 
 Status: proposed
 
@@ -1839,7 +1839,7 @@ Covers:
 #### ADR-115: Consumer groups retry by policy, then route to a dead-letter channel in stream order
 `dsn~retry-policies-and-dead-letter-channels~1`
 
-`ddc.consumer-groups.<group>.retry.max-attempts`, `.retry.backoff` (initial, multiplier, maximum, jitter), `.retry.retryable` (error codes, SQL states, or exception types), and `.dead-letter.channel`, overridable by `@RetryPolicy` on a handler class. Only an error configured as retryable is retried; by default the transient ones are (a serialization failure `40001`, a deadlock `40P01`, a lost connection), and every other error goes to the dead-letter channel at once (maintainer, 2026-12-08: "dead-letter after configured number of retries (only for special configured errors)"). After the last attempt the event becomes a `DeadLetter` aggregate (ADR-95) in the group's channel; the later events of the same stream wait behind it for that group (sequencing by stream), other streams go on. The gateway's channel deliveries and its own handlers follow the same policy.
+`sgc.consumer-groups.<group>.retry.max-attempts`, `.retry.backoff` (initial, multiplier, maximum, jitter), `.retry.retryable` (error codes, SQL states, or exception types), and `.dead-letter.channel`, overridable by `@RetryPolicy` on a handler class. Only an error configured as retryable is retried; by default the transient ones are (a serialization failure `40001`, a deadlock `40P01`, a lost connection), and every other error goes to the dead-letter channel at once (maintainer, 2026-12-08: "dead-letter after configured number of retries (only for special configured errors)"). After the last attempt the event becomes a `DeadLetter` aggregate (ADR-95) in the group's channel; the later events of the same stream wait behind it for that group (sequencing by stream), other streams go on. The gateway's channel deliveries and its own handlers follow the same policy.
 
 Status: proposed
 
@@ -1864,7 +1864,7 @@ Covers:
 #### ADR-116: Decisions on dead letters are repeatable, idempotent commands
 `dsn~repeatable-dead-letter-decisions~1`
 
-`RetryDeadLetter`, `SkipDeadLetter(reason)`, `RouteDeadLetter(handler)`, and `RetryDeadLetters(group, upTo)`, which retries a group's parked dead letters up to a time in stream order, one decision per dead letter (maintainer, 2026-12-11, E7), carry a decision ID and the deciding person or rule; the dead letter applies a decision ID once and may receive any number of decisions over its life (a retry that fails returns it to parked with the new attempts). Rules can decide automatically (`ddc.consumer-groups.<group>.dead-letter.auto-retry-after`).
+`RetryDeadLetter`, `SkipDeadLetter(reason)`, `RouteDeadLetter(handler)`, and `RetryDeadLetters(group, upTo)`, which retries a group's parked dead letters up to a time in stream order, one decision per dead letter (maintainer, 2026-12-11, E7), carry a decision ID and the deciding person or rule; the dead letter applies a decision ID once and may receive any number of decisions over its life (a retry that fails returns it to parked with the new attempts). Rules can decide automatically (`sgc.consumer-groups.<group>.dead-letter.auto-retry-after`).
 
 Status: proposed
 
@@ -1894,7 +1894,7 @@ Covers:
 #### ADR-119: Actors use only the product's own annotations and runtime
 `dsn~own-actor-annotations-and-runtime~1`
 
-`@EventSourcedActor(name, key)`, `@ActorMessageHandler`, and `@ActorSettings(mailboxCapacity, passivateAfter, maxRestarts)` in `ddc-model`; `@Aggregate` and `@ProcessManager` classes are actors by default. The actor host lives in `ddc-client`, and the gateway uses it as its own client (ADR-95). No third-party actor or event-sourcing framework is a dependency: the enforcer keeps an allowlist of runtime dependencies.
+`@EventSourcedActor(name, key)`, `@ActorMessageHandler`, and `@ActorSettings(mailboxCapacity, passivateAfter, maxRestarts)` in `sgc-model`; `@Aggregate` and `@ProcessManager` classes are actors by default. The actor host lives in `sgc-client`, and the gateway uses it as its own client (ADR-95). No third-party actor or event-sourcing framework is a dependency: the enforcer keeps an allowlist of runtime dependencies.
 
 Status: proposed
 
@@ -1950,7 +1950,7 @@ Every login a client already uses is forwarded, and PostgreSQL authenticates it:
 to end, and OpenID tokens are forwarded with SASL OAUTHBEARER (ADR-61). The gateway has no login of its own for client
 sessions and holds no role that can act as a client.
 
-`ddc.gateway.protocol.password-logins` decides what a user and a password mean, one kind per installation (maintainer,
+`sgc.gateway.protocol.password-logins` decides what a user and a password mean, one kind per installation (maintainer,
 2026-12-07): `postgresql` (default) relays them to PostgreSQL; `client-secret` treats them as an OpenID client ID and
 secret, which the gateway exchanges at the authorization server for the client's token (client credentials grant) and
 logs into PostgreSQL with. The secret arrives only inside the client's TLS session, which ends at the gateway's
@@ -2000,17 +2000,17 @@ PostgreSQL authorizes; the authorization server issues tokens and admits (mainta
 token is forwarded to PostgreSQL 18 with SASL OAUTHBEARER, where a validator module checks it and `pg_ident.conf` maps
 its subject to the client's role, whose grants decide; a driver without OAUTHBEARER passes the token as its password,
 and the gateway forwards it as OAUTHBEARER. The gateway checks the token's signature, issuer, and expiry as extra proof
-that can only refuse, not its audience: the validator checks none, so the scope `ddc-database` admits a token to
+that can only refuse, not its audience: the validator checks none, so the scope `sgc-database` admits a token to
 the database (ADR-164); it learns the client's role from the session
-(`current_user`). `ddc-identity-spi` keeps the provider replaceable; `ddc-identity-keycloak` is the first. Keycloak
+(`current_user`). `sgc-identity-spi` keeps the provider replaceable; `sgc-identity-keycloak` is the first. Keycloak
 also serves what PostgreSQL cannot: the gateway's own identity, the administration API's roles (ADR-148), and the
 admission of clients (ADR-145). The REST API runs on Jetty behind Traefik with HTTP/2 (ADR-132, ADR-133) and validates
-the same realm's tokens; a token of the REST API is refused on the protocol, since it lacks the scope `ddc-database`. Without an identity plugin, only
+the same realm's tokens; a token of the REST API is refused on the protocol, since it lacks the scope `sgc-database`. Without an identity plugin, only
 forwarded password logins are accepted. The probe `probe-postgresqls-openid-login` chose Percona's
 `pg_oidc_validator` (Apache-2.0); PostgreSQL checks a token only at login (`doc/experiments/postgresql-openid-login.md`).
-The gateway finds the identity provider with `ServiceLoader` (`IdentityProviderPlugin`), by `ddc.gateway.identity.provider`,
-and compiles against `ddc-identity-spi` only; without the plugin or `ddc.gateway.identity.issuer`, readiness reports token
-logins as unavailable (`E-DDC-39`) while password logins go on.
+The gateway finds the identity provider with `ServiceLoader` (`IdentityProviderPlugin`), by `sgc.gateway.identity.provider`,
+and compiles against `sgc-identity-spi` only; without the plugin or `sgc.gateway.identity.issuer`, readiness reports token
+logins as unavailable (`E-SGC-39`) while password logins go on.
 
 Status: draft
 
@@ -2042,13 +2042,13 @@ Covers:
 #### ADR-145: PostgreSQL authorizes, the DBA grants, and Keycloak admits
 `dsn~postgresql-authorizes-keycloak-admits~1`
 
-A client reaches PostgreSQL only while its Keycloak account is enabled and holds `ddc-gateway-client`. A token login is
+A client reaches PostgreSQL only while its Keycloak account is enabled and holds `sgc-gateway-client`. A token login is
 checked from the token's realm roles at login and at every renewal; a password login is checked before it is relayed,
-and each instance checks the accounts of its own open password sessions every `ddc.gateway.protocol.admission-interval`.
+and each instance checks the accounts of its own open password sessions every `sgc.gateway.protocol.admission-interval`.
 Admission can only refuse: a refused login gets the answer of a wrong password, and when Keycloak cannot be asked, a new
 password login is refused and open sessions stay open. Once connected, the client's own role, which the DBA creates and
 maps to its subject, decides with its grants; the gateway uses no delegation role and no `SET ROLE`, and Keycloak's
-roles never grant a right on data. `ddc.gateway.protocol.admission=none` turns the admission off
+roles never grant a right on data. `sgc.gateway.protocol.admission=none` turns the admission off
 (`authorize-clients-with-keycloak-roles-and-postgresql-grants`).
 
 Status: draft
@@ -2065,7 +2065,7 @@ Covers:
 
 An asynchronous write is answered before PostgreSQL runs it, so intake compares it with a snapshot of the client role's
 grants: a leader-only job reads the grants of the roles PostgreSQL chose (`current_user`) from `pg_catalog` in one batch
-every `ddc.gateway.authorization.snapshot-interval` and records only the changes as events of the `GrantSnapshot`
+every `sgc.gateway.authorization.snapshot-interval` and records only the changes as events of the `GrantSnapshot`
 aggregate (ADR-77). The applier writes with the gateway's own apply login, which acts for no one (ADR-145), so the
 snapshot is the only check of the client's grants on an asynchronous write; PostgreSQL checks the apply login's grants
 at apply. Intake answers "grants not known" after `snapshot-max-age`; the gateway never revokes anything
@@ -2089,7 +2089,7 @@ Covers:
 #### ADR-148: The administration API maps Keycloak realm roles and denies by default
 `dsn~keycloak-role-based-access~1`
 
-The REST API is an OAuth2 resource server that maps `DDC_GATEWAY_PRODUCER`, `DDC_GATEWAY_OPERATOR`, `DDC_GATEWAY_SECURITY_ADMIN`, and `DDC_GATEWAY_AUDITOR` to authorities; every endpoint names its role, a producer is the token's `azp`, REST producers send DPoP-bound tokens, and an instance starts and validates with cached keys while Keycloak is down (`secure-the-administration-api-with-keycloak-roles`).
+The REST API is an OAuth2 resource server that maps `SGC_GATEWAY_PRODUCER`, `SGC_GATEWAY_OPERATOR`, `SGC_GATEWAY_SECURITY_ADMIN`, and `SGC_GATEWAY_AUDITOR` to authorities; every endpoint names its role, a producer is the token's `azp`, REST producers send DPoP-bound tokens, and an instance starts and validates with cached keys while Keycloak is down (`secure-the-administration-api-with-keycloak-roles`).
 
 Status: proposed
 
@@ -2176,8 +2176,8 @@ Covers:
 
 Database drivers send no `Origin` header, but a browser always does, so a web page a user visits could open the
 gateway's WebSocket protocol from inside the user's network. The handshake of `/ws/v1` refuses any request that carries
-an `Origin` header unless that origin is listed in `ddc.gateway.ws.allowed-origins` (empty by default); `login` must be
-the session's first message, and a message above `ddc.gateway.ws.max-message-size` ends the session. Every refusal
+an `Origin` header unless that origin is listed in `sgc.gateway.ws.allowed-origins` (empty by default); `login` must be
+the session's first message, and a message above `sgc.gateway.ws.max-message-size` ends the session. Every refusal
 carries an error code and a mitigation (gap review of `serve-the-gateways-database-neutral-protocol-over-websocket`,
 maintainer, 2026-12-10).
 
@@ -2192,7 +2192,7 @@ Needs: impl, utest, itest
 `dsn~websocket-sessions-slow-a-fast-client-down~1`
 
 A session of `/ws/v1` reads its client's next message only while fewer than 1024 messages and fewer than
-`ddc.gateway.ws.max-waiting-size` bytes (4 MiB by default) wait for their answers; otherwise it stops reading, so that
+`sgc.gateway.ws.max-waiting-size` bytes (4 MiB by default) wait for their answers; otherwise it stops reading, so that
 TCP slows the client down, and reads on once answers went out. The memory a session holds is bounded by the waiting
 bytes plus one message, not by the number of messages, and a fast client is never cut off for being fast (quality goal
 review of `define-and-prove-the-products-quality-goals-on-load-profiles`, goals 11 and C7, maintainer, 2026-12-10:
@@ -2291,7 +2291,7 @@ Covers:
 
 The connector of `/ws/v1` accepts a handshake whatever host its TLS server name and its `Host` header name: Jetty's SNI
 host check is off there. A client reaches the gateway under its own name for it, an IP address, or an alias behind a
-proxy, and trusts it as with PostgreSQL: `ddc-jdbc` checks the certificate and its host by default
+proxy, and trusts it as with PostgreSQL: `sgc-jdbc` checks the certificate and its host by default
 (`sslmode=verify-full`), or pins its fingerprint. The gateway serves one certificate and routes nothing by host, so a
 host name outside the certificate reaches nothing it would not reach under the certificate's name (maintainer,
 2026-12-11).
@@ -2444,9 +2444,9 @@ Covers:
 `dsn~route-by-a-snapshot-of-the-schema-configurations~1`
 
 The statement router takes each schema's configuration from a snapshot of every configuration that an instance reads
-from the configuration database at most once per `ddc.gateway.schema-configurations.refresh-interval` (5 s by
+from the configuration database at most once per `sgc.gateway.schema-configurations.refresh-interval` (5 s by
 default; zero reads for every statement), instead of reading the database for every statement, which cost about 1.2 ms
-per statement in `DdcJdbcBenchmarkIT` (2026-12-11). The configuration database stays the source of truth (ADR-52): a
+per statement in `SgcJdbcBenchmarkIT` (2026-12-11). The configuration database stays the source of truth (ADR-52): a
 change an instance makes is seen by that instance at once, and by every other instance within the interval. After the
 reference project, which refreshes its declared schemas the same way (maintainer, 2026-12-11).
 
@@ -2491,7 +2491,7 @@ Covers:
 #### ADR-107: The JDBC driver delegates to the plugin's driver
 `dsn~jdbc-driver-delegates-to-plugin~1`
 
-`ddc-jdbc` registers `jdbc:ddc://host1,host2/db`, chooses the plugin's driver by the `database` parameter or the gateway's announcement (`DatabaseDriverProvider` in the SPI; the PostgreSQL plugin wraps its own driver), adds multi-host failover, token login, and `DdcConnection.send(message)` for event-sourcing messages, and passes everything else through, so any JDBC tool works and nothing database-specific enters the driver.
+`sgc-jdbc` registers `jdbc:sgc://host1,host2/db`, chooses the plugin's driver by the `database` parameter or the gateway's announcement (`DatabaseDriverProvider` in the SPI; the PostgreSQL plugin wraps its own driver), adds multi-host failover, token login, and `SgcConnection.send(message)` for event-sourcing messages, and passes everything else through, so any JDBC tool works and nothing database-specific enters the driver.
 
 Status: superseded by ADR-153
 
@@ -2501,7 +2501,7 @@ Covers:
 #### ADR-151: Every database interaction is a pluggable provider
 `dsn~pluggable-database-providers~1`
 
-A `DatabaseProvider` of `ddc-database-spi` owns everything database-specific of the gateway: its capabilities, the
+A `DatabaseProvider` of `sgc-database-spi` owns everything database-specific of the gateway: its capabilities, the
 session opened with the client's own login (an OpenID token forwarded where the database validates it), statements,
 prepared statements, batches, fetches, transactions, metadata, the type mapping, and errors as the database gave them.
 The ports of ADR-56 become optional parts of a provider, except that a provider whose database may be the reference of
@@ -2546,10 +2546,10 @@ Needs: impl, utest, itest
 #### ADR-153: The JDBC driver is a thin driver over the gateway protocol
 `dsn~jdbc-driver-over-the-gateway-protocol~1`
 
-`ddc-jdbc` implements `java.sql` over the protocol of ADR-152, with failover, reconnect, and a Keycloak login (client ID
+`sgc-jdbc` implements `java.sql` over the protocol of ADR-152, with failover, reconnect, and a Keycloak login (client ID
 and secret, or a renewed token); types, metadata, and errors are the provider's. It is built for Java 17, depends only
-on the JDK, Jackson, and `ddc-errors`, and ships as a self-contained jar with Jackson relocated, so that tools such as
-CloudBeaver load it alone. It registers only `jdbc:ddc:` and ships no drop-in artifact under a database's own URL
+on the JDK, Jackson, and `sgc-errors`, and ships as a self-contained jar with Jackson relocated, so that tools such as
+CloudBeaver load it alone. It registers only `jdbc:sgc:` and ships no drop-in artifact under a database's own URL
 prefix or class names: an application that wants only the database's own behaviour keeps the database's own driver
 and points it at the gateway (maintainer, 2026-12-11). A conformance corpus compares it with the database's own driver
 used directly. It supersedes ADR-107: delegating to each database's own driver would need a native wire protocol, which
@@ -2565,15 +2565,15 @@ Needs: dsn, impl, utest, itest
 #### ADR-195: The JDBC driver reconnects only between statements
 `dsn~jdbc-driver-reconnects-only-between-statements~1`
 
-After its connection drops, or after the gateway ends its session (an instance that drains, `E-DDC-42`; one that is
-full, `E-DDC-41`; an expired token), `ddc-jdbc` connects again only before it sends the next statement, and only outside
+After its connection drops, or after the gateway ends its session (an instance that drains, `E-SGC-42`; one that is
+full, `E-SGC-41`; an expired token), `sgc-jdbc` connects again only before it sends the next statement, and only outside
 a transaction: to the next host of its URL, or to the same address when Traefik stands in front of the instances
 (ADR-133). A statement already sent when the connection dropped is never sent again, because the database may have
 applied it (every effect happens once, ADR-115 to ADR-118): it fails with SQLSTATE `08006` and a mitigation to check its
 effect and retry; a transaction in progress fails, and the application retries it. A token login reconnects with a
 fresh token from its token supplier; a fixed access token cannot be renewed, and its expiry is reported with a
 mitigation to use a token supplier or a client-secret login, whose tokens the gateway renews (ADR-61) (maintainer,
-2026-12-11, gap review of `log-in-with-ddc-jdbc-through-traefik-and-keycloak-and-reconnect`).
+2026-12-11, gap review of `log-in-with-sgc-jdbc-through-traefik-and-keycloak-and-reconnect`).
 
 One guarantee per kind of command, after a dropped connection (maintainer, 2026-12-12):
 
@@ -2646,7 +2646,7 @@ Needs: impl, utest, itest
 From OS-2 on, the 64 partitions of ADR-138 are grouped four to a **partition group**, so 16 Raft groups (ADR-196):
 
 * The leader of a partition group orders and applies the transactions of its partitions; any instance forwards a
-  transaction to that leader, and `ddc-jdbc` sends its writes there directly when it knows the leader.
+  transaction to that leader, and `sgc-jdbc` sends its writes there directly when it knows the leader.
 * Leaders are balanced over the instances: adding an instance moves leaders to it.
 * A partition group moves between instances by a Raft membership change, never by re-hashing, so a partition keeps its
   order across the move.
@@ -2678,14 +2678,14 @@ Status: proposed
 Covers:
 - `constr~event-sourcing-integrity~1`
 
-#### ADR-199: CloudBeaver Community Edition gets ddc-jdbc through a plugin of our own
-`dsn~cloudbeaver-plugin-of-ddc-jdbc~1`
+#### ADR-199: CloudBeaver Community Edition gets sgc-jdbc through a plugin of our own
+`dsn~cloudbeaver-plugin-of-sgc-jdbc~1`
 
 CloudBeaver Community Edition adds no driver at run time: its GraphQL API has no operation that creates a driver or
 uploads a driver's jar, and it shows only the drivers that a plugin declares under `io.cloudbeaver.driver` and whose
-jars are present. So the product ships a plugin of its own, the module `ddc-cloudbeaver`
-(`io.github.skyglass.ddc.cloudbeaver`): its `plugin.xml` declares ddc-jdbc as a driver of DBeaver's generic provider,
-`ddc:ddc_jdbc`, with the driver class, the URL template, and the default port 443, and enables it; a Dockerfile adds the
+jars are present. So the product ships a plugin of its own, the module `sgc-cloudbeaver`
+(`net.skycomposer.sgc.cloudbeaver`): its `plugin.xml` declares sgc-jdbc as a driver of DBeaver's generic provider,
+`sgc:sgc_jdbc`, with the driver class, the URL template, and the default port 443, and enables it; a Dockerfile adds the
 plugin and the self-contained jar to a pinned CloudBeaver CE image (maintainer, 2026-12-11, option a). DBeaver
 desktop adds the driver in its own driver manager, by the user guide's template.
 
@@ -2702,7 +2702,7 @@ Needs: itest
 #### ADR-200: Handlers run through interceptors that the framework and the application can add
 `dsn~handler-interceptors~1`
 
-`ddc-client` calls every command handler, event handler, and process step through a chain of interceptors, inbound
+`sgc-client` calls every command handler, event handler, and process step through a chain of interceptors, inbound
 (around a handler) and outbound (around the commands and events it sends): the framework's own interceptors fill each
 event's handler and code version (`replay-the-applications-code-against-its-recorded-histories`) and the trace
 context, and an application adds its own for logging or checks, declared and ordered, never changing what a replay
@@ -2726,7 +2726,7 @@ of risking two executions (maintainer, 2026-12-11, after Dijkstra's *A Disciplin
 process is not necessarily a dead process").
 
 The first holder it fences is the leader-only job: its writes carry the term this instance leads in, and the
-configuration database's `ddc_gateway_leader_term` admits a term only when no later one wrote, in the job's own
+configuration database's `sgc_gateway_leader_term` admits a term only when no later one wrote, in the job's own
 transaction (`run-scheduled-jobs-on-the-leader-only`).
 
 Status: draft
@@ -2800,7 +2800,7 @@ way as the reference path): write an object with a conditional create (`If-None-
 Considered alternatives: MinIO, under AGPLv3, with its community edition in maintenance mode without official images
 since October 2025; a store only in containers, which makes every simple test start a container.
 
-* **Where it lives:** its own module, `ddc-object-storage`, so the gateway and a client application's event history
+* **Where it lives:** its own module, `sgc-object-storage`, so the gateway and a client application's event history
   use the same port (maintainer, 2026-12-12); it knows no secret store and takes the credentials as suppliers, asked
   at each call, which the gateway backs with secret references.
 * **Only `412` is a lost race:** Amazon S3's `409 ConditionalRequestConflict` is retried with a growing pause, and one
@@ -2854,7 +2854,7 @@ gateway's `replication` module, on the storage port of ADR-155 (maintainer, 2026
   in OS-1 the proprietary log keeps every batch.
 * **PostgreSQL adapters of both formats** read the entries and apply them to a PostgreSQL database, each with its
   processed position in the same transaction (ADR-118) and the checksum verified (ADR-80). They form the module
-  `ddc-database-postgresql-transaction-logs`, part of the PostgreSQL provider's distribution and kept as a separate Maven module for now.
+  `sgc-database-postgresql-transaction-logs`, part of the PostgreSQL provider's distribution and kept as a separate Maven module for now.
 
 The write log of a buffered schema (ADR-149) uses the same proprietary format and writer.
 
@@ -2958,7 +2958,7 @@ the event history that every database follows (maintainer, 2026-12-07):
   2026-12-13). It is part of OS-1.
 * **Exclusive replicable virtual schema.** Only the gateway writes it, and the log commit is the transaction's commit
   (ADR-154). It may start from an Iceberg namespace or from an existing PostgreSQL schema.
-* **The native transaction log is pluggable.** `NativeTransactionLogReader` in `ddc-database-spi` is the one port
+* **The native transaction log is pluggable.** `NativeTransactionLogReader` in `sgc-database-spi` is the one port
   through which the gateway reads a database's own transaction log: open a capture of a schema, read its committed
   transactions in commit order from a position as canonical rows with their commit time, acknowledge the position the
   gateway's log has durably appended, and close the capture. Every provider whose database may be a reference implements
@@ -2999,7 +2999,7 @@ the actuator and logs can expose it, and a rotation needs a restart).
 
 The configuration database's pool draws every new connection from `SecretPasswordDataSource`, which reads the
 password's reference for that connection; the Vault session (`LifecycleAwareSessionManager`) renews its token on the
-shared scheduler (ADR-158) and logs in again with the secret ID file read anew. Metrics `ddc.gateway.secret.reads`,
+shared scheduler (ADR-158) and logs in again with the secret ID file read anew. Metrics `sgc.gateway.secret.reads`,
 `.failures`, and `.stale` are tagged by store kind, never by path. Tests use the pinned image `hashicorp/vault`
 (maintainer, 2026-12-07).
 
@@ -3043,7 +3043,7 @@ Covers:
 #### ADR-9: Requirements and scenarios are filed by feature, requirement, and use case
 `dsn~specifications-filed-by-feature-requirement-use-case~1`
 
-`doc/design/domain/<context>/requirements/<requirement>/<use-case>/scenarios.feature`, indexed by `doc/system_requirements.md` and each `feature.md`; `SpecificationLayoutTest` keeps index and folders the same. A product-wide requirement lives in `doc/design/domain/requirements/global/<requirement>/` and covers `feat~domain-driven-composer~1`; a security requirement that no context owns lives in `doc/design/domain/requirements/security/<requirement>/` and is listed under "Security Requirements" in `doc/system_requirements.md` (maintainer, 2026-12-08); `SpecificationLayoutTest` checks both groups.
+`doc/design/domain/<context>/requirements/<requirement>/<use-case>/scenarios.feature`, indexed by `doc/system_requirements.md` and each `feature.md`; `SpecificationLayoutTest` keeps index and folders the same. A product-wide requirement lives in `doc/design/domain/requirements/global/<requirement>/` and covers `feat~sql-gateway-composer~1`; a security requirement that no context owns lives in `doc/design/domain/requirements/security/<requirement>/` and is listed under "Security Requirements" in `doc/system_requirements.md` (maintainer, 2026-12-08); `SpecificationLayoutTest` checks both groups.
 
 Status: draft
 
@@ -3163,13 +3163,13 @@ The integration tests of a module run in groups by the Docker environment they n
 group in two JVMs at once (Failsafe `forkCount`, `integration-test.fork-count`): first the tests that need only the
 one PostgreSQL container every test JVM of a build shares (`SharedTestDatabase`, Testcontainers reuse), then those
 tagged `Keycloak`, which share one reused Keycloak container, then those tagged `ReverseProxy`, which start Traefik,
-Vault, or another container of their own. `ddc-test-support` provides the framework:
+Vault, or another container of their own. `sgc-test-support` provides the framework:
 
 * `BuildLock`: a file lock in `target/` that the test JVMs of one build share, so only one at a time starts a reused
   container or purges the database;
 * `OncePerBuildPurge`: purges the shared database at most once per module build, recorded in `target/`, so no JVM
   purges while another JVM's tests use it; a clean build purges again;
-* `TestNetwork`: creates `ddc_test_network` and treats a `409 Conflict` as success;
+* `TestNetwork`: creates `sgc_test_network` and treats a `409 Conflict` as success;
 * `DatabaseCollisions`: repeats a test's statement that collided with another JVM's change of roles, grants, or
   schemas (PostgreSQL's `tuple concurrently updated`);
 * `FreshDatabaseSetup`: applies exactly the SQL blocks of the user guide's database setup, so the documented setup is
@@ -3288,7 +3288,7 @@ Covers:
 #### ADR-96: Aggregates are tested given events, when a command, then events
 `dsn~aggregate-given-when-then-fixture~1`
 
-`ddc-test-support` provides `AggregateScenario.of(Account.class).given(events).when(command).then(events)` and `.thenRefused(errorCode)`, which runs the generated aggregate in memory with the same `AggregateLifecycle` and event-sourcing handlers as production, and checks that replaying the resulting events gives the same state. A domain step definition only translates Gherkin into that fixture. Test data is events, never table rows.
+`sgc-test-support` provides `AggregateScenario.of(Account.class).given(events).when(command).then(events)` and `.thenRefused(errorCode)`, which runs the generated aggregate in memory with the same `AggregateLifecycle` and event-sourcing handlers as production, and checks that replaying the resulting events gives the same state. A domain step definition only translates Gherkin into that fixture. Test data is events, never table rows.
 
 Status: proposed
 
@@ -3308,7 +3308,7 @@ Covers:
 #### ADR-98: Every database plugin passes one compatibility kit
 `dsn~database-plugin-compatibility-kit~1`
 
-`ddc-test-support` holds an abstract suite of the SPI's contract (generated DDL, the append-only guard, validity periods, as-of reads, hash keys, login forwarding, the replication port, channel notification); a plugin's test extends it with its container. A new plugin is supported only when the whole kit passes.
+`sgc-test-support` holds an abstract suite of the SPI's contract (generated DDL, the append-only guard, validity periods, as-of reads, hash keys, login forwarding, the replication port, channel notification); a plugin's test extends it with its container. A new plugin is supported only when the whole kit passes.
 
 Status: proposed
 
@@ -3355,8 +3355,8 @@ The version is the property `revision`; every library version comes from `parent
 `scripts/project-files.py` keeps the generated and release files in step with their sources (maintainer, 2026-12-07),
 and `check` fails `scripts/local-ci.sh` when one drifts:
 
-* every module's parent is its generated `<module>/ddc_generated_parent.pom` (`generate-poms`), which carries the
-  module's URL, source repository, and issue tracker from `parent/pom.xml` and inherits `ddc-parent`; it is never
+* every module's parent is its generated `<module>/sgc_generated_parent.pom` (`generate-poms`), which carries the
+  module's URL, source repository, and issue tracker from `parent/pom.xml` and inherits `sgc-parent`; it is never
   edited by hand;
 * every completed changeset has its `* GH-<N>: <title>` line in its version's changes file, in the section of its
   GitHub label, and `doc/changes/changelog.md` lists the changes files (`sync-changes`);

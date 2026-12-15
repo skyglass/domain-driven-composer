@@ -14,7 +14,7 @@ Feature: write-submitter
   # Covers: req~submit-write-statements~5
   # Covers: uc~write-intake.write-submitter~1
   Scenario: Append a parameterized INSERT to the log
-    Given client "orders-service" is authenticated with role DDC_GATEWAY_PRODUCER
+    Given client "orders-service" is authenticated with role SGC_GATEWAY_PRODUCER
     When the client submits "INSERT INTO SALES.ORDERS VALUES (?, ?)" with parameters DECIMAL 1 and VARCHAR "open"
     Then the transaction is acknowledged with a transaction ID, log "GLOBAL", and sequence 42
     And log position 42 holds that statement with its typed parameters, schema "SALES", and client "orders-service"
@@ -25,7 +25,7 @@ Feature: write-submitter
   # Covers: req~submit-write-statements~5
   # Covers: uc~write-intake.write-submitter~1
   Scenario: Append an UPDATE that uses current column values
-    Given client "orders-service" is authenticated with role DDC_GATEWAY_PRODUCER
+    Given client "orders-service" is authenticated with role SGC_GATEWAY_PRODUCER
     When the client submits "UPDATE SALES.ORDERS SET STATUS = STATUS || ? WHERE ID = ?" with parameters VARCHAR "-late" and DECIMAL 1
     Then the transaction is acknowledged with log "GLOBAL" and sequence 42
     And log position 42 is marked "ORDERED"
@@ -35,7 +35,7 @@ Feature: write-submitter
   # Covers: req~submit-write-statements~5
   # Covers: uc~write-intake.write-submitter~1
   Scenario: Append a multi-statement transaction as one log transaction
-    Given client "orders-service" is authenticated with role DDC_GATEWAY_PRODUCER
+    Given client "orders-service" is authenticated with role SGC_GATEWAY_PRODUCER
     When the client submits a transaction of "INSERT INTO SALES.ORDERS VALUES (2, 'open')" and "DELETE FROM SALES.ORDERS WHERE ID = 1"
     Then the transaction is acknowledged with log "GLOBAL", sequence 42, and statement count 2 under one transaction ID
     And log position 42 holds both statements as one log entry, with statement indexes 1 and 2

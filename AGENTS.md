@@ -20,9 +20,9 @@ composer aggregates (ADR-77).
 
 ## What the product is
 
-Domain-Driven Composer turns an annotated Java domain model into event-sourced persistence on any relational database:
+SQL Gateway Composer turns an annotated Java domain model into event-sourced persistence on any relational database:
 
-* **Composition, at build time.** `ddc-composer` writes the JSON domain schema from the annotations. It also generates
+* **Composition, at build time.** `sgc-composer` writes the JSON domain schema from the annotations. It also generates
   a domain repository per aggregate and the DDL of its tables, in the dialect of the database plugin (ADR-72).
 * **Strict event sourcing.** Every save is one SQL transaction. Its events are appended to an append-only, time-series
   event table, the only source of truth. The state is derived from the events, and every state can be rebuilt by
@@ -32,7 +32,7 @@ Domain-Driven Composer turns an annotated Java domain model into event-sourced p
   log, with a chained checksum per transaction: a replicable schema is captured from the database's write-ahead log,
   and an exclusive replicable virtual schema is written only through the gateway (ADR-80, ADR-160).
 * **Self-hosting.** The gateway keeps its own state event-sourced with the composer (ADR-77).
-* **A JDBC driver of the gateway.** `ddc-jdbc`, the main supported client of OS-1, is a thin driver over the
+* **A JDBC driver of the gateway.** `sgc-jdbc`, the main supported client of OS-1, is a thin driver over the
   gateway's database-neutral protocol on WebSocket, with Keycloak login; an application that wants only the database's own behaviour keeps the database's own driver
   and points it at the gateway (ADR-152, ADR-153).
 * **The database authorizes.** PostgreSQL checks each client's own login and its role's grants decide; Keycloak issues
@@ -125,7 +125,7 @@ Domain-Driven Composer turns an annotated Java domain model into event-sourced p
   (`specify-domain-classes`, ADR-41).
 * Design every REST endpoint with `design-rest-endpoint` (ADR-25, ADR-26). Place every class in the hexagonal layers
   of its module with `design-domain-architecture` (ADR-20). A REST controller only delegates to one use case (ADR-21).
-* Build every exception and warning message with the error codes of `ddc-errors`: `E-`/`W-`/`F-`, the module's prefix
+* Build every exception and warning message with the error codes of `sgc-errors`: `E-`/`W-`/`F-`, the module's prefix
   from `error_code_config.yml`, and mitigations (ADR-48).
 * Everything works with several gateway instances; a local cache is never the only source of truth (ADR-52).
 * Build the gateway from specification to deployment exactly the way a client application is built with it (ADR-77,

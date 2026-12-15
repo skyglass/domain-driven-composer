@@ -19,7 +19,7 @@ the rules; this skill applies them.
 
    ```shell
    grep -rniE "<candidate>|<synonym>" doc/design/domain doc/design/architecture_decisions.md \
-       doc/backlog ddc-gateway/src/main
+       doc/backlog sgc-gateway/src/main
    ```
 
    * The concept already has a term: use exactly that term (and its
@@ -80,7 +80,7 @@ the rules; this skill applies them.
 | OpenFastTrace item | `<type>~<kebab-case-obligation>~<revision>`; name the obligation, not the issue; new revision only when the meaning changes | `req~apply-each-transaction-exactly-once~1`, `dsn~naming-conventions~1` |
 | Scenario ID | `scn~<context>.<use-case>-<behavior>~<revision>` | `scn~event-store.append-events-appends-to-stream~1` |
 | ADR title, backlog slug | ADR title states the decision; slug is an imperative verb phrase | "Applied position stored in the target"; `add-read-your-writes-wait-endpoint` |
-| Java package | Spring Modulith module with the layers of ADR-20, the API model under ADR-22 | `io.github.skyglass.ddc.gateway.apply.domain`, `io.github.skyglass.ddc.gateway.apply.internal.adapter.postgresql` |
+| Java package | Spring Modulith module with the layers of ADR-20, the API model under ADR-22 | `net.skycomposer.sgc.gateway.apply.domain`, `net.skycomposer.sgc.gateway.apply.internal.adapter.postgresql` |
 | Java type | noun with glossary terms; ports name the role; database implementations prefixed by their database (`Postgresql`); use cases `<UseCaseId>UseCase`; domain services `<Name>DomainService` and repositories `<Aggregate>Repository` in `<module>.domain` (ADR-19) | `SessionContext`, `LogApplier`, `JournalApplier`, `SubmitWriteStatementUseCase`, `ApplyTargetRepository` |
 | Java method | imperative verb; `is`/`has` only for local, side-effect-free predicates | `apply`, `classify`, `isPartOfSettings` |
 | Constant, error code | upper snake case; error codes from `error_code_config.yml` | `SETTINGS_ID_FORMAT`, `E-SG-API-121` |

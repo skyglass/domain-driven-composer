@@ -14,7 +14,7 @@ Feature: transaction-log-replayer
   # Covers: req~replay-transaction-log~3
   # Covers: uc~log-apply.transaction-log-replayer~1
   Scenario: Replay the log onto an empty database
-    Given administrator "ada" is authenticated with role DDC_GATEWAY_OPERATOR
+    Given administrator "ada" is authenticated with role SGC_GATEWAY_OPERATOR
     And PostgreSQL database "dr" contains an empty schema "SALES"
     When the administrator registers database "dr" as replay target "dr" with baseline position 0
     And the apply runs for target "dr" until it is caught up
@@ -45,7 +45,7 @@ Feature: transaction-log-replayer
   # Covers: req~replay-transaction-log~3
   # Covers: uc~log-apply.transaction-log-replayer~1
   Scenario: Start a replay after the baseline position of a restored backup
-    Given administrator "ada" is authenticated with role DDC_GATEWAY_OPERATOR
+    Given administrator "ada" is authenticated with role SGC_GATEWAY_OPERATOR
     And PostgreSQL database "dr" was restored from a backup of "primary" taken at applied position 15
     When the administrator registers database "dr" as replay target "dr" with baseline position 15
     And the apply runs for target "dr" until it is caught up
@@ -56,7 +56,7 @@ Feature: transaction-log-replayer
   # Covers: req~replay-transaction-log~3
   # Covers: uc~log-apply.transaction-log-replayer~1
   Scenario: Reject a baseline position beyond the log head
-    Given administrator "ada" is authenticated with role DDC_GATEWAY_OPERATOR
+    Given administrator "ada" is authenticated with role SGC_GATEWAY_OPERATOR
     When the administrator registers database "dr" as replay target "dr" with baseline position 99
     Then the registration response status is 422
     And no target "dr" exists

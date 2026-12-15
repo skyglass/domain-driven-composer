@@ -33,7 +33,7 @@ Feature: Statement Router Domain Service
   # Needs: at
   Scenario Outline: A Write on a Replicable Schema Is Refused Until Its Path Exists
     When a "<kind>" naming "<relation>" is routed on session schema "public"
-    Then it is refused with error code "E-DDC-20" naming the route "<route>" and the issue "<issue>"
+    Then it is refused with error code "E-SGC-20" naming the route "<route>" and the issue "<issue>"
 
     Examples:
       | kind  | relation     | route     | issue                                                  |
@@ -64,21 +64,21 @@ Feature: Statement Router Domain Service
   # Needs: at
   Scenario: An Asynchronous Write on a Replicable Schema Takes the Replicate Route, Never the Buffer
     When an asynchronous "WRITE" naming "ledger.entry" is routed on session schema "public"
-    Then it is refused with error code "E-DDC-20" naming the route "REPLICATE" and the issue "replicate-a-replicable-schema-to-a-subscriber-database"
+    Then it is refused with error code "E-SGC-20" naming the route "REPLICATE" and the issue "replicate-a-replicable-schema-to-a-subscriber-database"
 
   @id:scn~domain-statement-router-domain-service_takes-the-mode-of-any-non-pass-through-schema~1
   # Covers: dom~statement-router-domain-service~1
   # Needs: at
   Scenario: A Write Naming a Pass-Through and a Replicable Schema Takes the Replicable Route
     When a "WRITE" naming "accounts.account, ledger.entry" is routed on session schema "public"
-    Then it is refused with error code "E-DDC-20" naming the route "REPLICATE" and the issue "replicate-a-replicable-schema-to-a-subscriber-database"
+    Then it is refused with error code "E-SGC-20" naming the route "REPLICATE" and the issue "replicate-a-replicable-schema-to-a-subscriber-database"
 
   @id:scn~domain-statement-router-domain-service_resolves-an-unqualified-name-in-the-session-schema~1
   # Covers: dom~statement-router-domain-service~1
   # Needs: at
   Scenario: A Name Without a Schema Belongs to the Session's Schema
     When a "WRITE" naming "entry" is routed on session schema "ledger"
-    Then it is refused with error code "E-DDC-20" naming the route "REPLICATE" and the issue "replicate-a-replicable-schema-to-a-subscriber-database"
+    Then it is refused with error code "E-SGC-20" naming the route "REPLICATE" and the issue "replicate-a-replicable-schema-to-a-subscriber-database"
 
   @id:scn~domain-statement-router-domain-service_passes-an-unconfigured-schema-to-the-default-reference~1
   # Covers: dom~statement-router-domain-service~1
@@ -92,7 +92,7 @@ Feature: Statement Router Domain Service
   # Needs: at
   Scenario: A Statement Outside the Grammar Is a Write on the Session's Schema
     When an "UNRECOGNIZED" statement is routed on session schema "ledger"
-    Then it is refused with error code "E-DDC-20" naming the route "REPLICATE" and the issue "replicate-a-replicable-schema-to-a-subscriber-database"
+    Then it is refused with error code "E-SGC-20" naming the route "REPLICATE" and the issue "replicate-a-replicable-schema-to-a-subscriber-database"
 
   @id:scn~domain-statement-router-domain-service_sends-a-session-statement-to-the-session-schemas-reference~1
   # Covers: dom~statement-router-domain-service~1
@@ -106,7 +106,7 @@ Feature: Statement Router Domain Service
   # Needs: at
   Scenario: A Statement Naming Schemas on Two References Is Refused
     When a "READ" naming "accounts.account, archive.account" is routed on session schema "public"
-    Then it is refused with error code "E-DDC-21" naming the references "bank, warehouse"
+    Then it is refused with error code "E-SGC-21" naming the references "bank, warehouse"
 
   @id:scn~domain-statement-router-domain-service_gives-an-unconfigured-schema-the-sessions-reference~1
   # Covers: dom~statement-router-domain-service~1
@@ -120,4 +120,4 @@ Feature: Statement Router Domain Service
   # Needs: at
   Scenario: A Client Session's Statement on Another Reference Is Refused
     When a "READ" naming "archive.account" is routed in a session on reference "bank" and schema "public"
-    Then it is refused with error code "E-DDC-28" naming reference "warehouse" and the session's reference "bank"
+    Then it is refused with error code "E-SGC-28" naming reference "warehouse" and the session's reference "bank"

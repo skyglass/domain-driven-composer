@@ -11,9 +11,9 @@ mkdir -p "$directory"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-openssl req -x509 -newkey rsa:3072 -nodes -days 365 -subj "/CN=ddc instance group CA" \
+openssl req -x509 -newkey rsa:3072 -nodes -days 365 -subj "/CN=sgc instance group CA" \
     -keyout "$work/ca.key" -out "$directory/ca.pem" 2>/dev/null
-openssl req -newkey rsa:3072 -nodes -subj "/CN=ddc instance group" -keyout "$work/peer.key" -out "$work/peer.csr" \
+openssl req -newkey rsa:3072 -nodes -subj "/CN=sgc instance group" -keyout "$work/peer.key" -out "$work/peer.csr" \
     2>/dev/null
 cat > "$work/peer.ext" <<'EXT'
 basicConstraints = CA:FALSE

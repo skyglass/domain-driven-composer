@@ -7,7 +7,7 @@ Lets operators observe the log and the apply of every target, and lets administr
 Status: proposed
 
 Covers:
-- `feat~domain-driven-composer~1`
+- `feat~sql-gateway-composer~1`
 
 Needs: req
 

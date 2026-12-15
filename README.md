@@ -1,4 +1,4 @@
-# Domain-Driven Composer
+# SQL Gateway Composer
 
 Turn a domain specification into an event-sourced application on the relational database you already have, with no
 hand-written SQL and no object-relational mapper.

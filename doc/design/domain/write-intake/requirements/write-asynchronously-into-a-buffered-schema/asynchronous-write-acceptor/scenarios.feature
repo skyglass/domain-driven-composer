@@ -12,8 +12,8 @@ Feature: asynchronous-write-acceptor
   # Covers: req~write-asynchronously-into-a-buffered-schema~1
   # Covers: uc~write-intake.asynchronous-write-acceptor~1
   Scenario: Answer an asynchronous deposit once its batch is committed in the log, before PostgreSQL applies it
-    When the teller writes "/* ddc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (7, 10)" through the gateway
-    Then the gateway answers "INSERT 0 0" with a notice of warning code "W-DDC-96" and a transaction ID
+    When the teller writes "/* sgc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (7, 10)" through the gateway
+    Then the gateway answers "INSERT 0 0" with a notice of warning code "W-SGC-96" and a transaction ID
     And PostgreSQL received no statement of it from the teller's session
     And the row 7 of "transfers.transfer" exists once the gateway applied the log
 
@@ -22,16 +22,16 @@ Feature: asynchronous-write-acceptor
   # Covers: uc~write-intake.asynchronous-write-acceptor~1
   Scenario: Register a schema nobody declared at its first asynchronous write
     Given no statement declared the schema "transfers"
-    When the teller writes "/* ddc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (11, 10)" through the gateway
-    Then the gateway answers "INSERT 0 0" with a notice of warning code "W-DDC-96" and a transaction ID
+    When the teller writes "/* sgc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (11, 10)" through the gateway
+    Then the gateway answers "INSERT 0 0" with a notice of warning code "W-SGC-96" and a transaction ID
     And "SHOW GATEWAY SCHEMAS" lists "transfers" as buffered on reference "rewind-bank"
 
   @id:scn~write-intake.asynchronous-write-acceptor-refuses-a-schema-it-cannot-buffer~1
   # Covers: req~write-asynchronously-into-a-buffered-schema~1
   # Covers: uc~write-intake.asynchronous-write-acceptor~1
   Scenario Outline: Refuse a schema that does not exist and one the apply login may not write with the same refusal
-    When the teller writes "/* ddc: async */ INSERT INTO <schema>.transfer (id, amount) VALUES (12, 10)" through the gateway
-    Then the gateway refuses it with SQLSTATE "42501" and error code "E-DDC-98"
+    When the teller writes "/* sgc: async */ INSERT INTO <schema>.transfer (id, amount) VALUES (12, 10)" through the gateway
+    Then the gateway refuses it with SQLSTATE "42501" and error code "E-SGC-98"
     And "SHOW GATEWAY SCHEMAS" does not list "<schema>"
 
     Examples:
@@ -43,7 +43,7 @@ Feature: asynchronous-write-acceptor
   # Covers: req~write-asynchronously-into-a-buffered-schema~1
   # Covers: uc~write-intake.asynchronous-write-acceptor~1
   Scenario: Answer a resend with the first answer and apply it once
-    When the teller writes "/* ddc: async key='pay-4711' */ INSERT INTO transfers.transfer (id, amount) VALUES (8, 10)" through the gateway twice
+    When the teller writes "/* sgc: async key='pay-4711' */ INSERT INTO transfers.transfer (id, amount) VALUES (8, 10)" through the gateway twice
     Then both answers carry the same transaction ID
     And the row 8 of "transfers.transfer" exists once the gateway applied the log, and only once
 
@@ -51,21 +51,21 @@ Feature: asynchronous-write-acceptor
   # Covers: req~write-asynchronously-into-a-buffered-schema~1
   # Covers: uc~write-intake.asynchronous-write-acceptor~1
   Scenario: Take the idempotency key and the write mode from the session when the driver strips comments
-    When the teller writes in one transaction "SET LOCAL ddc.write_mode = 'async'", "SET LOCAL ddc.idempotency_key = 'pay-4712'", and "INSERT INTO transfers.transfer (id, amount) VALUES (9, 10)" twice
+    When the teller writes in one transaction "SET LOCAL sgc.write_mode = 'async'", "SET LOCAL sgc.idempotency_key = 'pay-4712'", and "INSERT INTO transfers.transfer (id, amount) VALUES (9, 10)" twice
     Then both answers carry the same transaction ID
 
   @id:scn~write-intake.asynchronous-write-acceptor-keeps-the-sessions-search-path~1
   # Covers: req~write-asynchronously-into-a-buffered-schema~1
   # Covers: uc~write-intake.asynchronous-write-acceptor~1
   Scenario: Apply an unqualified table name to the table the session's search path named
-    When the teller writes "SET search_path = transfers" and then "/* ddc: async */ INSERT INTO transfer (id, amount) VALUES (10, 10)" through the gateway
+    When the teller writes "SET search_path = transfers" and then "/* sgc: async */ INSERT INTO transfer (id, amount) VALUES (10, 10)" through the gateway
     Then the row 10 of "transfers.transfer" exists once the gateway applied the log
 
   @id:scn~write-intake.asynchronous-write-acceptor-answers-a-synchronous-write-as-postgresql~1
   # Covers: req~write-asynchronously-into-a-buffered-schema~1
   # Covers: uc~write-intake.asynchronous-write-acceptor~1
   Scenario: Answer a synchronous write on the same schema with PostgreSQL's own answer
-    When the teller writes "/* ddc: sync */ INSERT INTO transfers.transfer (id, amount) VALUES (17, 10)" through the gateway
+    When the teller writes "/* sgc: sync */ INSERT INTO transfers.transfer (id, amount) VALUES (17, 10)" through the gateway
     Then the gateway answers "INSERT 0 1"
 
   @id:scn~write-intake.asynchronous-write-acceptor-refuses-what-it-cannot-take-asynchronously~1
@@ -78,30 +78,30 @@ Feature: asynchronous-write-acceptor
 
     Examples:
       | statement                                                                                       | sqlstate | code     |
-      | /* ddc: async */ TRUNCATE transfers.transfer                                                    | 0A000    | E-DDC-93 |
-      | /* ddc: async */ INSERT INTO transfers.transfer (id, amount) SELECT id + 100, amount FROM transfers.transfer | 0A000 | E-DDC-93 |
-      | /* ddc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (12, 'eleven')              | 22P02    | E-DDC-92 |
-      | /* ddc: async */ INSERT INTO transfers.transfr (id, amount) VALUES (12, 10)                     | 42P01    | E-DDC-85 |
+      | /* sgc: async */ TRUNCATE transfers.transfer                                                    | 0A000    | E-SGC-93 |
+      | /* sgc: async */ INSERT INTO transfers.transfer (id, amount) SELECT id + 100, amount FROM transfers.transfer | 0A000 | E-SGC-93 |
+      | /* sgc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (12, 'eleven')              | 22P02    | E-SGC-92 |
+      | /* sgc: async */ INSERT INTO transfers.transfr (id, amount) VALUES (12, 10)                     | 42P01    | E-SGC-85 |
 
   @id:scn~write-intake.asynchronous-write-acceptor-checks-a-bound-parameter-like-a-literal~1
   # Covers: req~write-asynchronously-into-a-buffered-schema~1
   # Covers: uc~write-intake.asynchronous-write-acceptor~1
   Scenario: Refuse a bound parameter value its column cannot read in any session
-    When the teller prepares "/* ddc: async */ INSERT INTO transfers.transfer (id, amount) VALUES ($1, $2)" and executes it with "13" and "eleven"
-    Then the gateway refuses it with SQLSTATE "22P02" and error code "E-DDC-92"
+    When the teller prepares "/* sgc: async */ INSERT INTO transfers.transfer (id, amount) VALUES ($1, $2)" and executes it with "13" and "eleven"
+    Then the gateway refuses it with SQLSTATE "22P02" and error code "E-SGC-92"
     And nothing was buffered
 
   @id:scn~write-intake.asynchronous-write-acceptor-refuses-a-mixed-transaction~1
   # Covers: req~write-asynchronously-into-a-buffered-schema~1
   # Covers: uc~write-intake.asynchronous-write-acceptor~1
   Scenario: Refuse a write whose mode differs from the first write of its transaction
-    When the teller writes in one transaction "/* ddc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (14, 10)" and "/* ddc: sync */ INSERT INTO transfers.transfer (id, amount) VALUES (15, 10)"
-    Then the gateway refuses the second with SQLSTATE "25000" and error code "E-DDC-94"
+    When the teller writes in one transaction "/* sgc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (14, 10)" and "/* sgc: sync */ INSERT INTO transfers.transfer (id, amount) VALUES (15, 10)"
+    Then the gateway refuses the second with SQLSTATE "25000" and error code "E-SGC-94"
 
   @id:scn~write-intake.asynchronous-write-acceptor-refuses-past-the-backlog-limit~1
   # Covers: req~write-asynchronously-into-a-buffered-schema~1
   # Covers: uc~write-intake.asynchronous-write-acceptor~1
   Scenario: Refuse a new asynchronous write with a retryable error while the backlog is full
-    Given the backlog of "transfers" holds "ddc.gateway.buffer.max-backlog" unapplied transactions
-    When the teller writes "/* ddc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (16, 10)" through the gateway
-    Then the gateway refuses it with SQLSTATE "53400" and error code "E-DDC-95"
+    Given the backlog of "transfers" holds "sgc.gateway.buffer.max-backlog" unapplied transactions
+    When the teller writes "/* sgc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (16, 10)" through the gateway
+    Then the gateway refuses it with SQLSTATE "53400" and error code "E-SGC-95"

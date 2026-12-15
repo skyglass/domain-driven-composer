@@ -2,7 +2,7 @@
 
 ## Introduction
 
-Domain-Driven Composer lets developers build applications on a domain-driven, event-sourced model without writing SQL
+SQL Gateway Composer lets developers build applications on a domain-driven, event-sourced model without writing SQL
 and without an object-relational mapper, on the relational database they already have.
 
 * A developer marks the aggregates of the domain model with Java annotations: the aggregate, its identity, its fields
@@ -32,14 +32,14 @@ This document defines the product feature with OpenFastTrace and is the index of
 are grouped by feature, and a feature is one bounded context of the [domain model](design/domain/README.md) (ADR-9):
 
 ```text
-doc/system_requirements.md                         feat~domain-driven-composer~1 and this index
+doc/system_requirements.md                         feat~sql-gateway-composer~1 and this index
 doc/design/domain/<context>/feature.md             feat~<context>~1, covers the product feature
 doc/design/domain/<context>/requirements/<requirement>/requirement.md
                                                    req~<requirement>~N, covers feat~<context>~1
 doc/design/domain/<context>/requirements/<requirement>/<use-case>/scenarios.feature
                                                    scn~<context>.<use-case>-<behavior>~N
 doc/design/domain/requirements/global/<requirement>/requirement.md
-                                                   req~<requirement>~N, product-wide, covers feat~domain-driven-composer~1
+                                                   req~<requirement>~N, product-wide, covers feat~sql-gateway-composer~1
 doc/design/domain/requirements/security/<requirement>/requirement.md
                                                    req~<requirement>~N, a security requirement no context owns
 ```
@@ -50,9 +50,9 @@ implemented, and scenarios tagged `@pending` do not run yet; see
 
 ## Features
 
-### Domain-Driven Composer
+### SQL Gateway Composer
 
-`feat~domain-driven-composer~1`
+`feat~sql-gateway-composer~1`
 
 Developers describe aggregates, commands, events, and channels with annotations and business rules with scenarios.
 They get generated repositories that persist every save as an event-sourcing transaction of plain SQL. Clients use
@@ -69,7 +69,7 @@ Needs: feat, req
 
 | Feature | Requirement | Use cases |
 |---------|-------------|-----------|
-| [`feat~domain-driven-composer~1`](#domain-driven-composer) | [`req~answer-errors-with-codes-and-mitigations~1`](design/domain/requirements/global/answer-errors-with-codes-and-mitigations/requirement.md) Answer Errors with Codes and Mitigations | `error-answerer` |
+| [`feat~sql-gateway-composer~1`](#sql-gateway-composer) | [`req~answer-errors-with-codes-and-mitigations~1`](design/domain/requirements/global/answer-errors-with-codes-and-mitigations/requirement.md) Answer Errors with Codes and Mitigations | `error-answerer` |
 | [`feat~composition~1`](design/domain/composition/feature.md) | [`req~describe-aggregates-with-annotations~1`](design/domain/composition/requirements/describe-aggregates-with-annotations/requirement.md) Describe Aggregates with Annotations | `domain-schema-compiler` |
 |  | [`req~generate-the-aggregate-model-from-the-specification~1`](design/domain/composition/requirements/generate-the-aggregate-model-from-the-specification/requirement.md) Generate the Aggregate Model from the Specification | `aggregate-model-generator` |
 |  | [`req~generate-the-tables-of-an-aggregate~1`](design/domain/composition/requirements/generate-the-tables-of-an-aggregate/requirement.md) Generate the Tables of an Aggregate | `aggregate-table-generator` |

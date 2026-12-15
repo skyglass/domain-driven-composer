@@ -4,32 +4,32 @@
     xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
     <parent>
-        <groupId>io.github.skyglass.ddc</groupId>
-        <artifactId>ddc-parent</artifactId>
+        <groupId>net.skycomposer.sgc</groupId>
+        <artifactId>sgc-parent</artifactId>
         <version>${revision}</version>
         <relativePath>parent/pom.xml</relativePath>
     </parent>
-    <artifactId>ddc-root</artifactId>
+    <artifactId>sgc-root</artifactId>
     <packaging>pom</packaging>
-    <name>Domain-Driven Composer</name>
+    <name>SQL Gateway Composer</name>
     <description>Turns a domain-model specification into event-sourced aggregate persistence on any relational database, through a database-neutral SQL gateway (ADR-1)</description>
     <modules>
         <module>parent</module>
-        <module>ddc-errors</module>
-        <module>ddc-database-spi</module>
-        <module>ddc-database-postgresql</module>
-        <module>ddc-identity-spi</module>
-        <module>ddc-identity-keycloak</module>
-        <module>ddc-object-storage</module>
-        <module>ddc-model</module>
-        <module>ddc-composer</module>
-        <module>ddc-client</module>
-        <module>ddc-jdbc</module>
-        <module>ddc-cloudbeaver</module>
-        <module>ddc-test-support</module>
-        <module>ddc-gateway</module>
-        <module>ddc-demo</module>
-        <module>ddc-coverage</module>
+        <module>sgc-errors</module>
+        <module>sgc-database-spi</module>
+        <module>sgc-database-postgresql</module>
+        <module>sgc-identity-spi</module>
+        <module>sgc-identity-keycloak</module>
+        <module>sgc-object-storage</module>
+        <module>sgc-model</module>
+        <module>sgc-composer</module>
+        <module>sgc-client</module>
+        <module>sgc-jdbc</module>
+        <module>sgc-cloudbeaver</module>
+        <module>sgc-test-support</module>
+        <module>sgc-gateway</module>
+        <module>sgc-demo</module>
+        <module>sgc-coverage</module>
     </modules>
     <build>
         <plugins>

@@ -1,6 +1,6 @@
 ---
 name: write-integration-and-end-to-end-tests
-description: Write an integration or end-to-end test of the gateway - choose what kind of test proves the claim, declare the test's database setup (users, roles, grants, schemas) in a DBA fixture of its own, keep it fast and isolated on the shared PostgreSQL, tag it Slow or put it in its own group when it must, and clean up. Use before writing or changing a test under ddc-gateway/src/test that talks to PostgreSQL, Spring, or another container.
+description: Write an integration or end-to-end test of the gateway - choose what kind of test proves the claim, declare the test's database setup (users, roles, grants, schemas) in a DBA fixture of its own, keep it fast and isolated on the shared PostgreSQL, tag it Slow or put it in its own group when it must, and clean up. Use before writing or changing a test under sgc-gateway/src/test that talks to PostgreSQL, Spring, or another container.
 ---
 
 # Write integration and end-to-end tests

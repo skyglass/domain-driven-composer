@@ -15,7 +15,7 @@ Journal every committed transaction of a replicable schema on the reference and 
   the PostgreSQL plugin reads committed transactions with logical decoding (`pgoutput`,
   a publication of the replicable schema's tables, a replication slot) under the DBA-provided replication role.
 * `replication` appends each transaction as an entry of the schema's transaction log in object storage, in the
-  proprietary format (ADR-156), and the PostgreSQL adapter of `ddc-database-postgresql-transaction-logs` applies the entries to each
+  proprietary format (ADR-156), and the PostgreSQL adapter of `sgc-database-postgresql-transaction-logs` applies the entries to each
   `Subscriber` (an event-sourced aggregate) with its applied position in the same transaction (ADR-64); one instance
   applies (the leader of the Raft group, ADR-196). The module and its adapter come from `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`; this issue adds the capture of the reference by logical decoding.
 * The generated migrations run on the subscriber before any apply.

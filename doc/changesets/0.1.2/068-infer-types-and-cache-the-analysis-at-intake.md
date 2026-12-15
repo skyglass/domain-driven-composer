@@ -20,16 +20,16 @@ Refuse at intake an expression whose type PostgreSQL certainly cannot assign to 
   Dates, times, and intervals depend on `DateStyle` and the time zone, and pass.
 * **Inference:** one pass over literals, typed literals, `CAST` and `::`, arithmetic, `||`, and columns of known
   relations; function results, `INSERT ... SELECT`, `CASE`, arrays, and composite columns pass unjudged.
-* **The analysis cache by exact text (G3, ADR-209):** bounded by `ddc.gateway.intake.analysis-cache-size`; a statement
-  longer than `ddc.gateway.intake.analysis-cache-max-statement-length` (4096) is parsed every time and never kept. It
+* **The analysis cache by exact text (G3, ADR-209):** bounded by `sgc.gateway.intake.analysis-cache-size`; a statement
+  longer than `sgc.gateway.intake.analysis-cache-max-statement-length` (4096) is parsed every time and never kept. It
   holds only the parse result, which needs no invalidation and stays per instance (ADR-52); the checks against the
   structures and the literals run on every statement.
 * **Bound parameter values (G4)** are checked in `buffer-asynchronous-writes-of-a-schema-in-the-gateway`, which sees them.
 * **The budget (G5, ADR-209):** p99 below 1 ms for a cached text and below 5 ms for a new 10 KB statement, measured by a
   JMH benchmark tagged `Benchmark`, with JMH in test scope, run on demand and never in CI.
-* **Codes and metrics (G6):** `42804` with `E-DDC-91`; a literal its column cannot take with `E-DDC-92`; the checks
-  `type` and `value` of `ddc.intake.refused`; `ddc.intake.analysis.cache{result=hit|miss}` and the timer
-  `ddc.intake.analysis.time`.
+* **Codes and metrics (G6):** `42804` with `E-SGC-91`; a literal its column cannot take with `E-SGC-92`; the checks
+  `type` and `value` of `sgc.intake.refused`; `sgc.intake.analysis.cache{result=hit|miss}` and the timer
+  `sgc.intake.analysis.time`.
 * **Security:** availability (the analysis stays bounded, ADR-207, ADR-209); no value of a write appears in a log or a
   metric, only the column it was meant for.
 
@@ -101,7 +101,7 @@ Product review: SUGGEST, applied - the demo slice holds only with the literal ch
 | A literal certainly refused in every session is refused with `22P02`, `22003`, `22001`, naming the column and not the value; a date passes | scenario `refuses-a-literal-its-column-cannot-read~1` (gateway, `the refusal does not contain "eleven"`), domain scenarios `refuses-a-literal-its-column-cannot-read~1` and `passes-a-literal-its-column-may-read~1`; `PostgresqlLiteralSyntaxTest` (51) | Verified |
 | PostgreSQL refuses each refused example with the same SQLSTATE and runs the accepted ones | `IntakeValidationComparisonIT` (45 examples, 25 new) and `PostgreSQL refuses the same statement directly` in both new use-case scenarios; `PostgresqlStructureCatalogIT` reads the types, domains, and casts | Verified |
 | A text is parsed once, served from the bounded cache; a longer one is never kept | scenario `parses-a-statement-text-once~1` (1 miss, 2 hits); `AnalysisCacheTest` (4: hit and miss, LRU bound, length limit, concurrency) | Verified |
-| The JMH benchmark shows ADR-209's budget; metrics count refusals per check, cache hits and misses, analysis time | `StatementAnalysisBenchmarkTest` (`Benchmark`, forked JMH): p99 0.1 µs cached (budget 1 ms), 1.58 ms for a new 10 KB statement (budget 5 ms), load average 4.3; `ddc.intake.refused{check=type,value}`, `ddc.intake.analysis.cache{result}`, `ddc.intake.analysis.time` | Verified |
+| The JMH benchmark shows ADR-209's budget; metrics count refusals per check, cache hits and misses, analysis time | `StatementAnalysisBenchmarkTest` (`Benchmark`, forked JMH): p99 0.1 µs cached (budget 1 ms), 1.58 ms for a new 10 KB statement (budget 5 ms), load average 4.3; `sgc.intake.refused{check=type,value}`, `sgc.intake.analysis.cache{result}`, `sgc.intake.analysis.time` | Verified |
 | ADR-209 is `draft` with its evidence | `Status: draft`, `Needs: impl, utest`; `[impl ->]` on `AnalysisCache.analysis`, `[utest ->]` on `AnalysisCacheTest` and the benchmark | Verified |
 
 Checks: `scripts/local-ci.sh --affected` (verify 322 s, every test green; the coverage gate failed at 88.4%), then

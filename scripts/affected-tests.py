@@ -12,8 +12,8 @@ Reads the changed files against a base revision and prints shell assignments:
 * CHANGED_CLASSES the changed main source files, for the coverage gate of the changed classes;
 * CUCUMBER_FEATURES the scenario files the changed glue and scenarios run, comma-separated, or empty for every one.
 
-The test packages mirror the production packages (ADR-50), so a change in `io/github/skyglass/ddc/gateway/eventstore/`
-selects `io.github.skyglass.ddc.gateway.eventstore.**`. A change in the gateway outside a bounded context's package
+The test packages mirror the production packages (ADR-50), so a change in `net/skycomposer/sgc/gateway/eventstore/`
+selects `net.skycomposer.sgc.gateway.eventstore.**`. A change in the gateway outside a bounded context's package
 selects every gateway test, because its reach is not known. A change of a library module (the database or identity SPI,
 a plugin, the model, the composer, the client) selects that module's tests and the gateway's smoke set; a change of an
 SPI also selects the tests of its plugins. A Flyway migration of the configuration database selects the migration tests
@@ -24,28 +24,28 @@ import re
 import subprocess
 import sys
 
-GATEWAY = "ddc-gateway/"
-PACKAGE = "/io/github/skyglass/ddc/gateway/"
+GATEWAY = "sgc-gateway/"
+PACKAGE = "/net/skycomposer/sgc/gateway/"
 GATEWAY_PREFIXES = (GATEWAY + "src/main/java" + PACKAGE, GATEWAY + "src/test/java" + PACKAGE,
                     GATEWAY + "src/main/antlr4" + PACKAGE)
 TEST_RESOURCES = GATEWAY + "src/test/resources/"
 TEST_SOURCES = GATEWAY + "src/test/java"
 CONTEXTS = ("intake", "replication", "access", "operations")
-ALWAYS_UNIT = ("io.github.skyglass.ddc.gateway.architecture.**", "ModularityTest", "ErrorCatalogTest", "*LayoutTest",
+ALWAYS_UNIT = ("net.skycomposer.sgc.gateway.architecture.**", "ModularityTest", "ErrorCatalogTest", "*LayoutTest",
                "DomainClassCucumberTest")
 LIBRARIES = {
-    "ddc-errors": ("io.github.skyglass.ddc.errors.**",),
-    "ddc-database-spi": ("io.github.skyglass.ddc.database.**",),
-    "ddc-database-postgresql": ("io.github.skyglass.ddc.database.postgresql.**",),
-    "ddc-identity-spi": ("io.github.skyglass.ddc.identity.**",),
-    "ddc-identity-keycloak": ("io.github.skyglass.ddc.identity.keycloak.**",),
-    "ddc-object-storage": ("io.github.skyglass.ddc.storage.**",),
-    "ddc-model": ("io.github.skyglass.ddc.model.**",),
-    "ddc-composer": ("io.github.skyglass.ddc.composer.**",),
-    "ddc-client": ("io.github.skyglass.ddc.client.**",),
-    "ddc-jdbc": ("io.github.skyglass.ddc.jdbc.**",),
-    "ddc-test-support": ("io.github.skyglass.ddc.testsupport.**",),
-    "ddc-demo": ("io.github.skyglass.ddc.demo.**",),
+    "sgc-errors": ("net.skycomposer.sgc.errors.**",),
+    "sgc-database-spi": ("net.skycomposer.sgc.database.**",),
+    "sgc-database-postgresql": ("net.skycomposer.sgc.database.postgresql.**",),
+    "sgc-identity-spi": ("net.skycomposer.sgc.identity.**",),
+    "sgc-identity-keycloak": ("net.skycomposer.sgc.identity.keycloak.**",),
+    "sgc-object-storage": ("net.skycomposer.sgc.storage.**",),
+    "sgc-model": ("net.skycomposer.sgc.model.**",),
+    "sgc-composer": ("net.skycomposer.sgc.composer.**",),
+    "sgc-client": ("net.skycomposer.sgc.client.**",),
+    "sgc-jdbc": ("net.skycomposer.sgc.jdbc.**",),
+    "sgc-test-support": ("net.skycomposer.sgc.testsupport.**",),
+    "sgc-demo": ("net.skycomposer.sgc.demo.**",),
 }
 # Smoke set: the gateway starts and gets ready.
 SMOKE_IT = ("GatewayApplicationIT",)  # AggregateTransactionIT joins with save-and-load-an-aggregate-with-a-generated-repository.
@@ -140,10 +140,10 @@ def select(files):
                 else:
                     tests.add(user.rsplit("/", 1)[1][:-len(".java")])
         elif path.startswith(MIGRATION_PREFIX):
-            modules.add("ddc-gateway")
+            modules.add("sgc-gateway")
             tests.update(MIGRATION_IT)
         elif path.startswith(GATEWAY_PREFIXES):
-            modules.add("ddc-gateway")
+            modules.add("sgc-gateway")
             first = context_of(path)
             if first in CONTEXTS:
                 contexts.add(first)
@@ -159,9 +159,9 @@ def select(files):
             everything = True
     features = ""
     if everything:
-        unit, integration = ["io.github.skyglass.ddc.**"], ["ALL"]
+        unit, integration = ["net.skycomposer.sgc.**"], ["ALL"]
     else:
-        prefix = "io.github.skyglass.ddc.gateway."
+        prefix = "net.skycomposer.sgc.gateway."
         unit = [prefix + context + ".**" for context in sorted(contexts)] + list(ALWAYS_UNIT)
         integration = [prefix + context + ".**.*IT" for context in sorted(contexts)] + list(SMOKE_IT)
         unit += sorted(name for name in tests if not name.endswith("IT"))

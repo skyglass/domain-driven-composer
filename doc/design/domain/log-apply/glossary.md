@@ -6,7 +6,7 @@ The ubiquitous language of the log apply bounded context ([model](model.md)). Te
 |------|---------|
 | Apply login | The gateway's own PostgreSQL login that applies buffered transactions; the DBA grants it the writes of the buffered schemas only, and it acts for no one: no `SET ROLE`, no membership in a client's role (ADR-145, ADR-149). |
 | Buffered apply batch | Consecutive asynchronous transactions of one buffered schema's write log, applied in one PostgreSQL transaction with the applied position, each in a savepoint of its own and with its session's `search_path` of intake. |
-| Buffered dead letter | An asynchronous transaction PostgreSQL refused at apply, rolled back to its savepoint and kept with its SQLSTATE and redacted message while the rest of its batch is applied; the client sees `W-DDC-97` on its next statement. |
+| Buffered dead letter | An asynchronous transaction PostgreSQL refused at apply, rolled back to its savepoint and kept with its SQLSTATE and redacted message while the rest of its batch is applied; the client sees `W-SGC-97` on its next statement. |
 | Buffered apply position | The last applied position of a buffered schema's write log, kept in the reference database in the batch's transaction, so each transaction is applied once. |
 | Apply Target | A database the log is applied to: only the apply master applies it, a subscriber stays behind the reference, and a halted target applies nothing until its transaction is skipped (`APPLY_TARGET`, [`dom~apply-target~1`](domain/apply_target.md)). |
 | Target | An PostgreSQL database registered to receive journal apply. A target is the reference database, a subscriber, or a replay target. |

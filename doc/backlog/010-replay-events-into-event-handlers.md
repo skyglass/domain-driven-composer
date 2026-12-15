@@ -8,9 +8,9 @@ Let the event processors of a client application handle events in global order f
 
 ## Design (proposed, to be confirmed with the maintainer)
 
-* `ddc-client` gets `EventProcessor`: it reads the event tables by global position, calls the `@EventHandler` methods, and stores its position as an event-sourced aggregate of the application (a generated table).
+* `sgc-client` gets `EventProcessor`: it reads the event tables by global position, calls the `@EventHandler` methods, and stores its position as an event-sourced aggregate of the application (a generated table).
 * `reset()` calls the `@ResetHandler` methods and replays from position 0; `replay(upTo)` stops at a time (ADR-81).
-* `ddc-client` gets the `CommandGateway`: it loads the target aggregate, runs its command handler, and saves it with
+* `sgc-client` gets the `CommandGateway`: it loads the target aggregate, runs its command handler, and saves it with
   its repository (ADR-81; moved from `save-and-load-an-aggregate-with-a-generated-repository`, maintainer, 2026-12-09).
 * Work is split into segments by stream hash, claimed with an expiring claim in the database, so several application instances process in parallel (ADR-87).
 * One position sequence per schema orders all its event tables, and the processor reads them merged in that order (ADR-104, E4); its position moves up to the visibility horizon also when no event matched its handlers (ADR-87, E5).

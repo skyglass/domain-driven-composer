@@ -15,17 +15,17 @@ operator can watch, and token logins that need no channel binding.
 * Traefik reaches the protocol connector through its own TCP entry point with TLS passed through (ADR-181), with
   `SSLRequest` and with direct TLS.
 * The protocol connector, a connector of the instance's Jetty server with its own virtual-thread pool (ADR-57), takes
-  at most `ddc.gateway.protocol.max-sessions` (10,000) sessions per instance, apart from Jetty's request limit, so idle
+  at most `sgc.gateway.protocol.max-sessions` (10,000) sessions per instance, apart from Jetty's request limit, so idle
   JDBC pool connections never block readiness. One more session is refused with PostgreSQL's `53300` and an error code
-  whose mitigation names more instances and `ddc.gateway.protocol.max-sessions`; the user guide sets the default against
+  whose mitigation names more instances and `sgc.gateway.protocol.max-sessions`; the user guide sets the default against
   PostgreSQL's `max_connections` (100 by default), since each session holds one database connection (N3,
   maintainer, 2026-12-10).
 * During the readiness drain the connector stops accepting new connections, so Traefik's TCP probe fails; idle
   sessions end at once with `57P01` and an error code, so a JDBC pool reconnects to another instance, and a session in a
-  transaction gets until `ddc.gateway.protocol.drain-timeout` (N4, maintainer, 2026-12-10).
+  transaction gets until `sgc.gateway.protocol.drain-timeout` (N4, maintainer, 2026-12-10).
 * The requirement is `req~bound-and-drain-protocol-sessions~1` with its use case `protocol-session-keeper`;
-  `ddc.gateway.protocol.drain-timeout` is 20 s, so the 10 s readiness drain and the drain fit Kubernetes' default 30 s
-  grace period; `ddc.gateway.protocol.max-sessions` stays 10,000, and the user guide sizes it with PostgreSQL's
+  `sgc.gateway.protocol.drain-timeout` is 20 s, so the 10 s readiness drain and the drain fit Kubernetes' default 30 s
+  grace period; `sgc.gateway.protocol.max-sessions` stays 10,000, and the user guide sizes it with PostgreSQL's
   `max_connections` (maintainer, 2026-12-10).
 * Counters show open protocol sessions, logins by kind and outcome, and sessions refused by the limit (N5, maintainer,
   2026-12-10, as the reference project's protocol slice).
@@ -54,7 +54,7 @@ finishes their open sessions.
   `log-in-with-an-openid-token-through-the-postgresql-protocol` on the real Keycloak; readiness still answers over
   HTTP while the session limit is reached, and one more session is refused with `53300` and its error code; a draining
   instance refuses new protocol connections, ends idle sessions at once with `57P01`, and lets a session in a
-  transaction finish within `ddc.gateway.protocol.drain-timeout`.
+  transaction finish within `sgc.gateway.protocol.drain-timeout`.
 * Counters show open protocol sessions, logins by kind and outcome, and sessions refused by the limit.
 * ADR-181 is `draft` with its evidence.
 * In `gateway` mode, the JDBC driver and `psql` log in with `channel_binding=disable`, and a default login is refused
@@ -101,10 +101,10 @@ counters and readiness (N5).
 
 | Acceptance criterion | Evidence | Status |
 |---|---|---|
-| `ProtocolThroughTraefikIT` (`Slow`): JDBC and `psql` through Traefik's TCP entry point with TLS passed through, with `SSLRequest` and direct TLS, each login kind on the real Keycloak; readiness answers while the limit is reached and one more session gets `53300`; a draining instance refuses new connections, ends idle sessions with `57P01`, and lets a transaction finish | `ProtocolThroughTraefikIT` (`ReverseProxy`, `Slow`, 7 tests, 0 failures, 35 s): password and token logins with the JDBC driver and `psql`, each with `sslNegotiation`/`sslnegotiation` `postgres` and `direct`; `oneSessionMoreThanTheLimitIsRefusedWhileReadinessStillAnswers` (`53300`, `E-DDC-41`, readiness 200); `aDrainEndsIdleSessionsAtOnceAndLetsATransactionFinish` (`E-DDC-42` on the idle session, a new connection refused, the transaction commits within the 4 s drain timeout); the client-secret login through Traefik in `ClientSecretLoginThroughTheGatewayIT.aClientLogsInWithItsSecretThroughTraefik` (2 tests, 0 failures); `[itest -> dsn~postgresql-protocol-entry-point~1]` | Verified |
-| Counters show open protocol sessions, logins by kind and outcome, and sessions refused by the limit | `MicrometerProtocolSessionCounterTest` and `ProtocolSessionKeeperUseCaseTest` (`ddc.gateway.protocol.sessions.open`, `ddc.gateway.protocol.sessions.refused` with `reason`, `ddc.gateway.protocol.logins` with `kind` and `outcome`); the user guide's meters table | Verified |
+| `ProtocolThroughTraefikIT` (`Slow`): JDBC and `psql` through Traefik's TCP entry point with TLS passed through, with `SSLRequest` and direct TLS, each login kind on the real Keycloak; readiness answers while the limit is reached and one more session gets `53300`; a draining instance refuses new connections, ends idle sessions with `57P01`, and lets a transaction finish | `ProtocolThroughTraefikIT` (`ReverseProxy`, `Slow`, 7 tests, 0 failures, 35 s): password and token logins with the JDBC driver and `psql`, each with `sslNegotiation`/`sslnegotiation` `postgres` and `direct`; `oneSessionMoreThanTheLimitIsRefusedWhileReadinessStillAnswers` (`53300`, `E-SGC-41`, readiness 200); `aDrainEndsIdleSessionsAtOnceAndLetsATransactionFinish` (`E-SGC-42` on the idle session, a new connection refused, the transaction commits within the 4 s drain timeout); the client-secret login through Traefik in `ClientSecretLoginThroughTheGatewayIT.aClientLogsInWithItsSecretThroughTraefik` (2 tests, 0 failures); `[itest -> dsn~postgresql-protocol-entry-point~1]` | Verified |
+| Counters show open protocol sessions, logins by kind and outcome, and sessions refused by the limit | `MicrometerProtocolSessionCounterTest` and `ProtocolSessionKeeperUseCaseTest` (`sgc.gateway.protocol.sessions.open`, `sgc.gateway.protocol.sessions.refused` with `reason`, `sgc.gateway.protocol.logins` with `kind` and `outcome`); the user guide's meters table | Verified |
 | ADR-181 is `draft` with its evidence | `doc/design/architecture_decisions.md`: ADR-181 `Status: draft`, `Needs: impl, utest, itest`; the trace finds no defect | Verified |
-| In `gateway` mode, the JDBC driver and `psql` log in with `channel_binding=disable`, and a default login is refused with its error code and mitigation | the gateway's own certificate is the default (ADR-161, ADR-182); `ProtocolThroughTraefikIT.theJdbcDriverLogsInThroughTraefikWithAPasswordAndAToken`, `psqlLogsInThroughTraefikWithAPasswordAndAToken`, and `aPasswordLoginWithTheDriversDefaultChannelBindingIsRefusedWithItsFix` (`E-PG-9`, `channel_binding=disable`); the scenario outline `client-session-opener-refuses-channel-binding-to-the-gateways-own-certificate` (`disable`, `prefer`, `require`) in `GatewayCucumberIT`; `PostgresqlLoginForwarderTest` (3 tests); `W-DDC-45` in `ProtocolConnectorTest`, `W-DDC-46` in `TokenLoginAdmitterUseCaseTest` | Verified |
+| In `gateway` mode, the JDBC driver and `psql` log in with `channel_binding=disable`, and a default login is refused with its error code and mitigation | the gateway's own certificate is the default (ADR-161, ADR-182); `ProtocolThroughTraefikIT.theJdbcDriverLogsInThroughTraefikWithAPasswordAndAToken`, `psqlLogsInThroughTraefikWithAPasswordAndAToken`, and `aPasswordLoginWithTheDriversDefaultChannelBindingIsRefusedWithItsFix` (`E-PG-9`, `channel_binding=disable`); the scenario outline `client-session-opener-refuses-channel-binding-to-the-gateways-own-certificate` (`disable`, `prefer`, `require`) in `GatewayCucumberIT`; `PostgresqlLoginForwarderTest` (3 tests); `W-SGC-45` in `ProtocolConnectorTest`, `W-SGC-46` in `TokenLoginAdmitterUseCaseTest` | Verified |
 | The demo slice works at its test level, and its scenarios are no longer `@pending` | tellers log in through Traefik with their tokens and a drain finishes their open sessions: `ProtocolThroughTraefikIT`; the 4 scenarios of `req~bound-and-drain-protocol-sessions~1` and the channel-binding outline run in `GatewayCucumberIT`, none `@pending` | Verified |
 
 Validation: `scripts/local-ci.sh --affected --sonar` passed every step but Sonar (project files, workflow lint, secrets,

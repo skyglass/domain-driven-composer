@@ -1,0 +1,151 @@
+package net.skycomposer.sgc.gateway.bdd.writeintake.writeasynchronouslyintoabufferedschema.asynchronouswriteacceptor;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.sql.SQLException;
+import java.util.List;
+
+import io.cucumber.java.After;
+import io.cucumber.java.PendingException;
+import io.cucumber.java.en.Given;
+import io.cucumber.java.en.Then;
+import io.cucumber.java.en.When;
+import net.skycomposer.sgc.gateway.bdd.statementintake.passstatementsthroughunchanged.statementforwarder.StatementForwarderUseCaseAcceptanceTest;
+import io.micrometer.core.instrument.MeterRegistry;
+
+/**
+ * The glue of {@code asynchronous-write-acceptor}: Rewind Bank's teller writes into the schema {@code transfers}
+ * through the gateway's protocol connector, chooses the asynchronous mode per transaction, and reads the answers and
+ * notices that PostgreSQL's driver gives it.
+ */
+public class AsynchronousWriteAcceptorUseCaseAcceptanceTest {
+    private final AsynchronousWriteAcceptorUseCaseFixture fixture;
+
+    AsynchronousWriteAcceptorUseCaseAcceptanceTest(final StatementForwarderUseCaseAcceptanceTest forwarder,
+            final MeterRegistry registry) {
+        this.fixture = new AsynchronousWriteAcceptorUseCaseFixture(forwarder.teller(), registry);
+    }
+
+    @After(order = 2)
+    public void closeTheSession() throws SQLException {
+        this.fixture.close();
+    }
+
+    @Given("no statement declared the schema {string}")
+    public void noStatementDeclaredTheSchema(final String schema) throws SQLException {
+        assertThat(this.fixture.gatewaySchemas()).noneMatch(row -> row.getFirst().equals(schema));
+    }
+
+    @Given("the backlog of {string} holds {string} unapplied transactions")
+    public void theBacklogHolds(final String schema, final String property) {
+        throw new PendingException("missing boundary: a way to hold the applier of schema " + schema
+                + " while the backlog fills up to " + property);
+    }
+
+    @When("the teller writes {string} through the gateway")
+    public void theTellerWrites(final String sql) throws SQLException {
+        this.fixture.send(sql);
+    }
+
+    @When("the teller writes {string} through the gateway twice")
+    public void theTellerWritesTwice(final String sql) throws SQLException {
+        this.fixture.send(sql, sql);
+    }
+
+    @When("the teller writes {string} and then {string} through the gateway")
+    public void theTellerWritesThen(final String first, final String second) throws SQLException {
+        this.fixture.send(first, second);
+    }
+
+    @When("the teller writes in one transaction {string} and {string}")
+    public void theTellerWritesInOneTransaction(final String first, final String second) throws SQLException {
+        this.fixture.sendInOneTransaction(List.of(first, second));
+    }
+
+    @When("the teller writes in one transaction {string}, {string}, and {string} twice")
+    public void theTellerWritesInOneTransactionTwice(final String first, final String second, final String third)
+            throws SQLException {
+        this.fixture.sendInOneTransaction(List.of(first, second, third));
+        this.fixture.sendInOneTransaction(List.of(first, second, third));
+    }
+
+    @When("the teller prepares {string} and executes it with {string} and {string}")
+    public void theTellerPreparesAndExecutes(final String sql, final String first, final String second)
+            throws SQLException {
+        this.fixture.prepareAndExecute(sql, first, second);
+    }
+
+    @Then("the gateway answers {string} with a notice of warning code {string} and a transaction ID")
+    public void theGatewayAnswersWithANotice(final String commandTag, final String code) {
+        final AsynchronousWriteAcceptorUseCaseFixture.Answer answer = this.fixture.last();
+        assertThat((Throwable) answer.refusal()).as("the gateway's answer to %s", this.fixture.sent()).isNull();
+        assertThat(answer.rowCount()).isEqualTo(rowCount(commandTag));
+        assertThat(answer.notices()).anySatisfy(notice -> assertThat(notice).contains(code));
+        assertThat(answer.transactionId()).isPresent();
+    }
+
+    @Then("the gateway answers {string}")
+    public void theGatewayAnswers(final String commandTag) {
+        final AsynchronousWriteAcceptorUseCaseFixture.Answer answer = this.fixture.last();
+        assertThat((Throwable) answer.refusal()).as("the gateway's answer to %s", this.fixture.sent()).isNull();
+        assertThat(answer.rowCount()).isEqualTo(rowCount(commandTag));
+        assertThat(answer.notices()).noneMatch(notice -> notice.contains("W-SGC-"));
+    }
+
+    @Then("PostgreSQL received no statement of it from the teller's session")
+    public void postgresqlReceivedNoStatementOfIt() throws SQLException {
+        assertThat(this.fixture.postgresqlSawStatement(this.fixture.sent())).isFalse();
+    }
+
+    @Then("{string} lists {string} as buffered on reference {string}")
+    public void showListsTheSchemaAsBuffered(final String show, final String schema, final String reference)
+            throws SQLException {
+        assertThat(show).isEqualTo("SHOW GATEWAY SCHEMAS");
+        assertThat(this.fixture.gatewaySchemas()).contains(List.of(schema, "BUFFERED", reference));
+    }
+
+    @Then("{string} does not list {string}")
+    public void showDoesNotList(final String show, final String schema) throws SQLException {
+        assertThat(show).isEqualTo("SHOW GATEWAY SCHEMAS");
+        assertThat(this.fixture.gatewaySchemas()).noneMatch(row -> row.getFirst().equals(schema));
+    }
+
+    @Then("the gateway refuses it with SQLSTATE {string} and error code {string}")
+    public void theGatewayRefusesIt(final String sqlState, final String code) {
+        assertRefused(this.fixture.last(), sqlState, code);
+    }
+
+    @Then("the gateway refuses the second with SQLSTATE {string} and error code {string}")
+    public void theGatewayRefusesTheSecond(final String sqlState, final String code) {
+        final List<AsynchronousWriteAcceptorUseCaseFixture.Answer> answers = this.fixture.answers();
+        assertThat(answers).hasSize(2);
+        assertThat((Throwable) answers.getFirst().refusal()).isNull();
+        assertRefused(answers.get(1), sqlState, code);
+    }
+
+    @Then("nothing was buffered")
+    public void nothingWasBuffered() {
+        assertThat(this.fixture.acceptedSinceSent()).isZero();
+    }
+
+    @Then("both answers carry the same transaction ID")
+    public void bothAnswersCarryTheSameTransactionId() {
+        final List<String> ids = this.fixture.answers().stream()
+                .filter(answer -> answer.transactionId().isPresent())
+                .map(answer -> answer.transactionId().orElseThrow()).toList();
+        assertThat(ids).hasSize(2);
+        assertThat(ids.get(1)).isEqualTo(ids.getFirst());
+    }
+
+    private static void assertRefused(final AsynchronousWriteAcceptorUseCaseFixture.Answer answer,
+            final String sqlState, final String code) {
+        assertThat((Throwable) answer.refusal()).as("the gateway's refusal").isNotNull();
+        assertThat(answer.refusal().getSQLState()).as(answer.refusal().getMessage()).isEqualTo(sqlState);
+        assertThat(answer.refusal().getMessage()).contains(code);
+    }
+
+    private static int rowCount(final String commandTag) {
+        final String[] parts = commandTag.split(" ");
+        return Integer.parseInt(parts[parts.length - 1]);
+    }
+}

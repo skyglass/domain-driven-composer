@@ -12,7 +12,7 @@ on AWS").
 
 ## Design
 
-* **The storage port of ADR-155**, in its own Maven module `ddc-object-storage` (package `io.github.skyglass.ddc.storage`,
+* **The storage port of ADR-155**, in its own Maven module `sgc-object-storage` (package `net.skycomposer.sgc.storage`,
   error prefix `OBJ`), so that the gateway and, after OS-1, a client application's event history
   (`keep-each-aggregates-event-history-in-s3-compatible-object-storage`) use the same port (maintainer, 2026-12-12:
   "confirm a"): write an object with a conditional create (`If-None-Match: *`), read, list by prefix, and delete; a
@@ -22,7 +22,7 @@ on AWS").
 * **Only `412 Precondition Failed` is a lost race** (G3, maintainer, 2026-12-12): Amazon S3's
   `409 ConditionalRequestConflict`, sent when a conflicting operation such as a delete finished during the upload, is
   retried after a pause that grows with each attempt, and one that persists makes the store unavailable, never a lost
-  race. A missing bucket (`404`) and refused credentials (`403`) are refusals with an error code of `ddc-errors` and a
+  race. A missing bucket (`404`) and refused credentials (`403`) are refusals with an error code of `sgc-errors` and a
   mitigation (G4).
 * **A listing counts the keys it returns** and follows the continuation token: SeaweedFS's `ListObjectsV2` has no
   `KeyCount` (G4).
@@ -30,11 +30,11 @@ on AWS").
   by an atomic create-if-absent), and S3, through the AWS SDK, for SeaweedFS and Amazon S3.
 * **SeaweedFS pinned by digest** in the fixture and in Compose, so that a new image that breaks the conditional create
   fails the contract test instead of a run (G4).
-* **The fixtures:** `SeaweedFsFixture` in `ddc-test-support`, one shared container per build like `SharedTestDatabase`
+* **The fixtures:** `SeaweedFsFixture` in `sgc-test-support`, one shared container per build like `SharedTestDatabase`
   (ADR-35), with a bucket per test class; SeaweedFS in the local Compose environment.
 * **One contract test** with the same cases against the filesystem, SeaweedFS, and, in the AWS run, Amazon S3: the
   conditional create, a lost race between two writers, read after write, listing in key order, and delete.
-* **Configuration:** `ddc.gateway.object-storage.endpoint`, `bucket`, `region`, `access-key-id`, and
+* **Configuration:** `sgc.gateway.object-storage.endpoint`, `bucket`, `region`, `access-key-id`, and
   `secret-access-key`, the last two as secret references; the gateway creates the store only when an endpoint is set.
   The AWS SDK's `s3` client runs on the JDK's URL-connection HTTP client, without the Apache and Netty clients, as in
   the reference project. The bucket, the endpoint, the region, and the credentials are settings, the credentials as secret
@@ -93,7 +93,7 @@ The Compose environment starts SeaweedFS beside PostgreSQL and Keycloak, and the
 ## Tasks
 
 - [x] Write the port, its two implementations, `SeaweedFsFixture`, and the contract test.
-- [x] Wire the store into the gateway with `ddc.gateway.object-storage.*`, and document the settings in the user guide.
+- [x] Wire the store into the gateway with `sgc.gateway.object-storage.*`, and document the settings in the user guide.
 - [x] Add SeaweedFS, pinned by digest, to the Compose environment (`config/seaweedfs/compose.yml`).
 - [x] Add the threat to the security assessment with its decision (`thrt~others-than-the-gateway-use-its-bucket~1`, T14).
 - [x] Promote ADR-155 to `draft` with its evidence.

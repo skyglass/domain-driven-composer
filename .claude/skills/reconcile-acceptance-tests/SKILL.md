@@ -31,7 +31,7 @@ runner bind its own glue. Grow each issue's Rewind Bank slice first (its `## Dem
 
 ```text
 doc/design/domain/<context>/requirements/<requirement>/<use-case>/scenarios.feature   the scenarios, with their trace tags
-ddc-gateway/src/test/java/io/github/skyglass/ddc/gateway/bdd/                     global fixtures (CucumberHooks, ScenarioFixtureFiles)
+sgc-gateway/src/test/java/net/skycomposer/sgc/gateway/bdd/                     global fixtures (CucumberHooks, ScenarioFixtureFiles)
     <context>/                                  fixtures and steps shared by the context's use cases
         <requirement>/                          fixtures and steps shared by the requirement's use cases
             <usecase>/
@@ -54,7 +54,7 @@ so production code decides and no fixture hands a use case a prepared answer. Te
 holds its data in Java, without a file. Expected results never go into a template; they stay in `@Then` steps. Call the
 phases **Given inputs** (Gherkin parameters and tables), **scenario state** (the fixture, and the files it renders),
 **When invocation** (one public-boundary call), and **Then assertions** (documented outcome). `GatewayCucumberIT`
-runs every feature under `doc/design/domain` with the glue of `io.github.skyglass.ddc.gateway.bdd` against the Spring Boot
+runs every feature under `doc/design/domain` with the glue of `net.skycomposer.sgc.gateway.bdd` against the Spring Boot
 application.
 
 | Concern | How the gateway does it |
@@ -71,7 +71,7 @@ application.
 
 For each selected use case: the global and the context's `glossary.md`, `model.md`, `use_cases.md`, the requirement
 (`requirement.md`), its `scenarios.feature`, the existing `<UseCase>UseCaseAcceptanceTest`, `<UseCase>UseCaseFixture`,
-and steps, the use case's public API (`<UseCase>UseCase`, and the endpoint's HTTP interface in `ddc-client`), and
+and steps, the use case's public API (`<UseCase>UseCase`, and the endpoint's HTTP interface in `sgc-client`), and
 the production code behind it.
 
 ## Build the mapping first
@@ -114,7 +114,7 @@ green scenarios, or `@pending` ones (the pre-push hook and `scripts/local-ci.sh`
 
    ```shell
    source scripts/testcontainers-env.sh
-   ./mvnw verify --projects ddc-gateway -am -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false \
+   ./mvnw verify --projects sgc-gateway -am -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false \
        -Dit.test=GatewayCucumberIT -Dtest.excludeTags=sqlglot,Slow,Benchmark \
        -Dcucumber.filter.name='^List the clients the access model declares for a schema$'
    ```
@@ -142,7 +142,7 @@ Step 4 of the reconciliation sequence (`implement-issue`), with `sync-domain-mod
 | Bug fix | Start from the red regression scenario and keep its data and assertions; fix the behavior; run the scenario until it is green, then the related unit tests and the trace |
 | Refactoring | Keep the scenarios as the contract; change the code behind the boundary; run the affected scenarios, the unit tests, and the trace |
 
-Criteria that call the same endpoint share one response type in `ddc-model`; a scenario never gets a response
+Criteria that call the same endpoint share one response type in `sgc-model`; a scenario never gets a response
 shape of its own. Report the public behavior, the production changes, and the validation results.
 
 ## Glue rules that the build enforces

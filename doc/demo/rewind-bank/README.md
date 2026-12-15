@@ -1,6 +1,6 @@
 # Rewind Bank
 
-The demo and driving example of Domain-Driven Composer: a small bank in which customers open accounts, deposit,
+The demo and driving example of SQL Gateway Composer: a small bank in which customers open accounts, deposit,
 withdraw, transfer money to each other, and earn interest. Every OS-1 issue delivers its slice of Rewind Bank first,
 and the product is built from what Rewind Bank needs (`doc/design/testing_strategy.md`).
 
@@ -29,7 +29,7 @@ and the product is built from what Rewind Bank needs (`doc/design/testing_strate
 12. **The gateway coordinates:** a new `bank-app` node registers and gets its share; a paused node is fenced; the
     gateway's own replication lifecycles are actors that survive its restart.
 13. **Any tool:** an analyst opens the bank in CloudBeaver through the product's JDBC driver.
-14. **Data products:** the analyst finds the bank's data products in `ddc_catalog`, reads
+14. **Data products:** the analyst finds the bank's data products in `sgc_catalog`, reads
     `reporting_published.daily_balances` with its freshness, asks for Anna's balance as of the 1st as known on the 5th,
     and after Anna asks to be forgotten, sees her name read as forgotten everywhere, in the replica too.
 
@@ -64,8 +64,8 @@ Rewind Bank shows how an application built with the annotations scales out.
   locking the event table (ADR-104). A save that spans accounts locks in hash-key order (ADR-105).
 * **The gateway.** Sessions run in parallel on three instances in one Raft group in OS-1 (`run-one-raft-group-over-the-gateways-instances`), and on partition groups spread over the instances from OS-2 (`run-several-gateway-instances-with-one-replication-leader`). Connections are pooled per login, reads go to the replica, and writes go
   to the reference (ADR-84 to ADR-86).
-* **The driver.** `bank-app`, `payments-feed`, and CloudBeaver connect with `jdbc:ddc://gw-1:8765/bank`, and from OS-2 with
-  `jdbc:ddc://gw-1:8765,gw-2:8765/bank`. The driver speaks the gateway's own protocol over WebSocket, logs in with a token or the client's
+* **The driver.** `bank-app`, `payments-feed`, and CloudBeaver connect with `jdbc:sgc://gw-1:8765/bank`, and from OS-2 with
+  `jdbc:sgc://gw-1:8765,gw-2:8765/bank`. The driver speaks the gateway's own protocol over WebSocket, logs in with a token or the client's
   secret, and fails over between gateway instances (ADR-153).
 
 ## Layout

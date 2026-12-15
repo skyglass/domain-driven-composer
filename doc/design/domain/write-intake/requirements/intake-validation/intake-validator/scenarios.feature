@@ -12,10 +12,10 @@ Feature: intake-validator
   # Covers: uc~write-intake.intake-validator~1
   # Needs: at
   Scenario: Refuse a table that does not exist
-    When the teller sends "/* ddc: async */ INSERT INTO transfers.transfr (id, amount) VALUES (7, 10)" through the gateway
+    When the teller sends "/* sgc: async */ INSERT INTO transfers.transfr (id, amount) VALUES (7, 10)" through the gateway
     Then the gateway refuses it with SQLSTATE "42P01" naming "transfr"
     And PostgreSQL refuses the same statement directly with SQLSTATE "42P01"
-    And the counter "ddc.intake.refused" with check "unknown-table" rose by 1
+    And the counter "sgc.intake.refused" with check "unknown-table" rose by 1
 
   @id:scn~write-intake.intake-validator-refuses-an-unknown-column~2
   # Covers: req~intake-validation~1
@@ -23,7 +23,7 @@ Feature: intake-validator
   # Needs: at
   Scenario: Refuse an unknown column after reading the table again
     Given the gateway cached the structure of "transfers.transfer"
-    When the teller sends "/* ddc: async */ INSERT INTO transfers.transfer (id, amount, colour) VALUES (7, 10, 'red')" through the gateway
+    When the teller sends "/* sgc: async */ INSERT INTO transfers.transfer (id, amount, colour) VALUES (7, 10, 'red')" through the gateway
     Then the gateway read the structure of "transfers.transfer" again once
     And the gateway refuses it with SQLSTATE "42703" naming "colour"
     And PostgreSQL refuses the same statement directly with SQLSTATE "42703"
@@ -35,7 +35,7 @@ Feature: intake-validator
   Scenario: Accept a column that was added after the structure was cached
     Given the gateway cached the structure of "transfers.transfer"
     And the DBA added the column "note text" to "transfers.transfer" directly
-    When the teller sends "/* ddc: async */ INSERT INTO transfers.transfer (id, amount, note) VALUES (7, 10, 'rent')" through the gateway
+    When the teller sends "/* sgc: async */ INSERT INTO transfers.transfer (id, amount, note) VALUES (7, 10, 'rent')" through the gateway
     Then the gateway read the structure of "transfers.transfer" again once
     And the statement passes the intake checks
 
@@ -50,8 +50,8 @@ Feature: intake-validator
 
     Examples:
       | statement                                                          | function |
-      | /* ddc: async */ UPDATE transfers.transfer SET amount = roundd(amount) WHERE id = 7 | roundd   |
-      | /* ddc: async */ UPDATE transfers.transfer SET amount = round(amount, 2, 3) WHERE id = 7 | round    |
+      | /* sgc: async */ UPDATE transfers.transfer SET amount = roundd(amount) WHERE id = 7 | roundd   |
+      | /* sgc: async */ UPDATE transfers.transfer SET amount = round(amount, 2, 3) WHERE id = 7 | round    |
 
   @id:scn~write-intake.intake-validator-refuses-an-ambiguous-column~1
   # Covers: req~intake-validation~1
@@ -59,7 +59,7 @@ Feature: intake-validator
   # Needs: at
   Scenario: Refuse a column name that two tables of the statement share
     Given the DBA created the table "transfers.fee (id integer, amount numeric)"
-    When the teller sends "/* ddc: async */ UPDATE transfers.transfer SET amount = 1 FROM transfers.fee WHERE id = 7" through the gateway
+    When the teller sends "/* sgc: async */ UPDATE transfers.transfer SET amount = 1 FROM transfers.fee WHERE id = 7" through the gateway
     Then the gateway refuses it with SQLSTATE "42702" naming "id"
     And PostgreSQL refuses the same statement directly with SQLSTATE "42702"
 
@@ -68,21 +68,21 @@ Feature: intake-validator
   # Covers: uc~write-intake.intake-validator~1
   # Needs: at
   Scenario: Refuse an expression whose type its column cannot take
-    When the teller sends "/* ddc: async */ UPDATE transfers.transfer SET amount = true WHERE id = 7" through the gateway
+    When the teller sends "/* sgc: async */ UPDATE transfers.transfer SET amount = true WHERE id = 7" through the gateway
     Then the gateway refuses it with SQLSTATE "42804" naming "amount"
     And PostgreSQL refuses the same statement directly with SQLSTATE "42804"
-    And the counter "ddc.intake.refused" with check "type" rose by 1
+    And the counter "sgc.intake.refused" with check "type" rose by 1
 
   @id:scn~write-intake.intake-validator-refuses-a-literal-its-column-cannot-read~1
   # Covers: req~intake-validation~1
   # Covers: uc~write-intake.intake-validator~1
   # Needs: at
   Scenario: Refuse a deposit whose amount is text that is not a number, without repeating the text
-    When the teller sends "/* ddc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (7, 'eleven')" through the gateway
+    When the teller sends "/* sgc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (7, 'eleven')" through the gateway
     Then the gateway refuses it with SQLSTATE "22P02" naming "amount"
     And the refusal does not contain "eleven"
     And PostgreSQL refuses the same statement directly with SQLSTATE "22P02"
-    And the counter "ddc.intake.refused" with check "value" rose by 1
+    And the counter "sgc.intake.refused" with check "value" rose by 1
 
   @id:scn~write-intake.intake-validator-parses-a-statement-text-once~1
   # Covers: req~intake-validation~1
@@ -90,15 +90,15 @@ Feature: intake-validator
   # Needs: at
   Scenario: Parse a statement text once and serve it from the analysis cache afterwards
     When the teller sends an update of "transfers.transfer" it has not sent before through the gateway 3 times in one session
-    Then the counter "ddc.intake.analysis.cache" with result "miss" rose by 1
-    And the counter "ddc.intake.analysis.cache" with result "hit" rose by 2
+    Then the counter "sgc.intake.analysis.cache" with result "miss" rose by 1
+    And the counter "sgc.intake.analysis.cache" with result "hit" rose by 2
 
   @id:scn~write-intake.intake-validator-passes-what-it-cannot-judge~1
   # Covers: req~intake-validation~1
   # Covers: uc~write-intake.intake-validator~1
   # Needs: at
   Scenario: Pass a statement whose names the checks cannot resolve
-    When the teller sends "/* ddc: async */ WITH late AS (SELECT 7 AS colour) UPDATE transfers.transfer SET amount = 1 WHERE id IN (SELECT colour FROM late)" through the gateway
+    When the teller sends "/* sgc: async */ WITH late AS (SELECT 7 AS colour) UPDATE transfers.transfer SET amount = 1 WHERE id IN (SELECT colour FROM late)" through the gateway
     Then the statement passes the intake checks
 
   @id:scn~write-intake.intake-validator-refuses-a-statement-nested-too-deeply~1
@@ -106,8 +106,8 @@ Feature: intake-validator
   # Covers: uc~write-intake.intake-validator~1
   # Needs: at
   Scenario: Refuse a statement nested deeper than the limit before it is parsed
-    When the teller sends a SELECT on "accounts.account" nested 1 level deeper than "ddc.gateway.intake.max-expression-depth" through the gateway
-    Then the gateway refuses it with SQLSTATE "54001" naming "ddc.gateway.intake.max-expression-depth"
+    When the teller sends a SELECT on "accounts.account" nested 1 level deeper than "sgc.gateway.intake.max-expression-depth" through the gateway
+    Then the gateway refuses it with SQLSTATE "54001" naming "sgc.gateway.intake.max-expression-depth"
 
   @pending @id:scn~write-intake.intake-validator-refuses-a-syntax-error~2
   # Covers: req~intake-validation~1

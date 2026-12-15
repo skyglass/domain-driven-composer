@@ -86,10 +86,10 @@ behavior.
 
 | Test | Module | Runner |
 |---|---|---|
-| Rewind Bank, `@domain` | `ddc-demo` | `RewindBankDomainAcceptanceTest` (Surefire) |
-| Rewind Bank, `@integration`, `@component` | `ddc-demo` | `RewindBankCucumberIT`, `RewindBankComponentIT` (Failsafe) |
-| Composer use cases | `ddc-composer` | `ComposerCucumberIT` |
-| Gateway use cases | `ddc-gateway` | `GatewayCucumberIT` (Failsafe, `run-cucumber-suites`) |
-| Gateway domain classes | `ddc-gateway` | `DomainClassCucumberTest` (Surefire), glue `<DomainClass>DomainAcceptanceTest` |
-| Plugin contract | `ddc-database-postgresql` | `PostgresqlCompatibilityIT` |
-| Processes | `ddc-gateway` | `EndToEndScenariosIT` |
+| Rewind Bank, `@domain` | `sgc-demo` | `RewindBankDomainAcceptanceTest` (Surefire) |
+| Rewind Bank, `@integration`, `@component` | `sgc-demo` | `RewindBankCucumberIT`, `RewindBankComponentIT` (Failsafe) |
+| Composer use cases | `sgc-composer` | `ComposerCucumberIT` |
+| Gateway use cases | `sgc-gateway` | `GatewayCucumberIT` (Failsafe, `run-cucumber-suites`) |
+| Gateway domain classes | `sgc-gateway` | `DomainClassCucumberTest` (Surefire), glue `<DomainClass>DomainAcceptanceTest` |
+| Plugin contract | `sgc-database-postgresql` | `PostgresqlCompatibilityIT` |
+| Processes | `sgc-gateway` | `EndToEndScenariosIT` |

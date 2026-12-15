@@ -62,7 +62,7 @@ jobs:
         timeout-minutes: 5
         # -DskipUnitTests: the parent POM binds Surefire's skipTests to it; the Maven step below runs every test.
         run: |
-          ./mvnw --batch-mode --no-transfer-progress package --projects '!:ddc-root' \
+          ./mvnw --batch-mode --no-transfer-progress package --projects '!:sgc-root' \
               -DskipTests -DskipUnitTests=true -Djacoco.skip=true
       # Grype downloads its vulnerability database on every run; a cache with a daily key restores the database of the
       # first build of the day, and Grype still checks for a newer one.
@@ -79,10 +79,10 @@ jobs:
         id: scan
         uses: anchore/scan-action@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2 # v7.4.0
         env:
-          GRYPE_NAME: ddc-gateway
+          GRYPE_NAME: sgc-gateway
           GRYPE_DB_CACHE_DIR: ${{ runner.temp }}/grype-db
         with:
-          path: ddc-gateway/target
+          path: sgc-gateway/target
           fail-build: true
           output-format: sarif
           severity-cutoff: high
@@ -128,7 +128,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: artifacts
-          path: ddc-gateway/target/ddc-gateway-*.jar
+          path: sgc-gateway/target/sgc-gateway-*.jar
           retention-days: 5
 
   next-java-compatibility:
@@ -178,7 +178,7 @@ jobs:
       - name: Build and test with JDK 27
         id: build-next-java
         run: |
-          ./mvnw --batch-mode --no-transfer-progress clean verify --projects '!:ddc-root' \
+          ./mvnw --batch-mode --no-transfer-progress clean verify --projects '!:sgc-root' \
               -DtrimStackTrace=false -Djava.version=27 -Djacoco.skip=true -DskipITs
 
   lint-github-actions:

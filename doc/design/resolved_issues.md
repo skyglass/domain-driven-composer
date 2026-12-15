@@ -82,7 +82,7 @@ Replication still reads committed transactions (ADR-62, ADR-80); a buffered sche
 
 ## Decided: Keycloak authorization, the test environment, and the demo (2026-12-07)
 
-After the reference setup the maintainer named: Keycloak admits clients by the role `ddc-gateway-client`, and
+After the reference setup the maintainer named: Keycloak admits clients by the role `sgc-gateway-client`, and
 PostgreSQL alone authorizes by each client role's grants, with no delegation role (`authorize-clients-with-keycloak-roles-and-postgresql-grants`,
 superseded in part on the same day, below); realm roles for the administration API
 (`secure-the-administration-api-with-keycloak-roles`); one realm file for the tests and the demo, a shared reused
@@ -164,7 +164,7 @@ reference setup finished, and the plan follows its finished path for PostgreSQL 
 * Replaces the previous entry of the same day: `BASED ON ICEBERG` only copies a customer's namespace once; the schema has
   its own transaction log in object storage, written only through the gateway, in the proprietary format (the first
   demo) or the Iceberg-compatible format with the gateway's own catalog; the PostgreSQL adapters of both formats form the
-  module `ddc-database-postgresql-transaction-logs` of the PostgreSQL provider's distribution (ADR-154, ADR-156).
+  module `sgc-database-postgresql-transaction-logs` of the PostgreSQL provider's distribution (ADR-154, ADR-156).
 * The proprietary log is also the log of journaled schemas (`replicate-a-journaled-schema-to-a-subscriber-database`);
   ADR-62 is superseded. Issues 033 to 033.4 (OS-1), 033.5 (OS-2).
 
@@ -226,9 +226,9 @@ ADR-58, ADR-145, ADR-136, and the new ADR-164 and ADR-165), and the skill is `ma
 
 The gap review of `pass-postgresql-statements-through-with-the-clients-own-login`, confirmed by the maintainer (G1 to
 G8): its demo slice is plain SQL through the gateway, and `AggregateTransactionIT` through the gateway moves to 007;
-references are settings (`ddc.gateway.references.<name>.url`) chosen by the startup `database` parameter; the session's
+references are settings (`sgc.gateway.references.<name>.url`) chosen by the startup `database` parameter; the session's
 schema is asked from the database after the login and after every change of the search path; a refused route answers
-with SQLSTATE `0A000`, `E-DDC-20` or `E-DDC-21`, and discards until `Sync`; Traefik, the session limit and drain, key
+with SQLSTATE `0A000`, `E-SGC-20` or `E-SGC-21`, and discards until `Sync`; Traefik, the session limit and drain, key
 store rotation, and the `gateway` channel-binding mode move to the new 012.5
 `serve-the-postgresql-protocol-through-traefik-and-drain-it`, after 013; `FreshDatabaseSetup` and the managed-PostgreSQL
 settings move to 013.4; a canary test keeps secrets in statements out of every output, and one conformance corpus runs
@@ -295,7 +295,7 @@ documentation and system-architecture article. Not read, because their hosts ref
 * Not pursued: persisting within seconds as small files (the hot window keeps running processes on PostgreSQL), and
   deduplicating at query time (the unique key on stream and version refuses duplicates when they are written).
 
-## Decided: the gap review of `log-in-with-ddc-jdbc-through-traefik-and-keycloak-and-reconnect` (2026-12-11)
+## Decided: the gap review of `log-in-with-sgc-jdbc-through-traefik-and-keycloak-and-reconnect` (2026-12-11)
 
 The maintainer confirmed all five findings of the gap review of issue 013.1.2 (GH-43), which owns each of them:
 
@@ -306,7 +306,7 @@ The maintainer confirmed all five findings of the gap review of issue 013.1.2 (G
   again and fails with `08006` (ADR-195, proposed).
 * G4: a token supplier gives a fresh token at the reconnect; a fixed access token's expiry is an error that names a
   token supplier or a client-secret login.
-* G5: refused logins through Traefik (wrong password, expired token, disabled client, no `ddc-database` scope), and a
+* G5: refused logins through Traefik (wrong password, expired token, disabled client, no `sgc-database` scope), and a
   disabled client's open session ends, after the reference project's slice of its driver.
 
 Then, while implementing (maintainer, 2026-12-11, "confirm your suggestions"):
@@ -460,8 +460,8 @@ with partitions and concurrency and has leader-follower election (maintainer, 20
   `apply-client-transactions-in-adaptive-batches-with-backpressure`).
 * R5: every partition group keeps three or five peers and loses nothing acknowledged, with chaos tests (the new
   `keep-every-partition-group-on-three-peers-and-lose-nothing-acknowledged`, OS-2).
-* R6: `ddc-jdbc` routes each write to its partition group's leader (the new
-  `route-ddc-jdbcs-writes-to-their-partition-groups-leader`, OS-2).
+* R6: `sgc-jdbc` routes each write to its partition group's leader (the new
+  `route-sgc-jdbcs-writes-to-their-partition-groups-leader`, OS-2).
 * Not adopted: Raft's committed metadata as the only configuration authority, because the gateway's configuration stays
   in event-sourced aggregates (ADR-77). Named "partition" and "partition group", not the reference project's words
   (ADR-23).
@@ -477,9 +477,9 @@ based on the work done").
   * `connect-with-the-jdbc-driver`: a Java 17 client with only the JDK's WebSocket client and Jackson; the drop-in
     driver after PostgreSQL's on a test class path; metadata values recorded from PostgreSQL's driver; every `java.sql`
     method implemented or declared unsupported; differences as `DB-` entries.
-  * Failover, reconnect, renewal, and drain moved to the new `log-in-with-ddc-jdbc-through-traefik-and-keycloak-and-reconnect`,
-    and the database tools to the new `use-dbeaver-and-cloudbeaver-with-ddc-jdbc`, both after the benchmark.
-  * `benchmark-ddc-jdbc-against-postgresqls-driver-with-rewind-bank-data`: psycopg and pgx too, a small default
+  * Failover, reconnect, renewal, and drain moved to the new `log-in-with-sgc-jdbc-through-traefik-and-keycloak-and-reconnect`,
+    and the database tools to the new `use-dbeaver-and-cloudbeaver-with-sgc-jdbc`, both after the benchmark.
+  * `benchmark-sgc-jdbc-against-postgresqls-driver-with-rewind-bank-data`: psycopg and pgx too, a small default
     volume, and the full one behind a switch.
   * `pin-non-deterministic-values-and-refuse-what-cannot-be-replicated`: session values and routes in the log, and a
     preview of a write's rewrite.
@@ -503,7 +503,7 @@ what it decided and learned (maintainer, 2026-12-12: "please adopt any useful pa
   * Every transaction log carries its identity, and a foreign entry, segment, or position is refused: ADR-202
     (proposed), in `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`.
   * One guarantee per kind of command after a dropped connection, at most once and never silently twice: ADR-195's
-    table, as `ddc-jdbc` already behaves.
+    table, as `sgc-jdbc` already behaves.
   * Refuse, never cut a value silently: `save-and-load-an-aggregate-with-a-generated-repository`.
   * An explicit error for history older than the retention: `rewind-and-replay-from-configured-snapshots`.
   * Property tests of the apply state machine: `replicate-a-replicable-schema-to-a-subscriber-database`.
@@ -516,7 +516,7 @@ what it decided and learned (maintainer, 2026-12-12: "please adopt any useful pa
 * **Already covered:** key-range checksum trees (`verify-every-replicated-transaction-by-a-chained-checksum`); code
   versions activated at a log position (`replay-the-applications-code-against-its-recorded-histories`); only
   majority-committed positions take effect (ADR-196); a conformance corpus against the database's own driver
-  (`connect-with-the-jdbc-driver`); the coverage gate already reads `ddc-jdbc`'s classes.
+  (`connect-with-the-jdbc-driver`); the coverage gate already reads `sgc-jdbc`'s classes.
 * **Not pursued:** a catalog of differences for a drop-in driver (no drop-in driver, ADR-153); repeating a read after
   reconnecting (the gateway does not classify statements in OS-1); a formatter check, class-name aliases, and the
   lane qualifier of a drop-in driver (none exists here); sealed periods (after OS-1).

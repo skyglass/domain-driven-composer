@@ -17,7 +17,7 @@ global position of a transaction must be available later, through the log
 status of the administrator API, which must report the expected delay until a transaction is visible in a target. A
 `SELECT` statement takes the route `DELEGATE` and runs on PostgreSQL, and is never appended, because the transaction log only accepts writes. A client
 submits through its driver over PostgreSQL's protocol, and the options the protocol has no field for travel as
-comment markers, `/* ddc: <option> */`: a submission that carries an idempotency key must, when repeated with
+comment markers, `/* sgc: <option> */`: a submission that carries an idempotency key must, when repeated with
 the same key, return the original acknowledgement and must not be appended again, so a client can retry safely after a
 lost connection or a server error; a submission without one is appended each time it is submitted.
 

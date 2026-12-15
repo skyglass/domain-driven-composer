@@ -1,7 +1,7 @@
 [%autowidth.stretch, cols="h,a"]
 |===
 |Base package
-|`io.github.skyglass.ddc.gateway.writeintake`
+|`net.skycomposer.sgc.gateway.writeintake`
 |Events listened to
 |* `org.springframework.boot.context.event.ApplicationReadyEvent` 
 |===

@@ -5,14 +5,14 @@
 ## Goal
 
 Make a green scoped check print no warning line, so that a new warning stands out at once. The scoped check of
-`use-dbeaver-and-cloudbeaver-with-ddc-jdbc` on 2026-12-11 passed with 7 warning lines in its `verify` step, none of
+`use-dbeaver-and-cloudbeaver-with-sgc-jdbc` on 2026-12-11 passed with 7 warning lines in its `verify` step, none of
 them caused by that pull request (maintainer, 2026-12-11: "confirm all", a backlog issue of their own).
 
 ## Design (proposed, to be confirmed with the maintainer)
 
 * **Warnings the tests provoke on purpose** are captured and asserted by the test that provokes them, never printed:
-  `W-DDC-4` (a job's run failed), `W-DDC-5` (a task failed), `W-DDC-6` (a failed publication passed its retention), and
-  `W-DDC-15` (a secret cannot be read from Vault).
+  `W-SGC-4` (a job's run failed), `W-SGC-5` (a task failed), `W-SGC-6` (a failed publication passed its retention), and
+  `W-SGC-15` (a secret cannot be read from Vault).
 * **The isolation fixtures** `TaggedContainerIT` and `UntaggedContainerIT`, which an architecture test runs on purpose,
   are skipped in the ordinary run without a `[WARNING] Tests run: ... Skipped` line: left out of the Failsafe run by
   their tag instead of being skipped inside it.
