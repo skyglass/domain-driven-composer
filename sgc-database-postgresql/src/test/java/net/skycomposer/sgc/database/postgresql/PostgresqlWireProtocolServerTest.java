@@ -49,6 +49,7 @@ class PostgresqlWireProtocolServerTest {
     private static final String MIXED = "E 0A000 E-PG-7: A gateway statement and a database statement";
     private static final String ASYNC = "/* sgc: async */ INSERT INTO buffered.transfer";
     private final List<String> routed = new CopyOnWriteArrayList<>();
+    private final List<String> transactions = new CopyOnWriteArrayList<>();
     private FakeReferenceDatabase database;
     private ServerSocket gateway;
     private String referenceHost = "localhost";
@@ -148,6 +149,24 @@ class PostgresqlWireProtocolServerTest {
     }
 
     // [utest -> dsn~wire-protocol-through-plugin~1]
+    @Test
+    void takesTheTransactionABeginSentBeforeTheSameSyncOpensAndTheEndOfIt() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            client.send('P', text("", "BEGIN"), new byte[] { 0, 0 });
+            client.send('P', text("", "SET LOCAL sgc.write_mode = 'async'"), new byte[] { 0, 0 });
+            client.send('P', text("", "/* end */ COMMIT"), new byte[] { 0, 0 });
+            client.send('P', text("", "SELECT 2"), new byte[] { 0, 0 });
+            client.send('P', text("", "START TRANSACTION"), new byte[] { 0, 0 });
+            client.send('P', text("", "ROLLBACK TO SAVEPOINT s"), new byte[] { 0, 0 });
+            client.send('S');
+            assertThat(client.answersUntilReady()).containsExactly("1", "1", "1", "1", "1", "1", "Z");
+            assertThat(client.query("SELECT 1")).containsExactly("C", "Z");
+        }
+        assertThat(this.transactions).containsSubsequence("SET LOCAL sgc.write_mode = 'async': OPEN",
+                "/* end */ COMMIT: OPEN", "SELECT 2: NONE", "ROLLBACK TO SAVEPOINT s: OPEN", "SELECT 1: NONE");
+    }
+
     @Test
     void routesTheNextStatementByASearchPathSetInTheExtendedProtocol() throws IOException {
         try (Client client = Client.connect(port(), "bank", "secret")) {
@@ -676,6 +695,7 @@ class PostgresqlWireProtocolServerTest {
                 final String statement = bound.sql();
                 PostgresqlWireProtocolServerTest.this.routed.add(statement + " @ " + searchPath.schema() + " on "
                         + reference);
+                PostgresqlWireProtocolServerTest.this.transactions.add(statement + ": " + bound.transaction());
                 if ("COMMIT".equals(statement) && !held.isEmpty()) {
                     return Optional.of(bound.parameters().isEmpty() ? new GatewayAnswer.Deferred() : commit(held));
                 }

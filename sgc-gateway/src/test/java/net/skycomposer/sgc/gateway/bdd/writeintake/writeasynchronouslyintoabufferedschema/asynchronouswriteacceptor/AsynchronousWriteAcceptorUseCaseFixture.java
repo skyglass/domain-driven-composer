@@ -74,7 +74,9 @@ final class AsynchronousWriteAcceptorUseCaseFixture {
             if (this.answers.stream().anyMatch(answer -> answer.refusal() != null)) {
                 connection.rollback();
             } else {
+                connection.clearWarnings();
                 connection.commit();
+                this.answers.add(new Answer(0, notices(connection.getWarnings()), null));
             }
         } finally {
             connection.setAutoCommit(true);

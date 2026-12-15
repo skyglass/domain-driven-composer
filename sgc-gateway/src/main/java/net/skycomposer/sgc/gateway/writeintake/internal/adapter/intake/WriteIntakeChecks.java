@@ -35,7 +35,8 @@ class WriteIntakeChecks implements IntakeChecks {
     @Override
     public Optional<GatewayAnswer.Refused> refusal(final String reference, final StatementAnalysis analysis,
             final SessionSearchPath searchPath) {
-        return this.validator.validate(reference, analysis.references(), searchPath).map(WriteIntakeChecks::answer);
+        return this.validator.validate(reference, analysis.references(), searchPath)
+                .or(() -> this.acceptor.formRefusal(analysis)).map(WriteIntakeChecks::answer);
     }
 
     @Override

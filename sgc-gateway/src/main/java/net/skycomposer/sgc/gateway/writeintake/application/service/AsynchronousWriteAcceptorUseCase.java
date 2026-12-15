@@ -5,11 +5,13 @@ import java.util.concurrent.CompletableFuture;
 
 import org.springframework.stereotype.Service;
 
+import net.skycomposer.sgc.database.spi.StatementAnalysis;
 import net.skycomposer.sgc.ddd.ApplicationService;
 import net.skycomposer.sgc.errors.ErrorMessage;
 import net.skycomposer.sgc.gateway.writeintake.application.port.BufferableSchemas;
 import net.skycomposer.sgc.gateway.writeintake.application.port.BufferedWriteLog;
 import net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction;
+import net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousWriteAcceptanceDomainService;
 import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
 import net.skycomposer.sgc.gateway.writeintake.domain.IntakeRefusal;
 
@@ -25,6 +27,7 @@ public class AsynchronousWriteAcceptorUseCase {
 
     private final BufferableSchemas schemas;
     private final BufferedWriteLog log;
+    private final AsynchronousWriteAcceptanceDomainService acceptance = new AsynchronousWriteAcceptanceDomainService();
 
     AsynchronousWriteAcceptorUseCase(final BufferableSchemas schemas, final BufferedWriteLog log) {
         this.schemas = schemas;
@@ -39,6 +42,14 @@ public class AsynchronousWriteAcceptorUseCase {
     // [impl -> dsn~buffered-asynchronous-writes~1]
     public CompletableFuture<BufferAcceptance> accept(final AsynchronousTransaction transaction) {
         return this.log.append(transaction);
+    }
+
+    /**
+     * @param analysis the write's analysis
+     * @return why the write cannot be taken asynchronously by its form; empty when it can
+     */
+    public Optional<IntakeRefusal> formRefusal(final StatementAnalysis analysis) {
+        return this.acceptance.refusal(analysis);
     }
 
     /**

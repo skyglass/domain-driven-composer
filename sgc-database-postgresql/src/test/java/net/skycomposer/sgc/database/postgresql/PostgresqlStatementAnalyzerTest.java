@@ -101,6 +101,25 @@ class PostgresqlStatementAnalyzerTest {
         assertThat(this.analyzer.analyze(sql)).isEqualTo(StatementAnalysis.unrecognized());
     }
 
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            INSERT INTO s.t (a) VALUES (1), ($1)                          | true
+            UPDATE s.t SET a = a + 1 WHERE id = $1                        | true
+            DELETE FROM s.t WHERE id = 3                                  | true
+            MERGE INTO s.t USING s.u ON t.id = u.id WHEN MATCHED THEN DELETE | true
+            INSERT INTO s.t (a) SELECT a FROM s.u                         | false
+            INSERT INTO s.t (a) VALUES (1) RETURNING id                   | false
+            DELETE FROM s.t RETURNING *                                   | false
+            WITH d AS (DELETE FROM s.t RETURNING *) SELECT * FROM d       | false
+            INSERT INTO s.t (a) VALUES (1); INSERT INTO s.t (a) VALUES (2) | false
+            TRUNCATE s.t                                                  | false
+            SELECT a FROM s.t                                             | false
+            """)
+    void aPlainWriteIsOneInsertOfValuesUpdateDeleteOrMergeWithoutReturning(final String sql, final boolean plain) {
+        assertThat(this.analyzer.analyze(sql).plainWrite()).isEqualTo(plain);
+    }
+
     private static Set<RelationName> relations(final String list) {
         if (list == null || list.isBlank()) {
             return Set.of();

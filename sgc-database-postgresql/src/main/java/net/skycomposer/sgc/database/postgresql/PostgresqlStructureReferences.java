@@ -128,7 +128,7 @@ final class PostgresqlStructureReferences {
     }
 
     /** @return the rows of an insert's source when it is a plain {@code VALUES} list */
-    private static Optional<List<PostgresqlStatementParser.ExprListContext>> values(
+    static Optional<List<PostgresqlStatementParser.ExprListContext>> values(
             final PostgresqlStatementParser.InsertSourceContext source) {
         final PostgresqlStatementParser.QueryStatementContext query = source.queryStatement();
         if (query == null || query.withClause() != null) {

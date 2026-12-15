@@ -119,8 +119,8 @@ public class AsynchronousWriteAcceptorUseCaseAcceptanceTest {
     @Then("the gateway refuses the second with SQLSTATE {string} and error code {string}")
     public void theGatewayRefusesTheSecond(final String sqlState, final String code) {
         final List<AsynchronousWriteAcceptorUseCaseFixture.Answer> answers = this.fixture.answers();
-        assertThat(answers).hasSize(2);
-        assertThat((Throwable) answers.getFirst().refusal()).isNull();
+        assertThat(answers).as("%s", answers).hasSize(2);
+        assertThat((Throwable) answers.getFirst().refusal()).as("%s", answers).isNull();
         assertRefused(answers.get(1), sqlState, code);
     }
 

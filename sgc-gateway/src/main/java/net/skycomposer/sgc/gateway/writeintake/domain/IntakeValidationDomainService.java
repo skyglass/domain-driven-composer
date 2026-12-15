@@ -328,7 +328,7 @@ public final class IntakeValidationDomainService {
                         .filter(rules -> !rules.takesSomeNumber(type)).isPresent()
                                 ? Optional.of(wrongType(column, type, "a number"))
                                 : Optional.empty();
-                case ValueExpression.Null _, ValueExpression.Unknown _ -> Optional.empty();
+                case ValueExpression.Null _, ValueExpression.Unknown _, ValueExpression.Parameter _ -> Optional.empty();
             };
         }
 

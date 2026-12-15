@@ -17,9 +17,10 @@ public interface IntakeChecks {
 
     /**
      * @param reference  the reference the write goes to
-     * @param analysis   the write's analysis
+     * @param analysis   the write's analysis, with the values bound to its parameters when they are known
      * @param searchPath the session's schema and search path
-     * @return PostgreSQL's refusal of the write, when it is certain; empty when the write passes
+     * @return PostgreSQL's refusal of the write, when it is certain, or the refusal of a write that cannot be taken
+     *         asynchronously by its form; empty when the write passes
      */
     Optional<GatewayAnswer.Refused> refusal(String reference, StatementAnalysis analysis, SessionSearchPath searchPath);
 

@@ -232,6 +232,30 @@ class StatementForwarderUseCaseTest {
                 new GatewayAnswer.EndsTransaction("ROLLBACK", new GatewayAnswer.Refused("58000", "E-SGC-105: lost")));
     }
 
+    // [utest -> dsn~write-mode-chosen-per-transaction~1]
+    @Test
+    void anAsynchronousWriteHeldWhenItRunsChoosesTheTransactionsModeAlsoWhenItArrivedBeforeItsBegin() {
+        final StatementForwarderUseCase forwarder = forwarder("transfers");
+        arrives(forwarder, ASYNC, NONE);
+        runs(forwarder, ASYNC, List.of(), OPEN);
+        assertThat(arrives(forwarder, "/* sgc: sync */ any", OPEN)).hasValueSatisfying(refused -> assertThat(refused)
+                .isInstanceOfSatisfying(GatewayAnswer.Refused.class,
+                        refusal -> assertThat(refusal.message()).startsWith("E-SGC-94:")));
+    }
+
+    @Test
+    void theBoundValuesOfADeferredWriteAreCheckedWhenItRuns() {
+        this.checkRefusal = Optional.of(new GatewayAnswer.Refused("22P02", "E-SGC-92: not a number"));
+        assertThat(runs(forwarder("transfers"), ASYNC, List.of("eleven"), NONE))
+                .isEqualTo(new GatewayAnswer.Refused("22P02", "E-SGC-92: not a number"));
+        assertThat(this.appended).isEmpty();
+        this.checked.clear();
+        this.checkRefusal = Optional.empty();
+        runs(forwarder("transfers"), ASYNC, List.of(), NONE);
+        assertThat(this.checked).isEmpty();
+        assertThat(this.appended).hasSize(1);
+    }
+
     @Test
     void aPreparedWriteWhoseRouteChangedIsRefusedWhenItRuns() {
         assertThat(runs(forwarder("transfers"), "any", List.of(), NONE))

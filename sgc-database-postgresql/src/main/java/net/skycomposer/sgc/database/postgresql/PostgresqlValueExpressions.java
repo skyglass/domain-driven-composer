@@ -13,7 +13,8 @@ import net.skycomposer.sgc.database.spi.StructureReferences.ValueExpression;
 
 /**
  * Types the value of an expression a write assigns to a column, as far as PostgreSQL's rules decide it without the
- * structures: literals, typed literals, casts, arithmetic, concatenation, and column names (ADR-208). Everything else is
+ * structures: literals, typed literals, casts, arithmetic, concatenation, column names, and bound parameters (ADR-208).
+ * Everything else is
  * unknown, and no check judges it.
  */
 final class PostgresqlValueExpressions {
@@ -91,6 +92,9 @@ final class PostgresqlValueExpressions {
     private static ValueExpression primary(final PostgresqlStatementParser.PrimaryContext primary) {
         if (primary.literal() != null) {
             return literal(primary.literal());
+        }
+        if (primary.PARAM() != null) {
+            return new ValueExpression.Parameter(Integer.parseInt(primary.PARAM().getText().substring(1)));
         }
         if (primary.CAST() != null) {
             return type(primary.typeName());

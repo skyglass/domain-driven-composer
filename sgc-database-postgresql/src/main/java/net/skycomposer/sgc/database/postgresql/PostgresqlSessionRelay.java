@@ -53,7 +53,14 @@ final class PostgresqlSessionRelay {
             Pattern.compile("(?is)(^|;)\\s*DISCARD\\s+ALL\\b"));
     private static final String NOT_SUPPORTED = "0A000";
     private static final char IDLE = 'I';
+    private static final char IN_TRANSACTION = 'T';
     private static final char FAILED = 'E';
+    private static final String LEADING = "\\s*(?:/\\*.*?\\*/\\s*)*";
+    private static final Pattern BEGINS = Pattern.compile(LEADING + "(?:BEGIN|START\\s+TRANSACTION)\\b",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern ENDS = Pattern.compile(LEADING
+            + "(?:COMMIT|END|ABORT|ROLLBACK)\\b(?!\\s+(?:TO|PREPARED)\\b)(?!\\s+(?:WORK|TRANSACTION)\\s+TO\\b)",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
     private final ProtocolStreams client;
     private final ProtocolStreams database;
@@ -215,6 +222,7 @@ final class PostgresqlSessionRelay {
         final boolean refresh = changesSearchPath(statement);
         this.expected.add(Expected.client(refresh));
         message.write(this.database.output());
+        expectStatusAfter(statement);
         askSchemaIf(refresh);
     }
 
@@ -224,13 +232,13 @@ final class PostgresqlSessionRelay {
         }
         final String name = message.firstText();
         final String statement = message.parsedStatement();
+        this.deferredStatements.remove(name);
         if (describe(statement).isPresent()) {
             this.gatewayStatements.put(name, statement);
             extended(message, true);
             return;
         }
         this.gatewayStatements.remove(name);
-        this.deferredStatements.remove(name);
         final Optional<GatewayAnswer> decision = decide(ClientStatement.unbound(statement, transaction()));
         if (decision.isPresent() && decision.get() instanceof GatewayAnswer.Deferred) {
             this.gatewayStatements.put(name, statement);
@@ -249,6 +257,20 @@ final class PostgresqlSessionRelay {
         this.refreshAtSync |= changesSearchPath(statement);
         message.write(this.database.output());
         this.forwardedSinceSync = true;
+        expectStatusAfter(statement);
+    }
+
+    /**
+     * Takes the transaction status a forwarded {@code BEGIN}, {@code COMMIT}, or {@code ROLLBACK} leads to before the
+     * database's ReadyForQuery says it: a driver sends {@code BEGIN} with the first statement of a transaction, before
+     * one Sync, and the next ReadyForQuery corrects the status.
+     */
+    private void expectStatusAfter(final String statement) {
+        if (BEGINS.matcher(statement).lookingAt()) {
+            this.transactionStatus = IN_TRANSACTION;
+        } else if (ENDS.matcher(statement).lookingAt()) {
+            this.transactionStatus = IDLE;
+        }
     }
 
     /**

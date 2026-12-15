@@ -216,12 +216,23 @@ public class StatementForwarderUseCase {
         }
         final String reference = decision.reference().orElse(session.reference());
         final List<String> parameters = statement.parameters().orElse(List.of());
+        if (!parameters.isEmpty()) {
+            final Optional<GatewayAnswer.Refused> refused = this.checks.refusal(reference, analysis.bound(parameters),
+                    searchPath);
+            if (refused.isPresent()) {
+                return refused(new Refusal(refused.get().sqlState(), refused.get().message()), current, open);
+            }
+        }
         if (!open) {
             return Decided.answers(this.writes.append(new AsynchronousWrites.AsynchronousTransaction(reference,
                     schemas.first(), List.of(new AsynchronousWrites.Write(sql, parameters)), current.keyOf(marker),
                     searchPath)), current);
         }
-        final ClientTransaction.Step held = current.hold(reference, schemas.first(), searchPath,
+        final ClientTransaction.Step chosen = current.choose(WriteMode.ASYNCHRONOUS);
+        if (chosen.refusal().isPresent()) {
+            return refused(chosen.refusal().get(), chosen.transaction(), open);
+        }
+        final ClientTransaction.Step held = chosen.transaction().hold(reference, schemas.first(), searchPath,
                 current.keyOf(marker), new ClientTransaction.HeldWrite(sql, parameters));
         if (held.refusal().isPresent()) {
             return refused(held.refusal().get(), held.transaction(), open);
