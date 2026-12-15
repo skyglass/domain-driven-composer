@@ -385,6 +385,7 @@ final class PostgresqlSessionRelay {
             answer.add(PostgresqlMessage.rowDescription(columns));
         }
         executed(executed, answer);
+        answer.addAll(notices());
         answer.add(PostgresqlMessage.ready(this.transactionStatus));
         PostgresqlMessage.writeAll(this.client.output(), answer);
     }
@@ -394,6 +395,7 @@ final class PostgresqlSessionRelay {
         waitForEarlierAnswers();
         final List<PostgresqlMessage> answer = new ArrayList<>();
         executed(run(statement, List.of()), answer);
+        answer.addAll(notices());
         answer.add(PostgresqlMessage.ready(this.transactionStatus));
         PostgresqlMessage.writeAll(this.client.output(), answer);
     }
@@ -432,6 +434,7 @@ final class PostgresqlSessionRelay {
                 break;
             }
         }
+        answer.addAll(notices());
         answer.add(PostgresqlMessage.ready(this.transactionStatus));
         PostgresqlMessage.writeAll(this.client.output(), answer);
     }
@@ -632,12 +635,21 @@ final class PostgresqlSessionRelay {
                     .write(this.client.output());
         }
         this.errorSinceReady = false;
+        final List<PostgresqlMessage> notices = notices();
+        if (!notices.isEmpty()) {
+            PostgresqlMessage.writeAll(this.client.output(), notices);
+        }
         if (done != null && done.refreshSchema()) {
             this.heldReady = message;
         } else {
             message.write(this.client.output());
             idleIfDone();
         }
+    }
+
+    /** @return the gateway's warnings for the client, as notices before the answer's ReadyForQuery */
+    private List<PostgresqlMessage> notices() {
+        return this.statements.notices().stream().map(PostgresqlMessage::notice).toList();
     }
 
     /** Tells the lease that the session works, from the client's request on. */

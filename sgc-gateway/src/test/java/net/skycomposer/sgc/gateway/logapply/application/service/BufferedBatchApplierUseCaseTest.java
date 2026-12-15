@@ -28,6 +28,7 @@ class BufferedBatchApplierUseCaseTest {
     private final List<String> unreachable = new ArrayList<>();
     private int metered;
     private final List<String> reported = new ArrayList<>();
+    private final List<net.skycomposer.sgc.gateway.logapply.domain.BufferedDeadLetter> announced = new ArrayList<>();
 
     private final LoggedAsynchronousWrites log = new LoggedAsynchronousWrites() {
         @Override
@@ -61,7 +62,8 @@ class BufferedBatchApplierUseCaseTest {
             return Optional.empty();
         }
         return Optional.of(session(reference));
-    }, () -> 7, new BufferedApplyBatch.Limits(2, 100, 1_000_000), (reference, schema, done, duration) -> ++this.metered);
+    }, () -> 7, new BufferedApplyBatch.Limits(2, 100, 1_000_000), (reference, schema, done, duration) -> ++this.metered,
+            this.announced::add);
 
     private LogApplier.ApplySession session(final String reference) {
         return new LogApplier.ApplySession() {
@@ -108,6 +110,7 @@ class BufferedBatchApplierUseCaseTest {
 
         assertThat(run.applied()).isEqualTo(4);
         assertThat(run.deadLetters()).isEqualTo(1);
+        assertThat(this.announced).extracting(deadLetter -> deadLetter.transactionId()).containsExactly("tx-3");
         assertThat(this.reported).containsExactlyInAnyOrder("rewind-bank/transfers@3", "rewind-bank/transfers@5",
                 "rewind-bank/accounts@1");
         assertThat(run.failedReferences()).isEmpty();

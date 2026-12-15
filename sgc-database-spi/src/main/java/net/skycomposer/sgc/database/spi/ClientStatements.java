@@ -1,5 +1,6 @@
 package net.skycomposer.sgc.database.spi;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -15,4 +16,15 @@ public interface ClientStatements {
      *         statement it answers when it runs, its answer when it runs; empty when it passes through
      */
     Optional<GatewayAnswer> decide(ClientStatement statement, SessionSearchPath searchPath);
+
+    /**
+     * The warnings the gateway has for the session's client since it last asked, each given once, such as a dead
+     * letter of a transaction the session wrote asynchronously; the protocol sends them as notices with the answer of
+     * the session's next statement. It may be called from the thread that relays the database's answers.
+     *
+     * @return the warnings, with their warning codes; empty when there are none
+     */
+    default List<String> notices() {
+        return List.of();
+    }
 }

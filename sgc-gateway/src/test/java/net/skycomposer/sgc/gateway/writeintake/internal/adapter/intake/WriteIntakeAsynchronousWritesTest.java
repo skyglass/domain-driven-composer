@@ -29,7 +29,7 @@ class WriteIntakeAsynchronousWritesTest {
             final AsynchronousWrites.AsynchronousTransaction write) {
         final AsynchronousWriteAcceptorUseCase acceptor = mock(AsynchronousWriteAcceptorUseCase.class);
         when(acceptor.accept(any())).thenAnswer(call -> log.append(call.getArgument(0)));
-        return new WriteIntakeAsynchronousWrites(acceptor).append(write);
+        return new WriteIntakeAsynchronousWrites(acceptor).append(write).answer();
     }
 
     // [utest -> dsn~buffered-asynchronous-writes~1]

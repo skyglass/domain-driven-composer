@@ -105,8 +105,14 @@ public class BufferedBatchApplierUseCaseAcceptanceTest {
     }
 
     @Then("the teller's next statement in the session gets a notice of warning code {string} naming it")
-    public void theNextStatementGetsANotice(final String code) throws SQLException {
-        assertThat(this.fixture.noticesOfTheNextStatement()).anySatisfy(notice -> assertThat(notice).contains(code));
+    public void theNextStatementGetsANotice(final String code) throws SQLException, InterruptedException {
+        // the leader announces the dead letter through the instance group after its commit
+        List<String> notices = this.fixture.noticesOfTheNextStatement();
+        for (int attempt = 0; notices.isEmpty() && attempt < 100; ++attempt) {
+            Thread.sleep(100);
+            notices = this.fixture.noticesOfTheNextStatement();
+        }
+        assertThat(notices).anySatisfy(notice -> assertThat(notice).contains(code));
     }
 
     @Then("{string} saw it written by the apply login, without SET ROLE")

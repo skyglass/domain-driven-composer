@@ -19,6 +19,7 @@ import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites.Logged;
 import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites.SchemaLog;
 import net.skycomposer.sgc.gateway.ReferenceLogAppliers;
 import net.skycomposer.sgc.gateway.logapply.application.port.ApplyMetrics;
+import net.skycomposer.sgc.gateway.logapply.application.port.DeadLetterAnnouncements;
 import net.skycomposer.sgc.gateway.logapply.domain.BufferedApplyBatch;
 import net.skycomposer.sgc.gateway.logapply.domain.BufferedDeadLetter;
 
@@ -39,6 +40,7 @@ public class BufferedBatchApplierUseCase {
     private final LongSupplier term;
     private final BufferedApplyBatch.Limits limits;
     private final ApplyMetrics metrics;
+    private final DeadLetterAnnouncements announcements;
 
     /**
      * What one run did.
@@ -61,15 +63,18 @@ public class BufferedBatchApplierUseCase {
      * @param appliers the reference databases' apply sessions
      * @param term     the leader's term
      * @param limits   the batch limits
-     * @param metrics  the batch measurements
+     * @param metrics       the batch measurements
+     * @param announcements where every instance learns of the dead letters
      */
     public BufferedBatchApplierUseCase(final LoggedAsynchronousWrites log, final ReferenceLogAppliers appliers,
-            final LongSupplier term, final BufferedApplyBatch.Limits limits, final ApplyMetrics metrics) {
+            final LongSupplier term, final BufferedApplyBatch.Limits limits, final ApplyMetrics metrics,
+            final DeadLetterAnnouncements announcements) {
         this.log = Objects.requireNonNull(log, "log must not be null");
         this.appliers = Objects.requireNonNull(appliers, "appliers must not be null");
         this.term = Objects.requireNonNull(term, "term must not be null");
         this.limits = Objects.requireNonNull(limits, "limits must not be null");
         this.metrics = Objects.requireNonNull(metrics, "metrics must not be null");
+        this.announcements = Objects.requireNonNull(announcements, "announcements must not be null");
     }
 
     /** @return what the run did */
@@ -138,7 +143,7 @@ public class BufferedBatchApplierUseCase {
         }
     }
 
-    private static void count(final SchemaLog schemaLog, final BufferedApplyBatch batch,
+    private void count(final SchemaLog schemaLog, final BufferedApplyBatch batch,
             final LogApplier.BatchApplied applied, final Tally tally) {
         for (final LogApplier.MemberApplied member : applied.members()) {
             if (member.outcome() == LogApplier.Outcome.APPLIED) {
@@ -151,6 +156,7 @@ public class BufferedBatchApplierUseCase {
                 final BufferedDeadLetter deadLetter = new BufferedDeadLetter(schemaLog.reference(),
                         schemaLog.schema(), member.position(), transactionId, member.sqlState().orElse(""));
                 LOG.log(System.Logger.Level.WARNING, deadLetter::warning);
+                this.announcements.announce(deadLetter);
             }
         }
     }

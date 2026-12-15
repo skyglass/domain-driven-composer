@@ -15,7 +15,6 @@ Feature: buffered-batch-applier
     And "rewind-bank" committed fewer than 200 transactions for them
     And the deposits were applied in the order of the log
 
-  @pending
   @id:scn~log-apply.buffered-batch-applier-dead-letters-a-failing-transaction~1
   # Covers: req~apply-buffered-writes-in-batches~1
   # Covers: uc~log-apply.buffered-batch-applier~1

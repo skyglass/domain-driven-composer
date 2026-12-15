@@ -48,6 +48,7 @@ import net.skycomposer.sgc.database.spi.ReferenceEndpoint;
 import net.skycomposer.sgc.database.spi.TokenAdmission;
 import net.skycomposer.sgc.database.spi.TokenLogins;
 import net.skycomposer.sgc.database.spi.WireProtocolServer;
+import net.skycomposer.sgc.gateway.DeadLetterNotices;
 import net.skycomposer.sgc.gateway.ProtocolTls;
 import net.skycomposer.sgc.gateway.Secret;
 import net.skycomposer.sgc.gateway.SecretStore;
@@ -280,9 +281,21 @@ class ProtocolConnectorTest {
         final ProtocolConnector configured = new ProtocolConnector(this.opener, this.forwarder, this.parser,
                 this.declarer, this.lister, this.tokenLogins, this.keeper, secrets, "postgresql",
                 0, "env:KEYSTORE", "env:KEYSTORE_PASSWORD", "env:UPSTREAM_TRUST", Duration.ofSeconds(4),
-                Duration.ofMinutes(5));
+                Duration.ofMinutes(5), ids -> ids.contains("tx-7")
+                        ? List.of(new DeadLetterNotices.Notice("tx-7", "W-SGC-97: tx-7 is a dead letter"))
+                        : List.of());
         assertThat(configured.loginTimeout()).isEqualTo(Duration.ofSeconds(4));
         assertThat(configured.referenceTls().getProtocol()).isEqualTo("TLS");
+
+        final ClientStatements statements = configured.statements("rewind-bank");
+        assertThat(statements.notices()).isEmpty();
+        final ClientStatement bound = ClientStatement.bound("INSERT", List.of("7"), ClientStatement.Transaction.NONE);
+        when(this.forwarder.buffer(any(), any(), any(), any())).thenReturn(new StatementForwarderUseCase.Decided(
+                Optional.of(new GatewayAnswer.Accepted("INSERT 0 0", "W-SGC-96: taken")), ClientTransaction.none(),
+                Optional.of("tx-7")));
+        statements.decide(bound, SessionSearchPath.of("transfers"));
+        assertThat(statements.notices()).containsExactly("W-SGC-97: tx-7 is a dead letter");
+        assertThat(statements.notices()).isEmpty();
     }
 
     // [utest -> dsn~database-certificate-at-the-gateway~1]
@@ -321,7 +334,7 @@ class ProtocolConnectorTest {
         final ClientStatement unbound = ClientStatement.unbound("INSERT", ClientStatement.Transaction.OPEN);
         final ClientTransaction failed = ClientTransaction.none().fail();
         when(this.forwarder.admit(unbound, session, transfers, ClientTransaction.none()))
-                .thenReturn(new StatementForwarderUseCase.Decided(Optional.of(refused), failed));
+                .thenReturn(new StatementForwarderUseCase.Decided(Optional.of(refused), failed, Optional.empty()));
 
         final ReferenceEndpoint endpoint = new ReferenceEndpoint("rewind-bank", "db", 5432, "bank");
         assertThat(this.connector.open("rewind-bank")).isEqualTo(endpoint);
@@ -331,7 +344,8 @@ class ProtocolConnectorTest {
         final GatewayAnswer accepted = new GatewayAnswer.Accepted("INSERT 0 0", "W-SGC-96: taken");
         final ClientStatement bound = ClientStatement.bound("INSERT", List.of("7"), ClientStatement.Transaction.OPEN);
         when(this.forwarder.buffer(bound, session, transfers, failed))
-                .thenReturn(new StatementForwarderUseCase.Decided(Optional.of(accepted), ClientTransaction.none()));
+                .thenReturn(new StatementForwarderUseCase.Decided(Optional.of(accepted), ClientTransaction.none(),
+                        Optional.empty()));
         assertThat(statements.decide(bound, transfers)).contains(accepted);
         assertThat(this.connector.referenceTls()).isNotNull();
         assertThat(this.connector.loginTimeout()).isEqualTo(Duration.ofSeconds(3));

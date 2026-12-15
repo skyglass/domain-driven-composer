@@ -23,9 +23,32 @@ public interface AsynchronousWrites {
      *
      * @param transaction the transaction, bound, after its writes passed the intake checks
      * @return {@link GatewayAnswer.Accepted} once it is in the log, with the command tag of its first write, a resend of
-     *         a logged key with the first transaction's ID; {@link GatewayAnswer.Refused} when it is not in the log
+     *         a logged key with the first transaction's ID; {@link GatewayAnswer.Refused} when it is not in the log;
+     *         with the transaction's ID when it is in the log
      */
-    GatewayAnswer append(AsynchronousTransaction transaction);
+    Appended append(AsynchronousTransaction transaction);
+
+    /**
+     * The answer to an asynchronous transaction.
+     *
+     * @param answer        the client's answer
+     * @param transactionId the transaction's ID in the write log; empty when it is not in the log
+     */
+    record Appended(GatewayAnswer answer, Optional<String> transactionId) {
+        /** Validates the answer. */
+        public Appended {
+            Objects.requireNonNull(answer, "answer must not be null");
+            Objects.requireNonNull(transactionId, "transactionId must not be null");
+        }
+
+        /**
+         * @param refused why the transaction is not in the log
+         * @return the refusal, without a transaction
+         */
+        public static Appended refused(final GatewayAnswer.Refused refused) {
+            return new Appended(refused, Optional.empty());
+        }
+    }
 
     /**
      * @param sql an asynchronous write as the client sent it

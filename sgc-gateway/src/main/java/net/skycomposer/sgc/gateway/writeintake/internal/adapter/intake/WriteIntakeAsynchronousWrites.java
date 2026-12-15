@@ -35,10 +35,10 @@ class WriteIntakeAsynchronousWrites implements AsynchronousWrites {
 
     // [impl -> dsn~buffered-asynchronous-writes~1]
     @Override
-    public GatewayAnswer append(final AsynchronousTransaction write) {
+    public Appended append(final AsynchronousTransaction write) {
         final Optional<IntakeRefusal> full = this.acceptor.backlogRefusal(write.reference(), write.schema());
         if (full.isPresent()) {
-            return new GatewayAnswer.Refused(full.get().sqlState(), full.get().message());
+            return Appended.refused(new GatewayAnswer.Refused(full.get().sqlState(), full.get().message()));
         }
         final net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction transaction =
                 new net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction(write.reference(),
@@ -50,11 +50,11 @@ class WriteIntakeAsynchronousWrites implements AsynchronousWrites {
             accepted = this.acceptor.accept(transaction).join();
         } catch (final CompletionException | CancellationException failed) {
             final Throwable cause = failed.getCause() == null ? failed : failed.getCause();
-            return new GatewayAnswer.Refused(cause instanceof IllegalArgumentException ? LIMIT_EXCEEDED : SYSTEM_ERROR,
-                    String.valueOf(cause.getMessage()));
+            return Appended.refused(new GatewayAnswer.Refused(cause instanceof IllegalArgumentException ? LIMIT_EXCEEDED
+                    : SYSTEM_ERROR, String.valueOf(cause.getMessage())));
         }
-        return new GatewayAnswer.Accepted(AsynchronousWrites.commandTag(write.writes().getFirst().sql()),
-                warning(accepted, write.schema()));
+        return new Appended(new GatewayAnswer.Accepted(AsynchronousWrites.commandTag(write.writes().getFirst().sql()),
+                warning(accepted, write.schema())), Optional.of(accepted.transactionId()));
     }
 
     private static String warning(final BufferAcceptance accepted, final String schema) {

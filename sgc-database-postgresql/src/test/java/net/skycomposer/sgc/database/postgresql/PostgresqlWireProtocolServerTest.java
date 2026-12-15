@@ -50,6 +50,7 @@ class PostgresqlWireProtocolServerTest {
     private static final String ASYNC = "/* sgc: async */ INSERT INTO buffered.transfer";
     private final List<String> routed = new CopyOnWriteArrayList<>();
     private final List<String> transactions = new CopyOnWriteArrayList<>();
+    private final List<String> notices = new CopyOnWriteArrayList<>();
     private FakeReferenceDatabase database;
     private ServerSocket gateway;
     private String referenceHost = "localhost";
@@ -165,6 +166,19 @@ class PostgresqlWireProtocolServerTest {
         }
         assertThat(this.transactions).containsSubsequence("SET LOCAL sgc.write_mode = 'async': OPEN",
                 "/* end */ COMMIT: OPEN", "SELECT 2: NONE", "ROLLBACK TO SAVEPOINT s: OPEN", "SELECT 1: NONE");
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void sendsTheGatewaysWarningsForTheSessionBeforeTheAnswersReadyForQuery() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            this.notices.add("W-SGC-97: a dead letter");
+            assertThat(client.query("SELECT 1")).containsExactly("C", "N 01000 W-SGC-97: a dead letter", "Z");
+            this.notices.add("W-SGC-97: another");
+            assertThat(client.query("SHOW GATEWAY SCHEMAS")).contains("N 01000 W-SGC-97: another").endsWith("Z");
+            assertThat(client.query("SELECT 1")).containsExactly("C", "Z");
+        }
     }
 
     @Test
@@ -688,7 +702,7 @@ class PostgresqlWireProtocolServerTest {
         @Override
         public ClientStatements statements(final String reference) {
             final List<List<String>> held = new ArrayList<>();
-            return (bound, searchPath) -> {
+            final ClientStatements decisions = (bound, searchPath) -> {
                 if (PostgresqlWireProtocolServerTest.this.routingFails) {
                     throw new IllegalStateException("the configuration database is down");
                 }
@@ -711,6 +725,19 @@ class PostgresqlWireProtocolServerTest {
                 return statement.startsWith("INSERT INTO transfers")
                         ? Optional.of(new GatewayAnswer.Refused("0A000", "E-SGC-20: no"))
                         : Optional.empty();
+            };
+            return new ClientStatements() {
+                @Override
+                public Optional<GatewayAnswer> decide(final ClientStatement bound, final SessionSearchPath searchPath) {
+                    return decisions.decide(bound, searchPath);
+                }
+
+                @Override
+                public List<String> notices() {
+                    final List<String> notices = List.copyOf(PostgresqlWireProtocolServerTest.this.notices);
+                    PostgresqlWireProtocolServerTest.this.notices.clear();
+                    return notices;
+                }
             };
         }
 

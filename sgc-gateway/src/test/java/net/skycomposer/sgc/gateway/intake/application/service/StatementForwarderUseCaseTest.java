@@ -41,7 +41,8 @@ class StatementForwarderUseCaseTest {
     private GatewayAnswer logAnswer = new GatewayAnswer.Accepted("INSERT 0 0", "W-SGC-96: taken");
     private final AsynchronousWrites writes = transaction -> {
         this.appended.add(transaction);
-        return this.logAnswer;
+        return new AsynchronousWrites.Appended(this.logAnswer, this.logAnswer instanceof GatewayAnswer.Accepted
+                ? Optional.of("tx-" + this.appended.size()) : Optional.empty());
     };
     private ClientTransaction transaction = ClientTransaction.none();
 
@@ -254,6 +255,16 @@ class StatementForwarderUseCaseTest {
         runs(forwarder("transfers"), ASYNC, List.of(), NONE);
         assertThat(this.checked).isEmpty();
         assertThat(this.appended).hasSize(1);
+    }
+
+    @Test
+    void anAsynchronousTransactionInTheWriteLogIsRememberedWithItsId() {
+        final StatementForwarderUseCase forwarder = forwarder("transfers");
+        assertThat(forwarder.buffer(ClientStatement.bound(ASYNC, List.of(), NONE), SESSION, PUBLIC,
+                ClientTransaction.none()).written()).contains("tx-1");
+        this.logAnswer = new GatewayAnswer.Refused("58000", "E-SGC-105: lost");
+        assertThat(forwarder.buffer(ClientStatement.bound(ASYNC, List.of(), NONE), SESSION, PUBLIC,
+                ClientTransaction.none()).written()).isEmpty();
     }
 
     @Test

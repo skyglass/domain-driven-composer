@@ -71,14 +71,20 @@ public class StatementForwarderUseCase {
      *
      * @param answer      the gateway's answer; empty when the statement passes through
      * @param transaction the session's transaction after the statement
+     * @param written     the ID of the asynchronous transaction the statement took into the write log, if any
      */
-    public record Decided(Optional<GatewayAnswer> answer, ClientTransaction transaction) {
+    public record Decided(Optional<GatewayAnswer> answer, ClientTransaction transaction, Optional<String> written) {
         static Decided passes(final ClientTransaction transaction) {
-            return new Decided(Optional.empty(), transaction);
+            return new Decided(Optional.empty(), transaction, Optional.empty());
         }
 
         static Decided answers(final GatewayAnswer answer, final ClientTransaction transaction) {
-            return new Decided(Optional.of(answer), transaction);
+            return new Decided(Optional.of(answer), transaction, Optional.empty());
+        }
+
+        static Decided appended(final AsynchronousWrites.Appended appended, final GatewayAnswer answer,
+                final ClientTransaction transaction) {
+            return new Decided(Optional.of(answer), transaction, appended.transactionId());
         }
     }
 
@@ -224,9 +230,10 @@ public class StatementForwarderUseCase {
             }
         }
         if (!open) {
-            return Decided.answers(this.writes.append(new AsynchronousWrites.AsynchronousTransaction(reference,
-                    schemas.first(), List.of(new AsynchronousWrites.Write(sql, parameters)), current.keyOf(marker),
-                    searchPath)), current);
+            final AsynchronousWrites.Appended appended = this.writes.append(
+                    new AsynchronousWrites.AsynchronousTransaction(reference, schemas.first(),
+                            List.of(new AsynchronousWrites.Write(sql, parameters)), current.keyOf(marker), searchPath));
+            return Decided.appended(appended, appended.answer(), current);
         }
         final ClientTransaction.Step chosen = current.choose(WriteMode.ASYNCHRONOUS);
         if (chosen.refusal().isPresent()) {
@@ -251,15 +258,15 @@ public class StatementForwarderUseCase {
                     ended);
         }
         final ClientTransaction.HeldWrites held = transaction.held().get();
-        final GatewayAnswer answer = this.writes.append(new AsynchronousWrites.AsynchronousTransaction(held.reference(),
-                held.schema(), held.writes().stream()
+        final AsynchronousWrites.Appended appended = this.writes.append(new AsynchronousWrites.AsynchronousTransaction(
+                held.reference(), held.schema(), held.writes().stream()
                         .map(write -> new AsynchronousWrites.Write(write.sql(), write.parameters())).toList(),
                 held.idempotencyKey(), held.searchPath()));
-        if (answer instanceof final GatewayAnswer.Accepted accepted) {
-            return Decided.answers(new GatewayAnswer.EndsTransaction("COMMIT",
+        if (appended.answer() instanceof final GatewayAnswer.Accepted accepted) {
+            return Decided.appended(appended, new GatewayAnswer.EndsTransaction("COMMIT",
                     new GatewayAnswer.Accepted("COMMIT", accepted.warning())), ended);
         }
-        return Decided.answers(new GatewayAnswer.EndsTransaction(ROLLBACK, answer), ended);
+        return Decided.answers(new GatewayAnswer.EndsTransaction(ROLLBACK, appended.answer()), ended);
     }
 
     private static boolean writes(final StatementAnalysis analysis, final RouteDecision decision) {

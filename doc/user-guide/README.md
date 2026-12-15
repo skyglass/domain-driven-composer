@@ -635,7 +635,9 @@ new leader applies every transaction once.
 
 * **A transaction PostgreSQL refuses** is rolled back to its savepoint and kept as a dead letter in the apply schema's
   table `dead_letter`, with its SQLSTATE, the database's message, and its writes; the rest of its batch is applied, and
-  the gateway logs `W-SGC-97` with its transaction ID, without the client's values.
+  the gateway logs `W-SGC-97` with its transaction ID, without the client's values. The session that wrote it gets
+  the same warning as a notice with the answer of its next statement, on whichever instance it is connected to; JDBC
+  shows it as that statement's warning.
 * **A conflict** (`40001`, `40P01`, `55P03`) commits the transactions before it, and the next run starts at it;
   `sgc.buffer.apply.conflicts` counts it.
 * **A lost connection or a failed commit** retries the whole batch at the next run; `W-SGC-114` names the reference.

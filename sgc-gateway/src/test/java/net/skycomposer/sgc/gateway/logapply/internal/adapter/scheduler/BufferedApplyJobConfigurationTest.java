@@ -31,6 +31,8 @@ class BufferedApplyJobConfigurationTest {
         final BufferedBatchApplierUseCase applier = new BufferedApplyJob().bufferedBatchApplierUseCase(log,
                 mock(ReferenceLogAppliers.class), group, (reference, schema, applied, duration) -> {
                     // not measured here
+                }, deadLetter -> {
+                    // not announced here
                 }, 100, 1000, DataSize.ofMegabytes(8));
         final LeaderJobRegistrar registrar = mock(LeaderJobRegistrar.class);
         final AtomicReference<LeaderJobSettings> settings = new AtomicReference<>();
