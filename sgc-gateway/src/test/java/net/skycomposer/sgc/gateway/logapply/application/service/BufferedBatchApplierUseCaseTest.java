@@ -27,6 +27,7 @@ class BufferedBatchApplierUseCaseTest {
     private Optional<LogApplier.Stop> stopAtSecondBatch = Optional.empty();
     private final List<String> unreachable = new ArrayList<>();
     private int metered;
+    private final List<String> reported = new ArrayList<>();
 
     private final LoggedAsynchronousWrites log = new LoggedAsynchronousWrites() {
         @Override
@@ -44,6 +45,11 @@ class BufferedBatchApplierUseCaseTest {
                         List.of(new LogApplier.Write("INSERT INTO t VALUES ($1)", List.of(String.valueOf(next))))));
             }
             return logged;
+        }
+
+        @Override
+        public void applied(final String reference, final String schema, final long position) {
+            reported.add(reference + "/" + schema + "@" + position);
         }
     };
 
@@ -102,6 +108,8 @@ class BufferedBatchApplierUseCaseTest {
 
         assertThat(run.applied()).isEqualTo(4);
         assertThat(run.deadLetters()).isEqualTo(1);
+        assertThat(this.reported).containsExactlyInAnyOrder("rewind-bank/transfers@3", "rewind-bank/transfers@5",
+                "rewind-bank/accounts@1");
         assertThat(run.failedReferences()).isEmpty();
         assertThat(this.batches).allSatisfy(batch -> assertThat(batch.term()).isEqualTo(7));
         assertThat(this.batches).filteredOn(batch -> batch.schema().equals("transfers"))

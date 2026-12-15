@@ -15,6 +15,8 @@ import org.springframework.scheduling.TaskScheduler;
 import org.springframework.util.unit.DataSize;
 
 import net.skycomposer.sgc.gateway.InstanceGroupEntries;
+import io.micrometer.core.instrument.MeterRegistry;
+import net.skycomposer.sgc.gateway.writeintake.application.port.BufferBacklogs;
 import net.skycomposer.sgc.gateway.writeintake.application.port.BufferedWriteLog;
 import net.skycomposer.sgc.storage.ObjectStorage;
 
@@ -31,10 +33,21 @@ class BufferedWriteLogConfiguration {
     }
 
     @Bean
+    BufferedWriteAppliedPositions bufferedWriteAppliedPositions(final BufferedWriteLogPositions positions) {
+        return new BufferedWriteAppliedPositions(positions);
+    }
+
+    @Bean
+    BufferBacklogs bufferBacklogs(final BufferedWriteLogPositions positions, final MeterRegistry registry) {
+        return new PositionsBufferBacklogs(positions, registry);
+    }
+
+    @Bean
     LoggedAsynchronousWrites loggedAsynchronousWrites(final ObjectProvider<ObjectStorage> storage,
-            final BufferedWriteLogPositions positions) {
+            final ObjectProvider<InstanceGroupEntries> group, final BufferedWriteLogPositions positions) {
         final ObjectStorage objects = storage.getIfAvailable();
-        if (objects == null) {
+        final InstanceGroupEntries entries = group.getIfAvailable();
+        if (objects == null || entries == null) {
             return new LoggedAsynchronousWrites() {
                 @Override
                 public List<SchemaLog> logs() {
@@ -46,9 +59,14 @@ class BufferedWriteLogConfiguration {
                         final int limit) {
                     return List.of();
                 }
+
+                @Override
+                public void applied(final String reference, final String schema, final long position) {
+                    // without the write log, nothing is applied
+                }
             };
         }
-        return new ObjectStorageLoggedAsynchronousWrites(objects, positions);
+        return new ObjectStorageLoggedAsynchronousWrites(objects, positions, entries);
     }
 
     @Bean

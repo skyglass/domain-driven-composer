@@ -28,6 +28,16 @@ public interface LoggedAsynchronousWrites {
     List<Logged> after(String reference, String schema, long position, int limit);
 
     /**
+     * Tells every instance up to which position the applier committed a schema's log, which bounds its backlog; a lost
+     * report is made good by the next one.
+     *
+     * @param reference the schema's reference
+     * @param schema    the schema
+     * @param position  the position the database committed
+     */
+    void applied(String reference, String schema, long position);
+
+    /**
      * A buffered schema's log.
      *
      * @param reference    the schema's reference

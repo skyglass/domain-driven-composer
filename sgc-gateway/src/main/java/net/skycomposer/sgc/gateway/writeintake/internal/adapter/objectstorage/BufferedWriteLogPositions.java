@@ -29,12 +29,15 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
     static final String KIND = "buffered-write-batch";
     /** How many idempotency keys the log remembers to apply a resend once. */
     static final int REMEMBERED_KEYS = 100_000;
-    private static final int SNAPSHOT_FORMAT = 1;
+    /** The kind of the entry that records a schema's applied position. */
+    static final String APPLIED_KIND = "buffered-write-applied";
+    private static final int SNAPSHOT_FORMAT = 2;
 
     private final Map<LogId, NavigableMap<Long, Committed>> logs = new HashMap<>();
     private final LinkedHashMap<KeyId, String> keys = new LinkedHashMap<>();
     private final Map<String, CompletableFuture<List<BufferAcceptance>>> awaited = new ConcurrentHashMap<>();
     private final Map<LogId, Long> lastPositions = new HashMap<>();
+    private final Map<LogId, Long> appliedPositions = new HashMap<>();
 
     /**
      * A schema's log.
@@ -119,6 +122,27 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
         }
     }
 
+    /**
+     * Records the position up to which the applier committed a schema's log; an older position changes nothing.
+     *
+     * @param reference the schema's reference
+     * @param schema    the schema
+     * @param position  the applied position
+     */
+    synchronized void applied(final String reference, final String schema, final long position) {
+        this.appliedPositions.merge(new LogId(reference, schema), position, Math::max);
+    }
+
+    /**
+     * @param reference the schema's reference
+     * @param schema    the schema
+     * @return how many of the schema's committed transactions are not applied yet, as far as the group knows
+     */
+    synchronized long backlog(final String reference, final String schema) {
+        final LogId log = new LogId(reference, schema);
+        return Math.max(0, this.lastPositions.getOrDefault(log, 0L) - this.appliedPositions.getOrDefault(log, 0L));
+    }
+
     /** @return every schema's log with its last position */
     synchronized List<LoggedAsynchronousWrites.SchemaLog> logs() {
         return this.lastPositions.entrySet().stream().map(last -> new LoggedAsynchronousWrites.SchemaLog(
@@ -172,6 +196,12 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
                 IntakeBatch.writeText(out, key.getKey().key());
                 IntakeBatch.writeText(out, key.getValue());
             }
+            out.writeInt(this.appliedPositions.size());
+            for (final Map.Entry<LogId, Long> applied : this.appliedPositions.entrySet()) {
+                IntakeBatch.writeText(out, applied.getKey().reference());
+                IntakeBatch.writeText(out, applied.getKey().schema());
+                out.writeLong(applied.getValue());
+            }
         });
     }
 
@@ -180,11 +210,13 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
         this.lastPositions.clear();
         this.logs.clear();
         this.keys.clear();
+        this.appliedPositions.clear();
         if (snapshot.length == 0) {
             return;
         }
         IntakeBatch.read(snapshot, in -> {
-            if (in.readInt() != SNAPSHOT_FORMAT) {
+            final int format = in.readInt();
+            if (format != 1 && format != SNAPSHOT_FORMAT) {
                 throw IntakeBatch.malformed(null);
             }
             final int logCount = in.readInt();
@@ -204,6 +236,11 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
             for (int number = 0; number < keyCount; ++number) {
                 final LogId log = new LogId(IntakeBatch.readText(in), IntakeBatch.readText(in));
                 this.keys.put(new KeyId(log, IntakeBatch.readText(in)), IntakeBatch.readText(in));
+            }
+            final int appliedCount = format == 1 ? 0 : in.readInt();
+            for (int number = 0; number < appliedCount; ++number) {
+                this.appliedPositions.put(new LogId(IntakeBatch.readText(in), IntakeBatch.readText(in)),
+                        in.readLong());
             }
             return keyCount;
         });

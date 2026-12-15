@@ -42,7 +42,9 @@ class BufferedWriteLogConfigurationTest {
                     .setConversionService(ApplicationConversionService.getSharedInstance()))
             .withUserConfiguration(BufferedWriteLogConfiguration.class)
             .withBean("applicationTaskExecutor", Executor.class, () -> Runnable::run)
-            .withBean("taskScheduler", TaskScheduler.class, SimpleAsyncTaskScheduler::new);
+            .withBean("taskScheduler", TaskScheduler.class, SimpleAsyncTaskScheduler::new)
+            .withBean(io.micrometer.core.instrument.MeterRegistry.class,
+                    io.micrometer.core.instrument.simple.SimpleMeterRegistry::new);
 
     @Test
     void logsInObjectStorageAndTheInstanceGroupWhenTheGatewayHasBoth(@TempDir final Path bucket) {

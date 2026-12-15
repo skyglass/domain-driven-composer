@@ -14,7 +14,9 @@ import net.skycomposer.sgc.errors.ErrorMessage;
 @Service
 public class AsynchronousWriteAcceptanceDomainService {
     static final String NOT_ASYNCHRONOUS = "not-asynchronous";
+    static final String BACKLOG = "backlog";
     private static final String FEATURE_NOT_SUPPORTED = "0A000";
+    private static final String CONFIGURATION_LIMIT_EXCEEDED = "53400";
 
     /**
      * @param analysis the write's analysis
@@ -31,6 +33,27 @@ public class AsynchronousWriteAcceptanceDomainService {
                         + "DELETE, or MERGE without RETURNING can.")
                 .mitigation("Send it synchronously, without the marker /* sgc: async */ or the setting "
                         + "sgc.write_mode = 'async'.")
+                .toString()));
+    }
+
+    /**
+     * @param schema     the schema the transaction writes
+     * @param backlog    the schema's committed transactions that are not applied yet
+     * @param maxBacklog the setting {@code sgc.gateway.buffer.max-backlog}
+     * @return the retryable refusal of a new asynchronous transaction while the backlog is full; empty below it
+     */
+    // [impl -> dsn~buffered-asynchronous-writes~1]
+    public Optional<IntakeRefusal> backlogRefusal(final String schema, final long backlog, final long maxBacklog) {
+        if (backlog < maxBacklog) {
+            return Optional.empty();
+        }
+        return Optional.of(new IntakeRefusal(BACKLOG, schema, CONFIGURATION_LIMIT_EXCEEDED, ErrorMessage
+                .error("E-SGC-95")
+                .message("The write log of the schema {{schema}} holds {{backlog}} transactions the gateway has not "
+                        + "applied yet, as many as sgc.gateway.buffer.max-backlog allows.", schema,
+                        String.valueOf(backlog))
+                .mitigation("Retry the transaction later, once the gateway applied the backlog; if it stays full, ask "
+                        + "the operator to check the apply (sgc.buffer.apply.*) or to raise the setting.")
                 .toString()));
     }
 }

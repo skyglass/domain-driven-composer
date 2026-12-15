@@ -6,12 +6,12 @@ import java.sql.SQLException;
 import java.util.List;
 
 import io.cucumber.java.After;
-import io.cucumber.java.PendingException;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import net.skycomposer.sgc.gateway.bdd.statementintake.passstatementsthroughunchanged.statementforwarder.StatementForwarderUseCaseAcceptanceTest;
 import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.core.env.Environment;
 
 /**
  * The glue of {@code asynchronous-write-acceptor}: Rewind Bank's teller writes into the schema {@code transfers}
@@ -21,9 +21,12 @@ import io.micrometer.core.instrument.MeterRegistry;
 public class AsynchronousWriteAcceptorUseCaseAcceptanceTest {
     private final AsynchronousWriteAcceptorUseCaseFixture fixture;
 
+    private final Environment settings;
+
     AsynchronousWriteAcceptorUseCaseAcceptanceTest(final StatementForwarderUseCaseAcceptanceTest forwarder,
-            final MeterRegistry registry) {
+            final MeterRegistry registry, final Environment settings) {
         this.fixture = new AsynchronousWriteAcceptorUseCaseFixture(forwarder.teller(), registry);
+        this.settings = settings;
     }
 
     @After(order = 2)
@@ -38,9 +41,9 @@ public class AsynchronousWriteAcceptorUseCaseAcceptanceTest {
     }
 
     @Given("the backlog of {string} holds {string} unapplied transactions")
-    public void theBacklogHolds(final String schema, final String property) {
-        throw new PendingException("missing boundary: a way to hold the applier of schema " + schema
-                + " while the backlog fills up to " + property);
+    public void theBacklogHolds(final String schema, final String property) throws SQLException {
+        this.fixture.holdTheApply();
+        this.fixture.fillTheBacklog(schema, Long.parseLong(this.settings.getRequiredProperty(property)));
     }
 
     @When("the teller writes {string} through the gateway")

@@ -22,3 +22,16 @@ Feature: Asynchronous Write Acceptance Domain Service
       | kind  | why                                              |
       | WRITE | an INSERT ... SELECT, or a write with RETURNING |
       | DDL   | a TRUNCATE                                       |
+
+  @id:scn~domain-asynchronous-write-acceptance-domain-service_refuses-past-the-backlog-limit~1
+  # Covers: dom~asynchronous-write-acceptance~1
+  # Needs: at
+  Scenario Outline: A New Transaction Is Refused Retryably While Its Schema's Backlog Is Full
+    When a transaction into "transfers" is offered while its backlog holds <backlog> of at most 10 transactions
+    Then the backlog <answer>
+
+    Examples:
+      | backlog | answer                                                  |
+      | 9       | takes it                                                |
+      | 10      | refuses it with SQLSTATE "53400" and error code "E-SGC-95" |
+      | 11      | refuses it with SQLSTATE "53400" and error code "E-SGC-95" |

@@ -97,7 +97,6 @@ Feature: asynchronous-write-acceptor
     When the teller writes in one transaction "/* sgc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (14, 10)" and "/* sgc: sync */ INSERT INTO transfers.transfer (id, amount) VALUES (15, 10)"
     Then the gateway refuses the second with SQLSTATE "25000" and error code "E-SGC-94"
 
-  @pending
   @id:scn~write-intake.asynchronous-write-acceptor-refuses-past-the-backlog-limit~1
   # Covers: req~write-asynchronously-into-a-buffered-schema~1
   # Covers: uc~write-intake.asynchronous-write-acceptor~1

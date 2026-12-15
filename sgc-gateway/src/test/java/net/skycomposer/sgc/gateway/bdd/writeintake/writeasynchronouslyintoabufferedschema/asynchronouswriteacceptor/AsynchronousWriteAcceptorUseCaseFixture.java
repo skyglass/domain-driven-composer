@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import net.skycomposer.sgc.gateway.TestProtocolConnector;
 import net.skycomposer.sgc.gateway.bdd.statementintake.TellerDatabase;
 import net.skycomposer.sgc.testsupport.SharedTestDatabase;
 import io.micrometer.core.instrument.Counter;
@@ -32,6 +33,7 @@ final class AsynchronousWriteAcceptorUseCaseFixture {
     private final MeterRegistry registry;
     private final List<Answer> answers = new ArrayList<>();
     private Connection session;
+    private Connection applyHold;
     private String sent;
     private double acceptedBefore;
 
@@ -146,7 +148,46 @@ final class AsynchronousWriteAcceptorUseCaseFixture {
         return rows;
     }
 
+    /**
+     * Holds the apply of every buffered schema: the DBA locks the apply login's position table, so the applier waits
+     * at its fence until the scenario ends.
+     */
+    void holdTheApply() throws SQLException {
+        this.applyHold = SharedTestDatabase.asDba();
+        this.applyHold.setAutoCommit(false);
+        try (Statement lock = this.applyHold.createStatement()) {
+            lock.execute("LOCK TABLE " + TestProtocolConnector.APPLY_USER + ".apply_position IN EXCLUSIVE MODE");
+        }
+    }
+
+    /**
+     * Writes asynchronous deposits into the schema until its backlog reaches the limit, then forgets their answers.
+     *
+     * @param schema the schema
+     * @param limit  the backlog to reach
+     */
+    void fillTheBacklog(final String schema, final long limit) throws SQLException {
+        for (int id = 50_000; backlog(schema) < limit; ++id) {
+            send("/* sgc: async */ INSERT INTO " + schema + ".transfer (id, amount) VALUES (" + id + ", 1)");
+            if (this.answers.getLast().refusal() != null) {
+                throw this.answers.getLast().refusal();
+            }
+        }
+        this.answers.clear();
+    }
+
+    private double backlog(final String schema) {
+        final io.micrometer.core.instrument.Gauge gauge = this.registry.find("sgc.buffer.backlog").tag("schema", schema)
+                .gauge();
+        return gauge == null ? 0 : gauge.value();
+    }
+
     void close() throws SQLException {
+        if (this.applyHold != null) {
+            this.applyHold.rollback();
+            this.applyHold.close();
+            this.applyHold = null;
+        }
         if (this.session != null) {
             this.session.close();
             this.session = null;

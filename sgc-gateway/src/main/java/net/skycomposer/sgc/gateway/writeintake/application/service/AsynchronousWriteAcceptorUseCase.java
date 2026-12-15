@@ -3,11 +3,13 @@ package net.skycomposer.sgc.gateway.writeintake.application.service;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import net.skycomposer.sgc.database.spi.StatementAnalysis;
 import net.skycomposer.sgc.ddd.ApplicationService;
 import net.skycomposer.sgc.errors.ErrorMessage;
+import net.skycomposer.sgc.gateway.writeintake.application.port.BufferBacklogs;
 import net.skycomposer.sgc.gateway.writeintake.application.port.BufferableSchemas;
 import net.skycomposer.sgc.gateway.writeintake.application.port.BufferedWriteLog;
 import net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction;
@@ -27,11 +29,25 @@ public class AsynchronousWriteAcceptorUseCase {
 
     private final BufferableSchemas schemas;
     private final BufferedWriteLog log;
+    private final BufferBacklogs backlogs;
+    private final long maxBacklog;
     private final AsynchronousWriteAcceptanceDomainService acceptance = new AsynchronousWriteAcceptanceDomainService();
 
-    AsynchronousWriteAcceptorUseCase(final BufferableSchemas schemas, final BufferedWriteLog log) {
+    AsynchronousWriteAcceptorUseCase(final BufferableSchemas schemas, final BufferedWriteLog log,
+            final BufferBacklogs backlogs, @Value("${sgc.gateway.buffer.max-backlog:100000}") final long maxBacklog) {
         this.schemas = schemas;
         this.log = log;
+        this.backlogs = backlogs;
+        this.maxBacklog = maxBacklog;
+    }
+
+    /**
+     * @param reference the schema's reference
+     * @param schema    the schema a new asynchronous transaction writes
+     * @return the retryable refusal while the schema's backlog is full; empty when the log takes it
+     */
+    public Optional<IntakeRefusal> backlogRefusal(final String reference, final String schema) {
+        return this.acceptance.backlogRefusal(schema, this.backlogs.backlog(reference, schema), this.maxBacklog);
     }
 
     /**

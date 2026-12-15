@@ -569,6 +569,7 @@ asynchronous write is refused with `E-SGC-107`, which names the missing one, and
 |---|---|---|
 | `sgc.gateway.buffer.flush-interval` | `2ms` | how long a transaction waits for others at most before its batch is written |
 | `sgc.gateway.buffer.flush-size` | `1MB` | how many bytes of transactions write a batch at once |
+| `sgc.gateway.buffer.max-backlog` | `100000` | how many committed transactions of a schema's log may wait for the apply; past it, a new asynchronous transaction is refused (`53400`, `E-SGC-95`) until the apply catches up |
 
 One instance alone, as in development, needs only a directory for each:
 
@@ -598,6 +599,12 @@ refused (`25000`, `E-SGC-94`) and fails the transaction, whose further statement
 until `ROLLBACK`, as PostgreSQL does. An asynchronous transaction writes into one schema (`E-SGC-110`) and has no
 savepoints (`E-SGC-111`). When the write log refuses the transaction at `COMMIT`, the gateway rolls it back and
 answers the error.
+
+Only a write whose answer is its row count can wait for the apply: one `INSERT ... VALUES`, `UPDATE`, `DELETE`, or
+`MERGE` without `RETURNING`. Anything else with the asynchronous marker, such as `TRUNCATE` or `INSERT ... SELECT`, is
+refused (`0A000`, `E-SGC-93`); send it synchronously. A value bound to a parameter is checked like a literal
+(`22P02`, `E-SGC-92`). The gauge `sgc.buffer.backlog` shows each schema's committed transactions that are not applied
+yet; a client refused with `E-SGC-95` retries later.
 
 ```sql
 BEGIN;

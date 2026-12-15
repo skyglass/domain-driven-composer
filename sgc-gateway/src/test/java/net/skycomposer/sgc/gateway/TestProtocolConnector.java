@@ -108,6 +108,7 @@ public final class TestProtocolConnector {
         CatalogLogin.applyLoginCreated();
         registry.add("sgc.gateway.references.rewind-bank.apply-user", () -> APPLY_USER);
         registry.add("sgc.gateway.buffer.apply.schema", () -> APPLY_USER);
+        registry.add("sgc.gateway.buffer.max-backlog", () -> "300");
         registry.add("sgc.gateway.instance-group.instance-id", () -> "acceptance");
         registry.add("sgc.gateway.instance-group.directory", () -> ownerOnlyDirectory("instance-group").toString());
         registry.add("sgc.gateway.object-storage.directory", () -> ownerOnlyDirectory("objects").toString());

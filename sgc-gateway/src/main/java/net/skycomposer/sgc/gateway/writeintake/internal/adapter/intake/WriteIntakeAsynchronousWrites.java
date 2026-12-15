@@ -1,6 +1,7 @@
 package net.skycomposer.sgc.gateway.writeintake.internal.adapter.intake;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
 import java.util.stream.Collectors;
@@ -13,6 +14,7 @@ import net.skycomposer.sgc.errors.ErrorMessage;
 import net.skycomposer.sgc.gateway.AsynchronousWrites;
 import net.skycomposer.sgc.gateway.writeintake.application.service.AsynchronousWriteAcceptorUseCase;
 import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
+import net.skycomposer.sgc.gateway.writeintake.domain.IntakeRefusal;
 
 /**
  * Serves the statement intake's asynchronous writes with the write intake's acceptor (ADR-149): each write is one
@@ -34,6 +36,10 @@ class WriteIntakeAsynchronousWrites implements AsynchronousWrites {
     // [impl -> dsn~buffered-asynchronous-writes~1]
     @Override
     public GatewayAnswer append(final AsynchronousTransaction write) {
+        final Optional<IntakeRefusal> full = this.acceptor.backlogRefusal(write.reference(), write.schema());
+        if (full.isPresent()) {
+            return new GatewayAnswer.Refused(full.get().sqlState(), full.get().message());
+        }
         final net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction transaction =
                 new net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction(write.reference(),
                         write.schema(), write.writes().stream().map(each -> new net.skycomposer.sgc.gateway.writeintake

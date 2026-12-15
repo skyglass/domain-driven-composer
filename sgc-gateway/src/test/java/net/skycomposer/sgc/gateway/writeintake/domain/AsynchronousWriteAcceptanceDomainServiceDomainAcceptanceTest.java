@@ -38,6 +38,25 @@ public class AsynchronousWriteAcceptanceDomainServiceDomainAcceptanceTest {
         this.refusal = this.acceptance.refusal(this.analysis);
     }
 
+    // [at -> scn~domain-asynchronous-write-acceptance-domain-service_refuses-past-the-backlog-limit~1]
+    @When("a transaction into {string} is offered while its backlog holds {long} of at most {long} transactions")
+    public void aTransactionIsOfferedWithItsBacklog(final String schema, final long backlog, final long limit) {
+        this.refusal = this.acceptance.backlogRefusal(schema, backlog, limit);
+    }
+
+    @Then("the backlog takes it")
+    public void theBacklogTakesIt() {
+        assertThat(this.refusal).isEmpty();
+    }
+
+    @Then("the backlog refuses it with SQLSTATE {string} and error code {string}")
+    public void theBacklogRefusesIt(final String sqlState, final String code) {
+        assertThat(this.refusal).hasValueSatisfying(refused -> {
+            assertThat(refused.sqlState()).isEqualTo(sqlState);
+            assertThat(refused.message()).startsWith(code + ":").contains("Retry");
+        });
+    }
+
     @Then("the write is taken asynchronously")
     public void itIsTaken() {
         assertThat(this.refusal).isEmpty();

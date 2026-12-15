@@ -85,6 +85,27 @@ class BufferedWriteLogPositionsTest {
     }
 
     @Test
+    void knowsEachSchemasBacklogFromTheAppliedPositionsAndReadsASnapshotWithoutThem() {
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+        positions.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", null), logged("t-2", "transfers", null)));
+        final BufferedWriteAppliedPositions applied = new BufferedWriteAppliedPositions(positions);
+        assertThat(applied.kind()).isEqualTo("buffered-write-applied");
+        applied.apply(2, BufferedWriteAppliedPositions.entry("rewind-bank", "transfers", 1));
+        assertThat(positions.backlog("rewind-bank", "transfers")).isEqualTo(1);
+        assertThat(positions.backlog("rewind-bank", "cards")).isZero();
+        assertThat(applied.snapshot()).isEmpty();
+        applied.restore(new byte[0]);
+        assertThat(positions.backlog("rewind-bank", "transfers")).isEqualTo(1);
+
+        positions.restore(IntakeBatch.write(out -> {
+            out.writeInt(1);
+            out.writeInt(0);
+            out.writeInt(0);
+        }));
+        assertThat(positions.backlog("rewind-bank", "transfers")).isZero();
+    }
+
+    @Test
     void remembersOnlyTheNewestKeys() {
         final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
         for (int number = 0; number <= BufferedWriteLogPositions.REMEMBERED_KEYS; ++number) {

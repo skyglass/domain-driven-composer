@@ -38,7 +38,7 @@ class ObjectStorageLoggedAsynchronousWritesTest {
             log.append(deposit("accounts", "9")).orTimeout(10, TimeUnit.SECONDS).join();
         }
         final ObjectStorageLoggedAsynchronousWrites logged = new ObjectStorageLoggedAsynchronousWrites(storage,
-                positions);
+                positions, group);
 
         assertThat(logged.logs()).containsExactlyInAnyOrder(
                 new LoggedAsynchronousWrites.SchemaLog("rewind-bank", "transfers", 3),
@@ -50,10 +50,18 @@ class ObjectStorageLoggedAsynchronousWritesTest {
         assertThat(after.getFirst().searchPath()).isEqualTo("\"transfers\"");
         assertThat(logged.after("rewind-bank", "transfers", 0, 1)).hasSize(1);
         assertThat(logged.after("rewind-bank", "unknown", 0, 10)).isEmpty();
+        assertThat(positions.backlog("rewind-bank", "transfers")).isEqualTo(3);
+        logged.applied("rewind-bank", "transfers", 2);
+        logged.applied("rewind-bank", "transfers", 1);
+        assertThat(positions.backlog("rewind-bank", "transfers")).isEqualTo(1);
+        assertThat(positions.backlog("rewind-bank", "accounts")).isEqualTo(1);
+        final BufferedWriteLogPositions restored = new BufferedWriteLogPositions();
+        restored.restore(positions.snapshot());
+        assertThat(restored.backlog("rewind-bank", "transfers")).isEqualTo(1);
 
         storage.list("").forEach(storage::delete);
         final ObjectStorageLoggedAsynchronousWrites uncached = new ObjectStorageLoggedAsynchronousWrites(storage,
-                positions);
+                positions, group);
         assertThatThrownBy(() -> uncached.after("rewind-bank", "transfers", 0, 10))
                 .hasMessageStartingWith("E-SGC-115");
     }

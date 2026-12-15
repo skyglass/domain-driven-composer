@@ -10,6 +10,7 @@ import org.jmolecules.architecture.hexagonal.SecondaryAdapter;
 
 import net.skycomposer.sgc.database.spi.LogApplier;
 import net.skycomposer.sgc.errors.ErrorMessage;
+import net.skycomposer.sgc.gateway.InstanceGroupEntries;
 import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites;
 import net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction;
 import net.skycomposer.sgc.storage.ObjectStorage;
@@ -20,10 +21,12 @@ import net.skycomposer.sgc.storage.ObjectStorage;
  */
 @SecondaryAdapter
 final class ObjectStorageLoggedAsynchronousWrites implements LoggedAsynchronousWrites {
+    private static final System.Logger LOG = System.getLogger(ObjectStorageLoggedAsynchronousWrites.class.getName());
     private static final int CACHED_BATCHES = 8;
 
     private final ObjectStorage storage;
     private final BufferedWriteLogPositions positions;
+    private final InstanceGroupEntries group;
     private final Map<String, IntakeBatch> batches = new LinkedHashMap<>(16, 0.75f, true) {
         private static final long serialVersionUID = 1L;
 
@@ -33,9 +36,22 @@ final class ObjectStorageLoggedAsynchronousWrites implements LoggedAsynchronousW
         }
     };
 
-    ObjectStorageLoggedAsynchronousWrites(final ObjectStorage storage, final BufferedWriteLogPositions positions) {
+    ObjectStorageLoggedAsynchronousWrites(final ObjectStorage storage, final BufferedWriteLogPositions positions,
+            final InstanceGroupEntries group) {
         this.storage = Objects.requireNonNull(storage, "storage must not be null");
         this.positions = Objects.requireNonNull(positions, "positions must not be null");
+        this.group = Objects.requireNonNull(group, "group must not be null");
+    }
+
+    @Override
+    public void applied(final String reference, final String schema, final long position) {
+        this.group.propose(BufferedWriteLogPositions.APPLIED_KIND, String.join("/", "applied", reference, schema,
+                String.valueOf(position)), BufferedWriteAppliedPositions.entry(reference, schema, position))
+                .exceptionally(failure -> {
+                    LOG.log(System.Logger.Level.DEBUG, "The applied position {0} of {1} is reported with the next "
+                            + "batch: {2}", position, schema, failure.getMessage());
+                    return 0L;
+                });
     }
 
     @Override

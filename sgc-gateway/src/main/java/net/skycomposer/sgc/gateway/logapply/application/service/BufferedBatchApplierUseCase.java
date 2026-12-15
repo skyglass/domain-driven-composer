@@ -123,6 +123,9 @@ public class BufferedBatchApplierUseCase {
             this.metrics.batch(schemaLog.reference(), schemaLog.schema(), applied,
                     Duration.ofNanos(System.nanoTime() - started));
             count(schemaLog, batch, applied, tally);
+            if (applied.position() > position) {
+                this.log.applied(schemaLog.reference(), schemaLog.schema(), applied.position());
+            }
             if (applied.stop().isPresent()) {
                 if (applied.stop().get().kind() == LogApplier.StopKind.FENCED) {
                     tally.fenced = true;
