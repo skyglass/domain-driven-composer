@@ -64,6 +64,44 @@ final class BufferedBatchApplierUseCaseFixture {
         return notices;
     }
 
+    /**
+     * @param table the table, with its schema
+     * @param ids   the keys of its rows, in the order they were sent
+     * @return the ID of the database transaction that wrote each row, in the same order; a later apply batch has a
+     *         later one, and one batch writes its rows in one
+     */
+    static List<Long> applyingTransactions(final String table, final List<Integer> ids) throws SQLException {
+        final List<Long> transactions = new ArrayList<>();
+        try (Connection dba = SharedTestDatabase.asDba();
+                java.sql.PreparedStatement writer = dba.prepareStatement("SELECT xmin::text::bigint FROM " + table
+                        + " WHERE id = ?")) {
+            for (final int id : ids) {
+                writer.setInt(1, id);
+                try (java.sql.ResultSet result = writer.executeQuery()) {
+                    result.next();
+                    transactions.add(result.getLong(1));
+                }
+            }
+        }
+        return transactions;
+    }
+
+    /**
+     * @param id the deposit's key
+     * @return the SQLSTATE of the deposit's dead letter in the apply schema, empty while it has none
+     */
+    static java.util.Optional<String> deadLetterState(final int id) throws SQLException {
+        try (Connection dba = SharedTestDatabase.asDba();
+                java.sql.PreparedStatement letter = dba.prepareStatement("SELECT sqlstate FROM "
+                        + net.skycomposer.sgc.gateway.TestProtocolConnector.APPLY_USER + ".dead_letter WHERE "
+                        + "writes -> 0 ->> 'sql' LIKE ?")) {
+            letter.setString(1, "%VALUES (" + id + ",%");
+            try (java.sql.ResultSet result = letter.executeQuery()) {
+                return result.next() ? java.util.Optional.of(result.getString(1)) : java.util.Optional.empty();
+            }
+        }
+    }
+
     /** The DBA writes a row directly, outside the gateway. */
     static void insertDirectly(final int id, final String table) throws SQLException {
         try (Connection dba = SharedTestDatabase.asDba(); Statement statement = dba.createStatement()) {

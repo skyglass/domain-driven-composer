@@ -1,0 +1,174 @@
+package net.skycomposer.sgc.database.spi;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Applies a buffered schema's write log to its reference database in batches (ADR-149, ADR-210): many log
+ * transactions in one database transaction, each in a savepoint of its own, with the applied position and the fence of
+ * the leader's term in the same commit. A provider without it buffers nothing.
+ */
+public interface LogApplier {
+
+    /**
+     * @param endpoint    the reference database
+     * @param login       the gateway's apply login, which acts for no one
+     * @param applySchema the schema of the apply tables, which the DBA created for the apply login
+     * @return a session that applies batches, one at a time
+     * @throws ProviderException when the database refuses the login or the apply schema is missing
+     */
+    ApplySession open(ProviderEndpoint endpoint, LoginCredentials login, String applySchema) throws ProviderException;
+
+    /** One apply login's session: one batch at a time. */
+    interface ApplySession extends AutoCloseable {
+        /**
+         * Creates the apply tables when they are missing and gives a schema its position 0 when it has none.
+         *
+         * @param schema the buffered schema
+         * @return the schema's applied position
+         * @throws ProviderException when the database refuses it
+         */
+        long position(String schema) throws ProviderException;
+
+        /**
+         * Applies a batch in one database transaction: first the fence of the leader's term, then each member after the
+         * applied position in a savepoint of its own; a data error rolls the member back to its savepoint and keeps it
+         * as a dead letter, a conflict commits the members before it and stops; the position moves to the last
+         * committed member in the same commit.
+         *
+         * @param batch the batch
+         * @return what its members did
+         * @throws ProviderException when it failed as a whole, a lost connection or a failed commit; then nothing of it
+         *                           was committed and the batch is retried
+         */
+        BatchApplied apply(Batch batch) throws ProviderException;
+
+        @Override
+        void close();
+    }
+
+    /**
+     * A batch of a schema's log transactions.
+     *
+     * @param schema  the buffered schema
+     * @param term    the leader's term, the fence
+     * @param members the log transactions, in position order, at least one
+     */
+    record Batch(String schema, long term, List<Member> members) {
+        /** Validates the batch and copies its members. */
+        public Batch {
+            Objects.requireNonNull(schema, "schema must not be null");
+            members = List.copyOf(members);
+            if (members.isEmpty()) {
+                throw new IllegalArgumentException("A batch holds at least one log transaction.");
+            }
+        }
+    }
+
+    /**
+     * One log transaction of a batch.
+     *
+     * @param position       its position in the schema's log
+     * @param transactionId  its ID
+     * @param idempotencyKey the client's key, empty for none
+     * @param searchPath     the session's {@code search_path} at intake, as the database writes it
+     * @param writes         its writes, in order
+     */
+    record Member(long position, String transactionId, Optional<String> idempotencyKey, String searchPath,
+            List<Write> writes) {
+        /** Validates the member and copies its writes. */
+        public Member {
+            Objects.requireNonNull(transactionId, "transactionId must not be null");
+            Objects.requireNonNull(idempotencyKey, "idempotencyKey must not be null");
+            Objects.requireNonNull(searchPath, "searchPath must not be null");
+            writes = List.copyOf(writes);
+        }
+    }
+
+    /**
+     * One write.
+     *
+     * @param sql        the statement as the client sent it
+     * @param parameters the text values of its parameters, {@code null} for SQL {@code NULL}
+     */
+    record Write(String sql, List<String> parameters) {
+        /** Validates the write and copies its parameters, which may be {@code null}. */
+        public Write {
+            Objects.requireNonNull(sql, "sql must not be null");
+            parameters = Collections.unmodifiableList(new ArrayList<>(parameters));
+        }
+    }
+
+    /** What a member's apply did. */
+    enum Outcome {
+        /** its writes were committed */
+        APPLIED,
+        /** the database refused it; it was rolled back to its savepoint and kept as a dead letter */
+        DEAD_LETTER,
+        /** it was applied before; nothing of it ran */
+        ALREADY_APPLIED
+    }
+
+    /**
+     * What one member did.
+     *
+     * @param position    its position
+     * @param outcome     what happened to it
+     * @param changedRows the rows its writes changed
+     * @param sqlState    the database's SQLSTATE of a dead letter, empty otherwise
+     * @param message     the database's message of a dead letter, empty otherwise
+     */
+    record MemberApplied(long position, Outcome outcome, long changedRows, Optional<String> sqlState,
+            Optional<String> message) {
+        /** Validates the result. */
+        public MemberApplied {
+            Objects.requireNonNull(outcome, "outcome must not be null");
+            Objects.requireNonNull(sqlState, "sqlState must not be null");
+            Objects.requireNonNull(message, "message must not be null");
+        }
+    }
+
+    /** Why a batch stopped before its end. */
+    enum StopKind {
+        /** a conflict ({@code 40001}, {@code 40P01}) at the member; it and the ones after it run again */
+        CONFLICT,
+        /** a newer leader wrote the schema's position; nothing was committed */
+        FENCED
+    }
+
+    /**
+     * A stop before the batch's end.
+     *
+     * @param kind     why it stopped
+     * @param position the member it stopped at, the next run starts there
+     * @param detail   the database's SQLSTATE and message of a conflict, the newer term of a fence
+     */
+    record Stop(StopKind kind, long position, String detail) {
+        /** Validates the stop. */
+        public Stop {
+            Objects.requireNonNull(kind, "kind must not be null");
+            Objects.requireNonNull(detail, "detail must not be null");
+        }
+    }
+
+    /**
+     * What a batch did.
+     *
+     * @param members    what each member before the stop did, in position order
+     * @param stop       why it stopped before its end, if it did
+     * @param position   the schema's applied position after the batch
+     * @param commitTime how long its commit took, zero when nothing was committed
+     */
+    record BatchApplied(List<MemberApplied> members, Optional<Stop> stop, long position, Duration commitTime) {
+        /** Validates the result and copies its members. */
+        public BatchApplied {
+            members = List.copyOf(members);
+            Objects.requireNonNull(stop, "stop must not be null");
+            Objects.requireNonNull(commitTime, "commitTime must not be null");
+        }
+    }
+}

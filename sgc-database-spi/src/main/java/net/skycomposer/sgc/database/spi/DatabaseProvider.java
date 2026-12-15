@@ -53,4 +53,9 @@ public interface DatabaseProvider {
     default Optional<StructureCatalog> structureCatalog() {
         return Optional.empty();
     }
+
+    /** @return the applier of buffered schemas' write logs (ADR-149, ADR-210), empty when it buffers nothing */
+    default Optional<LogApplier> logApplier() {
+        return Optional.empty();
+    }
 }

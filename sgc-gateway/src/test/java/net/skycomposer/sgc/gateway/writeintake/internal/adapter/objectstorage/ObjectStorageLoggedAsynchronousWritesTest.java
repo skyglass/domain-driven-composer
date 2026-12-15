@@ -1,0 +1,66 @@
+package net.skycomposer.sgc.gateway.writeintake.internal.adapter.objectstorage;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.scheduling.concurrent.SimpleAsyncTaskScheduler;
+
+import net.skycomposer.sgc.database.spi.LogApplier;
+import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites;
+import net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction;
+import net.skycomposer.sgc.storage.FileSystemObjectStorage;
+
+class ObjectStorageLoggedAsynchronousWritesTest {
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void readsTheCommittedTransactionsOfASchemasLogInOrderFromTheirBatches(@TempDir final Path bucket) {
+        final FileSystemObjectStorage storage = new FileSystemObjectStorage(bucket);
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+        final var group = new ObjectStorageBufferedWriteLogTest.OneProcessGroup("one", List.of(positions),
+                new AtomicLong());
+        try (ObjectStorageBufferedWriteLog log = new ObjectStorageBufferedWriteLog(storage, group, positions,
+                new ObjectStorageBufferedWriteLog.Settings(Duration.ofMillis(1), 1, Duration.ofSeconds(2)),
+                task -> Thread.ofVirtual().start(task), new SimpleAsyncTaskScheduler())) {
+            for (final String id : List.of("1", "2", "3")) {
+                log.append(deposit("transfers", id)).orTimeout(10, TimeUnit.SECONDS).join();
+            }
+            log.append(deposit("accounts", "9")).orTimeout(10, TimeUnit.SECONDS).join();
+        }
+        final ObjectStorageLoggedAsynchronousWrites logged = new ObjectStorageLoggedAsynchronousWrites(storage,
+                positions);
+
+        assertThat(logged.logs()).containsExactlyInAnyOrder(
+                new LoggedAsynchronousWrites.SchemaLog("rewind-bank", "transfers", 3),
+                new LoggedAsynchronousWrites.SchemaLog("rewind-bank", "accounts", 1));
+        final List<LoggedAsynchronousWrites.Logged> after = logged.after("rewind-bank", "transfers", 1, 10);
+        assertThat(after).extracting(LoggedAsynchronousWrites.Logged::position).containsExactly(2L, 3L);
+        assertThat(after.getFirst().writes()).containsExactly(new LogApplier.Write(
+                "INSERT INTO transfer (id, note) VALUES ($1, $2)", Arrays.asList("2", null)));
+        assertThat(after.getFirst().searchPath()).isEqualTo("\"transfers\"");
+        assertThat(logged.after("rewind-bank", "transfers", 0, 1)).hasSize(1);
+        assertThat(logged.after("rewind-bank", "unknown", 0, 10)).isEmpty();
+
+        storage.list("").forEach(storage::delete);
+        final ObjectStorageLoggedAsynchronousWrites uncached = new ObjectStorageLoggedAsynchronousWrites(storage,
+                positions);
+        assertThatThrownBy(() -> uncached.after("rewind-bank", "transfers", 0, 10))
+                .hasMessageStartingWith("E-SGC-115");
+    }
+
+    private static AsynchronousTransaction deposit(final String schema, final String id) {
+        return new AsynchronousTransaction("rewind-bank", schema, List.of(new AsynchronousTransaction.Write(
+                "INSERT INTO transfer (id, note) VALUES ($1, $2)", Arrays.asList(id, null))), Optional.empty(),
+                "\"" + schema + "\"", "teller");
+    }
+}

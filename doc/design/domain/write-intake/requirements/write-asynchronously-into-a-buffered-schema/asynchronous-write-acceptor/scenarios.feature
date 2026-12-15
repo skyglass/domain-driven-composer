@@ -1,4 +1,3 @@
-@pending
 Feature: asynchronous-write-acceptor
   A client that writes asynchronously into a schema it may write is answered as soon as its transaction is durable in the gateway's write
   log, and PostgreSQL applies it later; what cannot be taken asynchronously is refused at once.
@@ -17,6 +16,7 @@ Feature: asynchronous-write-acceptor
     And PostgreSQL received no statement of it from the teller's session
     And the row 7 of "transfers.transfer" exists once the gateway applied the log
 
+  @pending
   @id:scn~write-intake.asynchronous-write-acceptor-registers-the-schema-at-its-first-asynchronous-write~1
   # Covers: req~write-asynchronously-into-a-buffered-schema~1
   # Covers: uc~write-intake.asynchronous-write-acceptor~1
@@ -47,6 +47,7 @@ Feature: asynchronous-write-acceptor
     Then both answers carry the same transaction ID
     And the row 8 of "transfers.transfer" exists once the gateway applied the log, and only once
 
+  @pending
   @id:scn~write-intake.asynchronous-write-acceptor-takes-the-key-of-set-local~1
   # Covers: req~write-asynchronously-into-a-buffered-schema~1
   # Covers: uc~write-intake.asynchronous-write-acceptor~1
@@ -78,11 +79,16 @@ Feature: asynchronous-write-acceptor
 
     Examples:
       | statement                                                                                       | sqlstate | code     |
-      | /* sgc: async */ TRUNCATE transfers.transfer                                                    | 0A000    | E-SGC-93 |
-      | /* sgc: async */ INSERT INTO transfers.transfer (id, amount) SELECT id + 100, amount FROM transfers.transfer | 0A000 | E-SGC-93 |
       | /* sgc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (12, 'eleven')              | 22P02    | E-SGC-92 |
       | /* sgc: async */ INSERT INTO transfers.transfr (id, amount) VALUES (12, 10)                     | 42P01    | E-SGC-85 |
 
+    @pending
+    Examples: Statements the Asynchronous Path Does Not Take
+      | statement                                                                                       | sqlstate | code     |
+      | /* sgc: async */ TRUNCATE transfers.transfer                                                    | 0A000    | E-SGC-93 |
+      | /* sgc: async */ INSERT INTO transfers.transfer (id, amount) SELECT id + 100, amount FROM transfers.transfer | 0A000 | E-SGC-93 |
+
+  @pending
   @id:scn~write-intake.asynchronous-write-acceptor-checks-a-bound-parameter-like-a-literal~1
   # Covers: req~write-asynchronously-into-a-buffered-schema~1
   # Covers: uc~write-intake.asynchronous-write-acceptor~1
@@ -91,6 +97,7 @@ Feature: asynchronous-write-acceptor
     Then the gateway refuses it with SQLSTATE "22P02" and error code "E-SGC-92"
     And nothing was buffered
 
+  @pending
   @id:scn~write-intake.asynchronous-write-acceptor-refuses-a-mixed-transaction~1
   # Covers: req~write-asynchronously-into-a-buffered-schema~1
   # Covers: uc~write-intake.asynchronous-write-acceptor~1
@@ -98,6 +105,7 @@ Feature: asynchronous-write-acceptor
     When the teller writes in one transaction "/* sgc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (14, 10)" and "/* sgc: sync */ INSERT INTO transfers.transfer (id, amount) VALUES (15, 10)"
     Then the gateway refuses the second with SQLSTATE "25000" and error code "E-SGC-94"
 
+  @pending
   @id:scn~write-intake.asynchronous-write-acceptor-refuses-past-the-backlog-limit~1
   # Covers: req~write-asynchronously-into-a-buffered-schema~1
   # Covers: uc~write-intake.asynchronous-write-acceptor~1

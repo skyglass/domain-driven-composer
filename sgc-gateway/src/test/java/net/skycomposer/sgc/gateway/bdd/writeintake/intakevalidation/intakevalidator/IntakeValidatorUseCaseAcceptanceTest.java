@@ -160,9 +160,7 @@ public class IntakeValidatorUseCaseAcceptanceTest {
 
     @Then("the statement passes the intake checks")
     public void theStatementPassesTheIntakeChecks() {
-        assertThat((Throwable) this.refusal).as("the gateway's answer to %s", this.sent).isNotNull();
-        assertThat(this.refusal.getSQLState()).as(this.refusal.getMessage()).isEqualTo("58000");
-        assertThat(this.refusal.getMessage()).contains("E-SGC-107");
+        assertThat((Throwable) this.refusal).as("the gateway's answer to %s", this.sent).isNull();
     }
 
     private void send(final String sql) throws SQLException {

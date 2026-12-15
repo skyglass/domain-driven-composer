@@ -616,6 +616,40 @@ key. A transaction without a key may be logged twice when the commit succeeded b
 transaction that must take effect once a key. An object whose commit failed stays in object storage without a position
 and is never applied.
 
+
+## The apply of the write log
+
+The leader of the instance group applies each buffered schema's write log to its database in log order, many
+transactions in one database commit, with the reference's apply login (`sgc.gateway.references.<name>.apply-user`),
+which acts for no one ([Set up the database](set-up-the-database.md)). Each transaction runs in a savepoint of its own
+with its session's `search_path` at intake; time functions such as `now()` give the time of the apply, so a client
+that needs the time of its write sends it as a value. The applied position moves in the same commit, so a crash or a
+new leader applies every transaction once.
+
+* **A transaction PostgreSQL refuses** is rolled back to its savepoint and kept as a dead letter in the apply schema's
+  table `dead_letter`, with its SQLSTATE, the database's message, and its writes; the rest of its batch is applied, and
+  the gateway logs `W-SGC-97` with its transaction ID, without the client's values.
+* **A conflict** (`40001`, `40P01`, `55P03`) commits the transactions before it, and the next run starts at it;
+  `sgc.buffer.apply.conflicts` counts it.
+* **A lost connection or a failed commit** retries the whole batch at the next run; `W-SGC-114` names the reference.
+
+```sql
+SELECT position, transaction_id, sqlstate, message, writes FROM sgc_apply.dead_letter WHERE schema_name = 'transfers';
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `sgc.gateway.buffer.apply.period` | `1s` | how often the leader looks for unapplied transactions |
+| `sgc.gateway.buffer.apply.schema` | `sgc_apply` | the schema of the apply's tables, which the DBA creates for the apply login |
+| `sgc.gateway.buffer.apply.max-transactions` | `100` | the most transactions of one database commit |
+| `sgc.gateway.buffer.apply.max-statements` | `1000` | the most statements of one database commit |
+| `sgc.gateway.buffer.apply.max-bytes` | `8MB` | the most bytes of statements and values of one database commit |
+
+The limits bound a batch and refuse nothing: a transaction larger than a limit is applied alone. Each batch is
+measured, tagged by reference, schema, and outcome (`committed`, `partly_committed`, `rolled_back`), to tune them:
+`sgc.buffer.apply.batch.duration`, `sgc.buffer.apply.batch.commit`, `sgc.buffer.apply.batch.transactions`, and
+`sgc.buffer.apply.transactions` by outcome (`applied`, `dead_letter`, `already_applied`).
+
 ## The instance group
 
 The instances of an installation elect one leader among themselves and agree on one order of their entries, in one

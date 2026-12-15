@@ -1,0 +1,74 @@
+package net.skycomposer.sgc.gateway;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+import org.jmolecules.architecture.hexagonal.Port;
+
+import net.skycomposer.sgc.database.spi.LogApplier;
+
+/**
+ * The buffered schemas' write logs as the instance group committed them (ADR-149), read in log order by the applier.
+ * It is shared support: the write intake writes and implements it, the log apply reads it.
+ */
+@Port
+public interface LoggedAsynchronousWrites {
+
+    /** @return every buffered schema's log with its last committed position */
+    List<SchemaLog> logs();
+
+    /**
+     * @param reference the schema's reference
+     * @param schema    the schema
+     * @param position  the position after which to read
+     * @param limit     how many transactions to read at most
+     * @return the committed transactions after the position, in log order
+     */
+    List<Logged> after(String reference, String schema, long position, int limit);
+
+    /**
+     * A buffered schema's log.
+     *
+     * @param reference    the schema's reference
+     * @param schema       the schema
+     * @param lastPosition its last committed position, 0 while it is empty
+     */
+    record SchemaLog(String reference, String schema, long lastPosition) {
+        /** Validates the log. */
+        public SchemaLog {
+            Objects.requireNonNull(reference, "reference must not be null");
+            Objects.requireNonNull(schema, "schema must not be null");
+        }
+    }
+
+    /**
+     * A committed asynchronous transaction.
+     *
+     * @param position       its position in its schema's log
+     * @param transactionId  its ID
+     * @param idempotencyKey the client's key, empty for none
+     * @param searchPath     the session's {@code search_path} at intake
+     * @param writes         its writes, in order
+     */
+    record Logged(long position, String transactionId, Optional<String> idempotencyKey, String searchPath,
+            List<LogApplier.Write> writes) {
+        /** Validates the transaction and copies its writes. */
+        public Logged {
+            Objects.requireNonNull(transactionId, "transactionId must not be null");
+            Objects.requireNonNull(idempotencyKey, "idempotencyKey must not be null");
+            Objects.requireNonNull(searchPath, "searchPath must not be null");
+            writes = List.copyOf(writes);
+        }
+
+        /** @return its size in bytes: the UTF-8 bytes of its writes and their parameters */
+        public long sizeInBytes() {
+            return this.writes.stream().mapToLong(write -> utf8(write.sql())
+                    + write.parameters().stream().filter(Objects::nonNull).mapToLong(Logged::utf8).sum()).sum();
+        }
+
+        private static long utf8(final String text) {
+            return text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        }
+    }
+}

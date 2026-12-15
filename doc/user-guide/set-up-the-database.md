@@ -79,6 +79,15 @@ GRANT USAGE ON SCHEMA ${SCHEMA} TO ${ROLE};
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${SCHEMA} TO ${ROLE}
 ```
 
+It keeps its applied position, the fence of the leader's term, and the dead letters in tables of a schema of its own,
+`sgc_apply` by default (`sgc.gateway.buffer.apply.schema`), which it creates at its first apply; the DBA creates the
+schema for it:
+
+<!-- fresh-database-setup:apply-schema -->
+```sql
+CREATE SCHEMA ${APPLY_SCHEMA} AUTHORIZATION ${ROLE}
+```
+
 Configure it as `sgc.gateway.references.<name>.apply-user` and, as a secret reference,
 `sgc.gateway.references.<name>.apply-password`.
 

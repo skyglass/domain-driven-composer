@@ -1711,7 +1711,7 @@ asserting regression test that names this ADR (maintainer, 2026-12-14, after the
 
 Status: draft
 
-Needs: itest
+Needs: impl, utest, itest
 
 Covers:
 - `req~apply-buffered-writes-in-batches~1`

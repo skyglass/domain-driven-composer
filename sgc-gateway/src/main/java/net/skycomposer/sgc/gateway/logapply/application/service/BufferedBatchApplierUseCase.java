@@ -1,0 +1,167 @@
+package net.skycomposer.sgc.gateway.logapply.application.service;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.function.LongSupplier;
+import java.util.stream.Collectors;
+
+import net.skycomposer.sgc.database.spi.LogApplier;
+import net.skycomposer.sgc.database.spi.ProviderException;
+import net.skycomposer.sgc.ddd.ApplicationService;
+import net.skycomposer.sgc.errors.ErrorMessage;
+import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites;
+import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites.Logged;
+import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites.SchemaLog;
+import net.skycomposer.sgc.gateway.ReferenceLogAppliers;
+import net.skycomposer.sgc.gateway.logapply.application.port.ApplyMetrics;
+import net.skycomposer.sgc.gateway.logapply.domain.BufferedApplyBatch;
+import net.skycomposer.sgc.gateway.logapply.domain.BufferedDeadLetter;
+
+/**
+ * Applies the buffered schemas' write logs on the leader (ADR-149, ADR-210): for each schema behind its log, batch
+ * after batch from its applied position, each in one database commit with the leader's term as the fence. A conflict
+ * ends the schema's run, which the next run continues at the conflicting transaction; a fence ends the whole run; a
+ * reference that cannot be reached is skipped until the next run.
+ */
+@ApplicationService
+public class BufferedBatchApplierUseCase {
+    private static final System.Logger LOG = System.getLogger(BufferedBatchApplierUseCase.class.getName());
+    /** How many batches one run applies to a schema at most, so a long log does not hold the run. */
+    static final int MAX_BATCHES_PER_RUN = 100;
+
+    private final LoggedAsynchronousWrites log;
+    private final ReferenceLogAppliers appliers;
+    private final LongSupplier term;
+    private final BufferedApplyBatch.Limits limits;
+    private final ApplyMetrics metrics;
+
+    /**
+     * What one run did.
+     *
+     * @param applied           the log transactions it applied
+     * @param deadLetters       the log transactions it kept as dead letters
+     * @param conflicts         the batches a conflict stopped
+     * @param fenced            whether a newer leader fenced it
+     * @param failedReferences  the references it could not apply to
+     */
+    public record Run(int applied, int deadLetters, int conflicts, boolean fenced, List<String> failedReferences) {
+        /** Copies the references. */
+        public Run {
+            failedReferences = List.copyOf(failedReferences);
+        }
+    }
+
+    /**
+     * @param log      the buffered schemas' write logs
+     * @param appliers the reference databases' apply sessions
+     * @param term     the leader's term
+     * @param limits   the batch limits
+     * @param metrics  the batch measurements
+     */
+    public BufferedBatchApplierUseCase(final LoggedAsynchronousWrites log, final ReferenceLogAppliers appliers,
+            final LongSupplier term, final BufferedApplyBatch.Limits limits, final ApplyMetrics metrics) {
+        this.log = Objects.requireNonNull(log, "log must not be null");
+        this.appliers = Objects.requireNonNull(appliers, "appliers must not be null");
+        this.term = Objects.requireNonNull(term, "term must not be null");
+        this.limits = Objects.requireNonNull(limits, "limits must not be null");
+        this.metrics = Objects.requireNonNull(metrics, "metrics must not be null");
+    }
+
+    /** @return what the run did */
+    // [impl -> dsn~batched-apply-isolates-a-failing-transaction~1]
+    public Run applyAll() {
+        final Map<String, List<SchemaLog>> behind = this.log.logs().stream()
+                .filter(schemaLog -> schemaLog.lastPosition() > 0)
+                .collect(Collectors.groupingBy(SchemaLog::reference, TreeMap::new, Collectors.toList()));
+        final Tally tally = new Tally();
+        for (final Map.Entry<String, List<SchemaLog>> reference : behind.entrySet()) {
+            try {
+                final Optional<LogApplier.ApplySession> opened = this.appliers.open(reference.getKey());
+                if (opened.isPresent()) {
+                    try (LogApplier.ApplySession session = opened.get()) {
+                        for (final SchemaLog schemaLog : reference.getValue()) {
+                            if (!tally.fenced) {
+                                applySchema(session, schemaLog, tally);
+                            }
+                        }
+                    }
+                }
+            } catch (final ProviderException | RuntimeException failure) {
+                tally.failed.add(reference.getKey());
+                LOG.log(System.Logger.Level.WARNING, () -> ErrorMessage.warning("W-SGC-114")
+                        .message("The gateway could not apply the write log of reference {{reference}}: {{reason}}.",
+                                reference.getKey(), failure.getMessage())
+                        .mitigation("Check the apply login of the reference and the apply schema; the next run "
+                                + "retries from the applied position, and nothing is lost.")
+                        .toString());
+            }
+            if (tally.fenced) {
+                break;
+            }
+        }
+        return new Run(tally.applied, tally.deadLetters, tally.conflicts, tally.fenced, tally.failed);
+    }
+
+    private void applySchema(final LogApplier.ApplySession session, final SchemaLog schemaLog, final Tally tally)
+            throws ProviderException {
+        long position = session.position(schemaLog.schema());
+        for (int batches = 0; position < schemaLog.lastPosition() && batches < MAX_BATCHES_PER_RUN; ++batches) {
+            final List<Logged> unapplied = this.log.after(schemaLog.reference(), schemaLog.schema(), position,
+                    this.limits.maxTransactions());
+            if (unapplied.isEmpty()) {
+                return;
+            }
+            final BufferedApplyBatch batch = BufferedApplyBatch.of(unapplied, this.limits);
+            final long started = System.nanoTime();
+            final LogApplier.BatchApplied applied = session.apply(new LogApplier.Batch(schemaLog.schema(),
+                    this.term.getAsLong(), batch.members().stream().map(BufferedBatchApplierUseCase::member).toList()));
+            this.metrics.batch(schemaLog.reference(), schemaLog.schema(), applied,
+                    Duration.ofNanos(System.nanoTime() - started));
+            count(schemaLog, batch, applied, tally);
+            if (applied.stop().isPresent()) {
+                if (applied.stop().get().kind() == LogApplier.StopKind.FENCED) {
+                    tally.fenced = true;
+                } else {
+                    tally.conflicts++;
+                }
+                return;
+            }
+            position = applied.position();
+        }
+    }
+
+    private static void count(final SchemaLog schemaLog, final BufferedApplyBatch batch,
+            final LogApplier.BatchApplied applied, final Tally tally) {
+        for (final LogApplier.MemberApplied member : applied.members()) {
+            if (member.outcome() == LogApplier.Outcome.APPLIED) {
+                tally.applied++;
+            } else if (member.outcome() == LogApplier.Outcome.DEAD_LETTER) {
+                tally.deadLetters++;
+                final String transactionId = batch.members().stream()
+                        .filter(logged -> logged.position() == member.position()).findFirst()
+                        .map(Logged::transactionId).orElse("");
+                final BufferedDeadLetter deadLetter = new BufferedDeadLetter(schemaLog.reference(),
+                        schemaLog.schema(), member.position(), transactionId, member.sqlState().orElse(""));
+                LOG.log(System.Logger.Level.WARNING, deadLetter::warning);
+            }
+        }
+    }
+
+    private static LogApplier.Member member(final Logged logged) {
+        return new LogApplier.Member(logged.position(), logged.transactionId(), logged.idempotencyKey(),
+                logged.searchPath(), logged.writes());
+    }
+
+    private static final class Tally {
+        private int applied;
+        private int deadLetters;
+        private int conflicts;
+        private boolean fenced;
+        private final List<String> failed = new ArrayList<>();
+    }
+}

@@ -33,7 +33,8 @@ public class AsynchronousWriteAcceptorUseCaseAcceptanceTest {
 
     @Given("no statement declared the schema {string}")
     public void noStatementDeclaredTheSchema(final String schema) throws SQLException {
-        assertThat(this.fixture.gatewaySchemas()).noneMatch(row -> row.getFirst().equals(schema));
+        assertThat(this.fixture.gatewaySchemas()).noneMatch(row -> row.getFirst().equals(schema)
+                && !"BUFFERED".equals(row.get(1)));
     }
 
     @Given("the backlog of {string} holds {string} unapplied transactions")

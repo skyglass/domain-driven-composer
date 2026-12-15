@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.jmolecules.architecture.hexagonal.SecondaryAdapter;
 
+import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites;
 import net.skycomposer.sgc.gateway.InstanceGroupEntryApplier;
 import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
 
@@ -116,6 +117,12 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
         if (this.keys.size() > REMEMBERED_KEYS) {
             this.keys.remove(this.keys.keySet().iterator().next());
         }
+    }
+
+    /** @return every schema's log with its last position */
+    synchronized List<LoggedAsynchronousWrites.SchemaLog> logs() {
+        return this.lastPositions.entrySet().stream().map(last -> new LoggedAsynchronousWrites.SchemaLog(
+                last.getKey().reference(), last.getKey().schema(), last.getValue())).toList();
     }
 
     /**

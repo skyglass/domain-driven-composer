@@ -1,0 +1,51 @@
+package net.skycomposer.sgc.gateway.logapply.internal.adapter.micrometer;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+
+import org.junit.jupiter.api.Test;
+
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import net.skycomposer.sgc.database.spi.LogApplier.BatchApplied;
+import net.skycomposer.sgc.database.spi.LogApplier.MemberApplied;
+import net.skycomposer.sgc.database.spi.LogApplier.Outcome;
+import net.skycomposer.sgc.database.spi.LogApplier.Stop;
+import net.skycomposer.sgc.database.spi.LogApplier.StopKind;
+
+class MicrometerApplyMetricsTest {
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    private final MicrometerApplyMetrics metrics = new MicrometerApplyMetrics(this.registry);
+
+    // [utest -> dsn~batched-apply-isolates-a-failing-transaction~1]
+    @Test
+    void measuresEveryBatchByItsOutcomeAndCountsItsTransactionsAndConflicts() {
+        this.metrics.batch("rewind-bank", "transfers", new BatchApplied(List.of(applied(1, Outcome.APPLIED),
+                applied(2, Outcome.DEAD_LETTER)), Optional.empty(), 2, Duration.ofMillis(3)), Duration.ofMillis(9));
+        this.metrics.batch("rewind-bank", "transfers", new BatchApplied(List.of(applied(3, Outcome.APPLIED)),
+                Optional.of(new Stop(StopKind.CONFLICT, 4, "40P01")), 3, Duration.ofMillis(2)), Duration.ofMillis(5));
+        this.metrics.batch("rewind-bank", "transfers", new BatchApplied(List.of(),
+                Optional.of(new Stop(StopKind.FENCED, 4, "term 9")), 3, Duration.ZERO), Duration.ofMillis(1));
+
+        assertThat(this.registry.get("sgc.buffer.apply.batch.duration").tag("outcome", "committed").timer().count())
+                .isEqualTo(1);
+        assertThat(this.registry.get("sgc.buffer.apply.batch.duration").tag("outcome", "partly_committed").timer()
+                .count()).isEqualTo(1);
+        assertThat(this.registry.get("sgc.buffer.apply.batch.duration").tag("outcome", "rolled_back").timer().count())
+                .isEqualTo(1);
+        assertThat(this.registry.get("sgc.buffer.apply.transactions").tag("outcome", "applied").counter().count())
+                .isEqualTo(2);
+        assertThat(this.registry.get("sgc.buffer.apply.transactions").tag("outcome", "dead_letter").counter().count())
+                .isEqualTo(1);
+        assertThat(this.registry.get("sgc.buffer.apply.conflicts").tag("schema", "transfers").counter().count())
+                .isEqualTo(1);
+        assertThat(this.registry.get("sgc.buffer.apply.batch.transactions").tag("outcome", "committed").summary()
+                .totalAmount()).isEqualTo(2);
+    }
+
+    private static MemberApplied applied(final long position, final Outcome outcome) {
+        return new MemberApplied(position, outcome, 1, Optional.empty(), Optional.empty());
+    }
+}

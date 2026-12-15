@@ -25,7 +25,7 @@ import io.micrometer.core.instrument.MeterRegistry;
  */
 final class AsynchronousWriteAcceptorUseCaseFixture {
     private static final String REWIND_BANK = "rewind-bank";
-    private static final Pattern TRANSACTION_ID = Pattern.compile("transaction ID ([^ ,;]+?)\\.?(?:\\s|$)");
+    private static final Pattern TRANSACTION_ID = Pattern.compile("transaction '([^']+)'");
     private static final String ACCEPTED = "sgc.buffer.accepted";
 
     private final TellerDatabase teller;
@@ -85,7 +85,7 @@ final class AsynchronousWriteAcceptorUseCaseFixture {
     void prepareAndExecute(final String sql, final String... values) throws SQLException {
         this.acceptedBefore = accepted();
         this.sent = sql;
-        try (PreparedStatement statement = session().prepareStatement(sql)) {
+        try (PreparedStatement statement = session().prepareStatement(sql.replaceAll("\\$\\d+", "?"))) {
             for (int index = 0; index < values.length; index++) {
                 statement.setObject(index + 1, values[index], Types.OTHER);
             }

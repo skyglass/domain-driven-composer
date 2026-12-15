@@ -87,8 +87,9 @@ public class BufferedBatchApplierUseCaseAcceptanceTest {
     }
 
     @Then("the deposits were applied in the order of the log")
-    public void theDepositsWereAppliedInTheOrderOfTheLog() {
-        throw new PendingException("missing boundary: the applied positions of the deposits");
+    public void theDepositsWereAppliedInTheOrderOfTheLog() throws SQLException {
+        assertThat(BufferedBatchApplierUseCaseFixture.applyingTransactions("transfers.transfer", this.fixture.sent()))
+                .isSorted();
     }
 
     @Then("the deposits {int} and {int} are in {string} once the gateway applied the log")
@@ -99,8 +100,8 @@ public class BufferedBatchApplierUseCaseAcceptanceTest {
 
     @Then("the deposit {int} is a dead letter with SQLSTATE {string}")
     public void theDepositIsADeadLetter(final int id, final String sqlState) {
-        throw new PendingException("missing boundary: the buffered dead letters, for deposit " + id + " with "
-                + sqlState);
+        await().atMost(APPLIED_WITHIN).untilAsserted(() -> assertThat(BufferedBatchApplierUseCaseFixture
+                .deadLetterState(id)).contains(sqlState));
     }
 
     @Then("the teller's next statement in the session gets a notice of warning code {string} naming it")

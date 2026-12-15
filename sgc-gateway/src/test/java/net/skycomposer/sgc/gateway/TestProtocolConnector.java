@@ -107,6 +107,10 @@ public final class TestProtocolConnector {
         CatalogLogin.created();
         CatalogLogin.applyLoginCreated();
         registry.add("sgc.gateway.references.rewind-bank.apply-user", () -> APPLY_USER);
+        registry.add("sgc.gateway.buffer.apply.schema", () -> APPLY_USER);
+        registry.add("sgc.gateway.instance-group.instance-id", () -> "acceptance");
+        registry.add("sgc.gateway.instance-group.directory", () -> ownerOnlyDirectory("instance-group").toString());
+        registry.add("sgc.gateway.object-storage.directory", () -> ownerOnlyDirectory("objects").toString());
         registry.add("sgc.gateway.references.rewind-bank.apply-password", () -> "file:" + ownerOnly(
                 "apply.password", APPLY_PASSWORD));
         registry.add("sgc.gateway.references.rewind-bank.catalog-user", () -> CATALOG_USER);
@@ -134,6 +138,8 @@ public final class TestProtocolConnector {
             try {
                 SharedTestDatabase.applySetup("apply-login", java.util.Map.of("ROLE", APPLY_USER, "PASSWORD",
                         APPLY_PASSWORD));
+                SharedTestDatabase.applySetup("apply-schema", java.util.Map.of("ROLE", APPLY_USER, "APPLY_SCHEMA",
+                        APPLY_USER));
             } catch (final java.sql.SQLException exception) {
                 throw new IllegalStateException(exception);
             }
@@ -177,6 +183,16 @@ public final class TestProtocolConnector {
     private static String base64(final Path file) {
         try {
             return Base64.getEncoder().encodeToString(Files.readAllBytes(file));
+        } catch (final IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+
+    private static Path ownerOnlyDirectory(final String name) {
+        try {
+            final Path directory = Files.createTempDirectory(BUILD, name);
+            Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
+            return directory;
         } catch (final IOException exception) {
             throw new UncheckedIOException(exception);
         }

@@ -1,4 +1,3 @@
-@pending
 Feature: buffered-batch-applier
   The leader applies a buffered schema's asynchronous transactions in the order of its write log, many in one
   PostgreSQL transaction, each once; a transaction that fails is kept as a dead letter and blocks nothing.
@@ -16,6 +15,7 @@ Feature: buffered-batch-applier
     And "rewind-bank" committed fewer than 200 transactions for them
     And the deposits were applied in the order of the log
 
+  @pending
   @id:scn~log-apply.buffered-batch-applier-dead-letters-a-failing-transaction~1
   # Covers: req~apply-buffered-writes-in-batches~1
   # Covers: uc~log-apply.buffered-batch-applier~1
@@ -26,6 +26,7 @@ Feature: buffered-batch-applier
     And the deposit 20 is a dead letter with SQLSTATE "23505"
     And the teller's next statement in the session gets a notice of warning code "W-SGC-97" naming it
 
+  @pending
   @id:scn~log-apply.buffered-batch-applier-applies-with-its-own-login~1
   # Covers: req~apply-buffered-writes-in-batches~1
   # Covers: uc~log-apply.buffered-batch-applier~1
@@ -33,6 +34,7 @@ Feature: buffered-batch-applier
     When the teller sends an asynchronous deposit through the gateway
     Then "rewind-bank" saw it written by the apply login, without SET ROLE
 
+  @pending
   @id:scn~log-apply.buffered-batch-applier-loses-nothing-in-a-crash~1
   # Covers: req~apply-buffered-writes-in-batches~1
   # Covers: uc~log-apply.buffered-batch-applier~1
@@ -41,6 +43,7 @@ Feature: buffered-batch-applier
     When the teller sends an asynchronous deposit through the gateway and the gateway restarts
     Then the deposit is in "transfers.transfer" once, after the gateway applied the log
 
+  @pending
   @id:scn~log-apply.buffered-batch-applier-takes-two-instances-writes-once~1
   # Covers: req~apply-buffered-writes-in-batches~1
   # Covers: uc~log-apply.buffered-batch-applier~1

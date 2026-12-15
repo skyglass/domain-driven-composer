@@ -126,10 +126,10 @@ published event; its event-driven reactions arrive with `implement-apply-transac
 
 | Model element | Java type | Status | Attributes outside the type |
 |---------------|-----------|--------|-----------------------------|
-| BufferedApplyBatch | `net.skycomposer.sgc.gateway.logapply.domain.BufferedApplyBatch` | PLANNED | none |
+| BufferedApplyBatch | `net.skycomposer.sgc.gateway.logapply.domain.BufferedApplyBatch` | IMPLEMENTED | none |
 | BufferedBatchApplyDomainService | `net.skycomposer.sgc.gateway.logapply.domain.BufferedBatchApplyDomainService` | PLANNED | stateless |
-| BufferedDeadLetter | `net.skycomposer.sgc.gateway.logapply.domain.BufferedDeadLetter` | PLANNED | its row in the reference database |
-| BufferedBatchApplierUseCase | `net.skycomposer.sgc.gateway.logapply.application.service.BufferedBatchApplierUseCase` | PLANNED | the applied position in the reference database |
+| BufferedDeadLetter | `net.skycomposer.sgc.gateway.logapply.domain.BufferedDeadLetter` | IMPLEMENTED | its row in the reference database |
+| BufferedBatchApplierUseCase | `net.skycomposer.sgc.gateway.logapply.application.service.BufferedBatchApplierUseCase` | IMPLEMENTED | the applied position in the reference database |
 
 ## Specifications and Requirements
 

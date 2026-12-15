@@ -1,5 +1,8 @@
 package net.skycomposer.sgc.gateway.writeintake.internal.adapter.objectstorage;
 
+import java.util.List;
+
+import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites;
 import java.time.Duration;
 import java.util.concurrent.Executor;
 
@@ -25,6 +28,27 @@ class BufferedWriteLogConfiguration {
     @Bean
     BufferedWriteLogPositions bufferedWriteLogPositions() {
         return new BufferedWriteLogPositions();
+    }
+
+    @Bean
+    LoggedAsynchronousWrites loggedAsynchronousWrites(final ObjectProvider<ObjectStorage> storage,
+            final BufferedWriteLogPositions positions) {
+        final ObjectStorage objects = storage.getIfAvailable();
+        if (objects == null) {
+            return new LoggedAsynchronousWrites() {
+                @Override
+                public List<SchemaLog> logs() {
+                    return List.of();
+                }
+
+                @Override
+                public List<Logged> after(final String reference, final String schema, final long position,
+                        final int limit) {
+                    return List.of();
+                }
+            };
+        }
+        return new ObjectStorageLoggedAsynchronousWrites(objects, positions);
     }
 
     @Bean
