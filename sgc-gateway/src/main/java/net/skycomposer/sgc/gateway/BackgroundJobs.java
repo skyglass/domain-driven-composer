@@ -155,7 +155,9 @@ public final class BackgroundJobs {
 
         /** The job ended: it is no longer listed. */
         public void close() {
-            jobs.remove(name, this);
+            if (jobs.remove(name, this)) {
+                registry.find("sgc.gateway.job.overdue").tag("job", name).meters().forEach(registry::remove);
+            }
         }
 
         Snapshot snapshot() {

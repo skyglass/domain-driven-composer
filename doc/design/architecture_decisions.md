@@ -1709,11 +1709,30 @@ failed JDBC batch (its update counts), and a conflict after a savepoint is probe
 asserting regression test that names this ADR (maintainer, 2026-12-14, after the reference project's batched apply;
 `buffer-asynchronous-writes-of-a-schema-in-the-gateway`, `batch-the-apply-of-the-transaction-log-and-isolate-a-failing-transaction`).
 
-Status: proposed
+Status: draft
+
+Needs: itest
 
 Covers:
 - `req~apply-buffered-writes-in-batches~1`
 - `req~apply-each-transaction-exactly-once~1`
+
+#### ADR-211: A commit in the write log wakes the apply in memory; the period stays the fallback
+`dsn~wake-the-apply-by-an-in-memory-commit-signal~1`
+
+The instance group's state machine signals each newly committed position of a schema's write log, in memory, to the
+leader's applier, so a buffered write is applied soon after its commit instead of at the next period. The signal is
+lossy and coalescing: many commits wake one run, a lost signal costs at most one period, and the apply period stays the
+fallback poll, so the applied position in the database stays the only truth. After a run that ended on a conflict, and
+for a halted schema, only the period wakes the applier, never a commit, so a conflict or a halt does not turn into a
+busy loop. `sgc.gateway.buffer.apply.max-delay` (default `0ms`) lets a commit wait to gather more transactions into
+one batch. The signal is never a persisted event, and the apply's lag (positions and age) is a metric per schema
+(maintainer, 2026-12-15, after the reference project's commit-triggered apply).
+
+Status: proposed
+
+Covers:
+- `req~apply-buffered-writes-in-batches~1`
 #### ADR-165: Every commit is scanned for secrets
 `dsn~secret-scan-of-every-commit~1`
 
