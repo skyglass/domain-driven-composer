@@ -646,7 +646,8 @@ so a client cannot tell whether the schema exists. A replicable schema is never
 buffered: its asynchronous writes go to its transaction log.
 
 A registration ends when its schema is gone (maintainer, 2026-12-16, gap review of
-`end-a-buffered-registration-when-its-schema-is-gone`): after each run the leader asks the reference, in the apply
+`end-a-buffered-registration-when-its-schema-is-gone`): after a run, at most once per
+`sgc.gateway.schema-configurations.refresh-interval` (maintainer, 2026-12-16: "confirm"), the leader asks the reference, in the apply
 login's own session, which registered schemas it may still use (`has_schema_privilege(..., 'USAGE')`, which is false for
 a dropped schema too), and ends the registration of each one it may not use whose applied position has reached its
 log's last position, read again after that check, with an audit row by `gateway apply` and the warning `W-SGC-119`.

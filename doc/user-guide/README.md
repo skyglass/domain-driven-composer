@@ -647,7 +647,7 @@ new leader applies every transaction once.
   `sgc.buffer.apply.conflicts` counts it.
 * **A lost connection or a failed commit** retries the whole batch at the next run; `W-SGC-114` names the reference.
 * **A schema the DBA dropped**, or on which the apply login lost `USAGE`, loses its registration once its log is
-  applied: what was still unapplied becomes dead letters first (a write to a dropped schema fails with `42P01`), then
+  applied, checked at most once per `sgc.gateway.schema-configurations.refresh-interval` (default `5s`): what was still unapplied becomes dead letters first (a write to a dropped schema fails with `42P01`), then
   the leader removes the registration with an audit row by `gateway apply`, `SHOW GATEWAY SCHEMAS` no longer lists it,
   and the gateway logs `W-SGC-119`. A refusal on one table, such as a table the apply login has no grant on, ends
   nothing. The next asynchronous write to a schema of that name registers it again and continues its log.

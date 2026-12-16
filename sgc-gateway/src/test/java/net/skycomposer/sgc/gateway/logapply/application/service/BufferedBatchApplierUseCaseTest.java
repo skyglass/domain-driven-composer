@@ -219,6 +219,29 @@ class BufferedBatchApplierUseCaseTest {
         assertThat(this.registrations.ended()).isEmpty();
     }
 
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void asksWhetherTheRegisteredSchemasAreUsableOncePerIntervalAtMost() {
+        final long[] now = { 0 };
+        final BufferedBatchApplierUseCase throttled = new BufferedBatchApplierUseCase(this.log, reference -> Optional
+                .of(session(reference)), () -> 7, new BufferedApplyBatch.Limits(2, 100, 1_000_000),
+                (reference, schema, done, duration) -> ++this.metered, this.announced::add, this.registrations,
+                Duration.ofSeconds(5), () -> now[0]);
+        this.registrations.register("rewind-bank", "card_feed");
+        final int[] asked = { 0 };
+        this.whenAsked = () -> ++asked[0];
+
+        throttled.applyAll();
+        now[0] = Duration.ofSeconds(4).toNanos();
+        throttled.applyAll();
+        assertThat(asked[0]).isEqualTo(1);
+
+        now[0] = Duration.ofSeconds(5).toNanos();
+        this.unusable.add("rewind-bank/card_feed");
+        assertThat(throttled.applyAll().endedRegistrations()).isEqualTo(1);
+        assertThat(asked[0]).isEqualTo(2);
+    }
+
     @Test
     void aFencedRunEndsNoRegistration() {
         this.registrations.register("rewind-bank", "card_feed");

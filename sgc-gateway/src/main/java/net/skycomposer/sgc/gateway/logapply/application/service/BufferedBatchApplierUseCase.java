@@ -48,6 +48,10 @@ public class BufferedBatchApplierUseCase {
     private final ApplyMetrics metrics;
     private final DeadLetterAnnouncements announcements;
     private final BufferedRegistrations registrations;
+    private final long registrationCheckNanos;
+    private final LongSupplier nanoTime;
+    private long lastRegistrationCheck;
+    private boolean registrationsChecked;
 
     /**
      * What one run did.
@@ -93,6 +97,26 @@ public class BufferedBatchApplierUseCase {
     public BufferedBatchApplierUseCase(final LoggedAsynchronousWrites log, final ReferenceLogAppliers appliers,
             final LongSupplier term, final BufferedApplyBatch.Limits limits, final ApplyMetrics metrics,
             final DeadLetterAnnouncements announcements, final BufferedRegistrations registrations) {
+        this(log, appliers, term, limits, metrics, announcements, registrations, Duration.ZERO, System::nanoTime);
+    }
+
+    /**
+     * @param log                       the buffered schemas' write logs
+     * @param appliers                  the reference databases' apply sessions
+     * @param term                      the leader's term
+     * @param limits                    the batch limits
+     * @param metrics                   the batch measurements
+     * @param announcements             where every instance learns of the dead letters
+     * @param registrations             the buffered schemas' registrations
+     * @param registrationCheckInterval how often at most a run asks whether the registered schemas are still usable
+     * @param nanoTime                  the clock of the interval
+     */
+    public BufferedBatchApplierUseCase(final LoggedAsynchronousWrites log, final ReferenceLogAppliers appliers,
+            final LongSupplier term, final BufferedApplyBatch.Limits limits, final ApplyMetrics metrics,
+            final DeadLetterAnnouncements announcements, final BufferedRegistrations registrations,
+            final Duration registrationCheckInterval, final LongSupplier nanoTime) {
+        this.registrationCheckNanos = registrationCheckInterval.toNanos();
+        this.nanoTime = Objects.requireNonNull(nanoTime, "nanoTime must not be null");
         this.log = Objects.requireNonNull(log, "log must not be null");
         this.appliers = Objects.requireNonNull(appliers, "appliers must not be null");
         this.term = Objects.requireNonNull(term, "term must not be null");
@@ -128,10 +152,21 @@ public class BufferedBatchApplierUseCase {
                 break;
             }
         }
-        if (!tally.fenced) {
+        if (!tally.fenced && registrationCheckDue()) {
             endRegistrations(tally);
         }
         return new Run(tally.applied, tally.deadLetters, tally.conflicts, tally.fenced, tally.failed, tally.ended);
+    }
+
+    /** @return whether a registration check is due: at the first run, and then once per interval at most */
+    private boolean registrationCheckDue() {
+        final long now = this.nanoTime.getAsLong();
+        if (this.registrationsChecked && now - this.lastRegistrationCheck < this.registrationCheckNanos) {
+            return false;
+        }
+        this.registrationsChecked = true;
+        this.lastRegistrationCheck = now;
+        return true;
     }
 
     private static void failed(final String reference, final Exception failure, final Tally tally) {

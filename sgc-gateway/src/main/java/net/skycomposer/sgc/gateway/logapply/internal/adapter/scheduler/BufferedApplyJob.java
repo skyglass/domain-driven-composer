@@ -39,12 +39,13 @@ public class BufferedApplyJob {
             final BufferedRegistrations registrations,
             @Value("${sgc.gateway.buffer.apply.max-transactions:100}") final int maxTransactions,
             @Value("${sgc.gateway.buffer.apply.max-statements:1000}") final int maxStatements,
-            @Value("${sgc.gateway.buffer.apply.max-bytes:8MB}") final DataSize maxBytes) {
+            @Value("${sgc.gateway.buffer.apply.max-bytes:8MB}") final DataSize maxBytes,
+            @Value("${sgc.gateway.schema-configurations.refresh-interval:5s}") final Duration registrationCheckInterval) {
         return new BufferedBatchApplierUseCase(log, appliers, () -> {
             final InstanceGroupEntries entries = group.getIfAvailable();
             return entries == null ? 0 : entries.term();
         }, new BufferedApplyBatch.Limits(maxTransactions, maxStatements, maxBytes.toBytes()), metrics,
-                announcements, registrations);
+                announcements, registrations, registrationCheckInterval, System::nanoTime);
     }
 
     @Bean
