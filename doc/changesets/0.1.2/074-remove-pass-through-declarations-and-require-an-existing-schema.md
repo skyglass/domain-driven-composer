@@ -1,4 +1,4 @@
-# Remove Pass-Through Declarations and Require an Existing Schema
+# GH-74 Remove Pass-Through Declarations and Require an Existing Schema
 
 **Milestone:** OS-1
 
@@ -11,7 +11,25 @@ DBA created and registers it (ADR-173, maintainer, 2026-12-14: "schema, roles an
 project). This replaces released behavior: `CREATE GATEWAY SCHEMA` declares a pass-through schema and creates a
 missing one in the client's own session today.
 
-## Design (proposed, to be confirmed with the maintainer)
+## Design (confirmed by the maintainer, 2026-12-16)
+
+**Decisions D1 to D7 (maintainer, 2026-12-16, "confirm all"):**
+
+* **D1** The grammar keeps `CREATE GATEWAY SCHEMA` and `DROP GATEWAY SCHEMA` only to refuse them: SQLSTATE `0A000` and
+  `E-SGC-118`, whose mitigation says to ask the DBA, inside a transaction or not, changing nothing.
+* **D2** The gateway's `createSchema` and the plugin's `ClientSessionAccess.createSchema` go, with the declaration rules
+  of the schema declaration domain service; the service keeps the refusal and the listing's rules, and `schema-declarer`
+  stays as the use case of the refusal.
+* **D3** `req~declare-each-schemas-configuration~1` becomes `~2`; its scenarios are replaced, with new IDs.
+* **D4** `SHOW GATEWAY SCHEMAS` keeps its five columns, asks the client's own session which candidates its role may use
+  (`has_schema_privilege(..., 'USAGE')`), skips a schema that is gone, and leaves `declared_by` empty unless it is the
+  client's role; inside a transaction it is refused with `25001` and `E-SGC-30`.
+* **D5** Migration V6 removes the pass-through rows, audited by `migration V6`; routing and listing ignore such rows, and
+  every start removes them, audited by `gateway start`, each row once.
+* **D6** The mitigation of `E-SGC-20` says "Write to a schema without a replicable declaration until then."
+* **D7** The forwarder's and the router's scenarios, the routing audit example, and the Python, Go, and psql round trips
+  declare no schema; the DBA fixtures create them.
+
 
 * `CREATE GATEWAY SCHEMA` and `DROP GATEWAY SCHEMA` are removed from the grammar; a client that sends one gets an
   error code whose mitigation says that a schema needs no declaration. `SHOW GATEWAY SCHEMAS` stays, as a read-only
@@ -65,15 +83,25 @@ it, and her `CREATE GATEWAY SCHEMA reporting` is refused with a mitigation that 
 
 ## Tasks
 
-- [ ] Rewrite the scenarios of the schema declarer and the domain service; remove the statements from the grammar.
-- [ ] Write the migration that removes the pass-through declarations.
-- [ ] Update the user guide and the Rewind Bank fixtures, which create their schemas as the DBA.
-- [ ] Run the product discovery review before committing a visible change.
+- [x] Rewrite the scenarios of the schema declarer and the domain service; remove the statements from the grammar.
+- [x] Write the migration that removes the pass-through declarations.
+- [x] Update the user guide and the Rewind Bank fixtures, which create their schemas as the DBA.
+- [x] Run the product discovery review before committing a visible change.
 - [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 
 * dsn~schemas-declared-only-with-sql~1
+
+## Acceptance Evidence
+
+| Acceptance criterion | Evidence | Status |
+|---|---|---|
+| `CREATE GATEWAY SCHEMA` and `DROP GATEWAY SCHEMA` are refused with an error code and a mitigation and change nothing; a schema nobody declared passes through; the migration removes pass-through declarations without changing a route | `scn~statement-intake.schema-declarer-refuses-a-removed-declaration-statement~1` (3 examples), `-refuses-a-removed-declaration-statement-inside-a-transaction~1`, `-passes-a-schema-the-dba-created-through-without-a-declaration~1`; `scn~domain-schema-declaration-domain-service_refuses-a-removed-declaration-statement~1`; `SchemaDeclarerUseCaseTest`, `AntlrGatewayStatementParserTest`, `ProtocolGatewayStatementsTest`; `JdbcSchemaConfigurationsIT` with V6; GatewayCucumberIT 141 of 141, 2026-12-16 | Verified |
+| `SHOW GATEWAY SCHEMAS` lists the replicable declarations and buffered registrations of the session's reference that the client's role may use, and no other user's name | `scn~statement-intake.schema-lister-lists-what-the-client-may-use~1` on PostgreSQL (owned, `USAGE`, no privilege, dropped, other reference); `scn~domain-schema-declaration-domain-service_lists-the-sessions-reference-and-what-its-role-may-use~1`, `-names-the-declarer-only-to-itself~1`, `-refuses-a-listing-inside-a-transaction~1`; `PostgresqlWireProtocolServerTest.asksTheClientsOwnSessionWhichSchemasItsRoleMayUse`, 2026-12-16 | Verified |
+| The migration removes only pass-through declarations, each with an audit row; an older instance's pass-through row changes no route, is not listed, and is removed at the next start with its audit row | `V6__remove_pass_through_declarations.sql` (deletes `mode = 'PASS_THROUGH'` only, audited by `migration V6`); `scn~statement-intake.schema-lister-leaves-out-a-pass-through-row-of-an-older-release~1` (not listed, default route, removed by `gateway start` with its audit row); `JdbcSchemaConfigurationsTest`, `PassThroughDeclarationsRemovalTest`, 2026-12-16 | Verified |
+| The user guide says that a replicable schema is declared with the statement of `create-an-exclusive-replicable-virtual-schema`, and that existing replicable declarations stay | `doc/user-guide/README.md`, "Schemas need no declaration" | Verified |
+| The scenarios, the user guide, and the fixtures no longer declare pass-through schemas; ADR-173 has its tests | the forwarder's, the router's, and the declarer's scenarios and glue, `set-up-the-database.md`, the Python, Go, and psql round trips; `DbaProvidesIdentitiesArchitectureTest.createsNoSchema`; ADR-173's `impl` and `utest` tags, trace without defects in 2112 items, 2026-12-16 | Verified |
 
 ## Planning Audit
 

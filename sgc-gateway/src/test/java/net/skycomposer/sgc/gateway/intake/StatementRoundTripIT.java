@@ -140,7 +140,7 @@ class StatementRoundTripIT {
         assertThat(output.get("gateway")).filteredOn(line -> line.startsWith("FEATURE")).hasSize(5)
                 .allMatch(line -> line.split(" ")[2].equals("ok"), "every feature works");
         assertThat(output.get("gateway")).filteredOn(line -> line.startsWith("FEATURE gateway-schema ok"))
-                .singleElement().asString().contains("CREATE GATEWAY SCHEMA", "PASS_THROUGH", "DROP GATEWAY SCHEMA");
+                .singleElement().asString().contains("E-SGC-118", "needs no declaration");
         assertThat(output.get("gateway")).contains("DONE");
     }
 

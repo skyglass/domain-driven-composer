@@ -2,7 +2,7 @@ Feature: statement-route-resolver
   Every statement takes the route of the schemas it names, by their configuration.
 
   Background:
-    Given schema "accounts" is configured as "PASS_THROUGH" on reference "bank"
+    Given schema "accounts" is configured as "BUFFERED" on reference "bank"
     And schema "transfers" is configured as "BUFFERED" on reference "bank"
     And schema "ledger" is configured as "REPLICABLE" on reference "bank"
 
@@ -67,18 +67,14 @@ Feature: statement-route-resolver
     When schema "accounts" is configured as "REPLICABLE" on reference "bank"
     And a session on schema "public" routes "INSERT INTO accounts.account (id) VALUES (8)"
     Then the statement is refused with error code "E-SGC-20" naming the route "REPLICATE" and the issue "replicate-a-replicable-schema-to-a-subscriber-database"
-    And the audit of schema "accounts" shows "- -> PASS_THROUGH, PASS_THROUGH -> REPLICABLE"
+    And the audit of schema "accounts" shows "- -> BUFFERED, BUFFERED -> REPLICABLE"
 
   @id:scn~statement-intake.statement-route-resolver-routes-rewind-banks-statements-by-its-schema-configurations~1
   # Covers: req~route-each-statement-by-its-schemas-configuration~1
   # Covers: uc~statement-intake.statement-route-resolver~1
   # Needs: at
   Scenario: Route Rewind Bank's statements by its schema configurations
-    Given Rewind Bank's DBA declares its schemas with SQL through the gateway on reference "rewind-bank", instead of the configurations above:
-      | schema    | statement                       |
-      | accounts  | CREATE GATEWAY SCHEMA accounts  |
-      | transfers | CREATE GATEWAY SCHEMA transfers |
-      | reporting | CREATE GATEWAY SCHEMA reporting |
+    Given Rewind Bank's DBA created its schemas "accounts", "transfers", and "reporting" on the default reference "reference", and declared none of them, instead of the configurations above
     When a session on schema "accounts" routes "INSERT INTO transfers.transfer (id, amount) SELECT 't-1', balance FROM account WHERE id = 'acc-42'"
-    Then the statement passes through to reference "rewind-bank"
+    Then the statement passes through to reference "reference"
     And the counter "sgc.gateway.statement.route" with route "PASS_THROUGH" and schema "transfers" rose by 1

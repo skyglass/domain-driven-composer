@@ -144,6 +144,6 @@ public final class StatementRouterDomainService {
         return RouteDecision.refused(route, Optional.of(reference), ErrorMessage.error("E-SGC-20")
                 .message("The route {{route}} of schema {{schema}} is not available yet: it comes with the issue {{issue}}.",
                         route, schema, issue)
-                .mitigation("Configure the schema as PASS_THROUGH until then.").toString());
+                .mitigation("Write to a schema without a replicable declaration until then.").toString());
     }
 }

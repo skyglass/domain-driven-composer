@@ -7,8 +7,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -16,21 +18,20 @@ import net.skycomposer.sgc.database.spi.ClientSessionAccess;
 import net.skycomposer.sgc.database.spi.ClientSessionFacts;
 import net.skycomposer.sgc.database.spi.GatewayAnswer;
 import net.skycomposer.sgc.gateway.intake.application.port.GatewayStatementParser;
-import net.skycomposer.sgc.gateway.intake.application.port.SessionAccess;
 import net.skycomposer.sgc.gateway.intake.application.service.SchemaDeclarerUseCase;
 import net.skycomposer.sgc.gateway.intake.application.service.SchemaListerUseCase;
 import net.skycomposer.sgc.gateway.intake.domain.ClientSession;
 import net.skycomposer.sgc.gateway.intake.domain.GatewayStatement;
+import net.skycomposer.sgc.gateway.intake.domain.ListedSchema;
 import net.skycomposer.sgc.gateway.intake.domain.Refusal;
 import net.skycomposer.sgc.gateway.intake.domain.SchemaConfiguration;
-import net.skycomposer.sgc.gateway.intake.domain.SchemaDeclaration;
+import net.skycomposer.sgc.gateway.intake.domain.SchemaListing;
 import net.skycomposer.sgc.gateway.intake.domain.SchemaMode;
 
 class ProtocolGatewayStatementsTest {
     private static final ClientSession SESSION = new ClientSession("rewind-bank", "public");
-    private static final GatewayStatement DECLARE = new GatewayStatement.Declare("accounts", Optional.empty(),
-            Optional.empty());
-    private static final GatewayStatement END = new GatewayStatement.EndDeclaration("accounts");
+    private static final GatewayStatement.Removed CREATE = new GatewayStatement.Removed("CREATE GATEWAY SCHEMA");
+    private static final Instant AT = Instant.parse("2026-12-09T10:00:00Z");
 
     private final GatewayStatementParser parser = mock(GatewayStatementParser.class);
     private final SchemaDeclarerUseCase declarer = mock(SchemaDeclarerUseCase.class);
@@ -41,12 +42,12 @@ class ProtocolGatewayStatementsTest {
 
     // [utest -> dsn~antlr-grammar-for-extension-statements~1]
     @Test
-    void describesTheListWithItsColumnsACommandWithoutAndAnyOtherStatementNot() {
+    void describesTheListWithItsColumnsARemovedStatementWithoutAndAnyOtherStatementNot() {
         when(this.parser.mayBeGatewayStatement(any())).thenReturn(true);
         when(this.parser.parse("list")).thenReturn(Optional.of(new GatewayStatement.ListDeclarations()));
-        when(this.parser.parse("declare")).thenReturn(Optional.of(DECLARE));
+        when(this.parser.parse("create")).thenReturn(Optional.of(CREATE));
         assertThat(this.statements.describe("list")).contains(ProtocolGatewayStatements.COLUMNS);
-        assertThat(this.statements.describe("declare")).contains(List.of());
+        assertThat(this.statements.describe("create")).contains(List.of());
         assertThat(this.statements.describe("CREATE GATEWAY nonsense")).isEmpty();
         when(this.parser.mayBeGatewayStatement("SELECT 1")).thenReturn(false);
         assertThat(this.statements.describe("SELECT 1")).isEmpty();
@@ -54,49 +55,43 @@ class ProtocolGatewayStatementsTest {
 
     // [utest -> dsn~schemas-declared-only-with-sql~1]
     @Test
-    void answersTheListWithOneRowPerDeclaration() {
+    void answersTheListWithOneRowPerListedSchemaAndNoDeclarerOfAnother() {
         when(this.parser.parse("list")).thenReturn(Optional.of(new GatewayStatement.ListDeclarations()));
-        when(this.lister.list()).thenReturn(List.of(new SchemaDeclaration(
-                new SchemaConfiguration("accounts", SchemaMode.PASS_THROUGH, "rewind-bank"), "teller",
-                Instant.parse("2026-12-09T10:00:00Z"))));
+        when(this.lister.list(eq(SESSION), any())).thenReturn(new SchemaListing.Listed(List.of(
+                new ListedSchema(new SchemaConfiguration("accounts", SchemaMode.BUFFERED, "rewind-bank"),
+                        Optional.of("teller"), AT),
+                new ListedSchema(new SchemaConfiguration("ledger", SchemaMode.REPLICABLE, "rewind-bank"),
+                        Optional.empty(), AT))));
         assertThat(this.statements.answer("list", SESSION, this.access)).contains(new GatewayAnswer.Rows(
                 ProtocolGatewayStatements.COLUMNS,
-                List.of(List.of("accounts", "PASS_THROUGH", "rewind-bank", "teller", "2026-12-09T10:00:00Z")),
+                List.of(List.of("accounts", "BUFFERED", "rewind-bank", "teller", "2026-12-09T10:00:00Z"),
+                        Arrays.asList("ledger", "REPLICABLE", "rewind-bank", null, "2026-12-09T10:00:00Z")),
                 "SHOW"));
     }
 
     // [utest -> dsn~schemas-declared-only-with-sql~1]
     @Test
-    void answersADeclarationAndItsEndWithTheirCommandOrTheirRefusal() {
-        when(this.parser.parse("declare")).thenReturn(Optional.of(DECLARE));
-        when(this.parser.parse("end")).thenReturn(Optional.of(END));
-        when(this.declarer.run(eq(DECLARE), eq(SESSION), any()))
-                .thenReturn(new SchemaDeclarerUseCase.Outcome.Declared("accounts"));
-        when(this.declarer.run(eq(END), eq(SESSION), any())).thenReturn(
-                new SchemaDeclarerUseCase.Outcome.Ended("accounts"),
-                new SchemaDeclarerUseCase.Outcome.Refused(new Refusal("3F000", "E-SGC-32: not declared")));
-        assertThat(this.statements.answer("declare", SESSION, this.access))
-                .contains(new GatewayAnswer.Completed("CREATE GATEWAY SCHEMA"));
-        assertThat(this.statements.answer("end", SESSION, this.access))
-                .contains(new GatewayAnswer.Completed("DROP GATEWAY SCHEMA"));
-        assertThat(this.statements.answer("end", SESSION, this.access))
-                .contains(new GatewayAnswer.Refused("3F000", "E-SGC-32: not declared"));
+    void answersARemovedStatementAndARefusedListWithTheirRefusal() {
+        when(this.parser.parse("create")).thenReturn(Optional.of(CREATE));
+        when(this.parser.parse("list")).thenReturn(Optional.of(new GatewayStatement.ListDeclarations()));
+        when(this.declarer.run(CREATE)).thenReturn(new Refusal("0A000", "E-SGC-118: removed"));
+        when(this.lister.list(eq(SESSION), any()))
+                .thenReturn(new SchemaListing.Refused(new Refusal("25001", "E-SGC-30: in a transaction")));
+        assertThat(this.statements.answer("create", SESSION, this.access))
+                .contains(new GatewayAnswer.Refused("0A000", "E-SGC-118: removed"));
+        assertThat(this.statements.answer("list", SESSION, this.access))
+                .contains(new GatewayAnswer.Refused("25001", "E-SGC-30: in a transaction"));
         assertThat(this.statements.answer("SELECT 1", SESSION, this.access)).isEmpty();
     }
 
     // [utest -> dsn~schemas-declared-only-with-sql~1]
     @Test
     void asksTheClientsOwnSessionThroughThePlugin() {
-        when(this.access.facts("accounts")).thenReturn(new ClientSessionFacts("teller", true, Optional.of(false)));
-        when(this.access.createSchema("reporting")).thenReturn(Optional.of(new GatewayAnswer.Refused("42501", "no")))
-                .thenReturn(Optional.empty());
-        final SessionAccess session = ProtocolGatewayStatements.sessionAccess(this.access);
-        assertThat(session.facts("accounts")).satisfies(facts -> {
+        when(this.access.facts(Set.of("accounts"))).thenReturn(new ClientSessionFacts("teller", true, Set.of("accounts")));
+        assertThat(ProtocolGatewayStatements.sessionAccess(this.access).facts(Set.of("accounts"))).satisfies(facts -> {
             assertThat(facts.role()).isEqualTo("teller");
             assertThat(facts.inTransaction()).isTrue();
-            assertThat(facts.administers()).contains(false);
+            assertThat(facts.usable()).containsExactly("accounts");
         });
-        assertThat(session.createSchema("reporting")).contains(new Refusal("42501", "no"));
-        assertThat(session.createSchema("reporting")).isEmpty();
     }
 }

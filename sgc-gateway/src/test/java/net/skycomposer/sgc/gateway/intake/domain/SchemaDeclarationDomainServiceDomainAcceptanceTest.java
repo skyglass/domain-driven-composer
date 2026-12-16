@@ -2,8 +2,14 @@ package net.skycomposer.sgc.gateway.intake.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
+import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
@@ -13,31 +19,24 @@ import io.cucumber.java.en.When;
  * objects and without Spring.
  */
 public class SchemaDeclarationDomainServiceDomainAcceptanceTest {
+    private final SchemaDeclarationDomainService rules = new SchemaDeclarationDomainService();
+    private final List<SchemaDeclaration> declarations = new ArrayList<>();
+    private final Set<String> usable = new HashSet<>();
     private String role = "";
     private ClientSession session;
-    private SchemaDeclarationDomainService rules;
     private boolean inTransaction;
-    private Optional<Boolean> administers = Optional.empty();
-    private boolean declared;
-    private SchemaDeclarationDecision decision;
+    private Refusal refusal;
+    private SchemaListing listing;
 
-    @Given("a client session of role {string} on reference {string} of the gateway's database {string}")
-    public void aClientSession(final String sessionRole, final String reference, final String database) {
+    @Given("a client session of role {string} on reference {string}")
+    public void aClientSession(final String sessionRole, final String reference) {
         this.role = sessionRole;
         this.session = new ClientSession(reference, "public");
-        this.rules = new SchemaDeclarationDomainService(database);
     }
 
-    @Given("^schema \"([^\"]*)\" exists, (administered|not administered) by the role, and is (declared|not declared)$")
-    public void schemaExists(final String schema, final String administered, final String declaration) {
-        this.administers = Optional.of("administered".equals(administered));
-        this.declared = "declared".equals(declaration);
-    }
-
-    @Given("schema {string} does not exist")
-    public void schemaDoesNotExist(final String schema) {
-        this.administers = Optional.empty();
-        this.declared = false;
+    @Given("the session is outside a transaction")
+    public void theSessionIsOutsideATransaction() {
+        this.inTransaction = false;
     }
 
     @Given("the session is inside a transaction")
@@ -45,66 +44,73 @@ public class SchemaDeclarationDomainServiceDomainAcceptanceTest {
         this.inTransaction = true;
     }
 
-    // [at -> scn~domain-schema-declaration-domain-service_declares-an-administered-schema-pass-through~1]
-    // [at -> scn~domain-schema-declaration-domain-service_creates-a-schema-that-does-not-exist-yet~1]
-    // [at -> scn~domain-schema-declaration-domain-service_refuses-a-declaration-inside-a-transaction~1]
-    // [at -> scn~domain-schema-declaration-domain-service_refuses-a-second-declaration~1]
-    // [at -> scn~domain-schema-declaration-domain-service_refuses-a-role-that-does-not-administer-the-schema~1]
-    @When("the session declares schema {string}")
-    public void theSessionDeclares(final String schema) {
-        decide(new GatewayStatement.Declare(schema, Optional.empty(), Optional.empty()));
+    @Given("these declarations and registrations:")
+    public void theseDeclarations(final DataTable table) {
+        table.asMaps().forEach(row -> {
+            this.declarations.add(new SchemaDeclaration(new SchemaConfiguration(row.get("schema"),
+                    SchemaMode.valueOf(row.get("mode")), row.get("reference")), row.get("declared by"),
+                    Instant.EPOCH));
+            if ("yes".equals(row.get("the role may use it"))) {
+                this.usable.add(row.get("schema"));
+            }
+        });
     }
 
-    // [at -> scn~domain-schema-declaration-domain-service_refuses-another-reference-than-the-sessions~1]
-    @When("the session declares schema {string} at reference {string}")
-    public void theSessionDeclaresAt(final String schema, final String reference) {
-        decide(new GatewayStatement.Declare(schema, Optional.empty(), Optional.of(reference)));
+    // [at -> scn~domain-schema-declaration-domain-service_refuses-a-removed-declaration-statement~1]
+    @When("the session sends the removed statement {string}")
+    public void theSessionSendsTheRemovedStatement(final String statement) {
+        this.refusal = this.rules.refuse(new GatewayStatement.Removed(statement));
     }
 
-    // [at -> scn~domain-schema-declaration-domain-service_refuses-another-database-than-the-gateways~1]
-    @When("the session declares schema {string} using database {string}")
-    public void theSessionDeclaresUsing(final String schema, final String database) {
-        decide(new GatewayStatement.Declare(schema, Optional.of(database), Optional.empty()));
+    // [at -> scn~domain-schema-declaration-domain-service_lists-the-sessions-reference-and-what-its-role-may-use~1]
+    // [at -> scn~domain-schema-declaration-domain-service_names-the-declarer-only-to-itself~1]
+    @When("the session lists them")
+    public void theSessionListsThem() {
+        final Set<String> candidates = this.rules.candidates(this.declarations, this.session);
+        final Set<String> answered = new HashSet<>(this.usable);
+        answered.retainAll(candidates);
+        this.listing = this.rules.list(this.declarations, this.session,
+                new SessionFacts(this.role, this.inTransaction, answered));
     }
 
-    // [at -> scn~domain-schema-declaration-domain-service_ends-a-declaration~1]
-    // [at -> scn~domain-schema-declaration-domain-service_refuses-to-end-an-undeclared-schema~1]
-    // [at -> scn~domain-schema-declaration-domain-service_refuses-to-end-inside-a-transaction~1]
-    // [at -> scn~domain-schema-declaration-domain-service_refuses-to-end-for-a-role-that-does-not-administer-the-schema~1]
-    @When("the session ends the declaration of schema {string}")
-    public void theSessionEnds(final String schema) {
-        decide(new GatewayStatement.EndDeclaration(schema));
+    // [at -> scn~domain-schema-declaration-domain-service_refuses-a-listing-inside-a-transaction~1]
+    @When("the session lists the declarations and registrations")
+    public void theSessionListsTheDeclarations() {
+        theSessionListsThem();
+        this.refusal = this.listing instanceof SchemaListing.Refused(final Refusal refused) ? refused : null;
     }
 
-    private void decide(final GatewayStatement statement) {
-        this.decision = this.rules.decide(statement, this.session,
-                new SessionFacts(this.role, this.inTransaction, this.administers), this.declared);
-    }
-
-    @Then("schema {string} is declared {string} on reference {string} by {string}")
-    public void schemaIsDeclared(final String schema, final String mode, final String reference,
-            final String declaredBy) {
-        assertThat(this.decision).isEqualTo(new SchemaDeclarationDecision.Declare(
-                new SchemaConfiguration(schema, SchemaMode.valueOf(mode), reference), false, declaredBy));
-    }
-
-    @Then("schema {string} is created in the session, then declared {string} on reference {string} by {string}")
-    public void schemaIsCreatedThenDeclared(final String schema, final String mode, final String reference,
-            final String declaredBy) {
-        assertThat(this.decision).isEqualTo(new SchemaDeclarationDecision.Declare(
-                new SchemaConfiguration(schema, SchemaMode.valueOf(mode), reference), true, declaredBy));
-    }
-
-    @Then("the declaration of schema {string} ends, by {string}")
-    public void theDeclarationEnds(final String schema, final String endedBy) {
-        assertThat(this.decision).isEqualTo(new SchemaDeclarationDecision.End(schema, endedBy));
+    @Then("it is refused with SQLSTATE {string} and error code {string}, whose mitigation says that a schema needs no declaration")
+    public void itIsRefusedAsRemoved(final String sqlState, final String code) {
+        itIsRefused(sqlState, code);
+        assertThat(this.refusal.message()).contains("a schema needs no declaration")
+                .contains("Ask the DBA to create the schema");
     }
 
     @Then("it is refused with SQLSTATE {string} and error code {string}")
     public void itIsRefused(final String sqlState, final String code) {
-        assertThat(this.decision).isInstanceOfSatisfying(SchemaDeclarationDecision.Refused.class, refused -> {
-            assertThat(refused.refusal().sqlState()).isEqualTo(sqlState);
-            assertThat(refused.refusal().message()).startsWith(code + ":");
-        });
+        assertThat(this.refusal).isNotNull();
+        assertThat(this.refusal.sqlState()).isEqualTo(sqlState);
+        assertThat(this.refusal.message()).startsWith(code + ":");
+    }
+
+    @Then("it sees the schemas {string}")
+    public void itSeesTheSchemas(final String schemas) {
+        assertThat(listed()).extracting(listed -> listed.configuration().schema())
+                .containsExactly(schemas.split(", "));
+    }
+
+    @Then("schema {string} is listed as declared by {string}, and schema {string} without its declarer")
+    public void theDeclarerIsNamedOnlyToItself(final String own, final String declaredBy, final String other) {
+        assertThat(listed()).satisfiesExactly(
+                first -> assertThat(first.configuration().schema() + " " + first.declaredBy())
+                        .isEqualTo(own + " " + Optional.of(declaredBy)),
+                second -> assertThat(second.configuration().schema() + " " + second.declaredBy())
+                        .isEqualTo(other + " " + Optional.empty()));
+    }
+
+    private List<ListedSchema> listed() {
+        assertThat(this.listing).isInstanceOf(SchemaListing.Listed.class);
+        return ((SchemaListing.Listed) this.listing).schemas();
     }
 }

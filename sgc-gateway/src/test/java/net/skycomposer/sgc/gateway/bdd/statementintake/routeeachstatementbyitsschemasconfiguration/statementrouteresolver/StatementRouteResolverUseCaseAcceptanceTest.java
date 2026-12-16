@@ -2,9 +2,11 @@ package net.skycomposer.sgc.gateway.bdd.statementintake.routeeachstatementbyitss
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
+
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-import io.cucumber.datatable.DataTable;
 import io.cucumber.java.After;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
@@ -21,11 +23,14 @@ import io.micrometer.core.instrument.MeterRegistry;
  */
 public class StatementRouteResolverUseCaseAcceptanceTest {
     private final StatementRouteResolverUseCaseFixture fixture;
+    private final String defaultReference;
     private RouteDecision decision;
 
     public StatementRouteResolverUseCaseAcceptanceTest(final StatementRouteResolverUseCase resolver,
-            final SchemaConfigurations configurations, final MeterRegistry registry, final JdbcClient jdbc) {
+            final SchemaConfigurations configurations, final MeterRegistry registry, final JdbcClient jdbc,
+            @Value("${sgc.gateway.default-reference}") final String defaultReference) {
         this.fixture = new StatementRouteResolverUseCaseFixture(resolver, configurations, registry, jdbc);
+        this.defaultReference = defaultReference;
     }
 
     @After
@@ -38,9 +43,16 @@ public class StatementRouteResolverUseCaseAcceptanceTest {
         this.fixture.configure(schema, mode, reference);
     }
 
-    @Given("Rewind Bank's DBA declares its schemas with SQL through the gateway on reference {string}, instead of the configurations above:")
-    public void rewindBanksDbaDeclaresItsSchemas(final String reference, final DataTable schemas) {
-        schemas.asMaps().forEach(row -> this.fixture.declare(reference, row.get("schema"), row.get("statement")));
+    @Given("schema {string} has no configuration")
+    public void schemaHasNoConfiguration(final String schema) {
+        this.fixture.removeConfiguration(schema);
+    }
+
+    @Given("Rewind Bank's DBA created its schemas {string}, {string}, and {string} on the default reference {string}, and declared none of them, instead of the configurations above")
+    public void rewindBanksDbaCreatedItsSchemas(final String first, final String second, final String third,
+            final String reference) {
+        assertThat(reference).isEqualTo(this.defaultReference);
+        this.fixture.createWithoutDeclaration(List.of(first, second, third));
     }
 
     @Given("a session on schema {string} routed {string} through to reference {string}")

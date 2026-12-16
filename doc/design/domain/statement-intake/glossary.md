@@ -21,7 +21,7 @@ The ubiquitous language of the statement intake bounded context (naming: ADR-23)
 | Event-sourcing message | A JSON document with an aggregate, its identity, the expected version, an idempotency key, and events, which the gateway translates into the dialect's SQL. |
 | Published domain schema | A domain schema the gateway accepts messages for; its publication is an event of the gateway's configuration. |
 | Schema configuration | How the gateway treats one schema: its mode and its reference database, a row of the configuration database until phase 3 (ADR-173). |
-| Schema mode | `PASS_THROUGH`, `BUFFERED`, or `REPLICABLE`; a schema without a configuration is pass-through on the default reference. |
+| Schema mode | `BUFFERED` or `REPLICABLE`; a schema without a configuration is pass-through on the session's reference. `PASS_THROUGH` rows of an older release are ignored and removed at start (ADR-173). |
 | Default reference | The reference database of every schema without a configuration (`sgc.gateway.default-reference`), and of a login whose `database` names no reference. In a client session, a schema without a configuration belongs to the session's reference. |
 | Session schema | The schema a session's unqualified names belong to: the first schema of its `search_path`. |
 | Statement analysis | What the database plugin's grammar finds in a statement: its kind (`READ`, `WRITE`, `DDL`, `SESSION`, or `UNRECOGNIZED`) and the relations it names (ADR-178). |
@@ -36,9 +36,10 @@ The ubiquitous language of the statement intake bounded context (naming: ADR-23)
 | Client session | One client connection through the gateway, logged in with the client's own login on its reference database; the gateway keeps nothing of it beyond the connection. |
 | Protocol connector | The gateway's port for the database's wire protocol (`sgc.gateway.protocol.port`), a connector of the instance's Jetty server whose sessions the database's plugin serves (ADR-57). |
 | Connection opening | What a connection's first bytes on the protocol connector ask for, as the database's plugin reads them: an answer, the start of TLS, or the session itself (ADR-57). |
-| Gateway statement | A statement of the gateway's own, recognized by its grammar and answered by the gateway in the database's protocol, never sent to the database: `CREATE GATEWAY SCHEMA`, `DROP GATEWAY SCHEMA`, `SHOW GATEWAY SCHEMAS` (ADR-66). |
-| Schema declaration | How the gateway treats one schema, declared with a gateway statement by the schema's owner or the DBA, with who declared it and when; a row of `sgc_gateway_schema` until phase 3 (ADR-173). |
-| Session facts | What the client's own session tells the gateway before a schema declaration: its role, whether it is inside a transaction, and whether the role administers the schema, which may not exist yet. |
+| Gateway statement | A statement of the gateway's own, recognized by its grammar and answered by the gateway in the database's protocol, never sent to the database: `SHOW GATEWAY SCHEMAS`, and the removed `CREATE GATEWAY SCHEMA` and `DROP GATEWAY SCHEMA`, which are refused (ADR-66, ADR-173). |
+| Schema declaration | How the gateway treats one schema that needs it, a replicable declaration or a buffered registration, with who declared it and when; a row of `sgc_gateway_schema` until phase 3 (ADR-173). |
+| Listed schema | A schema declaration as `SHOW GATEWAY SCHEMAS` shows it to one client: only on the session's reference, only when the client's role may use the schema, and with its declarer only when that is the client. |
+| Session facts | What the client's own session tells the gateway before it lists the declarations: its role, whether it is inside a transaction, and which of the listed schemas the role may use. |
 | Session limit | The most protocol sessions one gateway instance takes (`sgc.gateway.protocol.max-sessions`); one more is refused with the database's answer to too many connections. |
 | Drain | An instance's stop of protocol sessions before it shuts down: it takes no new session, ends idle sessions at once so that their clients reconnect to another instance, and lets a session in a transaction finish. |
 | Drain timeout | How long a session in a transaction may still run after its instance starts to drain (`sgc.gateway.protocol.drain-timeout`). |

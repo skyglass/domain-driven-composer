@@ -38,6 +38,10 @@
   same idempotency key is applied once, also after a crash or through another instance. A transaction PostgreSQL
   refuses becomes a dead letter while the rest of its batch is applied, and the session that wrote it gets
   `W-SGC-97` with its next answer; a full backlog is refused with a retryable `E-SGC-95`.
+* A schema needs no declaration: the DBA creates it with its grants, and the gateway passes it through.
+  `CREATE GATEWAY SCHEMA` and `DROP GATEWAY SCHEMA` are removed and refused with `E-SGC-118`, which says so; the
+  upgrade removes the pass-through declarations of earlier releases, with an audit row each. `SHOW GATEWAY SCHEMAS`
+  lists only the schemas of your reference that your role may use, and names who declared one only to that role.
 
 ## Features
 
@@ -50,6 +54,7 @@
 * GH-66: Check Buffered Writes against Cached Structures at Intake
 * GH-68: Infer Types and Cache the Analysis at Intake
 * GH-70: Buffer Asynchronous Writes of a Schema in the Gateway
+* GH-74: Remove Pass-Through Declarations and Require an Existing Schema
 
 ## Bug Fixes
 

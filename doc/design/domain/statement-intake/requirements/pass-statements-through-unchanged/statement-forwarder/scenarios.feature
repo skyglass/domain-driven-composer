@@ -3,7 +3,6 @@ Feature: statement-forwarder
 
   Background:
     Given the DBA created role "teller" with a password and its grants on schemas "accounts" and "transfers"
-    And the DBA declared schema "accounts" with "CREATE GATEWAY SCHEMA accounts" through the gateway
     And schema "transfers" is configured as "REPLICABLE" on reference "rewind-bank"
     And table "accounts.account" holds 3 rows
 
@@ -74,6 +73,6 @@ Feature: statement-forwarder
   # Covers: uc~statement-intake.statement-forwarder~1
   # Needs: at
   Scenario: Run Rewind Bank's teller's work in one transaction through the gateway
-    Given schema "transfers" is configured as "PASS_THROUGH" on reference "rewind-bank"
+    Given schema "transfers" has no configuration
     When the teller opens account 10, deposits 100, and transfers 30 to account 11 in one transaction through the gateway
     Then account 10 holds 70, account 11 holds 30, and the transfer is recorded, as the database shows directly

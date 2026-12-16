@@ -51,6 +51,19 @@ public final class TellerDatabase {
         }
     }
 
+    /**
+     * Creates a schema the DBA owns, without tables.
+     *
+     * @param schema the schema
+     * @param usable whether the teller gets USAGE on it
+     */
+    public void createSchema(final String schema, final boolean usable) {
+        setUp("client-schema", Map.of("SCHEMA", schema));
+        if (usable) {
+            setUp("client-uses-schema", Map.of("SCHEMA", schema, "ROLE", ROLE));
+        }
+    }
+
     /** Creates the schema {@code accounts}, owned by the teller, without tables. */
     public void createOwnedSchema() {
         setUp("client-owned-schema", Map.of("SCHEMA", "accounts", "ROLE", ROLE));
@@ -187,7 +200,7 @@ public final class TellerDatabase {
     /** Drops the teller's schemas and role. */
     public void dropAll() {
         try {
-            SharedTestDatabase.dropSchemas("accounts", "transfers", "reporting");
+            SharedTestDatabase.dropSchemas("accounts", "transfers", "reporting", "ledger", "vault");
         } catch (final SQLException exception) {
             throw new IllegalStateException(exception);
         }

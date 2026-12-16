@@ -30,7 +30,8 @@ public interface SchemaConfigurations {
     void save(SchemaConfiguration configuration, String changedBy);
 
     /**
-     * Declares a schema, with its audit row, in one statement, unless it is declared already.
+     * Declares a schema, with its audit row, in one statement, unless it is declared already; a buffered schema is
+     * registered this way at its first asynchronous write (ADR-149).
      *
      * @param configuration how the gateway treats the schema
      * @param declaredBy    the role that declares it
@@ -39,14 +40,14 @@ public interface SchemaConfigurations {
     boolean declare(SchemaConfiguration configuration, String declaredBy);
 
     /**
-     * Ends a schema's declaration, with its audit row, in one statement.
+     * Removes the pass-through declarations an older release wrote, each with its audit row, in one statement; a
+     * schema needs no declaration (ADR-173).
      *
-     * @param schema  the schema
-     * @param endedBy the role that ends it
-     * @return whether a declaration ended; {@code false} when there was none
+     * @param removedBy who removes them, such as {@code gateway start}
+     * @return how many were removed
      */
-    boolean end(String schema, String endedBy);
+    int removePassThroughDeclarations(String removedBy);
 
-    /** @return every declaration, by schema name */
+    /** @return every declaration and registration, by schema name */
     List<SchemaDeclaration> all();
 }

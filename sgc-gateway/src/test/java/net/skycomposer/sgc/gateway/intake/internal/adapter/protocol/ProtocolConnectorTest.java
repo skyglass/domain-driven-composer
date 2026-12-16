@@ -356,9 +356,12 @@ class ProtocolConnectorTest {
     void answersTheGatewaysStatementsWithTheSchemaLister() {
         when(this.parser.mayBeGatewayStatement("SHOW GATEWAY SCHEMAS")).thenReturn(true);
         when(this.parser.parse("SHOW GATEWAY SCHEMAS")).thenReturn(Optional.of(new GatewayStatement.ListDeclarations()));
+        when(this.lister.list(any(), any())).thenReturn(
+                new net.skycomposer.sgc.gateway.intake.domain.SchemaListing.Listed(List.of()));
         assertThat(this.connector.describeGatewayStatement("SHOW GATEWAY SCHEMAS"))
                 .contains(ProtocolGatewayStatements.COLUMNS);
-        assertThat(this.connector.gatewayStatement("SHOW GATEWAY SCHEMAS", "public", "rewind-bank", null))
+        assertThat(this.connector.gatewayStatement("SHOW GATEWAY SCHEMAS", "public", "rewind-bank",
+                schemas -> new net.skycomposer.sgc.database.spi.ClientSessionFacts("teller", false, schemas)))
                 .contains(new GatewayAnswer.Rows(ProtocolGatewayStatements.COLUMNS, List.of(), "SHOW"));
     }
 

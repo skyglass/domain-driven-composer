@@ -20,13 +20,13 @@ import net.skycomposer.sgc.gateway.bdd.statementintake.TellerDatabase;
 
 /**
  * The steps that the scenarios of {@code schema-declarer} and {@code schema-lister} share: the DBA's roles and schema,
- * a role's session through the gateway, the answer of its last statement, and the declarations it left, which are
+ * a role's session through the gateway, the answer of its last statement, and the registrations it left, which are
  * removed afterwards.
  */
 public class DeclaredSchemasSteps {
     /** The reference the teller's sessions log in to. */
     public static final String REWIND_BANK = "rewind-bank";
-    private static final Set<String> SCHEMAS = Set.of("accounts", "reporting");
+    private static final Set<String> SCHEMAS = Set.of("accounts", "reporting", "ledger", "vault", "gone", "warehouse");
 
     private final TellerDatabase teller = new TellerDatabase();
     private final JdbcClient jdbc;
@@ -66,12 +66,6 @@ public class DeclaredSchemasSteps {
         try (Connection session = this.teller.throughTheGateway(REWIND_BANK, "")) {
             assertThat(session.isValid(5)).isTrue();
         }
-    }
-
-    @Given("the teller declared schema {string}")
-    public void theTellerDeclared(final String schema) {
-        run(TellerDatabase.ROLE, false, "CREATE GATEWAY SCHEMA " + schema);
-        assertThat((Throwable) this.error).isNull();
     }
 
     /** @return the DBA fixture of the scenario */
@@ -147,12 +141,6 @@ public class DeclaredSchemasSteps {
         assertThat(this.returnedRows).isFalse();
     }
 
-    @Then("the statement is refused with SQLSTATE {string} and an error code naming schema {string}")
-    public void theStatementIsRefusedNaming(final String sqlState, final String schema) {
-        assertThat((Throwable) this.error).isNotNull();
-        assertThat(this.error.getSQLState()).isEqualTo(sqlState);
-        assertThat(this.error.getMessage()).containsPattern("E-SGC-\\d+").contains("'" + schema + "'");
-    }
 
     @Then("schema {string} has no declaration and no audit row")
     public void schemaHasNoDeclaration(final String schema) {
@@ -162,15 +150,4 @@ public class DeclaredSchemasSteps {
                 .param("schema", schema).query(Integer.class).single()).isZero();
     }
 
-    @Then("schema {string} is declared as {string} on reference {string} by {string}, with its audit row")
-    public void schemaIsDeclared(final String schema, final String mode, final String reference,
-            final String role) {
-        assertThat(this.jdbc.sql("SELECT mode || ' ' || reference || ' ' || declared_by FROM sgc.sgc_gateway_schema "
-                + "WHERE schema_name = :schema").param("schema", schema).query(String.class).single())
-                .isEqualTo(mode + " " + reference + " " + role);
-        assertThat(this.jdbc.sql("SELECT changed_by || ' ' || coalesce(mode_before, '-') || ' ' || mode_after || ' ' "
-                + "|| reference_after FROM sgc.sgc_gateway_schema_audit WHERE schema_name = :schema")
-                .param("schema", schema).query(String.class).list())
-                .containsExactly(role + " - " + mode + " " + reference);
-    }
 }
