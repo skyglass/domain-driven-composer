@@ -218,7 +218,7 @@ them after the apply, and a row with a broken amount becomes a dead letter for A
 - [x] Run the product discovery review before committing a visible change.
 - [x] Keep the write log under the installation's prefix and claim it before any call, so two installations sharing a
   bucket never remove each other's uploads (after the reference project's foreign-storage check).
-- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
+- [x] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 
@@ -247,6 +247,14 @@ them after the apply, and a row with a broken amount becomes a dead letter for A
 | Two installations sharing a bucket never touch each other's write log | scenario `refuses-on-a-prefix-another-installation-claimed~1` (`58000`, `E-SGC-105` naming `E-SGC-116`, nothing buffered); `ClaimedObjectStorageTest` (keys under the prefix, every call refused on another installation's prefix, the retention removes nothing there, the first committed installation wins and survives a snapshot, `E-SGC-117` while the group has not agreed) | Verified |
 | ADR-149, ADR-150, and ADR-180 are `draft` with `Needs` and a traced test | ADR-149 `Needs: impl, utest, itest`, ADR-150 `Needs: impl, utest`, ADR-180 `Needs: impl, utest, itest`; the trace is green | Verified |
 | The demo slice's documents exist and are traced | `req~rewind-bank.feed-card-authorizations-asynchronously~1` with three scenarios (`@pending` until the demo application has its `payments-feed` client, like every demo requirement), in `feature.md` and the README's story; the trace is green | Verified |
+
+Checks (2026-12-16): `scripts/local-ci.sh --affected` passed but for a readiness test that fails under load, which passed
+alone; the targeted recheck after it, 143 Cucumber scenarios, the trace, `PostgresqlLogApplierIT` (7) and
+`GatewayApplicationIT` (6), the coverage gate (93.3% of 74 changed classes), and Grype (no vulnerabilities) passed. Sonar:
+ADR-54's ratchet at its baseline (debt ratio 0.0), the server's quality gate OK, and no finding in this pull request's
+code; S2077 in `PostgresqlLogApplier` is reviewed as safe (`thrt~the-appliers-sql-is-injected~1`), and three findings
+older than it remain. Two tests that fail under load, the readiness test and the Raft rejoin test, go to
+`steady-the-readiness-and-raft-rejoin-tests`.
 
 ## Planning Audit
 

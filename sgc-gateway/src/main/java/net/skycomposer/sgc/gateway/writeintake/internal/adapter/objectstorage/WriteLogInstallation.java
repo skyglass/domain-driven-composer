@@ -5,6 +5,11 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 import org.jmolecules.architecture.hexagonal.SecondaryAdapter;
@@ -32,7 +37,7 @@ final class WriteLogInstallation implements InstanceGroupEntryApplier {
 
     private final Supplier<InstanceGroupEntries> group;
     private final Duration timeout;
-    private String id;
+    private final AtomicReference<CompletableFuture<String>> id = new AtomicReference<>(new CompletableFuture<>());
     private volatile boolean claimed;
 
     /**
@@ -72,34 +77,28 @@ final class WriteLogInstallation implements InstanceGroupEntryApplier {
         this.claimed = true;
     }
 
-    private synchronized String agreed() {
-        if (this.id == null) {
-            final InstanceGroupEntries entries = this.group.get();
-            if (entries != null) {
-                // the first proposal the group commits names the installation; a later one changes nothing
-                entries.propose(KIND, KIND, IntakeBatch.write(out -> IntakeBatch.writeText(out,
-                        UUID.randomUUID().toString())));
-                waitForTheGroup();
-            }
+    private String agreed() {
+        final CompletableFuture<String> installation = this.id.get();
+        final InstanceGroupEntries entries = this.group.get();
+        if (!installation.isDone() && entries != null) {
+            // the first proposal the group commits names the installation; a later one changes nothing
+            entries.propose(KIND, KIND, IntakeBatch.write(out -> IntakeBatch.writeText(out,
+                    UUID.randomUUID().toString())));
         }
-        if (this.id == null) {
-            throw new ObjectStorageUnavailableException(BucketState.UNREACHABLE, ErrorMessage.error("E-SGC-117")
-                    .message("The instance group has not agreed on the installation of the write log yet.")
-                    .mitigation("Retry; if it keeps failing, check that the instance group has a leader.").toString());
-        }
-        return this.id;
-    }
-
-    private void waitForTheGroup() {
-        final long deadline = System.nanoTime() + this.timeout.toNanos();
         try {
-            for (long left = this.timeout.toMillis(); this.id == null && left > 0;
-                    left = (deadline - System.nanoTime()) / 1_000_000) {
-                wait(left);
-            }
+            return installation.get(entries == null ? 0 : this.timeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (final InterruptedException _) {
             Thread.currentThread().interrupt();
+            throw notAgreed();
+        } catch (final ExecutionException | TimeoutException _) {
+            throw notAgreed();
         }
+    }
+
+    private static ObjectStorageUnavailableException notAgreed() {
+        return new ObjectStorageUnavailableException(BucketState.UNREACHABLE, ErrorMessage.error("E-SGC-117")
+                .message("The instance group has not agreed on the installation of the write log yet.")
+                .mitigation("Retry; if it keeps failing, check that the instance group has a leader.").toString());
     }
 
     @Override
@@ -108,24 +107,22 @@ final class WriteLogInstallation implements InstanceGroupEntryApplier {
     }
 
     @Override
-    public synchronized void apply(final long index, final byte[] metadata) {
-        if (this.id == null) {
-            this.id = IntakeBatch.read(metadata, IntakeBatch::readText);
-            notifyAll();
-        }
+    public void apply(final long index, final byte[] metadata) {
+        // the first entry completes it; a later one changes nothing
+        this.id.get().complete(IntakeBatch.read(metadata, IntakeBatch::readText));
     }
 
     @Override
-    public synchronized byte[] snapshot() {
-        final String installation = this.id;
+    public byte[] snapshot() {
+        final String installation = this.id.get().getNow(null);
         return installation == null ? new byte[0]
                 : IntakeBatch.write(out -> IntakeBatch.writeText(out, installation));
     }
 
     @Override
-    public synchronized void restore(final byte[] snapshot) {
-        this.id = snapshot.length == 0 ? null : IntakeBatch.read(snapshot, IntakeBatch::readText);
+    public void restore(final byte[] snapshot) {
+        this.id.set(snapshot.length == 0 ? new CompletableFuture<>()
+                : CompletableFuture.completedFuture(IntakeBatch.read(snapshot, IntakeBatch::readText)));
         this.claimed = false;
-        notifyAll();
     }
 }
