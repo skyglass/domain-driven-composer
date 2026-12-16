@@ -75,7 +75,9 @@ public interface ObjectStorage {
         /** The storage refused the credentials. */
         CREDENTIALS_REFUSED,
         /** The storage answered, but has no such bucket. */
-        BUCKET_MISSING
+        BUCKET_MISSING,
+        /** The prefix in the bucket belongs to another installation of the gateway. */
+        CLAIMED_BY_ANOTHER_INSTALLATION
     }
 
     /**

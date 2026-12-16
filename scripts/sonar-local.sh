@@ -172,7 +172,9 @@ run_analysis() {
     # modules (they declare the modules), and S2187 ("add some tests") on the
     # Cucumber glue classes *AcceptanceTest (ADR-8): Cucumber runs their steps
     # through GatewayCucumberIT, and UseCaseAcceptanceTestArchitectureTest
-    # plus requirement tracing catch a missing or untested one.
+    # plus requirement tracing catch a missing or untested one. S2077 on
+    # PostgresqlLogApplier: its SQL is built only from checked identifiers and
+    # runs the buffered statement unchanged (thrt~the-appliers-sql-is-injected~1).
     (cd "$PROJECT_ROOT" && SONAR_TOKEN="$token" ./mvnw --batch-mode --quiet "${goals[@]}" \
         "$SONAR_MAVEN_PLUGIN" -Dopenfasttrace.skip=true \
         -Dsonar.host.url="$SONAR_URL" -Dsonar.projectKey="$PROJECT_KEY" \
@@ -180,7 +182,7 @@ run_analysis() {
         -Dsonar.coverage.jacoco.xmlReportPaths="$PROJECT_ROOT/$UNIT_REPORT,$PROJECT_ROOT/$IT_REPORT" \
         -Dsonar.coverage.exclusions='**/net/skycomposer/sgc/testsupport/**,**/net/skycomposer/sgc/gateway/GatewayApplication.java' \
         -Dsonar.exclusions='**/generated-sources/**' \
-        -Dsonar.issue.ignore.multicriteria=modulePackages,acceptanceGlue,namingFixtureConstant,namingFixtureType,jdbcTimeTypes,jdbcDeprecations,jdbcRefusals \
+        -Dsonar.issue.ignore.multicriteria=modulePackages,acceptanceGlue,namingFixtureConstant,namingFixtureType,jdbcTimeTypes,jdbcDeprecations,jdbcRefusals,applierSql \
         -Dsonar.issue.ignore.multicriteria.namingFixtureConstant.ruleKey=java:S115 \
         -Dsonar.issue.ignore.multicriteria.namingFixtureConstant.resourceKey='**/net/skycomposer/fixtures/naming/**' \
         -Dsonar.issue.ignore.multicriteria.namingFixtureType.ruleKey=java:S3577 \
@@ -195,6 +197,8 @@ run_analysis() {
         -Dsonar.issue.ignore.multicriteria.jdbcDeprecations.resourceKey='sgc-jdbc/src/main/java/**' \
         -Dsonar.issue.ignore.multicriteria.jdbcRefusals.ruleKey=java:S4144 \
         -Dsonar.issue.ignore.multicriteria.jdbcRefusals.resourceKey='sgc-jdbc/src/main/java/**' \
+        -Dsonar.issue.ignore.multicriteria.applierSql.ruleKey=java:S2077 \
+        -Dsonar.issue.ignore.multicriteria.applierSql.resourceKey='**/PostgresqlLogApplier.java' \
         -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=300) || {
         # A failed quality gate still uploads the analysis; the findings below explain it.
         echo "Maven/Sonar step reported a failure; listing findings." >&2

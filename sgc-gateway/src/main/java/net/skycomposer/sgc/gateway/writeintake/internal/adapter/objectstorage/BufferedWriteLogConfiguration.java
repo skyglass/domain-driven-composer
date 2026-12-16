@@ -50,9 +50,23 @@ class BufferedWriteLogConfiguration {
     }
 
     @Bean
+    WriteLogInstallation writeLogInstallation(final ObjectProvider<InstanceGroupEntries> group,
+            @Value("${sgc.gateway.instance-group.request-timeout:5s}") final Duration requestTimeout) {
+        return new WriteLogInstallation(group::getIfAvailable, requestTimeout);
+    }
+
+    /** @return the write log's view of the object storage, under the installation's prefix; {@code null} without one */
+    static ObjectStorage claimed(final ObjectStorage storage, final String prefix,
+            final WriteLogInstallation installation) {
+        return storage == null ? null : new ClaimedObjectStorage(storage, prefix, installation);
+    }
+
+    @Bean
     LoggedAsynchronousWrites loggedAsynchronousWrites(final ObjectProvider<ObjectStorage> storage,
-            final ObjectProvider<InstanceGroupEntries> group, final BufferedWriteLogPositions positions) {
-        final ObjectStorage objects = storage.getIfAvailable();
+            final ObjectProvider<InstanceGroupEntries> group, final BufferedWriteLogPositions positions,
+            @Value("${sgc.gateway.object-storage.prefix:}") final String prefix,
+            final WriteLogInstallation installation) {
+        final ObjectStorage objects = claimed(storage.getIfAvailable(), prefix, installation);
         final InstanceGroupEntries entries = group.getIfAvailable();
         if (objects == null || entries == null) {
             return new LoggedAsynchronousWrites() {
@@ -79,9 +93,11 @@ class BufferedWriteLogConfiguration {
     @Bean
     WriteLogRetention writeLogRetention(final ObjectProvider<ObjectStorage> storage,
             final ObjectProvider<InstanceGroupEntries> group, final BufferedWriteLogPositions positions,
-            @Value("${sgc.gateway.buffer.retention:7d}") final Duration retention, final MeterRegistry registry) {
-        return new WriteLogRetention(storage::getIfAvailable, group::getIfAvailable, positions, retention,
-                Clock.systemUTC(), registry);
+            @Value("${sgc.gateway.buffer.retention:7d}") final Duration retention, final MeterRegistry registry,
+            @Value("${sgc.gateway.object-storage.prefix:}") final String prefix,
+            final WriteLogInstallation installation) {
+        return new WriteLogRetention(() -> claimed(storage.getIfAvailable(), prefix, installation),
+                group::getIfAvailable, positions, retention, Clock.systemUTC(), registry);
     }
 
     @Bean(destroyMethod = "close")
@@ -98,12 +114,14 @@ class BufferedWriteLogConfiguration {
             @Value("${sgc.gateway.buffer.flush-size:1MB}") final DataSize flushSize,
             @Value("${sgc.gateway.instance-group.request-timeout:5s}") final Duration requestTimeout,
             @Qualifier("applicationTaskExecutor") final Executor uploads,
-            @Qualifier("taskScheduler") final TaskScheduler timer) {
+            @Qualifier("taskScheduler") final TaskScheduler timer,
+            @Value("${sgc.gateway.object-storage.prefix:}") final String prefix,
+            final WriteLogInstallation installation) {
         final InstanceGroupEntries entries = group.getIfAvailable();
         if (entries == null) {
             return new UnavailableBufferedWriteLog("an instance group");
         }
-        final ObjectStorage objects = storage.getIfAvailable();
+        final ObjectStorage objects = claimed(storage.getIfAvailable(), prefix, installation);
         if (objects == null) {
             return new UnavailableBufferedWriteLog("object storage");
         }

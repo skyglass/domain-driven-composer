@@ -200,6 +200,9 @@ them after the apply, and a row with a broken amount becomes a dead letter for A
   (`infer-types-and-cache-the-analysis-at-intake`, G4): a value PostgreSQL's input function certainly refuses in every
   session is refused at intake with its SQLSTATE, and nothing is buffered.
 * A crash after the answer and before the apply loses nothing: the restarted gateway applies the transaction once.
+* Two installations that share a bucket never touch each other's write log: each keeps its keys under
+  `sgc.gateway.object-storage.prefix` and claims the prefix first; on a prefix another installation claimed,
+  asynchronous writes are refused (`E-SGC-116`) and the retention removes nothing (maintainer, 2026-12-16).
 * ADR-149, ADR-150, and ADR-180 are `draft`, each with `Needs` and a test traced to it.
 * The demo slice's documents or generated artifacts exist and are traced.
 
@@ -213,6 +216,8 @@ them after the apply, and a row with a broken amount becomes a dead letter for A
 - [x] Add the settings, the warning and error codes, and the metrics; document them in the user guide.
 - [x] Write the tests, including a redelivery, a resend, and a crash between the answer and the apply.
 - [x] Run the product discovery review before committing a visible change.
+- [x] Keep the write log under the installation's prefix and claim it before any call, so two installations sharing a
+  bucket never remove each other's uploads (after the reference project's foreign-storage check).
 - [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
@@ -239,6 +244,7 @@ them after the apply, and a row with a broken amount becomes a dead letter for A
 | A write reading a view or naming what PostgreSQL would refuse is refused at intake, nothing buffered | scenario outline `refuses-what-it-cannot-take-asynchronously~1` with `nothing was buffered`; `WriteIntakeChecksTest` | Verified |
 | A bound parameter value is checked like a literal | scenario `checks-a-bound-parameter-like-a-literal~1` (`22P02`, `E-SGC-92`, nothing buffered) | Verified |
 | A crash after the answer loses nothing; applied once after the restart | `BufferedWritesApplyOnceIT.aWriteAnsweredBeforeACrashIsAppliedOnceAfterTheRestart` (`Slow`) | Verified |
+| Two installations sharing a bucket never touch each other's write log | scenario `refuses-on-a-prefix-another-installation-claimed~1` (`58000`, `E-SGC-105` naming `E-SGC-116`, nothing buffered); `ClaimedObjectStorageTest` (keys under the prefix, every call refused on another installation's prefix, the retention removes nothing there, the first committed installation wins and survives a snapshot, `E-SGC-117` while the group has not agreed) | Verified |
 | ADR-149, ADR-150, and ADR-180 are `draft` with `Needs` and a traced test | ADR-149 `Needs: impl, utest, itest`, ADR-150 `Needs: impl, utest`, ADR-180 `Needs: impl, utest, itest`; the trace is green | Verified |
 | The demo slice's documents exist and are traced | `req~rewind-bank.feed-card-authorizations-asynchronously~1` with three scenarios (`@pending` until the demo application has its `payments-feed` client, like every demo requirement), in `feature.md` and the README's story; the trace is green | Verified |
 

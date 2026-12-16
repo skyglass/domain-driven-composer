@@ -22,4 +22,4 @@ Status: draft
 Covers:
 - `feat~write-intake~1`
 
-Needs: scn
+Needs: scn, thrt

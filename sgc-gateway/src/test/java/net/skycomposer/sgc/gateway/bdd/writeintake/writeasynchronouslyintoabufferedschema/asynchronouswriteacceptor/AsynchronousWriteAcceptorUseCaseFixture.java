@@ -1,5 +1,6 @@
 package net.skycomposer.sgc.gateway.bdd.writeintake.writeasynchronouslyintoabufferedschema.asynchronouswriteacceptor;
 
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -13,7 +14,9 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import net.skycomposer.sgc.gateway.InstanceGroupEntryApplier;
 import net.skycomposer.sgc.gateway.TestProtocolConnector;
+import net.skycomposer.sgc.storage.ObjectStorage;
 import net.skycomposer.sgc.gateway.bdd.statementintake.TellerDatabase;
 import net.skycomposer.sgc.testsupport.SharedTestDatabase;
 import io.micrometer.core.instrument.Counter;
@@ -33,6 +36,7 @@ final class AsynchronousWriteAcceptorUseCaseFixture {
     private final MeterRegistry registry;
     private final List<Answer> answers = new ArrayList<>();
     private Connection session;
+    private Runnable giveThePrefixBack;
     private Connection applyHold;
     private String sent;
     private double acceptedBefore;
@@ -182,7 +186,29 @@ final class AsynchronousWriteAcceptorUseCaseFixture {
         return gauge == null ? 0 : gauge.value();
     }
 
+    /**
+     * Writes another installation's ID into the write log's prefix and makes the gateway check its claim again; the
+     * scenario's end gives the prefix back.
+     */
+    void letAnotherInstallationClaimThePrefix(final InstanceGroupEntryApplier installation,
+            final ObjectStorage storage) {
+        final String marker = "installation";
+        final Optional<byte[]> ours = storage.read(marker);
+        storage.delete(marker);
+        storage.create(marker, "another-installation".getBytes(StandardCharsets.UTF_8));
+        installation.restore(installation.snapshot());
+        this.giveThePrefixBack = () -> {
+            storage.delete(marker);
+            ours.ifPresent(bytes -> storage.create(marker, bytes));
+            installation.restore(installation.snapshot());
+        };
+    }
+
     void close() throws SQLException {
+        if (this.giveThePrefixBack != null) {
+            this.giveThePrefixBack.run();
+            this.giveThePrefixBack = null;
+        }
         if (this.applyHold != null) {
             this.applyHold.rollback();
             this.applyHold.close();

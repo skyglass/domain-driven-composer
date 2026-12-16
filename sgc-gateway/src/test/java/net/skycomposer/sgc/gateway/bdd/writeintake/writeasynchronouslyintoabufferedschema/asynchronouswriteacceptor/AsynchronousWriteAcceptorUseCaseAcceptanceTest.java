@@ -11,7 +11,11 @@ import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import net.skycomposer.sgc.gateway.bdd.statementintake.passstatementsthroughunchanged.statementforwarder.StatementForwarderUseCaseAcceptanceTest;
 import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.env.Environment;
+
+import net.skycomposer.sgc.gateway.InstanceGroupEntryApplier;
+import net.skycomposer.sgc.storage.ObjectStorage;
 
 /**
  * The glue of {@code asynchronous-write-acceptor}: Rewind Bank's teller writes into the schema {@code transfers}
@@ -22,16 +26,25 @@ public class AsynchronousWriteAcceptorUseCaseAcceptanceTest {
     private final AsynchronousWriteAcceptorUseCaseFixture fixture;
 
     private final Environment settings;
+    private final ApplicationContext context;
 
     AsynchronousWriteAcceptorUseCaseAcceptanceTest(final StatementForwarderUseCaseAcceptanceTest forwarder,
-            final MeterRegistry registry, final Environment settings) {
+            final MeterRegistry registry, final Environment settings, final ApplicationContext context) {
         this.fixture = new AsynchronousWriteAcceptorUseCaseFixture(forwarder.teller(), registry);
         this.settings = settings;
+        this.context = context;
     }
 
     @After(order = 2)
     public void closeTheSession() throws SQLException {
         this.fixture.close();
+    }
+
+    @Given("another installation of the gateway claimed the write log's prefix in object storage")
+    public void anotherInstallationClaimedThePrefix() {
+        this.fixture.letAnotherInstallationClaimThePrefix(
+                this.context.getBean("writeLogInstallation", InstanceGroupEntryApplier.class),
+                this.context.getBean(ObjectStorage.class));
     }
 
     @Given("no statement declared the schema {string}")
@@ -126,6 +139,11 @@ public class AsynchronousWriteAcceptorUseCaseAcceptanceTest {
         assertThat(answers).as("%s", answers).hasSize(2);
         assertThat((Throwable) answers.getFirst().refusal()).as("%s", answers).isNull();
         assertRefused(answers.get(1), sqlState, code);
+    }
+
+    @Then("the refusal names error code {string}")
+    public void theRefusalNames(final String code) {
+        assertThat((Throwable) this.fixture.last().refusal()).hasMessageContaining(code);
     }
 
     @Then("nothing was buffered")

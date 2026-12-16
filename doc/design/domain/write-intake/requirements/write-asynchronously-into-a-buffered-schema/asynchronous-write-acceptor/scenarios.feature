@@ -104,3 +104,13 @@ Feature: asynchronous-write-acceptor
     Given the backlog of "transfers" holds "sgc.gateway.buffer.max-backlog" unapplied transactions
     When the teller writes "/* sgc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (16, 10)" through the gateway
     Then the gateway refuses it with SQLSTATE "53400" and error code "E-SGC-95"
+
+  @id:scn~write-intake.asynchronous-write-acceptor-refuses-on-a-prefix-another-installation-claimed~1
+  # Covers: req~write-asynchronously-into-a-buffered-schema~1
+  # Covers: uc~write-intake.asynchronous-write-acceptor~1
+  Scenario: Refuse asynchronous writes, and write nothing, while another installation owns the write log's prefix
+    Given another installation of the gateway claimed the write log's prefix in object storage
+    When the teller writes "/* sgc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (17, 10)" through the gateway
+    Then the gateway refuses it with SQLSTATE "58000" and error code "E-SGC-105"
+    And the refusal names error code "E-SGC-116"
+    And nothing was buffered

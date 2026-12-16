@@ -549,6 +549,7 @@ sgc.gateway.object-storage.secret-access-key=vault:secret/sgc-gateway/object-sto
 | `sgc.gateway.object-storage.secret-access-key` | required with an endpoint | a secret reference |
 | `sgc.gateway.object-storage.connect-timeout` | 5s | how long opening a connection may take |
 | `sgc.gateway.object-storage.request-timeout` | 30s | how long a whole call may take |
+| `sgc.gateway.object-storage.prefix` | empty: the bucket's root | the prefix of this installation's objects; give every installation that shares a bucket a prefix of its own. The first instance claims it in the object `<prefix>/installation`; on a prefix another installation claimed, asynchronous writes are refused with `E-SGC-116` and nothing is removed there |
 | `sgc.gateway.object-storage.directory` | none | a directory as the bucket, for one instance alone, as in development, instead of an endpoint; setting both refuses to start (`E-SGC-102`) |
 
 Give the gateway a bucket of its own, with credentials of its own and a bucket policy that grants only them

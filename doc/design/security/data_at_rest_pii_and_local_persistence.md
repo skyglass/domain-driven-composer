@@ -29,6 +29,20 @@ Covers:
 
 Needs: dsn
 
+### Two Installations Share One Write-Log Prefix
+`thrt~an-installation-removes-another-installations-write-log~1`
+
+Two installations of the gateway pointed at the same bucket and prefix would mix their write logs: one installation's
+retention would remove the other's uploads as orphans, which loses asynchronous transactions the other already
+answered.
+
+Status: proposed
+
+Covers:
+- `req~write-asynchronously-into-a-buffered-schema~1`
+
+Needs: dsn
+
 ## Required Controls
 
 * let personal data be forgotten (`constr~personal-data-can-be-forgotten~1`)
@@ -39,6 +53,7 @@ Needs: dsn
 | Threat | Decisions |
 |---|---|
 | `thrt~a-replicated-transaction-is-altered~1` | ADR-80 `dsn~chained-transaction-checksum~1` |
+| `thrt~an-installation-removes-another-installations-write-log~1` | ADR-149 `dsn~buffered-asynchronous-writes~1`: every key under the installation's `sgc.gateway.object-storage.prefix`, and no call before the installation claimed the prefix's `installation` object; a prefix another installation claimed refuses asynchronous writes (`E-SGC-116`) and the retention removes nothing there |
 | `thrt~others-than-the-gateway-use-its-bucket~1` | ADR-155 `dsn~object-storage-behind-one-port~1`: credentials per deployment from secret references, a bucket policy that grants only the gateway, objects never overwritten, Amazon S3's default encryption at rest |
 
 ## Residual Risk and Open Threats

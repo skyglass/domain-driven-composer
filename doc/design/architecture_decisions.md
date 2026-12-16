@@ -645,6 +645,14 @@ one refusal, like a missing privilege (`42501`, `E-SGC-98`, ADR-173), whose miti
 so a client cannot tell whether the schema exists. A replicable schema is never
 buffered: its asynchronous writes go to its transaction log.
 
+Each installation keeps its write log under a prefix of its own, `sgc.gateway.object-storage.prefix`, and claims it
+before any call: the instance group agrees on one installation ID, the first committed proposal winning, and the
+prefix's object `installation` holds it, created with a conditional create. A prefix whose `installation` holds
+another ID belongs to another installation: asynchronous writes are refused (`E-SGC-116`) and the retention removes
+nothing there, so two installations sharing a bucket never remove each other's uploads (maintainer, 2026-12-16: "fix
+in this pr", after the reference project). The applier builds SQL only from names that match
+`[a-z_][a-z0-9_]{0,62}`, and runs the buffered statement unchanged with its values as quoted literals.
+
 Measured (`doc/experiments/buffered-asynchronous-writes.md`, 2026-12-16): at the default flush interval of 2 ms a
 client waits about 9 ms for the answer, 16 ms at p99, on SeaweedFS with one instance; the defaults of the flush
 interval and size stay.
@@ -656,6 +664,8 @@ Needs: impl, utest, itest
 Covers:
 - `constr~database-neutral-core~1`
 - `thrt~a-client-exhausts-the-gateways-resources~1`
+- `thrt~an-installation-removes-another-installations-write-log~1`
+- `thrt~the-appliers-sql-is-injected~1`
 
 #### ADR-150: The client chooses synchronous or asynchronous writes per transaction
 `dsn~write-mode-chosen-per-transaction~1`
