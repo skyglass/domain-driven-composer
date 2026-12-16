@@ -11,6 +11,7 @@ import net.skycomposer.sgc.database.spi.SessionSearchPath;
 import net.skycomposer.sgc.database.spi.StatementAnalysis;
 import net.skycomposer.sgc.database.spi.StatementTooComplexException;
 import net.skycomposer.sgc.gateway.IntakeChecks;
+import net.skycomposer.sgc.gateway.writeintake.application.service.AsynchronousWriteAcceptorUseCase;
 import net.skycomposer.sgc.gateway.writeintake.application.service.IntakeValidatorUseCase;
 import net.skycomposer.sgc.gateway.writeintake.domain.IntakeRefusal;
 
@@ -19,15 +20,23 @@ import net.skycomposer.sgc.gateway.writeintake.domain.IntakeRefusal;
 @Component
 class WriteIntakeChecks implements IntakeChecks {
     private final IntakeValidatorUseCase validator;
+    private final AsynchronousWriteAcceptorUseCase acceptor;
 
-    WriteIntakeChecks(final IntakeValidatorUseCase validator) {
+    WriteIntakeChecks(final IntakeValidatorUseCase validator, final AsynchronousWriteAcceptorUseCase acceptor) {
         this.validator = validator;
+        this.acceptor = acceptor;
+    }
+
+    @Override
+    public Optional<GatewayAnswer.Refused> registrationRefusal(final String reference, final String schema) {
+        return this.acceptor.registrationRefusal(reference, schema).map(WriteIntakeChecks::answer);
     }
 
     @Override
     public Optional<GatewayAnswer.Refused> refusal(final String reference, final StatementAnalysis analysis,
             final SessionSearchPath searchPath) {
-        return this.validator.validate(reference, analysis.references(), searchPath).map(WriteIntakeChecks::answer);
+        return this.validator.validate(reference, analysis.references(), searchPath)
+                .or(() -> this.acceptor.formRefusal(analysis)).map(WriteIntakeChecks::answer);
     }
 
     @Override

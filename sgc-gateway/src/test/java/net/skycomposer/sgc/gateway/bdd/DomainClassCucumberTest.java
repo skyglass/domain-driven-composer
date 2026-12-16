@@ -26,7 +26,8 @@ import org.junit.platform.suite.api.Suite;
         "../doc/design/domain/transaction-log", "../doc/design/domain/log-apply", "../doc/design/domain/log-operations" })
 @IncludeTags("domain")
 @ConfigurationParameter(key = GLUE_PROPERTY_NAME, value = "net.skycomposer.sgc.gateway.intake.domain,net.skycomposer.sgc.gateway.access.domain,"
-        + "net.skycomposer.sgc.gateway.operations.domain,net.skycomposer.sgc.gateway.writeintake.domain")
+        + "net.skycomposer.sgc.gateway.operations.domain,net.skycomposer.sgc.gateway.writeintake.domain,"
+        + "net.skycomposer.sgc.gateway.logapply.domain")
 @ConfigurationParameter(key = OBJECT_FACTORY_PROPERTY_NAME, value = "io.cucumber.core.backend.DefaultObjectFactory")
 @ConfigurationParameter(key = PLUGIN_PROPERTY_NAME, value = "pretty")
 @ConfigurationParameter(key = PLUGIN_PUBLISH_QUIET_PROPERTY_NAME, value = "true")

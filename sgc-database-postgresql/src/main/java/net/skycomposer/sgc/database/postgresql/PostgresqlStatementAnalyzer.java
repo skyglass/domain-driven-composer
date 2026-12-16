@@ -146,11 +146,15 @@ public final class PostgresqlStatementAnalyzer implements StatementAnalyzer {
         private StatementKind kind = StatementKind.SESSION;
         private boolean writes;
         private boolean changesStructure;
+        private boolean plain;
+        private int statements;
+        private boolean plainWrite;
 
         @Override
         public void enterStatement(final PostgresqlStatementParser.StatementContext statement) {
             this.writes = false;
             this.changesStructure = false;
+            this.plain = false;
         }
 
         @Override
@@ -167,31 +171,44 @@ public final class PostgresqlStatementAnalyzer implements StatementAnalyzer {
             }
             this.kind = List.of(this.kind, statementKind).stream().max(Comparator.comparingInt(STRENGTH::indexOf))
                     .orElseThrow();
+            this.statements++;
+            this.plainWrite = this.statements == 1 && this.plain && statementKind == StatementKind.WRITE;
         }
 
         @Override
         public void enterInsertStatement(final PostgresqlStatementParser.InsertStatementContext insert) {
             this.writes = true;
+            this.plain = topLevel(insert) && insert.returning() == null
+                    && PostgresqlStructureReferences.values(insert.insertSource()).isPresent();
         }
 
         @Override
         public void enterUpdateStatement(final PostgresqlStatementParser.UpdateStatementContext update) {
             this.writes = true;
+            this.plain = topLevel(update) && update.returning() == null;
         }
 
         @Override
         public void enterDeleteStatement(final PostgresqlStatementParser.DeleteStatementContext delete) {
             this.writes = true;
+            this.plain = topLevel(delete) && delete.returning() == null;
         }
 
         @Override
         public void enterMergeStatement(final PostgresqlStatementParser.MergeStatementContext merge) {
             this.writes = true;
+            this.plain = topLevel(merge) && merge.returning() == null;
         }
 
         @Override
         public void enterLockingClause(final PostgresqlStatementParser.LockingClauseContext locking) {
             this.writes = true;
+            this.plain = false;
+        }
+
+        /** @return whether the write is the statement itself, not one inside a common table expression */
+        private static boolean topLevel(final org.antlr.v4.runtime.ParserRuleContext write) {
+            return write.getParent() instanceof PostgresqlStatementParser.StatementContext;
         }
 
         @Override
@@ -259,7 +276,7 @@ public final class PostgresqlStatementAnalyzer implements StatementAnalyzer {
             return new StatementAnalysis(this.kind,
                     this.relations.stream().filter(relation -> relation.schema().isPresent()
                             || !this.commonTableExpressions.contains(relation.name())).collect(Collectors.toSet()),
-                    references);
+                    references, this.plainWrite);
         }
     }
 }

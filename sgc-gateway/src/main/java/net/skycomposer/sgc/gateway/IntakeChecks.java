@@ -17,11 +17,19 @@ public interface IntakeChecks {
 
     /**
      * @param reference  the reference the write goes to
-     * @param analysis   the write's analysis
+     * @param analysis   the write's analysis, with the values bound to its parameters when they are known
      * @param searchPath the session's schema and search path
-     * @return PostgreSQL's refusal of the write, when it is certain; empty when the write passes
+     * @return PostgreSQL's refusal of the write, when it is certain, or the refusal of a write that cannot be taken
+     *         asynchronously by its form; empty when the write passes
      */
     Optional<GatewayAnswer.Refused> refusal(String reference, StatementAnalysis analysis, SessionSearchPath searchPath);
+
+    /**
+     * @param reference the schema's reference
+     * @param schema    a schema the gateway has not buffered before
+     * @return why the schema may not take asynchronous writes; empty when the gateway may register it as buffered
+     */
+    Optional<GatewayAnswer.Refused> registrationRefusal(String reference, String schema);
 
     /**
      * @param tooComplex the nesting the grammar refused

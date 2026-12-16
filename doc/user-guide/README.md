@@ -528,8 +528,8 @@ file that others than the gateway's user may read (`E-SGC-14`, use `chmod 400`),
 
 ## Object storage
 
-The gateway keeps objects in an S3-compatible bucket: SeaweedFS locally, Amazon S3 on AWS (ADR-155). Nothing uses it
-yet; the transaction logs of replicable schemas will be its first user. The gateway creates the store only when an
+The gateway keeps objects in an S3-compatible bucket: SeaweedFS locally, Amazon S3 on AWS (ADR-155). The write log
+of asynchronous writes is its first user (see "The buffered write log"). The gateway creates the store only when an
 endpoint is set, and the two credentials are secret references, read at every call, so a rotated key applies at the
 next one:
 
@@ -549,11 +549,131 @@ sgc.gateway.object-storage.secret-access-key=vault:secret/sgc-gateway/object-sto
 | `sgc.gateway.object-storage.secret-access-key` | required with an endpoint | a secret reference |
 | `sgc.gateway.object-storage.connect-timeout` | 5s | how long opening a connection may take |
 | `sgc.gateway.object-storage.request-timeout` | 30s | how long a whole call may take |
+| `sgc.gateway.object-storage.prefix` | empty: the bucket's root | the prefix of this installation's objects; give every installation that shares a bucket a prefix of its own. The first instance claims it in the object `<prefix>/installation`; on a prefix another installation claimed, asynchronous writes are refused with `E-SGC-116` and nothing is removed there |
+| `sgc.gateway.object-storage.directory` | none | a directory as the bucket, for one instance alone, as in development, instead of an endpoint; setting both refuses to start (`E-SGC-102`) |
 
 Give the gateway a bucket of its own, with credentials of its own and a bucket policy that grants only them
 (`thrt~others-than-the-gateway-use-its-bucket~1`). The gateway never overwrites an object: a write that finds its key
 taken loses to the first writer. A refusal names its cause and what to do: `E-OBJ-5` with refused credentials (check
 the key and the bucket policy), a missing bucket (create it), or an unreachable store (check the endpoint).
+
+## The buffered write log
+
+An asynchronous write (`/* sgc: async */`) is answered once it is durable in the write log, before PostgreSQL applies
+it (ADR-149). The gateway gathers the asynchronous transactions of all schemas for a short time, writes them as one
+object `intake/<instance-id>/<term>/<sequence>` into object storage, and commits the object's key in the instance group,
+which gives each transaction its position in its schema's log. A resend with the same idempotency key gets the first
+transaction's ID and adds nothing. The write log needs object storage and the instance group; without either, an
+asynchronous write is refused with `E-SGC-107`, which names the missing one, and a synchronous write runs as always.
+
+> **Warning:** the gateway's apply login writes an asynchronous transaction, so PostgreSQL does not check it against
+> the client's own grants yet. Give the apply login the writes only on schemas whose every writer may write every
+> table, and keep writes a client's role may not make synchronous, where PostgreSQL decides. A later version refuses
+> such a write at intake (`decide-asynchronous-writes-by-grant-snapshots`).
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `sgc.gateway.buffer.flush-interval` | `2ms` | how long a transaction waits for others at most before its batch is written |
+| `sgc.gateway.buffer.flush-size` | `1MB` | how many bytes of transactions write a batch at once |
+| `sgc.gateway.buffer.max-backlog` | `100000` | how many committed transactions of a schema's log may wait for the apply; past it, a new asynchronous transaction is refused (`53400`, `E-SGC-95`) until the apply catches up |
+| `sgc.gateway.buffer.retention` | `7d` | how long a batch of the write log stays in object storage after every transaction in it was applied, and how long an upload no commit refers to stays |
+| `sgc.gateway.buffer.cleanup-period` | `1h` | how often the leader removes what the retention allows; `sgc.buffer.retention.removed{kind=applied\|orphan}` counts the removed objects |
+
+One instance alone, as in development, needs only a directory for each:
+
+```properties
+sgc.gateway.instance-group.instance-id=gw-1
+sgc.gateway.instance-group.directory=/var/lib/sgc-gateway/instance-group
+sgc.gateway.object-storage.directory=/var/lib/sgc-gateway/objects
+```
+
+The answer reports 0 rows, because the rows are known only when PostgreSQL applies the write (`INSERT 0 0`, `UPDATE 0`,
+`DELETE 0`, `MERGE 0`), and a notice with `W-SGC-96` and the transaction's ID, which JDBC shows as the statement's
+warning:
+
+```text
+INSERT 0 0
+WARNING:  W-SGC-96: The transaction '3f9c…' is in the write log of the schema 'transfers': the gateway applies it to the database later, and its rows are not counted.
+```
+
+A client that checks row counts, such as an ORM's optimistic locking, writes synchronously (`/* sgc: sync */`). Its
+parameters are bound as text, as drivers do by default (`E-PG-10` for a binary one).
+
+A transaction is asynchronous when its first write is: the gateway answers each of its writes `INSERT 0 0` at once
+and holds them, and at `COMMIT` it takes them into the write log as one transaction, answers `COMMIT` with
+`W-SGC-96` and the transaction's ID, and commits the session's own transaction in PostgreSQL. `ROLLBACK` drops the
+held writes. A later write of the transaction without a marker is asynchronous too; one with `/* sgc: sync */` is
+refused (`25000`, `E-SGC-94`) and fails the transaction, whose further statements are refused (`25P02`, `E-SGC-109`)
+until `ROLLBACK`, as PostgreSQL does. An asynchronous transaction writes into one schema (`E-SGC-110`) and has no
+savepoints (`E-SGC-111`). When the write log refuses the transaction at `COMMIT`, the gateway rolls it back and
+answers the error.
+
+Only a write whose answer is its row count can wait for the apply: one `INSERT ... VALUES`, `UPDATE`, `DELETE`, or
+`MERGE` without `RETURNING`. Anything else with the asynchronous marker, such as `TRUNCATE` or `INSERT ... SELECT`, is
+refused (`0A000`, `E-SGC-93`); send it synchronously. A value bound to a parameter is checked like a literal
+(`22P02`, `E-SGC-92`). The gauge `sgc.buffer.backlog` shows each schema's committed transactions that are not applied
+yet; a client refused with `E-SGC-95` retries later.
+
+```sql
+BEGIN;
+/* sgc: async key='pay-4711' */ INSERT INTO transfers.transfer (id, amount) VALUES (7, 10);   -- INSERT 0 0
+INSERT INTO transfers.transfer (id, amount) VALUES (8, -10);                                  -- INSERT 0 0
+COMMIT;                                                         -- COMMIT, WARNING: W-SGC-96 ... transaction '3f9c…'
+```
+
+A driver that strips comments chooses with the session's settings instead, which PostgreSQL keeps as custom settings
+and the gateway reads: `SET sgc.write_mode = 'async'` for the session, `SET LOCAL sgc.write_mode = 'async'` for one
+transaction, and `SET LOCAL sgc.idempotency_key = 'pay-4712'` for the transaction's key. A marker wins over both, and
+`sgc.write_mode` takes only `async` and `sync` (`22023`, `E-SGC-112`).
+
+A batch whose object or commit fails fails each of its transactions with `E-SGC-105`: resend it with its idempotency
+key. A transaction without a key may be logged twice when the commit succeeded but its answer was lost, so give a
+transaction that must take effect once a key. An object whose commit failed stays in object storage without a position
+and is never applied.
+
+
+## The apply of the write log
+
+The leader of the instance group applies each buffered schema's write log to its database in log order, many
+transactions in one database commit, with the reference's apply login (`sgc.gateway.references.<name>.apply-user`),
+which acts for no one ([Set up the database](set-up-the-database.md)). Each transaction runs in a savepoint of its own
+with its session's `search_path` at intake; time functions such as `now()` give the time of the apply, so a client
+that needs the time of its write sends it as a value. The applied position moves in the same commit, so a crash or a
+new leader applies every transaction once.
+
+* **A transaction PostgreSQL refuses** is rolled back to its savepoint and kept as a dead letter in the apply schema's
+  table `dead_letter`, with its SQLSTATE, the database's message, and its writes; the rest of its batch is applied, and
+  the gateway logs `W-SGC-97` with its transaction ID, without the client's values. The session that wrote it gets
+  the same warning as a notice with the answer of its next statement, on whichever instance it is connected to; JDBC
+  shows it as that statement's warning.
+* **A conflict** (`40001`, `40P01`, or `55P03` after the apply login waited 5 s for a lock a client holds) commits the transactions before it, and the next run starts at it;
+  `sgc.buffer.apply.conflicts` counts it.
+* **A lost connection or a failed commit** retries the whole batch at the next run; `W-SGC-114` names the reference.
+
+```sql
+SELECT position, transaction_id, sqlstate, message, writes FROM sgc_apply.dead_letter WHERE schema_name = 'transfers';
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `sgc.gateway.buffer.apply.period` | `1s` | how often the leader looks for unapplied transactions; a commit into the write log also wakes it at once, so the period is the fallback |
+| `sgc.gateway.buffer.apply.max-delay` | `0ms` | how long a commit's wake may wait to gather more transactions into one batch |
+| `sgc.gateway.buffer.apply.schema` | `sgc_apply` | the schema of the apply's tables, which the DBA creates for the apply login |
+| `sgc.gateway.buffer.apply.max-transactions` | `100` | the most transactions of one database commit |
+| `sgc.gateway.buffer.apply.max-statements` | `1000` | the most statements of one database commit |
+| `sgc.gateway.buffer.apply.max-bytes` | `8MB` | the most bytes of statements and values of one database commit |
+
+The limits bound a batch and refuse nothing: a transaction larger than a limit is applied alone. Each batch is
+measured, tagged by reference, schema, and outcome (`committed`, `partly_committed`, `rolled_back`), to tune them:
+`sgc.buffer.apply.batch.duration`, `sgc.buffer.apply.batch.commit`, `sgc.buffer.apply.batch.transactions`, and
+`sgc.buffer.apply.transactions` by outcome (`applied`, `dead_letter`, `already_applied`). Every committed batch also
+leaves a row in the apply schema's table `apply_batch`, in its own commit, so the history of the apply stays in the
+database:
+
+```sql
+SELECT from_position, to_position, applied, dead_letters, changed_rows, stopped_by, applied_at
+FROM sgc_apply.apply_batch WHERE schema_name = 'transfers' ORDER BY to_position DESC LIMIT 20;
+```
 
 ## The instance group
 

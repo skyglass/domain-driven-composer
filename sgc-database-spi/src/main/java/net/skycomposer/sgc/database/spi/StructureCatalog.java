@@ -22,6 +22,19 @@ public interface StructureCatalog {
 
     /**
      * @param session a session of the catalog login
+     * @param role    a login of the gateway's own, such as its apply login
+     * @param schema  the schema
+     * @return whether the role may use the schema and insert, update, and delete in every table of it; {@code false}
+     *         when the provider cannot tell, so that nothing is written without the DBA's grants
+     * @throws ProviderException when the database cannot answer
+     */
+    default boolean mayWrite(final ProviderSession session, final String role, final String schema)
+            throws ProviderException {
+        return false;
+    }
+
+    /**
+     * @param session a session of the catalog login
      * @param schema  the relation's schema
      * @param name    the relation's name
      * @return the relation with its columns, or empty when the schema has no relation of that name

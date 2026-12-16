@@ -38,9 +38,10 @@ transaction. Nothing is executed in PostgreSQL while a request is answered.
   statements with their typed parameters, the declaration version of the session context, and the
   producer from the token.
 * **SCHEMA CONFIGURATION** (value object, `dom~schema-configuration~1`): `JOURNALED`, `BUFFERED`, or `UNCONFIGURED`, with
-  the default write mode, read through the logged scope: a replicable virtual schema is a replicable virtual schema declared with
+  no default write mode (maintainer, 2026-12-14), read through the logged scope: a replicable virtual schema is a replicable virtual schema declared with
   `CREATE REPLICABLE VIRTUAL SCHEMA` in the transaction log, `RECONCILING` until the reference matches it; a buffered
-  schema is declared in the access model, as the accepted writes are; a schema declared neither way is unconfigured
+  schema is declared by no statement: the gateway registers a schema the client may write at its first asynchronous
+  write (ADR-149); a schema declared neither way is unconfigured
   (delegate only, synchronous); a replicable virtual schema is asynchronous by default until the synchronous answer exists.
 * **Replicable schema statement** (value object, an earlier issue): a parsed `CREATE` or `DROP REPLICABLE VIRTUAL SCHEMA`, with
   its schema, its connections (the reference first), and whether it carries `/* sgc: async */`.
@@ -62,8 +63,27 @@ transaction. Nothing is executed in PostgreSQL while a request is answered.
 * **Replicable schema declaration domain service** (`dom~replicable-schema-declaration-domain-service~1`, an earlier issue): decides a replicable schema statement from the facts the
   use case gathers (an open transaction, the known connections, the access model's declarations, the client's write
   privilege, the reference's schema and its tables), in the order of the rule under "Invariants".
-* **WRITE MODE MARKER** (value object, `dom~write-mode-marker~1`): the leading `sgc:` comment of a write that
-  chooses its transaction's write mode.
+* **Write mode marker:** specified in the statement intake's model (`dom~write-mode-marker~1`), where the router reads
+  it; a driver that strips comments sets `sgc.write_mode` and `sgc.idempotency_key` with `SET LOCAL` instead (ADR-150).
+* **Asynchronous transaction** (value object): what intake takes of one asynchronous transaction of a buffered schema:
+  its writes with their bound parameters, the idempotency key if any, the session's `search_path` and role at intake,
+  and its size in bytes (`buffer-asynchronous-writes-of-a-schema-in-the-gateway`).
+* **Asynchronous write acceptance** (domain service, `dom~asynchronous-write-acceptance~1`): decides whether intake
+  takes a write asynchronously: only `INSERT`, `UPDATE`, `DELETE`, and `MERGE` with literals or parameters, no view,
+  within `sgc.gateway.buffer.max-transaction-size`, the write mode of the transaction's first write, a schema that
+  exists and whose tables the apply login may write (registered at its first asynchronous write; otherwise `42501`
+  and `E-SGC-98`, one refusal for both), and a backlog below `sgc.gateway.buffer.max-backlog`; each refusal has its SQLSTATE and error code (`E-SGC-93` to
+  `E-SGC-95`, `E-SGC-98`), after the intake validation's checks of names, types, and values, bound parameters included.
+* **Buffer acceptance** (value object): what a client is answered: the transaction's ID in the write log and whether it
+  was a resend of an earlier key, which gets the first answer again.
+* **Buffered write log** (port): takes asynchronous transactions of any schemas, gathers them into a batch, and answers
+  each once the batch is durable in object storage and its metadata committed in the instance group (ADR-149, GH-54's
+  format). The metadata names each transaction's ID, schema, and idempotency key, so that every peer gives the
+  transactions their positions per schema log in commit order and answers a resend of a logged key with the first
+  transaction's ID, as the reference project's journal does; a batch is written early before its metadata outgrows the
+  group's entry. It reaches the instance group through the shared ports `InstanceGroupEntries` and
+  `InstanceGroupEntryApplier`, and without the group or object storage it refuses every asynchronous transaction
+  (`E-SGC-107`). It knows each schema's backlog of committed, unapplied transactions (planned, with the batched apply).
 * **Route domain service** (`dom~route-domain-service~1`): decides each write's route from its classification and,
   for its schema, the configuration with the transaction's write mode: `JOURNAL` on a replicable virtual schema, `DELEGATE` for
   a buffered schema's synchronous write and an unconfigured schema's write, `BUFFER` for a buffered schema's
@@ -71,6 +91,9 @@ transaction. Nothing is executed in PostgreSQL while a request is answered.
   refused with `ROUTE_NOT_AVAILABLE`. Its input is a **routed statement** per statement (classification, the configurations
   of the schemas it names, marker); its result is a **route decision**: the **route path** (the route with the write mode) or the
   refusal with the refused statement's position.
+* **Buffered schema registration** (value object): the gateway's internal record of a schema it buffers, made at the
+  schema's first asynchronous write in `sgc_gateway_schema` with mode `BUFFERED`, once, also when two instances make
+  it at the same time; it is never declared by a statement (ADR-173), and `SHOW GATEWAY SCHEMAS` lists it.
 * **CLASSIFICATION** (value object): a route (`JOURNAL`, `DELEGATE`, `BUFFER`, or `REJECT`) and
   a statement class, per statement and per transaction (glossary); only
   `BATCHABLE` and `ORDERED` are logged, and only `REJECTED`, `DDL`, `DEFINITION`, and `SYSTEM` are refused: DDL and
@@ -244,9 +267,15 @@ checksum function and any refusal follow the strategy that a design decision sel
 |---------------|-----------|--------|-----------------------------|
 | IntakeValidationDomainService | `net.skycomposer.sgc.gateway.writeintake.domain.IntakeValidationDomainService` | IMPLEMENTED | stateless |
 | IntakeRefusal | `net.skycomposer.sgc.gateway.writeintake.domain.IntakeRefusal` | IMPLEMENTED | none |
+| Bufferability | `net.skycomposer.sgc.gateway.writeintake.domain.Bufferability` | IMPLEMENTED | BUFFERABLE, NOT_BUFFERABLE, UNKNOWN |
 | StructureLookup | `net.skycomposer.sgc.gateway.writeintake.domain.StructureLookup` | IMPLEMENTED | none |
 | StructureView | `net.skycomposer.sgc.gateway.writeintake.domain.StructureView` | IMPLEMENTED | the cached catalog reads behind it |
 | IntakeValidatorUseCase | `net.skycomposer.sgc.gateway.writeintake.application.service.IntakeValidatorUseCase` | IMPLEMENTED | none |
+| AsynchronousTransaction | `net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction` | IMPLEMENTED | none |
+| AsynchronousWriteAcceptanceDomainService | `net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousWriteAcceptanceDomainService` | IMPLEMENTED | stateless; the form of a write (`E-SGC-93`) and the backlog limit (`E-SGC-95`) |
+| BufferAcceptance | `net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance` | IMPLEMENTED | none |
+| BufferedWriteLog | `net.skycomposer.sgc.gateway.writeintake.application.port.BufferedWriteLog` | IMPLEMENTED | the batches in object storage and their metadata in the instance group; the backlog follows |
+| AsynchronousWriteAcceptorUseCase | `net.skycomposer.sgc.gateway.writeintake.application.service.AsynchronousWriteAcceptorUseCase` | IMPLEMENTED | the registration check of a schema; the write log follows |
 
 ## Specifications and Requirements
 

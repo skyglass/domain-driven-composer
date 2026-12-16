@@ -5,4 +5,5 @@ rule (ADR-41), run by `DomainClassCucumberTest`.
 
 | Domain class | Item | Scenarios |
 |---|---|---|
+| [Asynchronous Write Acceptance Domain Service](asynchronous_write_acceptance_domain_service.md) | `dom~asynchronous-write-acceptance~1` | [asynchronous_write_acceptance_domain_service.feature](asynchronous_write_acceptance_domain_service.feature) |
 | [Intake Validation Domain Service](intake_validation_domain_service.md) | `dom~intake-validation-domain-service~1` | [intake_validation_domain_service.feature](intake_validation_domain_service.feature) |

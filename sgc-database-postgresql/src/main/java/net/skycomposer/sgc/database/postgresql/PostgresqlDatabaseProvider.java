@@ -11,6 +11,7 @@ import org.postgresql.Driver;
 
 import net.skycomposer.sgc.database.spi.DatabaseProvider;
 import net.skycomposer.sgc.database.spi.JdbcProviderSession;
+import net.skycomposer.sgc.database.spi.LogApplier;
 import net.skycomposer.sgc.database.spi.LoginCredentials;
 import net.skycomposer.sgc.database.spi.ProviderCapability;
 import net.skycomposer.sgc.database.spi.ProviderEndpoint;
@@ -48,6 +49,12 @@ public final class PostgresqlDatabaseProvider implements DatabaseProvider {
     @Override
     public ProviderSession open(final ProviderEndpoint endpoint, final LoginCredentials login)
             throws ProviderException {
+        final PostgresqlLogApplier.Connected connected = connect(endpoint, login);
+        return new JdbcProviderSession(connected.connection(), connected.release(), ZONED_TYPE_NAMES);
+    }
+
+    private static PostgresqlLogApplier.Connected connect(final ProviderEndpoint endpoint,
+            final LoginCredentials login) throws ProviderException {
         final String key = PostgresqlLoginShim.register(endpoint, login);
         final ReferenceEndpoint reference = endpoint.reference();
         final Properties properties = new Properties();
@@ -66,7 +73,7 @@ public final class PostgresqlDatabaseProvider implements DatabaseProvider {
         try {
             final Connection connection = DRIVER.connect("jdbc:postgresql://" + reference.host() + ":"
                     + reference.port() + "/" + reference.database(), properties);
-            return new JdbcProviderSession(connection, () -> PostgresqlLoginShim.forget(key), ZONED_TYPE_NAMES);
+            return new PostgresqlLogApplier.Connected(connection, () -> PostgresqlLoginShim.forget(key));
         } catch (final SQLException exception) {
             PostgresqlLoginShim.forget(key);
             throw refused(exception);
@@ -102,5 +109,10 @@ public final class PostgresqlDatabaseProvider implements DatabaseProvider {
     @Override
     public Optional<StructureCatalog> structureCatalog() {
         return Optional.of(new PostgresqlStructureCatalog());
+    }
+
+    @Override
+    public Optional<LogApplier> logApplier() {
+        return Optional.of(new PostgresqlLogApplier(PostgresqlDatabaseProvider::connect));
     }
 }

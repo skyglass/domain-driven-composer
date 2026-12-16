@@ -44,9 +44,9 @@ committed entries from a position. It never executes SQL.
 * **ROW_CHANGE**, **Row image**, **Key set**, and **Log format** (value objects, planned, a design decision): a statement stored as
   the rows the reference changed, instead of canonical SQL.
 * **Journal** (aggregate of the storage): the Raft log with its
-  **Raft log segments** (entry headers) and the **journal data segments**
-  (encrypted payloads), each closed segment with its **segment manifest**;
-  **manifest checkpoints**, **snapshots** of versioned sections.
+  **Raft log segments** (entry headers, each with the key of its chunk) and the
+  **journal chunks** (encrypted payloads, immutable objects in object storage,
+  ADR-156); **snapshots** of versioned sections.
 * **Master key** and **data key** (value objects; keys never leave the
   context).
 * **Leader-only job runner** (adapter): starts journal maintenance from Ratis'
@@ -73,11 +73,12 @@ committed entries from a position. It never executes SQL.
 * Readers see committed entries only, and stop at a corrupted record: no
   entry at or after it is served.
 * SQL text and parameters are stored only compressed and encrypted under
-  the segment's data key and appear in no message, log, or status
+  the chunk's data key and appear in no message, log, or status
   (`req~protect-log-data-at-rest~1`).
 * Acceptance times never go backwards; positions, not times, order
   entries.
-* Only retention deletes segments; snapshots never purge the log.
+* Only retention deletes chunks; snapshots never purge the log.
+* A damaged or missing chunk halts the log at the chunk's first position; no entry at or after it is served.
 * Statement times come from the log: a transaction stores its statements' time slots, each a bind position or
   a placeholder only the gateway generates, and the offsets of the zones they follow within a window around the
   submission. The applier fills every slot from the entry's acceptance time and these offsets alone, so every
@@ -231,11 +232,14 @@ Business rules of the domain classes, each specified by its dom item:
 * Journal state: `STARTING` → `READY`; `STARTING` →
   `MASTER_KEY_UNAVAILABLE` (no valid master key, nothing accepted or
   served); `READY` → `HALTED_CORRUPTED` (a reader or scrubbing found a
-  corrupted record); `READY` → `RAFT_FAILED` (the Raft server hit a fatal
+  corrupted record, or a damaged or missing chunk); `READY` → `RAFT_FAILED` (the Raft server hit a fatal
   error; nothing is accepted or served until a restart, and the instance keeps
   running, a design decision); any → `STOPPED`.
-* Journal data segment: open (appends) → closed by size or age (manifest
-  written, immutable) → deleted by retention (later issue).
+* Journal chunk: gathered by the leader (until a linger time or a size limit) → written once with a
+  conditional create → referenced by a committed Raft entry (immutable, readable) → deleted by retention (later
+  issue). A chunk whose Raft entry never committed is an orphan, which retention removes.
+* Start: `STARTING` checks the master key against the latest chunk only after Raft finished replaying; a log
+  without chunks starts with any key ring.
 * Log entry: accepted (header stamped by the transaction log writer) → written →
   committed (acknowledged, readable).
 

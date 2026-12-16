@@ -59,6 +59,38 @@ GRANT CONNECT ON DATABASE ${DATABASE} TO ${ROLE}
 Configure it as `sgc.gateway.references.<name>.catalog-user` and, as a secret reference,
 `sgc.gateway.references.<name>.catalog-password`.
 
+## The gateway's apply login
+
+The gateway applies the asynchronous writes it buffered with a login of each reference of its own, which acts for no
+one: it is no member of a client's role and uses no `SET ROLE`. The DBA lets it connect:
+
+<!-- fresh-database-setup:apply-login -->
+```sql
+CREATE ROLE ${ROLE} LOGIN PASSWORD '${PASSWORD}';
+GRANT CONNECT ON DATABASE ${DATABASE} TO ${ROLE}
+```
+
+and grants it the writes of each schema that takes asynchronous writes; without them, the gateway refuses an
+asynchronous write to the schema, like a missing privilege:
+
+<!-- fresh-database-setup:apply-login-grants -->
+```sql
+GRANT USAGE ON SCHEMA ${SCHEMA} TO ${ROLE};
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${SCHEMA} TO ${ROLE}
+```
+
+It keeps its applied position, the fence of the leader's term, and the dead letters in tables of a schema of its own,
+`sgc_apply` by default (`sgc.gateway.buffer.apply.schema`), which it creates at its first apply; the DBA creates the
+schema for it:
+
+<!-- fresh-database-setup:apply-schema -->
+```sql
+CREATE SCHEMA ${APPLY_SCHEMA} AUTHORIZATION ${ROLE}
+```
+
+Configure it as `sgc.gateway.references.<name>.apply-user` and, as a secret reference,
+`sgc.gateway.references.<name>.apply-password`.
+
 ## Each client's login
 
 A client that logs in with a database password:

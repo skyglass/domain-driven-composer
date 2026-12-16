@@ -61,5 +61,9 @@ class BackgroundJobsTest {
         jobs.register("cleanup", BackgroundJobs.Kind.INSTANCE, Duration.ofMinutes(1), Duration.ofMinutes(3)).close();
         assertThat(jobs.snapshot()).isEmpty();
         assertThat(jobs.snapshot("cleanup")).isEmpty();
+        assertThat(registry.find("sgc.gateway.job.overdue").tag("job", "cleanup").gauge()).isNull();
+
+        jobs.register("cleanup", BackgroundJobs.Kind.INSTANCE, Duration.ofMinutes(1), Duration.ofMinutes(3));
+        assertThat(registry.get("sgc.gateway.job.overdue").tag("job", "cleanup").gauge().value()).isZero();
     }
 }

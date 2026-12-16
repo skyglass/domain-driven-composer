@@ -1,0 +1,111 @@
+package net.skycomposer.sgc.gateway;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+
+import net.skycomposer.sgc.database.spi.GatewayAnswer;
+import net.skycomposer.sgc.database.spi.SessionSearchPath;
+
+/**
+ * The write log of asynchronous writes, which the write intake owns (ADR-149). It is shared support: the statement
+ * intake calls it, and the write intake implements it, so neither module depends on the other.
+ */
+public interface AsynchronousWrites {
+
+    /**
+     * Takes an asynchronous transaction into its schema's write log and waits until it is there.
+     *
+     * @param transaction the transaction, bound, after its writes passed the intake checks
+     * @return {@link GatewayAnswer.Accepted} once it is in the log, with the command tag of its first write, a resend of
+     *         a logged key with the first transaction's ID; {@link GatewayAnswer.Refused} when it is not in the log;
+     *         with the transaction's ID when it is in the log
+     */
+    Appended append(AsynchronousTransaction transaction);
+
+    /**
+     * The answer to an asynchronous transaction.
+     *
+     * @param answer        the client's answer
+     * @param transactionId the transaction's ID in the write log; empty when it is not in the log
+     */
+    record Appended(GatewayAnswer answer, Optional<String> transactionId) {
+        /** Validates the answer. */
+        public Appended {
+            Objects.requireNonNull(answer, "answer must not be null");
+            Objects.requireNonNull(transactionId, "transactionId must not be null");
+        }
+
+        /**
+         * @param refused why the transaction is not in the log
+         * @return the refusal, without a transaction
+         */
+        public static Appended refused(final GatewayAnswer.Refused refused) {
+            return new Appended(refused, Optional.empty());
+        }
+    }
+
+    /**
+     * @param sql an asynchronous write as the client sent it
+     * @return the command tag of its answer, with 0 rows because its rows are known only at apply, such as
+     *         {@code INSERT 0 0}
+     */
+    static String commandTag(final String sql) {
+        int start = 0;
+        while (start < sql.length() && (Character.isWhitespace(sql.charAt(start)) || sql.startsWith("/*", start))) {
+            final int end = sql.startsWith("/*", start) ? sql.indexOf("*/", start + 2) : start;
+            if (end < 0) {
+                break;
+            }
+            start = end == start ? start + 1 : end + 2;
+        }
+        int end = start;
+        while (end < sql.length() && (sql.charAt(end) >= 'A' && sql.charAt(end) <= 'Z'
+                || sql.charAt(end) >= 'a' && sql.charAt(end) <= 'z')) {
+            ++end;
+        }
+        final String name = end > start ? sql.substring(start, end).toUpperCase(Locale.ROOT) : "INSERT";
+        return "INSERT".equals(name) ? "INSERT 0 0" : name + " 0";
+    }
+
+    /**
+     * An asynchronous transaction of a client's session: one write in autocommit, or the writes of a transaction block.
+     *
+     * @param reference      the reference its schema belongs to
+     * @param schema         the buffered schema it writes
+     * @param writes         its writes, in order
+     * @param idempotencyKey the client's idempotency key; empty for none
+     * @param searchPath     the session's search path at intake
+     */
+    record AsynchronousTransaction(String reference, String schema, List<Write> writes, Optional<String> idempotencyKey,
+            SessionSearchPath searchPath) {
+        /** Validates the transaction and copies its writes. */
+        public AsynchronousTransaction {
+            Objects.requireNonNull(reference, "reference must not be null");
+            Objects.requireNonNull(schema, "schema must not be null");
+            Objects.requireNonNull(idempotencyKey, "idempotencyKey must not be null");
+            Objects.requireNonNull(searchPath, "searchPath must not be null");
+            writes = List.copyOf(writes);
+            if (writes.isEmpty()) {
+                throw new IllegalArgumentException("An asynchronous transaction has at least one write.");
+            }
+        }
+    }
+
+    /**
+     * One asynchronous write.
+     *
+     * @param sql        the statement as the client sent it
+     * @param parameters the text values of its bound parameters, {@code null} for SQL {@code NULL}
+     */
+    record Write(String sql, List<String> parameters) {
+        /** Validates the write and copies its parameters, which may be {@code null}. */
+        public Write {
+            Objects.requireNonNull(sql, "sql must not be null");
+            parameters = Collections.unmodifiableList(new ArrayList<>(parameters));
+        }
+    }
+}

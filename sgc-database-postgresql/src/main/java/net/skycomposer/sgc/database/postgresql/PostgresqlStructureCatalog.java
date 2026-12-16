@@ -23,6 +23,15 @@ import net.skycomposer.sgc.database.spi.StructureCatalog;
 final class PostgresqlStructureCatalog implements StructureCatalog {
     private static final int FETCH = 1000;
     private static final String SCHEMA = "SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = ?";
+    private static final String MAY_WRITE = """
+            SELECT 1 FROM pg_catalog.pg_namespace n
+            WHERE n.nspname = ? AND EXISTS (SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolname = ?)
+                AND pg_catalog.has_schema_privilege(?, n.oid, 'USAGE')
+                AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_class c
+                    WHERE c.relnamespace = n.oid AND c.relkind IN ('r', 'p')
+                        AND NOT (pg_catalog.has_table_privilege(?, c.oid, 'INSERT')
+                            AND pg_catalog.has_table_privilege(?, c.oid, 'UPDATE')
+                            AND pg_catalog.has_table_privilege(?, c.oid, 'DELETE')))""";
     private static final String COLUMNS = """
             SELECT a.attname, t.typtype IN ('c', 'd'), bn.nspname, b.typname, b.typcategory, b.typtype,
                 CASE WHEN t.typtype = 'd' THEN t.typtypmod ELSE a.atttypmod END
@@ -58,6 +67,12 @@ final class PostgresqlStructureCatalog implements StructureCatalog {
     }
 
     @Override
+    public boolean mayWrite(final ProviderSession session, final String role, final String schema)
+            throws ProviderException {
+        return !rows(session, MAY_WRITE, List.of(schema, role, role, role, role, role)).isEmpty();
+    }
+
+    @Override
     public Optional<RelationStructure> relation(final ProviderSession session, final String schema, final String name)
             throws ProviderException {
         final List<List<Object>> rows = rows(session, COLUMNS, List.of(schema, name));
@@ -83,12 +98,10 @@ final class PostgresqlStructureCatalog implements StructureCatalog {
     @Override
     public List<FunctionArity> functions(final ProviderSession session, final String schema, final String name)
             throws ProviderException {
-        final List<FunctionArity> arities = new ArrayList<>();
-        for (final List<Object> row : rows(session, FUNCTIONS, List.of(schema, name))) {
-            arities.add(new FunctionArity(((Number) row.get(0)).intValue(), ((Number) row.get(1)).intValue(),
-                    Boolean.TRUE.equals(row.get(2))));
-        }
-        return arities;
+        return rows(session, FUNCTIONS, List.of(schema, name)).stream()
+                .map(row -> new FunctionArity(((Number) row.get(0)).intValue(), ((Number) row.get(1)).intValue(),
+                        Boolean.TRUE.equals(row.get(2))))
+                .toList();
     }
 
     @Override

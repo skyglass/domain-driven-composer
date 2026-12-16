@@ -37,3 +37,4 @@ Needs: req, dom
 | [`req~rewind-bank.let-the-gateway-coordinate-the-bank~1`](requirements/let-the-gateway-coordinate-the-bank/requirement.md) Let the Gateway Coordinate the Bank | `022.1` |
 | [`req~rewind-bank.add-a-currency-without-breaking-older-clients~1`](requirements/add-a-currency-without-breaking-older-clients/requirement.md) Add a Currency Without Breaking Older Clients | `021` |
 | [`req~rewind-bank.serve-many-customers-in-parallel~1`](requirements/serve-many-customers-in-parallel/requirement.md) Serve Many Customers in Parallel | `014.1` |
+| [`req~rewind-bank.feed-card-authorizations-asynchronously~1`](requirements/feed-card-authorizations-asynchronously/requirement.md) Feed Card Authorizations Asynchronously | `014.7` |

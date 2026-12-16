@@ -617,15 +617,20 @@ Covers:
 #### ADR-149: A buffered schema answers asynchronous writes once their batch is durable in object storage
 `dsn~buffered-asynchronous-writes~1`
 
-On a schema whose write mode is `buffered`, asynchronous transactions are gathered for at most
+On any schema the client may write, outside a replicable one, asynchronous transactions are gathered for at most
 `sgc.gateway.buffer.flush-interval` and written as one immutable chunk of the schema's write log in S3-compatible
-object storage (ADR-155, ADR-156's proprietary format: a conditional create at the chunk's first position, the client's
-idempotency keys, a chained checksum); each client is answered once its chunk is written. Intake opens no connection to
-the reference or the configuration database, so PostgreSQL never carries a commit per client transaction. A leader-only
-applier reads the chunks in order and applies many transactions in one database transaction as the clients' own roles,
-on the apply sessions of ADR-180, recording the applied position in the same transaction; a failed apply is kept with
-its error, and a read after an asynchronous commit waits for its apply (`buffer-asynchronous-writes-of-a-schema-in-the-gateway`)
-(maintainer, 2026-12-09: "confirm all", after the reference project).
+object storage in ADR-156's proprietary format as GH-54 measured it: each instance uploads its batch as one immutable
+object with a conditional create, commits the batch's metadata in the instance group, which gives the transactions their
+positions per log in commit order, and a compactor writes one object per log with a chained checksum; each transaction
+carries the client's idempotency key, and each client is answered once its batch is committed. Intake opens no
+connection to the reference or the configuration database, so PostgreSQL never carries a commit per client
+transaction. A leader-only applier reads the log in order and applies many transactions in one database transaction
+with the gateway's own apply login, which acts for no one (ADR-145), each in a savepoint of its own with the session's
+`search_path` of its intake, on the apply sessions of ADR-180, recording the applied position in the same transaction;
+a transaction that fails is rolled back to its savepoint and kept with its error while the rest of the batch is
+applied, and a backlog past `sgc.gateway.buffer.max-backlog` is refused with a retryable error
+(`buffer-asynchronous-writes-of-a-schema-in-the-gateway`; maintainer, 2026-12-09 and 2026-12-14: "confirm all", after
+the reference project).
 
 Two write modes, chosen per buffered schema, as Kafka offers diskless and replicated topics side by side (maintainer,
 2026-12-13: "confirm all"): `object-storage`, the default, answers once the chunk is in object storage and its Raft
@@ -633,17 +638,43 @@ entry is committed, durable on disks in several zones, with nothing but metadata
 once a majority of the Raft peers hold the chunk, in milliseconds, at the price of the chunk's traffic between zones,
 and uploads it to object storage afterwards.
 
-Status: proposed
+No statement declares a buffered schema (maintainer, 2026-12-14): the first asynchronous transaction on a schema
+checks that it exists and that the DBA granted the apply login the writes on its tables, then registers it internally,
+with its write log, in `sgc_gateway_schema`, and goes on; a missing schema and a missing grant of the apply login get
+one refusal, like a missing privilege (`42501`, `E-SGC-98`, ADR-173), whose mitigation names both of the DBA's steps,
+so a client cannot tell whether the schema exists. A replicable schema is never
+buffered: its asynchronous writes go to its transaction log.
+
+Each installation keeps its write log under a prefix of its own, `sgc.gateway.object-storage.prefix`, and claims it
+before any call: the instance group agrees on one installation ID, the first committed proposal winning, and the
+prefix's object `installation` holds it, created with a conditional create. A prefix whose `installation` holds
+another ID belongs to another installation: asynchronous writes are refused (`E-SGC-116`) and the retention removes
+nothing there, so two installations sharing a bucket never remove each other's uploads (maintainer, 2026-12-16: "fix
+in this pr", after the reference project). The applier builds SQL only from names that match
+`[a-z_][a-z0-9_]{0,62}`, and runs the buffered statement unchanged with its values as quoted literals.
+
+Measured (`doc/experiments/buffered-asynchronous-writes.md`, 2026-12-16): at the default flush interval of 2 ms a
+client waits about 9 ms for the answer, 16 ms at p99, on SeaweedFS with one instance; the defaults of the flush
+interval and size stay.
+
+Status: draft
+
+Needs: impl, utest, itest
 
 Covers:
 - `constr~database-neutral-core~1`
+- `thrt~a-client-exhausts-the-gateways-resources~1`
+- `thrt~an-installation-removes-another-installations-write-log~1`
+- `thrt~the-appliers-sql-is-injected~1`
 
 #### ADR-150: The client chooses synchronous or asynchronous writes per transaction
 `dsn~write-mode-chosen-per-transaction~1`
 
-The first write of a transaction carries `/* sgc: async */` or `/* sgc: sync */`, or the session sets `sgc.write_mode`; without either the schema's default applies, and a later write with the other choice is refused. Without the gateway the marker is a comment.
+The first write of a transaction carries `/* sgc: async */` or `/* sgc: sync */`, or the session sets `sgc.write_mode`; without either the transaction is synchronous, since a schema has no default write mode (maintainer, 2026-12-14), and a later write with the other choice is refused. Without the gateway the marker is a comment. An asynchronous transaction's idempotency key comes with the marker, `/* sgc: async key='pay-4711' */`, or, for a driver that strips comments, from `SET LOCAL sgc.idempotency_key` inside the transaction; a resend with the same key is answered with the first answer and applied once, and a transaction without a key is not deduplicated. An asynchronous write reports 0 rows in its command tag and a notice with a warning code and the transaction's ID, because its rows are known only at apply (maintainer, 2026-12-14).
 
-Status: proposed
+Status: draft
+
+Needs: impl, utest
 
 Covers:
 - `constr~database-neutral-core~1`
@@ -904,12 +935,24 @@ Covers:
 `dsn~schemas-declared-only-with-sql~1`
 
 How the gateway treats a schema is declared only with SQL statements of the gateway, sent through it like any statement
-(ADR-66): `CREATE GATEWAY SCHEMA` (pass-through on a named reference database), `CREATE BUFFERED SCHEMA`, `CREATE
-REPLICABLE SCHEMA`, and `CREATE EXCLUSIVE REPLICABLE VIRTUAL SCHEMA`, with their `ALTER` and `DROP`. No file or
-property of the release declares a schema; an undeclared schema passes through to the default reference. Only the
+(ADR-66), and only for the schemas that need a declaration: `CREATE REPLICABLE VIRTUAL SCHEMA` and `CREATE EXCLUSIVE
+REPLICABLE VIRTUAL SCHEMA`, with their `DROP`. Every other schema needs none: it passes through to its reference, and
+any schema the client may write takes asynchronous writes, for which the gateway registers it internally at its first
+asynchronous write (ADR-149). No statement declares a buffered schema, and `CREATE GATEWAY SCHEMA` and `DROP GATEWAY
+SCHEMA` are removed by `remove-pass-through-declarations-and-require-an-existing-schema`, while `SHOW GATEWAY SCHEMAS` stays as a
+read-only view of the declarations and registrations (maintainer, 2026-12-14: "we should only support explicit
+'creation' of replicable and exclusive replicable schemas"). No file or property of the release declares a schema. Only the
 schema's owner or the DBA may declare it, as PostgreSQL decides in the client's own session (`pg_has_role` on the
-schema's owner: the owner, a member of its owner role, or a superuser); a schema that does not exist yet is created in
-that session, so its grants decide; a declaration names the session's own reference and runs outside a transaction
+schema's owner: the owner, a member of its owner role, or a superuser). A declaration never creates a schema, of any
+kind, the virtual ones included (on PostgreSQL: replicable and exclusive replicable; it has no materialized or external
+virtual schema, maintainer, 2026-12-14): the DBA creates the schema with its roles and grants on every database it
+names before it is declared. A schema that does not exist there gets the same refusal as a missing privilege,
+PostgreSQL's SQLSTATE `42501` with one error code and a mitigation that says to ask the DBA, so a client cannot probe
+which schemas exist; an existing schema is validated against the requirements of its kind (for example the grants of
+the gateway's apply or synchronization login, an empty schema where the kind starts empty) and only then registered,
+and the client gets a success answer. `DROP` removes only the registration and what the gateway itself created; the
+schema stays for the DBA (maintainer, 2026-12-14: "schema, roles and permissions must be set by dba", after the
+reference project; `remove-pass-through-declarations-and-require-an-existing-schema`). A declaration names the session's own reference and runs outside a transaction
 (maintainer, 2026-12-09, gap review of `declare-gateway-schemas-with-sql`, as the reference project does); each declaration is
 a row of `sgc_gateway_schema` with its audit row until phase 3 moves it onto the schema-declaration aggregate (ADR-77), and
 tests and Rewind Bank declare their schemas in their fixtures (maintainer, 2026-12-08, confirming the review of the
@@ -1537,7 +1580,12 @@ would depend on a batching period and on other clients' work.
 Considered and rejected: group commit of synchronous transactions with a savepoint each (the previous draft of this
 decision): it combines transactions the maintainer wants kept apart and makes one client's latency depend on others.
 
-Status: proposed
+The wait of a synchronous statement for its session's asynchronous ones comes with
+`read-your-asynchronous-writes-in-the-same-session`.
+
+Status: draft
+
+Needs: impl, utest, itest
 
 Covers:
 - `constr~horizontal-scalability~1`
@@ -1661,6 +1709,56 @@ Covers:
 
 Needs: impl, utest
 
+
+#### ADR-210: A batched apply isolates a failing transaction by its statement and a savepoint
+`dsn~batched-apply-isolates-a-failing-transaction~1`
+
+An apply that commits several log transactions in one database transaction runs their statements in position order and
+knows which transaction each statement belongs to, so a failing statement names its transaction; the batch is never
+halved to find it (no bisection, no retry setting). On PostgreSQL a failed statement aborts the whole database
+transaction, so each member runs in a `SAVEPOINT` of its own: a data error rolls back to the member's savepoint, the
+members before it commit with no repeat, and a batch never commits part of a log transaction. A conflict (`40001`,
+`40P01`) at member `k` costs only `k` and the ones after it: the members before `k` commit, and the next run starts at
+`k`, the target is not halted, and the conflict is counted; a conflict at the first member, a failed commit, or a lost
+connection retries the whole batch, since no statement names a member. The applied position is one number, written
+once per batch in the batch's commit with the fence check of the leader's term, and it moves to the last committed
+member. The batch limits are settings with defaults (transactions, statements, bytes), and every batch is measured
+(transactions, statements, bytes, changed rows, duration, commit time, outcome `committed`, `partly_committed`,
+`rolled_back`) to tune them; the measurements refuse nothing. What PostgreSQL and pgjdbc do with a failed statement, a
+failed JDBC batch (its update counts), and a conflict after a savepoint is probed first, and each probe stays as an
+asserting regression test that names this ADR (maintainer, 2026-12-14, after the reference project's batched apply;
+`buffer-asynchronous-writes-of-a-schema-in-the-gateway`, `batch-the-apply-of-the-transaction-log-and-isolate-a-failing-transaction`).
+
+Status: draft
+
+Needs: impl, utest, itest
+
+Covers:
+- `req~apply-buffered-writes-in-batches~1`
+- `req~apply-each-transaction-exactly-once~1`
+
+#### ADR-211: A commit in the write log wakes the apply in memory; the period stays the fallback
+`dsn~wake-the-apply-by-an-in-memory-commit-signal~1`
+
+The instance group's state machine signals each newly committed position of a schema's write log, in memory, to the
+leader's applier, so a buffered write is applied soon after its commit instead of at the next period. The signal is
+lossy and coalescing: many commits wake one run, a lost signal costs at most one period, and the apply period stays the
+fallback poll, so the applied position in the database stays the only truth. After a run that ended on a conflict, and
+for a halted schema, only the period wakes the applier, never a commit, so a conflict or a halt does not turn into a
+busy loop. `sgc.gateway.buffer.apply.max-delay` (default `0ms`) lets a commit wait to gather more transactions into
+one batch. The signal is never a persisted event, and the apply's lag (positions and age) is a metric per schema
+(maintainer, 2026-12-15, after the reference project's commit-triggered apply). The signal never waits for a lock of the
+job's runner, because a run's heartbeat waits for the instance group's apply thread that sends it (measured
+2026-12-16: a blocking wake stalled 200 asynchronous deposits for 162 s instead of 2.7 s). Measured with the acceptance
+scenario of 200 deposits: the last deposit was applied 2.4 s after its answer at a period of 1 s, and 6.2 s after it
+at a period of 60 s, where the period alone would wait up to 60 s.
+
+Status: draft
+
+Needs: impl, utest
+
+Covers:
+- `req~apply-buffered-writes-in-batches~1`
 #### ADR-165: Every commit is scanned for secrets
 `dsn~secret-scan-of-every-commit~1`
 
@@ -1922,9 +2020,9 @@ Needs: impl, utest, itest
 Roles, logins, grants, the clients' schemas, their migrations, and the OpenID subject mapping are the DBA's; the gateway
 creates no role and no grant, changes no server setting, and needs no superuser. The user guide's page "Set up the
 database" lists everything the DBA provides, as SQL blocks; tests do the DBA's part in fixtures of their own, which apply
-exactly those blocks through `FreshDatabaseSetup` as a DBA without superuser, with names of their own. A client may
-create a schema of its own through `CREATE GATEWAY SCHEMA`: the gateway runs `CREATE SCHEMA` in the client's own
-session, so the client's grants decide, and the gateway uses no right of its own (maintainer, 2026-12-13).
+exactly those blocks through `FreshDatabaseSetup` as a DBA without superuser, with names of their own. A client creates no schema through the gateway: the DBA creates every schema
+with its roles and grants, and a declaration only checks and registers it (ADR-173, maintainer, 2026-12-14, replacing
+the decision of 2026-12-13 that `CREATE GATEWAY SCHEMA` ran `CREATE SCHEMA` in the client's own session).
 
 Status: draft
 
@@ -2017,8 +2115,10 @@ Covers:
 An asynchronous write is answered before PostgreSQL runs it, so intake compares it with a snapshot of the client role's
 grants: a leader-only job reads the grants of the roles PostgreSQL chose (`current_user`) from `pg_catalog` in one batch
 every `sgc.gateway.authorization.snapshot-interval` and records only the changes as events of the `GrantSnapshot`
-aggregate (ADR-77); PostgreSQL enforces the grants again at apply; intake answers "grants not known" after
-`snapshot-max-age`; the gateway never revokes anything (`buffer-asynchronous-writes-of-a-schema-in-the-gateway`).
+aggregate (ADR-77). The applier writes with the gateway's own apply login, which acts for no one (ADR-145), so the
+snapshot is the only check of the client's grants on an asynchronous write; PostgreSQL checks the apply login's grants
+at apply. Intake answers "grants not known" after `snapshot-max-age`; the gateway never revokes anything
+(`decide-asynchronous-writes-by-grant-snapshots`; maintainer, 2026-12-14: "confirm all", after the reference project).
 
 Status: proposed
 
@@ -2273,6 +2373,8 @@ transaction open while the client reads (maintainer, 2026-12-11):
   before, but `ALTER TABLE`, `DROP`, and `TRUNCATE` on that table wait until the result ends. The applier therefore
   runs DDL with a `lock_timeout` and retries it, so that a slow reader delays one statement and never stops the log
   (`replicate-a-replicable-schema-to-a-subscriber-database`, `buffer-asynchronous-writes-of-a-schema-in-the-gateway`).
+  The apply of buffered writes waits at most 5 s for any lock and creates its own tables in up to three attempts; a
+  row lock a client holds ends the batch as a conflict at that transaction, and the next run starts there.
 * **An idle cursor is bounded:** an implicit cursor that stays unread longer than a configured time reads the rest of
   its result into memory, up to a configured number of bytes, and commits; above that, its session gets an error with
   an error code and a mitigation (`connect-with-the-jdbc-driver`).
@@ -2371,7 +2473,9 @@ Needs: utest, itest
 `dsn~antlr-grammar-for-extension-statements~1`
 
 The gateway's own ANTLR grammar, outside any database plugin, recognises only the gateway's statements, first the schema
-declarations of ADR-173 (`CREATE GATEWAY SCHEMA`, `DROP GATEWAY SCHEMA`, `SHOW GATEWAY SCHEMAS`), later the
+declarations of ADR-173 (`CREATE GATEWAY SCHEMA`, `DROP GATEWAY SCHEMA`, and `SHOW GATEWAY SCHEMAS`, of which only
+`SHOW` stays after `remove-pass-through-declarations-and-require-an-existing-schema`; then `CREATE [EXCLUSIVE] REPLICABLE VIRTUAL
+SCHEMA`), later the
 event-sourcing syntax (for example `SELECT ... AS OF TIMESTAMP`), which it rewrites through the dialect; any other text
 is passed through unparsed. The plugin hands each statement of its protocol to the gateway (`ProtocolSession`) and
 writes the gateway's database-neutral answer in the database's own format, so a gateway statement never reaches the

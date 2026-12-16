@@ -1,0 +1,196 @@
+package net.skycomposer.sgc.gateway.writeintake.internal.adapter.objectstorage;
+
+import static net.skycomposer.sgc.gateway.writeintake.internal.adapter.objectstorage.IntakeBatchTest.transaction;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+
+import org.junit.jupiter.api.Test;
+
+import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
+
+class BufferedWriteLogPositionsTest {
+    private static byte[] batch(final String objectKey, final IntakeBatch.Logged... transactions) {
+        return new IntakeBatch(objectKey, List.of(transactions)).metadata();
+    }
+
+    private static IntakeBatch.Logged logged(final String id, final String schema, final String key) {
+        return new IntakeBatch.Logged(id, transaction(schema, key));
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void givesEachTransactionTheNextPositionOfItsSchemasLogInCommitOrder() {
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+        positions.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", null), logged("t-2", "cards", null),
+                logged("t-3", "transfers", null)));
+        positions.apply(2, batch("intake/gw-2/1/1", logged("t-4", "transfers", null)));
+
+        assertThat(positions.lastPosition("rewind-bank", "transfers")).isEqualTo(3);
+        assertThat(positions.lastPosition("rewind-bank", "cards")).isEqualTo(1);
+        assertThat(positions.lastPosition("rewind-bank", "archive")).isZero();
+        assertThat(positions.committedAfter("rewind-bank", "transfers", 0, 10)).containsExactly(
+                new BufferedWriteLogPositions.Committed(1, "t-1", "intake/gw-1/1/1", 0),
+                new BufferedWriteLogPositions.Committed(2, "t-3", "intake/gw-1/1/1", 2),
+                new BufferedWriteLogPositions.Committed(3, "t-4", "intake/gw-2/1/1", 0));
+        assertThat(positions.committedAfter("rewind-bank", "transfers", 1, 1)).extracting("transactionId")
+                .containsExactly("t-3");
+        assertThat(positions.committedAfter("rewind-bank", "archive", 0, 10)).isEmpty();
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void answersAResendOfALoggedKeyWithTheFirstTransactionAndLogsNothing() {
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+        final CompletableFuture<List<BufferAcceptance>> first = positions.awaiting("intake/gw-1/1/1");
+        positions.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", "pay-4711"),
+                logged("t-2", "transfers", "pay-4711")));
+        final CompletableFuture<List<BufferAcceptance>> later = positions.awaiting("intake/gw-2/1/1");
+        positions.apply(2, batch("intake/gw-2/1/1", logged("t-3", "transfers", "pay-4711"),
+                logged("t-4", "cards", "pay-4711")));
+
+        assertThat(first.join()).containsExactly(new BufferAcceptance("t-1", false), new BufferAcceptance("t-1", true));
+        assertThat(later.join()).containsExactly(new BufferAcceptance("t-1", true), new BufferAcceptance("t-4", false));
+        assertThat(positions.lastPosition("rewind-bank", "transfers")).isEqualTo(1);
+    }
+
+    // [utest -> dsn~wake-the-apply-by-an-in-memory-commit-signal~1]
+    @Test
+    void signalsEachSchemaWhoseLogGrewOnceABatchIsCommitted() {
+        final List<String> signals = new java.util.ArrayList<>();
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions(
+                (reference, schema) -> signals.add(reference + "/" + schema));
+        positions.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", "pay-1"), logged("t-2", "cards", null),
+                logged("t-3", "transfers", null)));
+        positions.apply(2, batch("intake/gw-1/1/2", logged("t-4", "transfers", "pay-1")));
+        assertThat(signals).containsExactly("rewind-bank/transfers", "rewind-bank/cards");
+    }
+
+    @Test
+    void forgetsABatchNobodyWaitsFor() {
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+        final CompletableFuture<List<BufferAcceptance>> waiting = positions.awaiting("intake/gw-1/1/1");
+        positions.forget("intake/gw-1/1/1");
+        positions.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", null)));
+        assertThat(waiting).isNotDone();
+    }
+
+    @Test
+    void restoresItsPositionsCommittedTransactionsAndKeysFromItsSnapshot() {
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+        positions.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", "pay-1"), logged("t-2", "cards", null)));
+        final BufferedWriteLogPositions restored = new BufferedWriteLogPositions();
+        restored.restore(positions.snapshot());
+
+        assertThat(restored.committedAfter("rewind-bank", "transfers", 0, 10))
+                .isEqualTo(positions.committedAfter("rewind-bank", "transfers", 0, 10));
+        final CompletableFuture<List<BufferAcceptance>> resend = restored.awaiting("intake/gw-1/1/2");
+        restored.apply(2, batch("intake/gw-1/1/2", logged("t-3", "transfers", "pay-1"), logged("t-4", "cards", null)));
+        assertThat(resend.join()).containsExactly(new BufferAcceptance("t-1", true), new BufferAcceptance("t-4", false));
+        assertThat(restored.lastPosition("rewind-bank", "cards")).isEqualTo(2);
+
+        restored.restore(new byte[0]);
+        assertThat(restored.lastPosition("rewind-bank", "cards")).isZero();
+        assertThatThrownBy(() -> restored.restore(new byte[] { 0, 0, 0, 7 })).hasMessageContaining("E-SGC-103");
+    }
+
+    @Test
+    void knowsEachSchemasBacklogFromTheAppliedPositionsAndReadsASnapshotWithoutThem() {
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+        positions.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", null), logged("t-2", "transfers", null)));
+        final BufferedWriteAppliedPositions applied = new BufferedWriteAppliedPositions(positions);
+        assertThat(applied.kind()).isEqualTo("buffered-write-applied");
+        applied.apply(2, BufferedWriteAppliedPositions.entry("rewind-bank", "transfers", 1, 0));
+        assertThat(positions.backlog("rewind-bank", "transfers")).isEqualTo(1);
+        assertThat(positions.backlog("rewind-bank", "cards")).isZero();
+        assertThat(applied.snapshot()).isEmpty();
+        applied.restore(new byte[0]);
+        assertThat(positions.backlog("rewind-bank", "transfers")).isEqualTo(1);
+
+        positions.restore(IntakeBatch.write(out -> {
+            out.writeInt(1);
+            out.writeInt(0);
+            out.writeInt(0);
+        }));
+        assertThat(positions.backlog("rewind-bank", "transfers")).isZero();
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void releasesABatchOnceEveryOneOfItsTransactionsIsAppliedAndKeepsTheReleasedInItsSnapshot() {
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+        positions.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", "pay-1"), logged("t-2", "cards", null)));
+        positions.apply(2, batch("intake/gw-1/1/2", logged("t-3", "transfers", null)));
+        positions.apply(3, batch("intake/gw-1/1/3", logged("t-4", "transfers", "pay-1")));
+        assertThat(positions.releasedUpTo(Long.MAX_VALUE)).containsExactly("intake/gw-1/1/3");
+
+        positions.applied("rewind-bank", "transfers", 2, 1_000);
+        assertThat(positions.committedAfter("rewind-bank", "transfers", 0, 10)).isEmpty();
+        assertThat(positions.releasedUpTo(Long.MAX_VALUE)).containsExactly("intake/gw-1/1/3", "intake/gw-1/1/2");
+        assertThat(positions.known("intake/gw-1/1/1")).isTrue();
+        positions.applied("rewind-bank", "cards", 1, 500);
+        assertThat(positions.releasedUpTo(999)).containsExactly("intake/gw-1/1/3");
+        assertThat(positions.releasedUpTo(1_000)).containsExactly("intake/gw-1/1/3", "intake/gw-1/1/2",
+                "intake/gw-1/1/1");
+
+        final BufferedWriteLogPositions restored = new BufferedWriteLogPositions();
+        restored.restore(positions.snapshot());
+        assertThat(restored.releasedUpTo(1_000)).containsExactly("intake/gw-1/1/3", "intake/gw-1/1/2",
+                "intake/gw-1/1/1");
+        restored.removed("intake/gw-1/1/2");
+        assertThat(restored.known("intake/gw-1/1/2")).isFalse();
+        assertThat(restored.known("intake/gw-9/1/1")).isFalse();
+    }
+
+    @Test
+    void releasesTheBatchesOfASnapshotWithoutReleasesOnceTheyAreApplied() {
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+        positions.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", null)));
+        final byte[] current = positions.snapshot();
+        // the same state in format 2, which had no releases
+        final byte[] formatTwo = java.util.Arrays.copyOf(current, current.length - Long.BYTES - Integer.BYTES);
+        formatTwo[3] = 2;
+        final BufferedWriteLogPositions restored = new BufferedWriteLogPositions();
+        restored.restore(formatTwo);
+        assertThat(restored.known("intake/gw-1/1/1")).isTrue();
+        restored.applied("rewind-bank", "transfers", 1, 0);
+        assertThat(restored.releasedUpTo(0)).containsExactly("intake/gw-1/1/1");
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void aRedeliveredAppliedPositionOrRemovalChangesNothing() {
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+        positions.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", null), logged("t-2", "transfers", null)));
+        final BufferedWriteAppliedPositions applied = new BufferedWriteAppliedPositions(positions);
+        final byte[] entry = BufferedWriteAppliedPositions.entry("rewind-bank", "transfers", 2, 1_000);
+        applied.apply(2, entry);
+        final byte[] once = positions.snapshot();
+        applied.apply(2, entry);
+        assertThat(positions.snapshot()).isEqualTo(once);
+        // an older position only moves the clock on, which dates later releases
+        applied.apply(3, BufferedWriteAppliedPositions.entry("rewind-bank", "transfers", 1, 2_000));
+        assertThat(positions.backlog("rewind-bank", "transfers")).isZero();
+        assertThat(positions.releasedUpTo(1_000)).containsExactly("intake/gw-1/1/1");
+
+        positions.removed("intake/gw-1/1/1");
+        positions.removed("intake/gw-1/1/1");
+        assertThat(positions.known("intake/gw-1/1/1")).isFalse();
+        assertThat(positions.releasedUpTo(Long.MAX_VALUE)).isEmpty();
+    }
+
+    @Test
+    void remembersOnlyTheNewestKeys() {
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+        for (int number = 0; number <= BufferedWriteLogPositions.REMEMBERED_KEYS; ++number) {
+            positions.apply(number, batch("intake/gw-1/1/" + number, logged("t-" + number, "transfers", "k-" + number)));
+        }
+        final CompletableFuture<List<BufferAcceptance>> oldest = positions.awaiting("intake/gw-1/2/1");
+        positions.apply(BufferedWriteLogPositions.REMEMBERED_KEYS + 1L,
+                batch("intake/gw-1/2/1", logged("t-again", "transfers", "k-0"), logged("t-new", "transfers", "k-2")));
+        assertThat(oldest.join()).containsExactly(new BufferAcceptance("t-again", false),
+                new BufferAcceptance("t-2", true));
+    }
+}

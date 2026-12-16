@@ -29,6 +29,20 @@ Covers:
 
 Needs: dsn
 
+### The Applier's SQL Is Injected
+`thrt~the-appliers-sql-is-injected~1`
+
+The applier builds its SQL from the apply schema's name and the buffered schema's name, and runs the client's buffered
+statement with the apply login; a name or a value that ended a statement early could run SQL nobody wrote. Sonar's
+rule S2077 marks these five statements of `PostgresqlLogApplier` (maintainer, 2026-12-16: reviewed as safe).
+
+Status: proposed
+
+Covers:
+- `req~write-asynchronously-into-a-buffered-schema~1`
+
+Needs: dsn
+
 ## Required Controls
 
 * redact credentials, tokens, row values, and personal data wherever they could be printed
@@ -40,6 +54,7 @@ Needs: dsn
 | Threat | Decisions |
 |---|---|
 | `thrt~secrets-or-personal-data-reach-a-log~1` | ADR-136 `dsn~no-sensitive-data-in-logs~1` |
+| `thrt~the-appliers-sql-is-injected~1` | ADR-149 `dsn~buffered-asynchronous-writes~1`: both names must match `[a-z_][a-z0-9_]{0,62}` before any SQL is built; the buffered statement is the one intake checked, run unchanged in a savepoint of its own, and its values are sent as quoted literals of a prepared statement, never spliced into its text |
 | `thrt~a-secret-is-committed-to-the-repository~1` | ADR-165 `dsn~secret-scan-of-every-commit~1` |
 
 ## Residual Risk and Open Threats

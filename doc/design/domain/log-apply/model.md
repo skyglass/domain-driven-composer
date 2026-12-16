@@ -35,6 +35,19 @@ targets registered later from a baseline.
   (`SESSION_SETTINGS_MISMATCH`) and reports any other difference.
 * **Failure** (value object): failure category, error class, and redacted
   reason.
+* **Buffered apply batch** (value object): consecutive asynchronous transactions of one buffered schema's write log,
+  in log order, within the batch limits, applied in one PostgreSQL transaction with the applied position
+  (`buffer-asynchronous-writes-of-a-schema-in-the-gateway`).
+* **Buffered batch apply** (domain service, `dom~buffered-batch-apply~1`): decides what each transaction of a batch
+  becomes: applied, skipped as a resend of an applied idempotency key, or a dead letter when PostgreSQL refuses it
+  with a data error, rolled back to its own savepoint; a transient error (connection, serialization, deadlock) retries
+  the whole batch and dead-letters nothing.
+* **Buffered dead letter** (entity, a plain table in the reference database until phase 3): a transaction PostgreSQL
+  refused at apply, with its ID, idempotency key, session, SQLSTATE, and redacted message, written in the batch's
+  transaction; the client sees it as `W-SGC-97` on its next statement of the session.
+* **Buffered apply position** (entity, a plain table in the reference database until phase 3): the last applied
+  position of each buffered schema's log, written in the batch's transaction, so a new leader or a restart continues
+  after it and applies each transaction once.
 * **Blocked table** and **Result fingerprint** (value objects, planned, a design decision, a design decision): a subscriber's table that waits
   for its repair, and the count and hash of what a transaction changes.
 
@@ -113,6 +126,10 @@ published event; its event-driven reactions arrive with `implement-apply-transac
 
 | Model element | Java type | Status | Attributes outside the type |
 |---------------|-----------|--------|-----------------------------|
+| BufferedApplyBatch | `net.skycomposer.sgc.gateway.logapply.domain.BufferedApplyBatch` | IMPLEMENTED | none |
+| BufferedBatchApplyDomainService | `net.skycomposer.sgc.gateway.logapply.domain.BufferedBatchApplyDomainService` | PLANNED | stateless |
+| BufferedDeadLetter | `net.skycomposer.sgc.gateway.logapply.domain.BufferedDeadLetter` | IMPLEMENTED | its row in the reference database |
+| BufferedBatchApplierUseCase | `net.skycomposer.sgc.gateway.logapply.application.service.BufferedBatchApplierUseCase` | IMPLEMENTED | the applied position in the reference database |
 
 ## Specifications and Requirements
 

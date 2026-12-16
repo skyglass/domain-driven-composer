@@ -8,6 +8,11 @@ Status: specified; the routing by schema configuration and the PostgreSQL pass-t
 
 See the [glossary](glossary.md) for every term and the [entity model](entity_model_relationship.md) for their relationships.
 
+**Write mode marker** (value object, `dom~write-mode-marker~1`): the leading `sgc:` comment of a statement that
+chooses its transaction's write mode, `SYNCHRONOUS` or `ASYNCHRONOUS`, and may carry its idempotency key; the router
+takes the write mode with the schemas' configurations (maintainer, 2026-12-14: the marker lives with the router, and
+the write intake reads the key from what intake passes on).
+
 ## Code Mapping
 
 `DomainModelSynchronizationArchitectureTest` compares this table with the code (ADR-18). `PLANNED` rows have no type yet; the issue that adds a type changes its row to `IMPLEMENTED`.
@@ -51,6 +56,8 @@ See the [glossary](glossary.md) for every term and the [entity model](entity_mod
 | JdbcDriver | `net.skycomposer.sgc.jdbc.SgcDriver` | IMPLEMENTED | connect by URL; the connection, statements, results, and metadata over the neutral protocol, on the client |
 | SessionLease | `net.skycomposer.sgc.database.spi.SessionLease` | IMPLEMENTED | refusal, end, in transaction, close |
 | Route | `net.skycomposer.sgc.gateway.intake.domain.Route` | IMPLEMENTED | PASS_THROUGH, BUFFER, REPLICATE, REFUSE |
+| WriteMode | `net.skycomposer.sgc.gateway.intake.domain.WriteMode` | IMPLEMENTED | SYNCHRONOUS, ASYNCHRONOUS |
+| WriteModeMarker | `net.skycomposer.sgc.gateway.intake.domain.WriteModeMarker` | IMPLEMENTED | mode, idempotency key |
 | RouteDecision | `net.skycomposer.sgc.gateway.intake.domain.RouteDecision` | IMPLEMENTED | route, reference, refusal |
 | StatementRouteResolver | `net.skycomposer.sgc.gateway.intake.application.service.StatementRouteResolverUseCase` | IMPLEMENTED | resolve |
 | StatementAnalyzer | `net.skycomposer.sgc.database.spi.StatementAnalyzer` | IMPLEMENTED | name, analyze |

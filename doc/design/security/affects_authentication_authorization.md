@@ -79,6 +79,10 @@ Needs: dsn
 
 ## Residual Risk and Open Threats
 
+* `thrt~gateway-acts-with-rights-of-its-own~1`: an asynchronous write is applied with the gateway's apply login, so
+  PostgreSQL does not check it against the client's own grants; the DBA grants the apply login only the schemas whose
+  every writer may write them, and the user guide warns, until `decide-asynchronous-writes-by-grant-snapshots` refuses
+  such a write at intake.
 * `thrt~a-token-session-outlives-its-token~1`: a client disabled in Keycloak keeps an access-token session until its
   token expires, at most the token's lifetime (5 minutes in the test realm); a client-secret session ends at its next
   renewal, and a password session at the next admission check of its instance (`admission-interval`, 5 minutes by

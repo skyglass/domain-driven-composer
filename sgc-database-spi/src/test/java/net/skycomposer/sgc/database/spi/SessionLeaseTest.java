@@ -35,9 +35,8 @@ class SessionLeaseTest {
             }
 
             @Override
-            public java.util.Optional<GatewayAnswer.Refused> refusal(final String statement,
-                    final SessionSearchPath searchPath, final String reference) {
-                return java.util.Optional.empty();
+            public ClientStatements statements(final String reference) {
+                return (statement, searchPath) -> java.util.Optional.empty();
             }
 
             @Override

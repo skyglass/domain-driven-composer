@@ -42,6 +42,7 @@ public class StatementRouterDomainServiceDomainAcceptanceTest {
     // [at -> scn~domain-statement-router-domain-service_refuses-the-route-of-a-mode-without-its-path~1]
     // [at -> scn~domain-statement-router-domain-service_takes-the-mode-of-any-non-pass-through-schema~1]
     // [at -> scn~domain-statement-router-domain-service_resolves-an-unqualified-name-in-the-session-schema~1]
+    // [at -> scn~domain-statement-router-domain-service_passes-a-synchronous-write-on-a-buffered-schema-through~1]
     // [at -> scn~domain-statement-router-domain-service_passes-an-unconfigured-schema-to-the-default-reference~1]
     // [at -> scn~domain-statement-router-domain-service_refuses-schemas-on-two-references~1]
     @When("a(n) {string} naming {string} is routed on session schema {string}")
@@ -63,7 +64,22 @@ public class StatementRouterDomainServiceDomainAcceptanceTest {
             final String sessionSchema) {
         this.decision = new StatementRouterDomainService(this.defaultReference).route(
                 new StatementAnalysis(StatementKind.valueOf(kind), relations(relations)),
-                new ClientSession(reference, sessionSchema), this.configurations);
+                new ClientSession(reference, sessionSchema), this.configurations, WriteMode.SYNCHRONOUS);
+    }
+
+    // [at -> scn~domain-statement-router-domain-service_buffers-an-asynchronous-write-on-a-schema-that-is-not-replicable~1]
+    // [at -> scn~domain-statement-router-domain-service_never-buffers-a-replicable-schema~1]
+    @When("an asynchronous {string} naming {string} is routed on session schema {string}")
+    public void anAsynchronousStatementIsRouted(final String kind, final String relations, final String sessionSchema) {
+        route(new StatementAnalysis(StatementKind.valueOf(kind), relations(relations)), sessionSchema,
+                WriteMode.ASYNCHRONOUS);
+    }
+
+    @Then("it takes the route {string} to reference {string}")
+    public void itTakesTheRoute(final String route, final String reference) {
+        assertThat(this.decision.isRefused()).as("refused: %s", this.decision.refusal()).isFalse();
+        assertThat(this.decision.route()).isEqualTo(Route.valueOf(route));
+        assertThat(this.decision.reference()).contains(reference);
     }
 
     @Then("it is refused with error code {string} naming reference {string} and the session's reference {string}")
@@ -97,8 +113,12 @@ public class StatementRouterDomainServiceDomainAcceptanceTest {
     }
 
     private void route(final StatementAnalysis analysis, final String sessionSchema) {
+        route(analysis, sessionSchema, WriteMode.SYNCHRONOUS);
+    }
+
+    private void route(final StatementAnalysis analysis, final String sessionSchema, final WriteMode mode) {
         this.decision = new StatementRouterDomainService(this.defaultReference).route(analysis, sessionSchema,
-                this.configurations);
+                this.configurations, mode);
     }
 
     private static Set<RelationName> relations(final String list) {

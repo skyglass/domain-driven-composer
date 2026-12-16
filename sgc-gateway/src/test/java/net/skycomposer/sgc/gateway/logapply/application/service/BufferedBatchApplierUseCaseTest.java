@@ -1,0 +1,156 @@
+package net.skycomposer.sgc.gateway.logapply.application.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import org.junit.jupiter.api.Test;
+
+import net.skycomposer.sgc.database.spi.LogApplier;
+import net.skycomposer.sgc.database.spi.LogApplier.BatchApplied;
+import net.skycomposer.sgc.database.spi.LogApplier.MemberApplied;
+import net.skycomposer.sgc.database.spi.LogApplier.Outcome;
+import net.skycomposer.sgc.database.spi.ProviderException;
+import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites;
+import net.skycomposer.sgc.gateway.logapply.domain.BufferedApplyBatch;
+import net.skycomposer.sgc.gateway.logapply.domain.BufferedDeadLetter;
+
+class BufferedBatchApplierUseCaseTest {
+    private final Map<String, Long> lastPositions = new HashMap<>();
+    private final Map<String, Long> applied = new HashMap<>();
+    private final List<LogApplier.Batch> batches = new ArrayList<>();
+    private final List<String> refusedAt = new ArrayList<>();
+    private Optional<LogApplier.Stop> stopAtSecondBatch = Optional.empty();
+    private final List<String> unreachable = new ArrayList<>();
+    private int metered;
+    private final List<String> reported = new ArrayList<>();
+    private final List<net.skycomposer.sgc.gateway.logapply.domain.BufferedDeadLetter> announced = new ArrayList<>();
+
+    private final LoggedAsynchronousWrites log = new LoggedAsynchronousWrites() {
+        @Override
+        public List<SchemaLog> logs() {
+            return lastPositions.entrySet().stream().map(last -> new SchemaLog(last.getKey().split("/")[0],
+                    last.getKey().split("/")[1], last.getValue())).toList();
+        }
+
+        @Override
+        public List<Logged> after(final String reference, final String schema, final long position, final int limit) {
+            final long last = lastPositions.getOrDefault(reference + "/" + schema, 0L);
+            final List<Logged> logged = new ArrayList<>();
+            for (long next = position + 1; next <= last && logged.size() < limit; ++next) {
+                logged.add(new Logged(next, "tx-" + next, Optional.empty(), "\"" + schema + "\"",
+                        List.of(new LogApplier.Write("INSERT INTO t VALUES ($1)", List.of(String.valueOf(next))))));
+            }
+            return logged;
+        }
+
+        @Override
+        public void applied(final String reference, final String schema, final long position) {
+            reported.add(reference + "/" + schema + "@" + position);
+        }
+    };
+
+    private final BufferedBatchApplierUseCase applier = new BufferedBatchApplierUseCase(this.log, reference -> {
+        if (this.unreachable.contains(reference)) {
+            throw new ProviderException("08001", "connection refused", null);
+        }
+        if (reference.equals("archive")) {
+            return Optional.empty();
+        }
+        return Optional.of(session(reference));
+    }, () -> 7, new BufferedApplyBatch.Limits(2, 100, 1_000_000), (reference, schema, done, duration) -> ++this.metered,
+            this.announced::add);
+
+    private LogApplier.ApplySession session(final String reference) {
+        return new LogApplier.ApplySession() {
+            @Override
+            public long position(final String schema) {
+                return applied.getOrDefault(reference + "/" + schema, 0L);
+            }
+
+            @Override
+            public BatchApplied apply(final LogApplier.Batch batch) {
+                batches.add(batch);
+                if (batches.size() == 2 && stopAtSecondBatch.isPresent()) {
+                    return new BatchApplied(List.of(), stopAtSecondBatch, position(batch.schema()), Duration.ZERO);
+                }
+                final List<MemberApplied> members = batch.members().stream().map(member -> refusedAt
+                        .contains(member.transactionId())
+                                ? new MemberApplied(member.position(), Outcome.DEAD_LETTER, 0, Optional.of("23505"),
+                                        Optional.of("duplicate"))
+                                : new MemberApplied(member.position(), Outcome.APPLIED, 1, Optional.empty(),
+                                        Optional.empty()))
+                        .toList();
+                final long last = batch.members().getLast().position();
+                applied.put(reference + "/" + batch.schema(), last);
+                return new BatchApplied(members, Optional.empty(), last, Duration.ofMillis(1));
+            }
+
+            @Override
+            public void close() {
+                // nothing held
+            }
+        };
+    }
+
+    // [utest -> dsn~batched-apply-isolates-a-failing-transaction~1]
+    @Test
+    void appliesEverySchemaBehindItsLogInBatchesWithTheLeadersTermAndKeepsDeadLetters() {
+        this.lastPositions.put("rewind-bank/transfers", 5L);
+        this.lastPositions.put("rewind-bank/accounts", 1L);
+        this.lastPositions.put("rewind-bank/empty", 0L);
+        this.applied.put("rewind-bank/transfers", 1L);
+        this.refusedAt.add("tx-3");
+
+        final BufferedBatchApplierUseCase.Run run = this.applier.applyAll();
+
+        assertThat(run.applied()).isEqualTo(4);
+        assertThat(run.deadLetters()).isEqualTo(1);
+        assertThat(this.announced).extracting(BufferedDeadLetter::transactionId).containsExactly("tx-3");
+        assertThat(this.reported).containsExactlyInAnyOrder("rewind-bank/transfers@3", "rewind-bank/transfers@5",
+                "rewind-bank/accounts@1");
+        assertThat(run.failedReferences()).isEmpty();
+        assertThat(this.batches).allSatisfy(batch -> assertThat(batch.term()).isEqualTo(7));
+        assertThat(this.batches).filteredOn(batch -> batch.schema().equals("transfers"))
+                .extracting(batch -> batch.members().stream().map(LogApplier.Member::position).toList())
+                .containsExactly(List.of(2L, 3L), List.of(4L, 5L));
+        assertThat(this.metered).isEqualTo(3);
+        assertThat(this.applier.applyAll().applied()).isZero();
+    }
+
+    @Test
+    void aConflictEndsTheSchemasRunAndAFenceEndsTheWholeRun() {
+        this.lastPositions.put("rewind-bank/transfers", 4L);
+        this.stopAtSecondBatch = Optional.of(new LogApplier.Stop(LogApplier.StopKind.CONFLICT, 3, "40P01: deadlock"));
+        final BufferedBatchApplierUseCase.Run conflicted = this.applier.applyAll();
+        assertThat(conflicted.conflicts()).isEqualTo(1);
+        assertThat(conflicted.applied()).isEqualTo(2);
+        assertThat(conflicted.fenced()).isFalse();
+
+        this.batches.clear();
+        this.applied.clear();
+        this.lastPositions.put("rewind-bank/accounts", 4L);
+        this.stopAtSecondBatch = Optional.of(new LogApplier.Stop(LogApplier.StopKind.FENCED, 3, "term 8"));
+        final BufferedBatchApplierUseCase.Run fenced = this.applier.applyAll();
+        assertThat(fenced.fenced()).isTrue();
+        assertThat(this.batches).hasSize(2);
+    }
+
+    @Test
+    void aReferenceThatCannotBeReachedIsSkippedAndOneWithoutAnApplyLoginAppliesNothing() {
+        this.lastPositions.put("rewind-bank/transfers", 1L);
+        this.lastPositions.put("archive/history", 1L);
+        this.lastPositions.put("branch/transfers", 1L);
+        this.unreachable.add("branch");
+
+        final BufferedBatchApplierUseCase.Run run = this.applier.applyAll();
+
+        assertThat(run.failedReferences()).containsExactly("branch");
+        assertThat(run.applied()).isEqualTo(1);
+    }
+}

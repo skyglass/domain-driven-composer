@@ -1,0 +1,96 @@
+package net.skycomposer.sgc.gateway.writeintake.internal.adapter.objectstorage;
+
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+import org.jmolecules.architecture.hexagonal.SecondaryAdapter;
+
+import net.skycomposer.sgc.database.spi.LogApplier;
+import net.skycomposer.sgc.errors.ErrorMessage;
+import net.skycomposer.sgc.gateway.InstanceGroupEntries;
+import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites;
+import net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction;
+import net.skycomposer.sgc.storage.ObjectStorage;
+
+/**
+ * Reads the buffered schemas' write logs: the positions from the instance group's state, the transactions from their
+ * batches in object storage, keeping the last few batches, since a batch holds the transactions of many positions.
+ */
+@SecondaryAdapter
+final class ObjectStorageLoggedAsynchronousWrites implements LoggedAsynchronousWrites {
+    private static final System.Logger LOG = System.getLogger(ObjectStorageLoggedAsynchronousWrites.class.getName());
+    private static final int CACHED_BATCHES = 8;
+
+    private final ObjectStorage storage;
+    private final BufferedWriteLogPositions positions;
+    private final InstanceGroupEntries group;
+    private final Clock clock;
+    private final Map<String, IntakeBatch> batches = new LinkedHashMap<>(16, 0.75f, true) {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        protected boolean removeEldestEntry(final Map.Entry<String, IntakeBatch> eldest) {
+            return size() > CACHED_BATCHES;
+        }
+    };
+
+    ObjectStorageLoggedAsynchronousWrites(final ObjectStorage storage, final BufferedWriteLogPositions positions,
+            final InstanceGroupEntries group, final Clock clock) {
+        this.storage = Objects.requireNonNull(storage, "storage must not be null");
+        this.positions = Objects.requireNonNull(positions, "positions must not be null");
+        this.group = Objects.requireNonNull(group, "group must not be null");
+        this.clock = Objects.requireNonNull(clock, "clock must not be null");
+    }
+
+    @Override
+    public void applied(final String reference, final String schema, final long position) {
+        this.group.propose(BufferedWriteLogPositions.APPLIED_KIND, String.join("/", "applied", reference, schema,
+                String.valueOf(position)), BufferedWriteAppliedPositions.entry(reference, schema, position,
+                this.clock.millis()))
+                .exceptionally(failure -> {
+                    LOG.log(System.Logger.Level.DEBUG, "The applied position {0} of {1} is reported with the next "
+                            + "batch: {2}", position, schema, failure.getMessage());
+                    return 0L;
+                });
+    }
+
+    @Override
+    public List<SchemaLog> logs() {
+        return this.positions.logs();
+    }
+
+    // [impl -> dsn~buffered-asynchronous-writes~1]
+    @Override
+    public synchronized List<Logged> after(final String reference, final String schema, final long position,
+            final int limit) {
+        final List<Logged> logged = new ArrayList<>();
+        for (final BufferedWriteLogPositions.Committed committed : this.positions.committedAfter(reference, schema,
+                position, limit)) {
+            final AsynchronousTransaction transaction = batch(committed.objectKey()).transactions()
+                    .get(committed.ordinal()).transaction();
+            logged.add(new Logged(committed.position(), committed.transactionId(), transaction.idempotencyKey(),
+                    transaction.searchPath(), transaction.writes().stream()
+                            .map(write -> new LogApplier.Write(write.sql(), write.parameters())).toList()));
+        }
+        return logged;
+    }
+
+    private IntakeBatch batch(final String objectKey) {
+        final IntakeBatch cached = this.batches.get(objectKey);
+        if (cached != null) {
+            return cached;
+        }
+        final IntakeBatch read = IntakeBatch.readContent(objectKey, this.storage.read(objectKey)
+                .orElseThrow(() -> new IllegalStateException(ErrorMessage.error("E-SGC-115")
+                        .message("The batch {{object}} of the write log is missing in object storage.", objectKey)
+                        .mitigation("Restore the object from a backup of the bucket; until then the schemas whose "
+                                + "transactions it holds are not applied.")
+                        .toString())));
+        this.batches.put(objectKey, read);
+        return read;
+    }
+}

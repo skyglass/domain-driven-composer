@@ -137,3 +137,20 @@ versions and steps to reproduce (`document-database-issue`). Entries are `DB-<n>
 * **Workaround:** the DBA who granted the privileges drops the role: its `DROP OWNED BY` revokes them, since it acts as
   the roles it created (`createrole_self_grant`). Every DBA fixture drops what it created as that DBA.
 * **Depends on it:** `FreshDatabaseSetup`, `SharedTestDatabase.asDba`, every DBA fixture, ADR-59.
+
+### DB-11 A failed JDBC batch marks every statement as failed, and `EXECUTE` cannot type its own parameters (SURPRISE)
+
+* **Versions:** PostgreSQL 18.7 (`postgres:18`), pgjdbc 42.7.14; 2026-12-15.
+* **What happens:** (1) When one statement of a JDBC batch fails, pgjdbc throws `BatchUpdateException` with every update
+  count `EXECUTE_FAILED` (-3), the ones before it included, and the transaction is aborted (`25P02`); only the
+  message names the failing entry ("Batch entry 1"). We assumed the counts show which statement failed. (2) A client's
+  statement with `$1` markers prepared on the server (`PREPARE w AS ...`) infers its parameter types, but a JDBC
+  `EXECUTE w(?, ?)` with untyped values (`Types.OTHER`) is refused with `42P18` "could not determine data type of
+  parameter $1": the outer `EXECUTE` is a utility statement, whose own parameters PostgreSQL does not type. We assumed
+  the values would be converted to the prepared statement's types.
+* **Reproduce:** `BatchApplyProbeIT`; for (2), `PREPARE w AS INSERT INTO t (id) VALUES ($1)`, then a JDBC
+  `PreparedStatement` of `EXECUTE w(?)` with `setObject(1, "1", Types.OTHER)`.
+* **Workaround:** the applier runs each log transaction in a savepoint of its own and each write alone, so the failing
+  statement names its transaction (ADR-210); it passes the values to `EXECUTE` as escaped untyped string literals
+  (`E'...'`), which PostgreSQL converts to the inferred types.
+* **Depends on it:** `PostgresqlLogApplier`, ADR-210.

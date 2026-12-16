@@ -41,11 +41,19 @@ class StatementRouteResolverUseCaseTest {
 
     @Test
     void aRefusalIsCountedUnderItsRoute() {
-        this.configurations.save(new SchemaConfiguration("accounts", SchemaMode.BUFFERED, "reference"), "dba");
+        this.configurations.save(new SchemaConfiguration("accounts", SchemaMode.REPLICABLE, "reference"), "dba");
 
         final RouteDecision decision = this.resolver.resolve("any statement", "public");
 
         assertThat(decision.isRefused()).isTrue();
+        assertThat(this.counted).containsExactly("REPLICATE accounts", "REPLICATE public");
+    }
+
+    @Test
+    void anAsynchronousMarkerTakesTheBufferRouteWithoutARefusal() {
+        final RouteDecision decision = this.resolver.resolve("/* sgc: async */ any statement", "public");
+
+        assertThat(decision.isRefused()).isFalse();
         assertThat(this.counted).containsExactly("BUFFER accounts", "BUFFER public");
     }
 }

@@ -41,8 +41,8 @@ Feature: statement-route-resolver
 
     Examples:
       | statement                                       | route     | issue                                                  |
-      | INSERT INTO transfers.transfer (id) VALUES (1)  | BUFFER    | buffer-asynchronous-writes-of-a-schema-in-the-gateway  |
       | DELETE FROM ledger.entry WHERE id = 1           | REPLICATE | replicate-a-replicable-schema-to-a-subscriber-database |
+      | /* sgc: async */ DELETE FROM ledger.entry WHERE id = 1 | REPLICATE | replicate-a-replicable-schema-to-a-subscriber-database |
 
   @id:scn~statement-intake.statement-route-resolver-routes-a-statement-outside-the-grammar-by-the-sessions-schema~1
   # Covers: req~route-each-statement-by-its-schemas-configuration~1
@@ -55,7 +55,8 @@ Feature: statement-route-resolver
     Examples:
       | schema    | outcome                                                                                                          |
       | accounts  | passes through to reference "bank"                                                                               |
-      | transfers | is refused with error code "E-SGC-20" naming the route "BUFFER" and the issue "buffer-asynchronous-writes-of-a-schema-in-the-gateway" |
+      | transfers | passes through to reference "bank"                                                                               |
+      | ledger    | is refused with error code "E-SGC-20" naming the route "REPLICATE" and the issue "replicate-a-replicable-schema-to-a-subscriber-database" |
 
   @id:scn~statement-intake.statement-route-resolver-routes-the-next-statement-by-a-changed-configuration~1
   # Covers: req~route-each-statement-by-its-schemas-configuration~1
@@ -63,10 +64,10 @@ Feature: statement-route-resolver
   # Needs: at
   Scenario: Route the next statement by a changed configuration, and audit the change
     Given a session on schema "public" routed "INSERT INTO accounts.account (id) VALUES (7)" through to reference "bank"
-    When schema "accounts" is configured as "BUFFERED" on reference "bank"
+    When schema "accounts" is configured as "REPLICABLE" on reference "bank"
     And a session on schema "public" routes "INSERT INTO accounts.account (id) VALUES (8)"
-    Then the statement is refused with error code "E-SGC-20" naming the route "BUFFER" and the issue "buffer-asynchronous-writes-of-a-schema-in-the-gateway"
-    And the audit of schema "accounts" shows "- -> PASS_THROUGH, PASS_THROUGH -> BUFFERED"
+    Then the statement is refused with error code "E-SGC-20" naming the route "REPLICATE" and the issue "replicate-a-replicable-schema-to-a-subscriber-database"
+    And the audit of schema "accounts" shows "- -> PASS_THROUGH, PASS_THROUGH -> REPLICABLE"
 
   @id:scn~statement-intake.statement-route-resolver-routes-rewind-banks-statements-by-its-schema-configurations~1
   # Covers: req~route-each-statement-by-its-schemas-configuration~1

@@ -32,14 +32,10 @@ public interface ProtocolSession {
     List<ReferenceEndpoint> references();
 
     /**
-     * Decides whether a statement may pass through (ADR-177).
-     *
-     * @param statement  the statement as the client sent it
-     * @param searchPath the session's schema and search path
-     * @param reference  the reference the session is connected to
-     * @return why the statement is refused, with its SQLSTATE, error code, and mitigation; empty when it passes through
+     * @param reference the reference database the session is connected to
+     * @return the gateway's decisions on the statements of one new client session
      */
-    Optional<GatewayAnswer.Refused> refusal(String statement, SessionSearchPath searchPath, String reference);
+    ClientStatements statements(String reference);
 
     /**
      * @param statement a statement as the client sent it

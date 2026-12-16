@@ -1,0 +1,413 @@
+package net.skycomposer.sgc.database.postgresql;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+import net.skycomposer.sgc.database.spi.JdbcProviderSession;
+import net.skycomposer.sgc.database.spi.LogApplier;
+import net.skycomposer.sgc.database.spi.LoginCredentials;
+import net.skycomposer.sgc.database.spi.ProviderEndpoint;
+import net.skycomposer.sgc.database.spi.ProviderException;
+import net.skycomposer.sgc.errors.ErrorMessage;
+
+/**
+ * Applies a buffered schema's write log to PostgreSQL in batches (ADR-149, ADR-210). Each log transaction runs in a
+ * savepoint of its own with its session's {@code search_path}, and each write runs as the client sent it, prepared on
+ * the server with its parameters as untyped text, so PostgreSQL infers their types as it does for the client's own
+ * statement. The applied position, the fence of the leader's term, and the dead letters live in the apply schema's
+ * tables, which the applier creates, and commit with the work.
+ */
+final class PostgresqlLogApplier implements LogApplier {
+    private static final Pattern IDENTIFIER = Pattern.compile("[a-z_][a-z0-9_]{0,62}");
+    private static final String LOCK_NOT_AVAILABLE = "55P03";
+    private static final Set<String> CONFLICTS = Set.of("40001", "40P01", LOCK_NOT_AVAILABLE);
+    private static final String MEMBER = "sgc_apply_member";
+    private static final String WRITE = "sgc_apply_write";
+    private static final String CREATE_TABLE = "CREATE TABLE IF NOT EXISTS ";
+    private static final String INSERT_INTO = "INSERT INTO ";
+    /** How often the applier tries to create its tables while another session holds their lock. */
+    static final int DDL_ATTEMPTS = 3;
+    /** How long the applier waits for a lock before it gives the statement up, ADR-187. */
+    static final Duration LOCK_TIMEOUT = Duration.ofSeconds(5);
+
+    private final Connector connector;
+    private final Duration lockTimeout;
+
+    /** Opens a connection of a login to a reference database, and what to release after it closed. */
+    @FunctionalInterface
+    interface Connector {
+        Connected connect(ProviderEndpoint endpoint, LoginCredentials login) throws ProviderException;
+    }
+
+    /**
+     * An open connection.
+     *
+     * @param connection the connection
+     * @param release    what to release after it closed
+     */
+    record Connected(Connection connection, Runnable release) {
+    }
+
+    PostgresqlLogApplier(final Connector connector) {
+        this(connector, LOCK_TIMEOUT);
+    }
+
+    PostgresqlLogApplier(final Connector connector, final Duration lockTimeout) {
+        this.connector = Objects.requireNonNull(connector, "connector must not be null");
+        this.lockTimeout = Objects.requireNonNull(lockTimeout, "lockTimeout must not be null");
+    }
+
+    @Override
+    public ApplySession open(final ProviderEndpoint endpoint, final LoginCredentials login, final String applySchema)
+            throws ProviderException {
+        if (!IDENTIFIER.matcher(applySchema).matches()) {
+            throw new ProviderException("42602", ErrorMessage.error("E-PG-11")
+                    .message("The apply schema {{schema}} is not a lower-case PostgreSQL identifier.", applySchema)
+                    .mitigation("Set sgc.gateway.buffer.apply.schema to a name of lower-case letters, digits, and "
+                            + "underscores.")
+                    .toString(), null);
+        }
+        final Connected connected = this.connector.connect(endpoint, login);
+        final Session session = new Session(connected, applySchema);
+        try {
+            connected.connection().setAutoCommit(false);
+            session.waitForLocksAtMost(this.lockTimeout);
+            session.requireSchema(login.user());
+            return session;
+        } catch (final SQLException exception) {
+            session.close();
+            throw JdbcProviderSession.refused(exception);
+        } catch (final ProviderException exception) {
+            session.close();
+            throw exception;
+        }
+    }
+
+    private static final class Session implements ApplySession {
+        private final Connected connected;
+        private final Connection connection;
+        private final String schema;
+        private final String positions;
+        private final String deadLetters;
+        private final String batches;
+        private final String positionOf;
+        private final String termOf;
+        private boolean prepared;
+        private String conflict = "";
+
+        private Session(final Connected connected, final String schema) {
+            this.connected = connected;
+            this.connection = connected.connection();
+            this.schema = schema;
+            this.positions = schema + ".apply_position";
+            this.deadLetters = schema + ".dead_letter";
+            this.batches = schema + ".apply_batch";
+            this.positionOf = "SELECT position FROM " + this.positions + " WHERE schema_name = ?";
+            this.termOf = "SELECT term FROM " + this.positions + " WHERE schema_name = ?";
+        }
+
+        /**
+         * A lock a client holds, such as the row lock of its open transaction, then ends the statement with
+         * {@code 55P03} instead of stopping the log: a batch stops there as a conflict and its next run starts at it.
+         */
+        // [impl -> dsn~autocommit-results-stream-with-a-cursor~1]
+        private void waitForLocksAtMost(final Duration timeout) throws SQLException {
+            update("SELECT set_config('lock_timeout', ?, false)", timeout.toMillis() + "ms");
+            this.connection.commit();
+        }
+
+        private void requireSchema(final String user) throws SQLException, ProviderException {
+            try (PreparedStatement exists = this.connection
+                    .prepareStatement("SELECT 1 FROM pg_namespace WHERE nspname = ?")) {
+                exists.setString(1, this.schema);
+                try (ResultSet found = exists.executeQuery()) {
+                    if (!found.next()) {
+                        this.connection.rollback();
+                        throw new ProviderException("3F000", ErrorMessage.error("E-PG-12")
+                                .message("The apply schema {{schema}} does not exist.", this.schema)
+                                .mitigation("Ask the DBA to create the schema {{schema}} and to grant the apply login "
+                                        + "{{user}} USAGE and CREATE on it.", this.schema, user)
+                                .toString(), null);
+                    }
+                }
+            }
+            this.connection.rollback();
+        }
+
+        // [impl -> dsn~batched-apply-isolates-a-failing-transaction~1]
+        @Override
+        public long position(final String bufferedSchema) throws ProviderException {
+            for (int attempt = 1;; ++attempt) {
+                try {
+                    return createTablesAndReadPosition(bufferedSchema);
+                } catch (final SQLException exception) {
+                    if (!LOCK_NOT_AVAILABLE.equals(exception.getSQLState()) || attempt >= DDL_ATTEMPTS) {
+                        throw failed(exception);
+                    }
+                    // another session holds the lock of an apply table: give it up and try again
+                    rollbackQuietly(exception);
+                }
+            }
+        }
+
+        // [impl -> dsn~autocommit-results-stream-with-a-cursor~1]
+        private long createTablesAndReadPosition(final String bufferedSchema) throws SQLException {
+            try (Statement statement = this.connection.createStatement()) {
+                statement.execute(CREATE_TABLE + this.positions
+                        + " (schema_name text PRIMARY KEY, position bigint NOT NULL, term bigint NOT NULL)");
+                statement.execute(CREATE_TABLE + this.deadLetters
+                        + " (schema_name text NOT NULL, position bigint NOT NULL, transaction_id text NOT NULL, "
+                        + "idempotency_key text, sqlstate text NOT NULL, message text NOT NULL, writes jsonb NOT NULL, "
+                        + "failed_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (schema_name, position))");
+                statement.execute(CREATE_TABLE + this.batches
+                        + " (schema_name text NOT NULL, term bigint NOT NULL, from_position bigint NOT NULL, "
+                        + "to_position bigint NOT NULL, applied integer NOT NULL, dead_letters integer NOT NULL, "
+                        + "changed_rows bigint NOT NULL, stopped_by text, applied_at timestamptz NOT NULL DEFAULT now(), "
+                        + "PRIMARY KEY (schema_name, to_position))");
+                update(INSERT_INTO + this.positions + " VALUES (?, 0, 0) ON CONFLICT DO NOTHING", bufferedSchema);
+                final long position = read(this.positionOf, bufferedSchema);
+                this.connection.commit();
+                return position;
+            }
+        }
+
+        private void rollbackQuietly(final SQLException cause) {
+            try {
+                this.connection.rollback();
+            } catch (final SQLException ignored) {
+                cause.addSuppressed(ignored);
+            }
+        }
+
+        // [impl -> dsn~batched-apply-isolates-a-failing-transaction~1]
+        @Override
+        public BatchApplied apply(final Batch batch) throws ProviderException {
+            try {
+                final long term = batch.term();
+                if (update("UPDATE " + this.positions + " SET term = ? WHERE schema_name = ? AND term <= ?", term,
+                        batch.schema(), term) == 0) {
+                    final long newer = read(this.termOf, batch.schema());
+                    final long position = read(this.positionOf, batch.schema());
+                    this.connection.rollback();
+                    return new BatchApplied(List.of(), Optional.of(new Stop(StopKind.FENCED,
+                            batch.members().getFirst().position(), "term " + newer)), position, Duration.ZERO);
+                }
+                final long from = read(this.positionOf, batch.schema());
+                final List<MemberApplied> applied = new ArrayList<>();
+                Optional<Stop> stop = Optional.empty();
+                long last = from;
+                for (final Member member : batch.members()) {
+                    if (member.position() <= from) {
+                        applied.add(new MemberApplied(member.position(), Outcome.ALREADY_APPLIED, 0, Optional.empty(),
+                                Optional.empty()));
+                    } else {
+                        final Optional<MemberApplied> done = applyMember(batch.schema(), member);
+                        if (done.isEmpty()) {
+                            stop = Optional.of(new Stop(StopKind.CONFLICT, member.position(), this.conflict));
+                            break;
+                        }
+                        applied.add(done.get());
+                        last = member.position();
+                    }
+                }
+                Duration commitTime = Duration.ZERO;
+                if (last > from) {
+                    update("UPDATE " + this.positions + " SET position = ? WHERE schema_name = ?", last,
+                            batch.schema());
+                    recordStatistics(batch, from, last, applied, stop);
+                    final long started = System.nanoTime();
+                    this.connection.commit();
+                    commitTime = Duration.ofNanos(System.nanoTime() - started);
+                } else {
+                    this.connection.rollback();
+                }
+                return new BatchApplied(applied, stop, last, commitTime);
+            } catch (final SQLException exception) {
+                throw failed(exception);
+            }
+        }
+
+        /** Records the batch's statistics in its own commit, one row per committed batch (ADR-210). */
+        private void recordStatistics(final Batch batch, final long from, final long last, final List<MemberApplied> applied,
+                final Optional<Stop> stop) throws SQLException {
+            final long changedRows = applied.stream().mapToLong(MemberApplied::changedRows).sum();
+            final long deadLetterCount = applied.stream().filter(member -> member.outcome() == Outcome.DEAD_LETTER)
+                    .count();
+            final long done = applied.stream().filter(member -> member.outcome() != Outcome.ALREADY_APPLIED).count();
+            update(INSERT_INTO + this.batches + " (schema_name, term, from_position, to_position, applied, "
+                    + "dead_letters, changed_rows, stopped_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", batch.schema(),
+                    batch.term(), from, last, (int) (done - deadLetterCount), (int) deadLetterCount, changedRows,
+                    stop.map(Stop::detail).orElse(null));
+        }
+
+        /** @return what the member did, empty after a conflict, which rolled it back to its savepoint */
+        private Optional<MemberApplied> applyMember(final String bufferedSchema, final Member member)
+                throws SQLException {
+            try (Statement statement = this.connection.createStatement()) {
+                statement.execute("SAVEPOINT " + MEMBER);
+                try {
+                    update("SELECT set_config('search_path', ?, true)", member.searchPath());
+                    long changedRows = 0;
+                    for (final Write write : member.writes()) {
+                        changedRows += write(statement, write);
+                    }
+                    statement.execute("RELEASE SAVEPOINT " + MEMBER);
+                    return Optional.of(new MemberApplied(member.position(), Outcome.APPLIED, changedRows,
+                            Optional.empty(), Optional.empty()));
+                } catch (final SQLException refused) {
+                    final String state = Objects.requireNonNullElse(refused.getSQLState(), "");
+                    if (transientFailure(state)) {
+                        throw refused;
+                    }
+                    statement.execute("ROLLBACK TO SAVEPOINT " + MEMBER);
+                    deallocate(statement);
+                    if (CONFLICTS.contains(state)) {
+                        this.conflict = state + ": " + refused.getMessage();
+                        return Optional.empty();
+                    }
+                    final String message = Objects.requireNonNullElse(refused.getMessage(), state);
+                    update(INSERT_INTO + this.deadLetters + " (schema_name, position, transaction_id, "
+                            + "idempotency_key, sqlstate, message, writes) VALUES (?, ?, ?, ?, ?, ?, ?::jsonb) "
+                            + "ON CONFLICT DO NOTHING", bufferedSchema, member.position(), member.transactionId(),
+                            member.idempotencyKey().orElse(null), state, message, json(member.writes()));
+                    return Optional.of(new MemberApplied(member.position(), Outcome.DEAD_LETTER, 0,
+                            Optional.of(state), Optional.of(message)));
+                }
+            }
+        }
+
+        private long write(final Statement statement, final Write write) throws SQLException {
+            statement.setEscapeProcessing(false);
+            if (write.parameters().isEmpty()) {
+                statement.execute(write.sql());
+                return Math.max(0, statement.getLargeUpdateCount());
+            }
+            statement.execute("PREPARE " + WRITE + " AS " + write.sql());
+            this.prepared = true;
+            final String values = write.parameters().stream().map(PostgresqlLogApplier::literal)
+                    .collect(java.util.stream.Collectors.joining(", "));
+            statement.execute("EXECUTE " + WRITE + "(" + values + ")");
+            final long changed = Math.max(0, statement.getLargeUpdateCount());
+            deallocate(statement);
+            return changed;
+        }
+
+        private void deallocate(final Statement statement) throws SQLException {
+            if (this.prepared) {
+                statement.execute("DEALLOCATE " + WRITE);
+                this.prepared = false;
+            }
+        }
+
+        private static boolean transientFailure(final String state) {
+            return state.isEmpty() || state.startsWith("08") || state.startsWith("53") || state.startsWith("57P")
+                    || state.startsWith("58");
+        }
+
+        private int update(final String sql, final Object... values) throws SQLException {
+            try (PreparedStatement statement = this.connection.prepareStatement(sql)) {
+                bind(statement, values);
+                return statement.execute() ? 0 : statement.getUpdateCount();
+            }
+        }
+
+        private long read(final String sql, final Object... values) throws SQLException {
+            try (PreparedStatement statement = this.connection.prepareStatement(sql)) {
+                bind(statement, values);
+                try (ResultSet result = statement.executeQuery()) {
+                    return result.next() ? result.getLong(1) : 0;
+                }
+            }
+        }
+
+        private static void bind(final PreparedStatement statement, final Object... values) throws SQLException {
+            for (int index = 0; index < values.length; ++index) {
+                statement.setObject(index + 1, values[index]);
+            }
+        }
+
+        private ProviderException failed(final SQLException exception) {
+            try {
+                this.connection.rollback();
+            } catch (final SQLException ignored) {
+                exception.addSuppressed(ignored);
+            }
+            this.prepared = false;
+            return JdbcProviderSession.refused(exception);
+        }
+
+        @Override
+        public void close() {
+            try {
+                this.connection.close();
+            } catch (final SQLException _) {
+                // the connection is gone either way
+            } finally {
+                this.connected.release().run();
+            }
+        }
+    }
+
+    /**
+     * @param value a parameter's text, {@code null} for SQL {@code NULL}
+     * @return an untyped string literal, which PostgreSQL converts to the parameter's inferred type
+     */
+    static String literal(final String value) {
+        return value == null ? "NULL" : "E'" + value.replace("\\", "\\\\").replace("'", "''") + "'";
+    }
+
+    /** @return the writes as a JSON array of their statements and parameters, for the dead letter */
+    static String json(final List<Write> writes) {
+        final StringBuilder json = new StringBuilder("[");
+        for (final Write write : writes) {
+            json.append(json.length() > 1 ? ",{\"sql\":" : "{\"sql\":");
+            text(json, write.sql());
+            json.append(",\"parameters\":[");
+            for (int index = 0; index < write.parameters().size(); ++index) {
+                if (index > 0) {
+                    json.append(',');
+                }
+                final String value = write.parameters().get(index);
+                if (value == null) {
+                    json.append("null");
+                } else {
+                    text(json, value);
+                }
+            }
+            json.append("]}");
+        }
+        return json.append(']').toString();
+    }
+
+    private static void text(final StringBuilder json, final String value) {
+        json.append('"');
+        for (int index = 0; index < value.length(); ++index) {
+            final char character = value.charAt(index);
+            switch (character) {
+            case '"' -> json.append("\\\"");
+            case '\\' -> json.append("\\\\");
+            case '\n' -> json.append("\\n");
+            case '\r' -> json.append("\\r");
+            case '\t' -> json.append("\\t");
+            default -> {
+                if (character < 0x20) {
+                    json.append(String.format(java.util.Locale.ROOT, "\\u%04x", (int) character));
+                } else {
+                    json.append(character);
+                }
+            }
+            }
+        }
+        json.append('"');
+    }
+}

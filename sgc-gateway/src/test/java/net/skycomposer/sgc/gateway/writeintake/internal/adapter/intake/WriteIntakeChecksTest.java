@@ -16,12 +16,22 @@ import net.skycomposer.sgc.database.spi.StatementAnalysis;
 import net.skycomposer.sgc.database.spi.StatementKind;
 import net.skycomposer.sgc.database.spi.StatementTooComplexException;
 import net.skycomposer.sgc.database.spi.StructureReferences;
+import net.skycomposer.sgc.gateway.writeintake.application.service.AsynchronousWriteAcceptorUseCase;
 import net.skycomposer.sgc.gateway.writeintake.application.service.IntakeValidatorUseCase;
 import net.skycomposer.sgc.gateway.writeintake.domain.IntakeRefusal;
 
 class WriteIntakeChecksTest {
     private final IntakeValidatorUseCase validator = mock(IntakeValidatorUseCase.class);
-    private final WriteIntakeChecks checks = new WriteIntakeChecks(this.validator);
+    private final AsynchronousWriteAcceptorUseCase acceptor = mock(AsynchronousWriteAcceptorUseCase.class);
+    private final WriteIntakeChecks checks = new WriteIntakeChecks(this.validator, this.acceptor);
+
+    @Test
+    void answersARegistrationRefusalWithItsSqlstateAndMessage() {
+        when(this.acceptor.registrationRefusal("rewind-bank", "archive")).thenReturn(Optional.of(
+                new IntakeRefusal("registration", "archive", "42501", "E-SGC-98: cannot")));
+        assertThat(this.checks.registrationRefusal("rewind-bank", "archive"))
+                .contains(new GatewayAnswer.Refused("42501", "E-SGC-98: cannot"));
+    }
 
     @Test
     void answersARefusalWithItsSqlstateAndMessage() {

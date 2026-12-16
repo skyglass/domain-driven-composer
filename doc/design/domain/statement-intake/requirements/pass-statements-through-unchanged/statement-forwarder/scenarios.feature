@@ -4,7 +4,7 @@ Feature: statement-forwarder
   Background:
     Given the DBA created role "teller" with a password and its grants on schemas "accounts" and "transfers"
     And the DBA declared schema "accounts" with "CREATE GATEWAY SCHEMA accounts" through the gateway
-    And schema "transfers" is configured as "BUFFERED" on reference "rewind-bank"
+    And schema "transfers" is configured as "REPLICABLE" on reference "rewind-bank"
     And table "accounts.account" holds 3 rows
 
   @id:scn~statement-intake.statement-forwarder-returns-the-same-result-as-the-database~1

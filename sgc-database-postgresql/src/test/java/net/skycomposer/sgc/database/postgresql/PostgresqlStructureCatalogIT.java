@@ -23,6 +23,7 @@ import net.skycomposer.sgc.database.spi.StructureCatalog.FunctionArity;
 import net.skycomposer.sgc.database.spi.StructureCatalog.RelationStructure;
 import net.skycomposer.sgc.database.spi.StructureCatalog.TypeAssignments;
 import net.skycomposer.sgc.database.spi.StructureCatalog.TypeCategory;
+import net.skycomposer.sgc.testsupport.FreshDatabaseSetup;
 import net.skycomposer.sgc.testsupport.SharedTestDatabase;
 
 /**
@@ -119,6 +120,26 @@ class PostgresqlStructureCatalogIT {
 
     private static ColumnType builtIn(final String name, final TypeCategory category, final OptionalInt length) {
         return new ColumnType("pg_catalog", name, category, length);
+    }
+
+    @Test
+    void theCatalogLoginSeesWhetherTheApplyLoginMayWriteASchema() throws Exception {
+        final String applyLogin = "apply_" + this.suffix;
+        SharedTestDatabase.applySetup("apply-login", java.util.Map.of("ROLE", applyLogin, "PASSWORD", this.password));
+        try (Connection connection = connect(this.catalogLogin, this.password);
+                ProviderSession session = new JdbcProviderSession(connection)) {
+            assertThat(this.catalog.mayWrite(session, applyLogin, this.schema)).isFalse();
+            FreshDatabaseSetup.guide().apply(this.dba, "apply-login-grants", java.util.Map.of("SCHEMA", this.schema,
+                    "ROLE", applyLogin));
+            assertThat(this.catalog.mayWrite(session, applyLogin, this.schema)).isTrue();
+            execute("CREATE TABLE " + this.schema + ".late (id integer)");
+            assertThat(this.catalog.mayWrite(session, applyLogin, this.schema)).isFalse();
+            assertThat(this.catalog.mayWrite(session, "no_such_login", this.schema)).isFalse();
+            assertThat(this.catalog.mayWrite(session, applyLogin, "no_such_schema")).isFalse();
+        } finally {
+            execute("DROP OWNED BY " + applyLogin);
+            execute("DROP ROLE " + applyLogin);
+        }
     }
 
     private static Connection connect(final String user, final String password) throws SQLException {

@@ -2,8 +2,10 @@ package net.skycomposer.sgc.gateway.intake.internal.adapter.protocol;
 
 import java.security.cert.Certificate;
 import java.time.Duration;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.ServiceLoader;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
@@ -24,6 +26,8 @@ import org.springframework.boot.jetty.JettyServerCustomizer;
 import org.springframework.stereotype.Component;
 
 import net.skycomposer.sgc.database.spi.ClientSessionAccess;
+import net.skycomposer.sgc.database.spi.ClientStatement;
+import net.skycomposer.sgc.database.spi.ClientStatements;
 import net.skycomposer.sgc.database.spi.GatewayAnswer;
 import net.skycomposer.sgc.database.spi.LoginKind;
 import net.skycomposer.sgc.database.spi.ProtocolSession;
@@ -35,6 +39,7 @@ import net.skycomposer.sgc.database.spi.TokenAdmission;
 import net.skycomposer.sgc.database.spi.TokenLogins;
 import net.skycomposer.sgc.database.spi.WireProtocolServer;
 import net.skycomposer.sgc.errors.ErrorMessage;
+import net.skycomposer.sgc.gateway.DeadLetterNotices;
 import net.skycomposer.sgc.gateway.ProtocolTls;
 import net.skycomposer.sgc.gateway.SecretReference;
 import net.skycomposer.sgc.gateway.SecretStore;
@@ -45,6 +50,7 @@ import net.skycomposer.sgc.gateway.intake.application.service.SchemaDeclarerUseC
 import net.skycomposer.sgc.gateway.intake.application.service.SchemaListerUseCase;
 import net.skycomposer.sgc.gateway.intake.application.service.StatementForwarderUseCase;
 import net.skycomposer.sgc.gateway.intake.domain.ClientSession;
+import net.skycomposer.sgc.gateway.intake.domain.ClientTransaction;
 import net.skycomposer.sgc.gateway.intake.domain.ReferenceDatabase;
 
 /**
@@ -67,6 +73,7 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
     private final WireProtocolServer protocol;
     private final ClientSessionOpenerUseCase opener;
     private final StatementForwarderUseCase forwarder;
+    private DeadLetterNotices deadLetters = transactionIds -> List.of();
     private final ProtocolGatewayStatements gatewayStatements;
     private final TokenLogins tokenLogins;
     private final ProtocolSessionKeeperUseCase keeper;
@@ -90,7 +97,8 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
             @Value("${sgc.gateway.protocol.keystore-password}") final String keystorePassword,
             @Value("${sgc.gateway.protocol.upstream-trust}") final String upstreamTrust,
             @Value("${sgc.gateway.protocol.login-timeout:10s}") final Duration loginTimeout,
-            @Value("${sgc.gateway.protocol.idle-timeout:1h}") final Duration idleTimeout) {
+            @Value("${sgc.gateway.protocol.idle-timeout:1h}") final Duration idleTimeout,
+            final DeadLetterNotices deadLetters) {
         this(opener, forwarder, new ProtocolGatewayStatements(parser, declarer, lister), tokenLogins, keeper, plugin(database, ServiceLoader.load(WireProtocolServer.class)),
                 ProtocolTls.server(secrets.read(SecretReference.parse(keystore)),
                         secrets.read(SecretReference.parse(keystorePassword))),
@@ -99,6 +107,7 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
                 new DatabaseKeyCheck(ProtocolTls.presentedKey(secrets.read(SecretReference.parse(keystore)),
                         secrets.read(SecretReference.parse(keystorePassword))),
                         System.getLogger(ProtocolConnector.class.getName())));
+        this.deadLetters = deadLetters;
     }
 
     @SuppressWarnings("java:S107")
@@ -203,9 +212,55 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
     }
 
     @Override
-    public Optional<GatewayAnswer.Refused> refusal(final String statement, final SessionSearchPath searchPath,
-            final String reference) {
-        return this.forwarder.admit(statement, new ClientSession(reference, searchPath.schema()), searchPath);
+    public ClientStatements statements(final String reference) {
+        return new SessionStatements(this.forwarder, reference, this.deadLetters);
+    }
+
+    /** The gateway's decisions on one client session's statements, which keep its transaction between them. */
+    private static final class SessionStatements implements ClientStatements {
+        /** How many of its asynchronous transactions a session waits for a dead letter of at most. */
+        static final int WATCHED_TRANSACTIONS = 1_000;
+
+        private final StatementForwarderUseCase forwarder;
+        private final String reference;
+        private final DeadLetterNotices deadLetters;
+        private final Set<String> written = new LinkedHashSet<>();
+        private ClientTransaction transaction = ClientTransaction.none();
+
+        SessionStatements(final StatementForwarderUseCase forwarder, final String reference,
+                final DeadLetterNotices deadLetters) {
+            this.forwarder = forwarder;
+            this.reference = reference;
+            this.deadLetters = deadLetters;
+        }
+
+        @Override
+        public synchronized List<String> notices() {
+            if (this.written.isEmpty()) {
+                return List.of();
+            }
+            final List<DeadLetterNotices.Notice> notices = this.deadLetters.take(this.written);
+            notices.forEach(notice -> this.written.remove(notice.transactionId()));
+            return notices.stream().map(DeadLetterNotices.Notice::warning).toList();
+        }
+
+        private synchronized void wrote(final String transactionId) {
+            this.written.add(transactionId);
+            if (this.written.size() > WATCHED_TRANSACTIONS) {
+                this.written.remove(this.written.iterator().next());
+            }
+        }
+
+        @Override
+        public Optional<GatewayAnswer> decide(final ClientStatement statement, final SessionSearchPath searchPath) {
+            final ClientSession session = new ClientSession(this.reference, searchPath.schema());
+            final StatementForwarderUseCase.Decided decided = statement.parameters().isPresent()
+                    ? this.forwarder.buffer(statement, session, searchPath, this.transaction)
+                    : this.forwarder.admit(statement, session, searchPath, this.transaction);
+            this.transaction = decided.transaction();
+            decided.written().ifPresent(this::wrote);
+            return decided.answer();
+        }
     }
 
     @Override

@@ -98,9 +98,20 @@ class PostgresqlValueExpressionsTest {
                 "pg_catalog.int4"))));
     }
 
+    @Test
+    void aBoundParameterIsReadLikeALiteralOfItsValue() {
+        assertThat(valueOf("$2")).isEqualTo(new ValueExpression.Parameter(2));
+        assertThat(this.analyzer.analyze("UPDATE t SET a = $1, b = $2 + 1, c = $3, d = $4").bound(
+                java.util.Arrays.asList("eleven", "2", null)).references().assignments())
+                .extracting(Assignment::value).containsExactly(new ValueExpression.Literal("eleven"),
+                        new ValueExpression.Arithmetic(List.of(new ValueExpression.Literal("2"),
+                                new ValueExpression.Typed("pg_catalog.int4"))),
+                        new ValueExpression.Null(), new ValueExpression.Unknown());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"now()", "id = 7", "1::mytype", "1::varchar(3)::int", "E'x'", "'a' || 1",
-            "CASE WHEN true THEN 1 END", "ARRAY[1]", "(SELECT 1)", "$1", "1::int[]", "1::float(24)",
+            "CASE WHEN true THEN 1 END", "ARRAY[1]", "(SELECT 1)", "1::int[]", "1::float(24)",
             "1::public.int8", "1::int4(3)", "1::mytime with time zone",
             "-1::int", "- - 1", "(1, 2)", "id BETWEEN 1 AND 2", "id IS NULL", "'a' || now()", "id[1]",
             "1::other precision"})

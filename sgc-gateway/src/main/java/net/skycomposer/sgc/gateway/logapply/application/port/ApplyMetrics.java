@@ -1,0 +1,19 @@
+package net.skycomposer.sgc.gateway.logapply.application.port;
+
+import java.time.Duration;
+
+import org.jmolecules.architecture.hexagonal.Port;
+
+import net.skycomposer.sgc.database.spi.LogApplier;
+
+/** The measurements of the apply's batches, to tune its limits (ADR-210); they refuse nothing. */
+@Port
+public interface ApplyMetrics {
+    /**
+     * @param reference the schema's reference
+     * @param schema    the buffered schema
+     * @param applied   what the batch did
+     * @param duration  how long the batch took
+     */
+    void batch(String reference, String schema, LogApplier.BatchApplied applied, Duration duration);
+}

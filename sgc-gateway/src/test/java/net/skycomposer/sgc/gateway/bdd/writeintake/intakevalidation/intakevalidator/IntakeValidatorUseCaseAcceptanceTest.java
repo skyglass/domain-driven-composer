@@ -28,7 +28,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 public class IntakeValidatorUseCaseAcceptanceTest {
     private static final String REWIND_BANK = "rewind-bank";
     private static final String MAX_DEPTH = "sgc.gateway.intake.max-expression-depth";
-    private static final String NOT_BUFFERED_YET = "buffer-asynchronous-writes-of-a-schema-in-the-gateway";
 
     private final StatementForwarderUseCaseAcceptanceTest forwarder;
     private final MeterRegistry registry;
@@ -161,9 +160,7 @@ public class IntakeValidatorUseCaseAcceptanceTest {
 
     @Then("the statement passes the intake checks")
     public void theStatementPassesTheIntakeChecks() {
-        assertThat((Throwable) this.refusal).as("the gateway's answer to %s", this.sent).isNotNull();
-        assertThat(this.refusal.getSQLState()).as(this.refusal.getMessage()).isEqualTo("0A000");
-        assertThat(this.refusal.getMessage()).contains("E-SGC-20").contains(NOT_BUFFERED_YET);
+        assertThat((Throwable) this.refusal).as("the gateway's answer to %s", this.sent).isNull();
     }
 
     private void send(final String sql) throws SQLException {

@@ -107,6 +107,38 @@ public record StructureReferences(boolean resolvable, Optional<ScopeItem> target
         /** An expression the grammar does not type. */
         record Unknown() implements ValueExpression {
         }
+
+        /**
+         * A bound parameter, whose value comes with each execution.
+         *
+         * @param number its number, from 1
+         */
+        record Parameter(int number) implements ValueExpression {
+        }
+    }
+
+    /**
+     * @param values the values bound to the parameters, in order; a value may be {@code null}
+     * @return the references with each bound parameter's value as a literal, so that the checks read it like one; a
+     *         parameter without a value stays unknown
+     */
+    public StructureReferences bound(final List<String> values) {
+        return new StructureReferences(this.resolvable, this.target, this.targetColumns, this.scope,
+                this.mergedColumns, this.columns, this.functions, this.assignments.stream()
+                        .map(assignment -> new Assignment(assignment.column(), bound(assignment.value(), values)))
+                        .toList());
+    }
+
+    private static ValueExpression bound(final ValueExpression value, final List<String> values) {
+        return switch (value) {
+            case ValueExpression.Parameter(final int number) -> number > values.size()
+                    ? new ValueExpression.Unknown()
+                    : java.util.Optional.ofNullable(values.get(number - 1))
+                            .<ValueExpression>map(ValueExpression.Literal::new).orElseGet(ValueExpression.Null::new);
+            case ValueExpression.Arithmetic(final List<ValueExpression> operands) -> new ValueExpression.Arithmetic(
+                    operands.stream().map(operand -> bound(operand, values)).toList());
+            default -> value;
+        };
     }
 
     /**

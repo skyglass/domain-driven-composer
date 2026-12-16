@@ -32,6 +32,12 @@
 * A deposit whose amount is `'eleven'`, or a `true` for a number, is refused at once with PostgreSQL's own SQLSTATE,
   naming the column and never the value; a date and anything the gateway cannot type pass. Each statement text is parsed
   once per instance: a kept text takes about 0.1 µs, a new 10 KB statement under 2 ms at p99.
+* A client writes asynchronously with `/* sgc: async */` or `SET sgc.write_mode = 'async'` and is answered in about
+  9 ms, once its transaction is durable in the schema's write log in object storage, before PostgreSQL has it. The
+  leader applies the log in order, many transactions in one commit, with the gateway's apply login; a resend with the
+  same idempotency key is applied once, also after a crash or through another instance. A transaction PostgreSQL
+  refuses becomes a dead letter while the rest of its batch is applied, and the session that wrote it gets
+  `W-SGC-97` with its next answer; a full backlog is refused with a retryable `E-SGC-95`.
 
 ## Features
 
@@ -43,6 +49,7 @@
 * GH-64: Log In with a Refresh Token
 * GH-66: Check Buffered Writes against Cached Structures at Intake
 * GH-68: Infer Types and Cache the Analysis at Intake
+* GH-70: Buffer Asynchronous Writes of a Schema in the Gateway
 
 ## Bug Fixes
 
