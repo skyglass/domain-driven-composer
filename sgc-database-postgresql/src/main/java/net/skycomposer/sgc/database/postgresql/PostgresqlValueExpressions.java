@@ -73,7 +73,7 @@ final class PostgresqlValueExpressions {
 
     private static boolean string(final ValueExpression value) {
         return value instanceof ValueExpression.Literal
-                || value instanceof final ValueExpression.Typed typed && STRINGS.contains(typed.type());
+                || value instanceof ValueExpression.Typed(final String type) && STRINGS.contains(type);
     }
 
     private static ValueExpression term(final PostgresqlStatementParser.ExprTermContext term) {

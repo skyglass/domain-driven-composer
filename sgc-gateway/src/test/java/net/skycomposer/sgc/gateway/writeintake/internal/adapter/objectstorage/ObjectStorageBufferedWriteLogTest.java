@@ -24,7 +24,6 @@ import net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction;
 import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
 import net.skycomposer.sgc.storage.FileSystemObjectStorage;
 import net.skycomposer.sgc.storage.ObjectStorage;
-import net.skycomposer.sgc.storage.ObjectStorage.BucketState;
 import net.skycomposer.sgc.storage.ObjectStorageUnavailableException;
 
 class ObjectStorageBufferedWriteLogTest {
@@ -204,7 +203,7 @@ class ObjectStorageBufferedWriteLogTest {
             @Override
             public CreateOutcome create(final String key, final byte[] content) {
                 files.create(key, content);
-                throw new ObjectStorageUnavailableException(BucketState.UNREACHABLE, "E-OBJ-1: the answer was lost");
+                throw new ObjectStorageUnavailableException(ObjectStorage.BucketState.UNREACHABLE, "E-OBJ-1: the answer was lost");
             }
         };
         final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
@@ -220,7 +219,7 @@ class ObjectStorageBufferedWriteLogTest {
         final ObjectStorage unavailable = new DelegatingStorage(new FileSystemObjectStorage(bucket)) {
             @Override
             public CreateOutcome create(final String key, final byte[] content) {
-                throw new ObjectStorageUnavailableException(BucketState.UNREACHABLE, "E-OBJ-1: unreachable");
+                throw new ObjectStorageUnavailableException(ObjectStorage.BucketState.UNREACHABLE, "E-OBJ-1: unreachable");
             }
         };
         final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();

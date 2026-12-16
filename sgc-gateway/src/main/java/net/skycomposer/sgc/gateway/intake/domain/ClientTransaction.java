@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -40,14 +41,15 @@ public record ClientTransaction(Optional<WriteMode> sessionMode, Optional<WriteM
     /** PostgreSQL's {@code invalid_parameter_value}. */
     public static final String INVALID_PARAMETER_VALUE = "22023";
 
-    private static final Pattern CONTROL = Pattern.compile(
-            "^(?:\\s|/\\*.*?\\*/|--[^\\n]*\\n)*(begin|start\\s+transaction|commit|end|rollback|abort|savepoint|release)\\b"
-                    + "(\\s+(?:work\\s+|transaction\\s+)?(to|prepared)\\b)?",
+    private static final Set<String> CONTROL_VERBS = Set.of("begin", "start", "commit", "end", "rollback", "abort",
+            "savepoint", "release");
+    private static final Pattern WORD_SEPARATORS = Pattern.compile("[^a-z_]++");
+    private static final Pattern SET = Pattern.compile(
+            "set\\s++(?:(local|session)\\s++)?sgc\\.(write_mode|idempotency_key)\\s*+(?:=|\\bto\\b)\\s*+(.*)",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
-    private static final Pattern SETTING = Pattern.compile(
-            "^\\s*(?:(set)\\s+(?:(local|session)\\s+)?sgc\\.(write_mode|idempotency_key)\\s*(?:=|\\bto\\b)\\s*"
-                    + "(?:'([^']*)'|([a-z_][a-z0-9_]*))|(reset)\\s+sgc\\.(write_mode|idempotency_key))\\s*;?\\s*$",
+    private static final Pattern RESET = Pattern.compile("reset\\s++sgc\\.(write_mode|idempotency_key)",
             Pattern.CASE_INSENSITIVE);
+    private static final Pattern NAME = Pattern.compile("[a-z_][a-z0-9_]*+", Pattern.CASE_INSENSITIVE);
 
     /** How a statement ends or changes the transaction block it runs in. */
     public enum Control {
@@ -133,12 +135,18 @@ public record ClientTransaction(Optional<WriteMode> sessionMode, Optional<WriteM
      * @return how it ends or changes its transaction block
      */
     public static Control control(final String sql) {
-        final Matcher matcher = CONTROL.matcher(sql);
-        if (!matcher.find()) {
+        final String[] words = WORD_SEPARATORS.split(withoutLeadingComments(sql).toLowerCase(Locale.ROOT), 5);
+        final String verb = words[0];
+        if (!CONTROL_VERBS.contains(verb) || "start".equals(verb) && (words.length < 2
+                || !"transaction".equals(words[1]))) {
             return Control.NONE;
         }
-        final String verb = matcher.group(1).toLowerCase(Locale.ROOT);
-        final Optional<String> then = Optional.ofNullable(matcher.group(3)).map(word -> word.toLowerCase(Locale.ROOT));
+        int next = "start".equals(verb) ? 2 : 1;
+        if (next < words.length && ("work".equals(words[next]) || "transaction".equals(words[next]))) {
+            ++next;
+        }
+        final Optional<String> then = next < words.length && ("to".equals(words[next])
+                || "prepared".equals(words[next])) ? Optional.of(words[next]) : Optional.empty();
         if (then.filter("prepared"::equals).isPresent()) {
             return Control.NONE;
         }
@@ -150,21 +158,53 @@ public record ClientTransaction(Optional<WriteMode> sessionMode, Optional<WriteM
         };
     }
 
+    /** @return the statement without the whitespace and comments before its first word */
+    private static String withoutLeadingComments(final String sql) {
+        int index = 0;
+        while (index < sql.length()) {
+            if (Character.isWhitespace(sql.charAt(index))) {
+                ++index;
+            } else if (sql.startsWith("/*", index)) {
+                final int end = sql.indexOf("*/", index + 2);
+                index = end < 0 ? sql.length() : end + 2;
+            } else if (sql.startsWith("--", index)) {
+                final int end = sql.indexOf('\n', index);
+                index = end < 0 ? sql.length() : end + 1;
+            } else {
+                break;
+            }
+        }
+        return sql.substring(index);
+    }
+
     /**
      * @param sql a statement as the client sent it
      * @return the gateway's setting it sets or resets; empty for any other statement
      */
     public static Optional<Setting> setting(final String sql) {
-        final Matcher matcher = SETTING.matcher(sql);
-        if (!matcher.matches()) {
+        String text = sql.strip();
+        if (text.endsWith(";")) {
+            text = text.substring(0, text.length() - 1).strip();
+        }
+        final Matcher reset = RESET.matcher(text);
+        if (reset.matches()) {
+            return Optional.of(new Setting(reset.group(1).toLowerCase(Locale.ROOT), Optional.empty(), false));
+        }
+        final Matcher set = SET.matcher(text);
+        if (!set.matches()) {
             return Optional.empty();
         }
-        if (matcher.group(6) != null) {
-            return Optional.of(new Setting(matcher.group(7).toLowerCase(Locale.ROOT), Optional.empty(), false));
+        return value(set.group(3)).map(value -> new Setting(set.group(2).toLowerCase(Locale.ROOT), Optional.of(value),
+                "local".equalsIgnoreCase(set.group(1))));
+    }
+
+    /** @return a setting's value, quoted or a bare word; empty for anything else */
+    private static Optional<String> value(final String written) {
+        if (written.length() >= 2 && written.startsWith("'") && written.endsWith("'")
+                && written.indexOf('\'', 1) == written.length() - 1) {
+            return Optional.of(written.substring(1, written.length() - 1));
         }
-        final String value = matcher.group(4) != null ? matcher.group(4) : matcher.group(5);
-        return Optional.of(new Setting(matcher.group(3).toLowerCase(Locale.ROOT), Optional.of(value),
-                "local".equalsIgnoreCase(matcher.group(2))));
+        return NAME.matcher(written).matches() ? Optional.of(written) : Optional.empty();
     }
 
     /**
@@ -206,13 +246,14 @@ public record ClientTransaction(Optional<WriteMode> sessionMode, Optional<WriteM
                     this.failed), Optional.empty());
         }
         final Optional<WriteMode> mode;
-        if (setting.value().isEmpty()) {
+        final Optional<String> written = setting.value();
+        if (written.isEmpty()) {
             mode = Optional.empty();
         } else {
-            final String value = setting.value().get().toLowerCase(Locale.ROOT);
+            final String value = written.get().toLowerCase(Locale.ROOT);
             if (!"async".equals(value) && !"sync".equals(value)) {
                 return new Step(this, Optional.of(new Refusal(INVALID_PARAMETER_VALUE, ErrorMessage.error("E-SGC-112")
-                        .message("sgc.write_mode cannot be {{value}}.", setting.value().get())
+                        .message("sgc.write_mode cannot be {{value}}.", written.get())
                         .mitigation("Set it to 'async' or 'sync'.").toString())));
             }
             mode = Optional.of("async".equals(value) ? WriteMode.ASYNCHRONOUS : WriteMode.SYNCHRONOUS);

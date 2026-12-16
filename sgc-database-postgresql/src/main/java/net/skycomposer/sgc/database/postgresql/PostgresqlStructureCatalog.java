@@ -98,12 +98,10 @@ final class PostgresqlStructureCatalog implements StructureCatalog {
     @Override
     public List<FunctionArity> functions(final ProviderSession session, final String schema, final String name)
             throws ProviderException {
-        final List<FunctionArity> arities = new ArrayList<>();
-        for (final List<Object> row : rows(session, FUNCTIONS, List.of(schema, name))) {
-            arities.add(new FunctionArity(((Number) row.get(0)).intValue(), ((Number) row.get(1)).intValue(),
-                    Boolean.TRUE.equals(row.get(2))));
-        }
-        return arities;
+        return rows(session, FUNCTIONS, List.of(schema, name)).stream()
+                .map(row -> new FunctionArity(((Number) row.get(0)).intValue(), ((Number) row.get(1)).intValue(),
+                        Boolean.TRUE.equals(row.get(2))))
+                .toList();
     }
 
     @Override

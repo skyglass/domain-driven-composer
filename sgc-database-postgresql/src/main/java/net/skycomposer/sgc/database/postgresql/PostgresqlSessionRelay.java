@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.ExecutionException;
 import java.util.regex.Pattern;
 
@@ -67,12 +68,14 @@ final class PostgresqlSessionRelay {
     private final CoalescingOutput toDatabase;
     private final ProtocolSession session;
     private final ClientStatements statements;
+    private static final String SEVERITY_ERROR = "ERROR";
+
     private final String reference;
     private final SessionLease lease;
     /** Whether the lease was last told the session is idle; the two directions race, so this is a hint only. */
     private volatile boolean reportedIdle = true;
     private final ConcurrentLinkedDeque<Expected> expected = new ConcurrentLinkedDeque<>();
-    private volatile SessionSearchPath searchPath;
+    private final AtomicReference<SessionSearchPath> searchPath = new AtomicReference<>();
     private volatile boolean closed;
     private volatile char transactionStatus = IDLE;
 
@@ -134,7 +137,7 @@ final class PostgresqlSessionRelay {
         this.session = session;
         this.statements = session.statements(reference);
         this.reference = reference;
-        this.searchPath = searchPath;
+        this.searchPath.set(searchPath);
     }
 
     /**
@@ -348,7 +351,7 @@ final class PostgresqlSessionRelay {
         if (refresh) {
             this.expected.add(Expected.internal(new InternalQuery(query -> {
                 if (!query.rows.isEmpty() && query.error == null) {
-                    this.searchPath = searchPath(query.rows.getFirst());
+                    this.searchPath.set(searchPath(query.rows.getFirst()));
                 }
                 if (this.heldReady != null) {
                     this.heldReady.write(this.client.output());
@@ -361,7 +364,7 @@ final class PostgresqlSessionRelay {
 
     private Optional<GatewayAnswer> decide(final ClientStatement statement) {
         try {
-            return this.statements.decide(statement, this.searchPath);
+            return this.statements.decide(statement, this.searchPath.get());
         } catch (final RuntimeException exception) {
             return Optional.of(new GatewayAnswer.Refused(NOT_SUPPORTED, ErrorMessage.error("E-PG-5")
                     .message("The gateway cannot decide the route of the statement: {{reason}}.",
@@ -509,12 +512,12 @@ final class PostgresqlSessionRelay {
                 return executed(ending, answer);
             }
             case GatewayAnswer.Refused(final String sqlState, final String message) -> {
-                answer.add(PostgresqlMessage.error("ERROR", sqlState, message));
+                answer.add(PostgresqlMessage.error(SEVERITY_ERROR, sqlState, message));
                 return false;
             }
             case GatewayAnswer.Deferred _ -> {
                 final GatewayAnswer.Refused refused = notAnswered("it deferred the statement again when it ran");
-                answer.add(PostgresqlMessage.error("ERROR", refused.sqlState(), refused.message()));
+                answer.add(PostgresqlMessage.error(SEVERITY_ERROR, refused.sqlState(), refused.message()));
                 return false;
             }
         }
@@ -523,7 +526,7 @@ final class PostgresqlSessionRelay {
 
     private GatewayAnswer execute(final String statement) {
         try {
-            return this.session.gatewayStatement(statement, this.searchPath.schema(), this.reference, new SessionAccess())
+            return this.session.gatewayStatement(statement, this.searchPath.get().schema(), this.reference, new SessionAccess())
                     .orElseThrow(() -> new IllegalStateException("The statement is not the gateway's."));
         } catch (final RuntimeException exception) {
             return notAnswered(exception.getMessage());
@@ -631,7 +634,7 @@ final class PostgresqlSessionRelay {
         final Expected done = this.expected.poll();
         final Optional<GatewayAnswer.Refused> refusal = done == null ? Optional.empty() : done.refusal();
         if (refusal.isPresent() && !this.errorSinceReady) {
-            PostgresqlMessage.error("ERROR", refusal.get().sqlState(), refusal.get().message())
+            PostgresqlMessage.error(SEVERITY_ERROR, refusal.get().sqlState(), refusal.get().message())
                     .write(this.client.output());
         }
         this.errorSinceReady = false;

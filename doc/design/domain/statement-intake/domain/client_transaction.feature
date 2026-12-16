@@ -57,6 +57,11 @@ Feature: Client Transaction
       | RELEASE before_fee              | SAVEPOINT |
       | COMMIT PREPARED 'tx-1'          | NONE      |
       | INSERT INTO t VALUES (1)        | NONE      |
+      | /* a */ /* b */ rollback work to before_fee | SAVEPOINT |
+      | /* sgc: async */ COMMIT;        | COMMIT    |
+      | start                           | NONE      |
+      | ending                          | NONE      |
+      | /* never closed COMMIT          | NONE      |
 
   @id:scn~domain-client-transaction_refuses-an-unknown-write-mode~1
   # Covers: dom~client-transaction~1

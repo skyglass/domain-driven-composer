@@ -9,6 +9,7 @@ import java.util.List;
 
 import net.skycomposer.sgc.gateway.bdd.statementintake.TellerDatabase;
 import net.skycomposer.sgc.testsupport.SharedTestDatabase;
+import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.search.Search;
 
@@ -154,7 +155,7 @@ final class BufferedBatchApplierUseCaseFixture {
     }
 
     private long batches() {
-        return Search.in(this.registry).name(BATCHES).summaries().stream().mapToLong(summary -> summary.count())
+        return Search.in(this.registry).name(BATCHES).summaries().stream().mapToLong(DistributionSummary::count)
                 .sum();
     }
 }

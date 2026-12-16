@@ -39,8 +39,8 @@ class StatementForwarderUseCaseTest {
     private static final ClientStatement.Transaction OPEN = ClientStatement.Transaction.OPEN;
     private final List<AsynchronousWrites.AsynchronousTransaction> appended = new ArrayList<>();
     private GatewayAnswer logAnswer = new GatewayAnswer.Accepted("INSERT 0 0", "W-SGC-96: taken");
-    private final AsynchronousWrites writes = transaction -> {
-        this.appended.add(transaction);
+    private final AsynchronousWrites writes = logged -> {
+        this.appended.add(logged);
         return new AsynchronousWrites.Appended(this.logAnswer, this.logAnswer instanceof GatewayAnswer.Accepted
                 ? Optional.of("tx-" + this.appended.size()) : Optional.empty());
     };

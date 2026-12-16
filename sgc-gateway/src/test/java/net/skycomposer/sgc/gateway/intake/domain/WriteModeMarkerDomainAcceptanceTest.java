@@ -41,7 +41,7 @@ public class WriteModeMarkerDomainAcceptanceTest {
 
     @Then("the marker is refused with SQLSTATE {string} and error code {string}")
     public void itIsRefused(final String sqlState, final String code) {
-        assertThat(WriteModeMarker.UNREADABLE).isEqualTo(sqlState);
+        assertThat(sqlState).isEqualTo(WriteModeMarker.UNREADABLE);
         assertThat(this.reading.refusal()).hasValueSatisfying(refusal -> assertThat(refusal).startsWith(code));
     }
 }

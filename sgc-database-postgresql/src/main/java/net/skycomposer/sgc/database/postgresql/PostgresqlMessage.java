@@ -256,7 +256,8 @@ record PostgresqlMessage(char type, byte[] body) {
                 values.add(null);
                 continue;
             }
-            final short format = formatCount == 0 ? 0 : formats[formatCount == 1 ? 0 : parameter];
+            final int formatIndex = formatCount == 1 ? 0 : parameter;
+            final short format = formatCount == 0 ? 0 : formats[formatIndex];
             if (format != 0) {
                 throw new IllegalArgumentException(ErrorMessage.error("E-PG-10")
                         .message("The parameter ${{parameter|uq}} of an asynchronous write is bound in binary format.",
