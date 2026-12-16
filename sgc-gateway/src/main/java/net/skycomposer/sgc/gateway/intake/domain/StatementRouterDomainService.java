@@ -104,6 +104,7 @@ public final class StatementRouterDomainService {
                 .mitigation("Connect to the database {{reference}} for these schemas.", reference).toString();
     }
 
+    // [impl -> dsn~synchronous-transaction-applied-alone~1]
     private RouteDecision decide(final StatementAnalysis analysis, final String sessionSchema,
             final Map<String, SchemaConfiguration> configurations, final String fallbackReference,
             final WriteMode mode) {

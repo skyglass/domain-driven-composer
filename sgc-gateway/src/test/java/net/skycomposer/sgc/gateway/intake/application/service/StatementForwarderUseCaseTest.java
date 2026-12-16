@@ -282,6 +282,7 @@ class StatementForwarderUseCaseTest {
                 .contains(new GatewayAnswer.Refused("42703", "E-SGC-86: no column"));
     }
 
+    // [utest -> dsn~synchronous-transaction-applied-alone~1]
     @Test
     void aWriteWithoutTheAsynchronousMarkerPassesThroughAlsoOnABufferedSchema() {
         assertThat(admit(forwarder("transfers"), "any", new ClientSession("rewind-bank", "public"), PUBLIC)).isEmpty();

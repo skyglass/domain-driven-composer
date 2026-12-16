@@ -1565,7 +1565,12 @@ would depend on a batching period and on other clients' work.
 Considered and rejected: group commit of synchronous transactions with a savepoint each (the previous draft of this
 decision): it combines transactions the maintainer wants kept apart and makes one client's latency depend on others.
 
-Status: proposed
+The wait of a synchronous statement for its session's asynchronous ones comes with
+`read-your-asynchronous-writes-in-the-same-session`.
+
+Status: draft
+
+Needs: impl, utest, itest
 
 Covers:
 - `constr~horizontal-scalability~1`

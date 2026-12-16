@@ -88,6 +88,7 @@ public class AsynchronousWriteAcceptorUseCaseAcceptanceTest {
         assertThat(answer.transactionId()).isPresent();
     }
 
+    // [itest -> dsn~synchronous-transaction-applied-alone~1]
     @Then("the gateway answers {string}")
     public void theGatewayAnswers(final String commandTag) {
         final AsynchronousWriteAcceptorUseCaseFixture.Answer answer = this.fixture.last();
