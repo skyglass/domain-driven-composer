@@ -565,6 +565,11 @@ which gives each transaction its position in its schema's log. A resend with the
 transaction's ID and adds nothing. The write log needs object storage and the instance group; without either, an
 asynchronous write is refused with `E-SGC-107`, which names the missing one, and a synchronous write runs as always.
 
+> **Warning:** the gateway's apply login writes an asynchronous transaction, so PostgreSQL does not check it against
+> the client's own grants yet. Give the apply login the writes only on schemas whose every writer may write every
+> table, and keep writes a client's role may not make synchronous, where PostgreSQL decides. A later version refuses
+> such a write at intake (`decide-asynchronous-writes-by-grant-snapshots`).
+
 | Setting | Default | Meaning |
 |---|---|---|
 | `sgc.gateway.buffer.flush-interval` | `2ms` | how long a transaction waits for others at most before its batch is written |

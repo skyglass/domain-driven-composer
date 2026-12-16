@@ -655,6 +655,7 @@ Needs: impl, utest, itest
 
 Covers:
 - `constr~database-neutral-core~1`
+- `thrt~a-client-exhausts-the-gateways-resources~1`
 
 #### ADR-150: The client chooses synchronous or asynchronous writes per transaction
 `dsn~write-mode-chosen-per-transaction~1`

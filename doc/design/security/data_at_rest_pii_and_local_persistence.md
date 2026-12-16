@@ -1,6 +1,6 @@
 # Data at Rest, PII, and Local Persistence
 
-Yes. The configuration database, the transaction logs in object storage, the write log of asynchronous writes in object storage (each client transaction's SQL with its parameter values, until it is applied and its retention ends), and the clients' event tables hold data at rest, personal data among it. A gateway alone may keep its object storage in a local directory (`sgc.gateway.object-storage.directory`), on a volume the operator protects like the database's.
+Yes. The configuration database, the transaction logs in object storage, the write log of asynchronous writes in object storage (each client transaction's SQL with its parameter values, until it is applied and its retention ends), the apply schema's dead letters in the reference database (a transaction PostgreSQL refused at apply, with its writes and values, until the DBA removes it; the table `apply_batch` beside it holds only counts and positions), and the clients' event tables hold data at rest, personal data among it. The gateway's log and the notice `W-SGC-97` name a dead letter's transaction ID, never its values. A gateway alone may keep its object storage in a local directory (`sgc.gateway.object-storage.directory`), on a volume the operator protects like the database's.
 
 ## Main Threats
 
