@@ -25,6 +25,9 @@ import net.skycomposer.sgc.testsupport.SharedTestDatabase;
 public final class TellerDatabase {
     /** The teller's role. */
     public static final String ROLE = "teller";
+    /** The schemas the teller's scenarios create, which {@link #dropAll()} drops. */
+    public static final java.util.Set<String> SCHEMAS = java.util.Set.of("accounts", "transfers", "reporting", "ledger",
+            "vault");
 
     private final String password = UUID.randomUUID().toString();
 
@@ -49,6 +52,13 @@ public final class TellerDatabase {
         for (final String schema : List.of("accounts", "transfers")) {
             setUp("client-writes", Map.of("SCHEMA", schema, "ROLE", ROLE));
         }
+    }
+
+    /** Creates the schema {@code transfers} again, with its table and the teller's grants. */
+    public void createTransfers() {
+        setUp("client-schema", Map.of("SCHEMA", "transfers"));
+        asTheDba("CREATE TABLE transfers.transfer (id integer PRIMARY KEY, amount numeric NOT NULL)");
+        setUp("client-writes", Map.of("SCHEMA", "transfers", "ROLE", ROLE));
     }
 
     /**
@@ -200,7 +210,7 @@ public final class TellerDatabase {
     /** Drops the teller's schemas and role. */
     public void dropAll() {
         try {
-            SharedTestDatabase.dropSchemas("accounts", "transfers", "reporting", "ledger", "vault");
+            SharedTestDatabase.dropSchemas(SCHEMAS.toArray(String[]::new));
         } catch (final SQLException exception) {
             throw new IllegalStateException(exception);
         }

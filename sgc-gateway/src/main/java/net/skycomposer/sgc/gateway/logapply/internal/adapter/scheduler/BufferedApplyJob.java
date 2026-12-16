@@ -14,6 +14,7 @@ import net.skycomposer.sgc.gateway.InstanceGroupEntries;
 import net.skycomposer.sgc.gateway.LeaderJobFailure;
 import net.skycomposer.sgc.gateway.LeaderJobFailureScope;
 import net.skycomposer.sgc.gateway.LeaderJobRegistrar;
+import net.skycomposer.sgc.gateway.BufferedRegistrations;
 import net.skycomposer.sgc.gateway.BufferedWriteCommits;
 import net.skycomposer.sgc.gateway.LeaderJobRegistration;
 import net.skycomposer.sgc.gateway.LeaderJobSettings;
@@ -35,6 +36,7 @@ public class BufferedApplyJob {
     BufferedBatchApplierUseCase bufferedBatchApplierUseCase(final LoggedAsynchronousWrites log,
             final ReferenceLogAppliers appliers, final ObjectProvider<InstanceGroupEntries> group,
             final ApplyMetrics metrics, final DeadLetterAnnouncements announcements,
+            final BufferedRegistrations registrations,
             @Value("${sgc.gateway.buffer.apply.max-transactions:100}") final int maxTransactions,
             @Value("${sgc.gateway.buffer.apply.max-statements:1000}") final int maxStatements,
             @Value("${sgc.gateway.buffer.apply.max-bytes:8MB}") final DataSize maxBytes) {
@@ -42,7 +44,7 @@ public class BufferedApplyJob {
             final InstanceGroupEntries entries = group.getIfAvailable();
             return entries == null ? 0 : entries.term();
         }, new BufferedApplyBatch.Limits(maxTransactions, maxStatements, maxBytes.toBytes()), metrics,
-                announcements);
+                announcements, registrations);
     }
 
     @Bean

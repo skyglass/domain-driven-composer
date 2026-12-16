@@ -42,6 +42,9 @@
   `CREATE GATEWAY SCHEMA` and `DROP GATEWAY SCHEMA` are removed and refused with `E-SGC-118`, which says so; the
   upgrade removes the pass-through declarations of earlier releases, with an audit row each. `SHOW GATEWAY SCHEMAS`
   lists only the schemas of your reference that your role may use, and names who declared one only to that role.
+* When the DBA drops a buffered schema, or takes the apply login's `USAGE` on it, the leader ends its registration
+  once its write log is applied, unapplied transactions becoming dead letters first, with an audit row and
+  `W-SGC-119`; a refusal on one table ends nothing, and the next asynchronous write registers the schema again.
 
 ## Features
 
@@ -55,6 +58,7 @@
 * GH-68: Infer Types and Cache the Analysis at Intake
 * GH-70: Buffer Asynchronous Writes of a Schema in the Gateway
 * GH-74: Remove Pass-Through Declarations and Require an Existing Schema
+* GH-76: End a Buffered Registration When Its Schema Is Gone
 
 ## Bug Fixes
 

@@ -23,6 +23,8 @@ import net.skycomposer.sgc.gateway.bdd.statementintake.TellerDatabase;
 import net.skycomposer.sgc.testsupport.Canary;
 import net.skycomposer.sgc.testsupport.SharedTestDatabase;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.search.Search;
+import net.skycomposer.sgc.gateway.BufferedRegistrations;
 
 /**
  * The glue of {@code statement-forwarder}: Rewind Bank's teller runs statements through the gateway's protocol
@@ -41,10 +43,13 @@ public class StatementForwarderUseCaseAcceptanceTest {
     private boolean created;
 
     private final JdbcClient jdbc;
+    private final BufferedRegistrations registrations;
 
-    StatementForwarderUseCaseAcceptanceTest(final MeterRegistry registry, final JdbcClient jdbc) {
+    StatementForwarderUseCaseAcceptanceTest(final MeterRegistry registry, final JdbcClient jdbc,
+            final BufferedRegistrations registrations) {
         this.registry = registry;
         this.jdbc = jdbc;
+        this.registrations = registrations;
     }
 
     /** @return the teller's database of this scenario, whose role and password the DBA created */
@@ -52,13 +57,32 @@ public class StatementForwarderUseCaseAcceptanceTest {
         return this.teller;
     }
 
-    @After
+    /**
+     * Drops the teller's database after the other hooks let the apply go on: first the apply catches up, for at most a
+     * few seconds, then the schemas go and their registrations end, so no later scenario's apply waits behind this
+     * one's writes.
+     */
+    @After(order = 1)
     public void dropTheTellersDatabase() throws SQLException {
         if (this.session != null) {
             this.session.close();
         }
         if (this.created) {
+            waitForTheApply();
             this.teller.dropAll();
+            this.registrations.registered().forEach((reference, schemas) -> schemas.stream()
+                    .filter(TellerDatabase.SCHEMAS::contains)
+                    .forEach(schema -> this.registrations.end(reference, schema, "test cleanup")));
+        }
+    }
+
+    private void waitForTheApply() {
+        try {
+            org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(5))
+                    .pollInterval(java.time.Duration.ofMillis(50)).until(() -> Search.in(this.registry)
+                            .name("sgc.buffer.backlog").gauges().stream().allMatch(gauge -> gauge.value() == 0));
+        } catch (final org.awaitility.core.ConditionTimeoutException _) {
+            // a scenario that keeps a backlog on purpose leaves it to the apply of the next ones
         }
     }
 

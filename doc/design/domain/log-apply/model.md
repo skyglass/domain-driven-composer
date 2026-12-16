@@ -48,6 +48,9 @@ targets registered later from a baseline.
 * **Buffered apply position** (entity, a plain table in the reference database until phase 3): the last applied
   position of each buffered schema's log, written in the batch's transaction, so a new leader or a restart continues
   after it and applies each transaction once.
+* **Buffered registration end** (value object, `dom~buffered-registration-end~1`): decides that a buffered schema's
+  registration ends, once the apply login can no longer use the schema and its log is applied, and names it in
+  `W-SGC-119`; the registration is a row of `sgc_gateway_schema` in the configuration database until phase 3.
 * **Blocked table** and **Result fingerprint** (value objects, planned, a design decision, a design decision): a subscriber's table that waits
   for its repair, and the count and hash of what a transaction changes.
 
@@ -84,7 +87,9 @@ Business rules of the domain classes, each specified by its dom item:
 * only the apply master applies a target, and a fenced worker rolls back (`dom~apply-target~1`);
 * a halted target applies nothing until its transaction is skipped (`dom~apply-target~1`);
 * a failed batch is applied again without the excluded transaction (`dom~apply-run~1`);
-* a blocked table takes no transaction until it is proven equal (`dom~blocked-table~1`).
+* a blocked table takes no transaction until it is proven equal (`dom~blocked-table~1`);
+* a buffered registration ends only when the apply login cannot use its schema and its log is applied
+  (`dom~buffered-registration-end~1`).
 
 ## Lifecycle
 
@@ -129,6 +134,7 @@ published event; its event-driven reactions arrive with `implement-apply-transac
 | BufferedApplyBatch | `net.skycomposer.sgc.gateway.logapply.domain.BufferedApplyBatch` | IMPLEMENTED | none |
 | BufferedBatchApplyDomainService | `net.skycomposer.sgc.gateway.logapply.domain.BufferedBatchApplyDomainService` | PLANNED | stateless |
 | BufferedDeadLetter | `net.skycomposer.sgc.gateway.logapply.domain.BufferedDeadLetter` | IMPLEMENTED | its row in the reference database |
+| BufferedRegistrationEnd | `net.skycomposer.sgc.gateway.logapply.domain.BufferedRegistrationEnd` | IMPLEMENTED | the registration's row in the configuration database |
 | BufferedBatchApplierUseCase | `net.skycomposer.sgc.gateway.logapply.application.service.BufferedBatchApplierUseCase` | IMPLEMENTED | the applied position in the reference database |
 
 ## Specifications and Requirements

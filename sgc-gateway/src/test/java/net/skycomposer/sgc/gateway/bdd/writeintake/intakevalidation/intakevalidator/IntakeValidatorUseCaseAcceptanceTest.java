@@ -73,8 +73,11 @@ public class IntakeValidatorUseCaseAcceptanceTest {
     }
 
     @Given("the DBA created the table {string}")
-    public void theDbaCreatedTheTable(final String table) {
+    public void theDbaCreatedTheTable(final String table) throws SQLException {
         asTheDba("CREATE TABLE " + table);
+        // the DBA grants the apply login the writes of the new table too, as a buffered schema needs
+        SharedTestDatabase.applySetup("apply-login-grants", Map.of("SCHEMA", table.substring(0, table.indexOf('.')),
+                "ROLE", net.skycomposer.sgc.gateway.TestProtocolConnector.APPLY_USER));
     }
 
     // [at -> scn~write-intake.intake-validator-refuses-an-unknown-table~1]

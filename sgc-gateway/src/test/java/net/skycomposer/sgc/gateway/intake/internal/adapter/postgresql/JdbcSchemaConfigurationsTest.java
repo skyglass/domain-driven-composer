@@ -67,4 +67,17 @@ class JdbcSchemaConfigurationsTest {
         this.configurations.find(Set.of("accounts"));
         verify(this.jdbc, times(4)).sql(startsWith(READ));
     }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void listsTheBufferedRegistrationsByReferenceAndEndsOneWithItsAuditRow() {
+        assertThat(this.configurations.registered()).containsExactly(java.util.Map.entry("reference",
+                Set.of("accounts")));
+        assertThat(this.configurations.end("reference", "accounts", "gateway apply")).isTrue();
+        verify(this.jdbc).sql(org.mockito.ArgumentMatchers.contains(
+                "WHERE schema_name = :schema AND reference = :reference AND mode = 'BUFFERED'"));
+        verify(this.statement).param("endedBy", "gateway apply");
+        this.configurations.registered();
+        verify(this.jdbc, times(2)).sql(startsWith(READ));
+    }
 }

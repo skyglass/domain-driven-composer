@@ -26,6 +26,7 @@ final class BufferedBatchApplierUseCaseFixture {
     private final List<Integer> sent = new ArrayList<>();
     private Connection session;
     private long batchesBefore;
+    private Connection applyHold;
 
     BufferedBatchApplierUseCaseFixture(final TellerDatabase teller, final MeterRegistry registry) {
         this.teller = teller;
@@ -42,6 +43,53 @@ final class BufferedBatchApplierUseCaseFixture {
                 this.sent.add(id);
             }
         }
+    }
+
+    /**
+     * Sends one asynchronous statement in the teller's session.
+     *
+     * @param sql the statement, without its marker
+     */
+    void sendAsynchronously(final String sql) throws SQLException {
+        try (Statement statement = session().createStatement()) {
+            statement.execute("/* sgc: async */ " + sql);
+        }
+    }
+
+    /**
+     * Holds the apply of every buffered schema: the DBA locks the apply login's position table, so the applier waits
+     * at it until {@link #resumeTheApply()}.
+     */
+    void holdTheApply() throws SQLException {
+        this.applyHold = SharedTestDatabase.asDba();
+        this.applyHold.setAutoCommit(false);
+        try (Statement lock = this.applyHold.createStatement()) {
+            lock.execute("LOCK TABLE " + net.skycomposer.sgc.gateway.TestProtocolConnector.APPLY_USER
+                    + ".apply_position IN EXCLUSIVE MODE");
+        }
+    }
+
+    /** Lets the applier go on. */
+    void resumeTheApply() throws SQLException {
+        if (this.applyHold != null) {
+            this.applyHold.rollback();
+            this.applyHold.close();
+            this.applyHold = null;
+        }
+    }
+
+    /**
+     * The DBA adds a table to the teller's schema {@code transfers} and grants its writes to the teller by the user
+     * guide's setup, after the apply login got its grants on the tables that existed then.
+     *
+     * @param table the table, with its schema
+     */
+    static void addTableForTheTellerOnly(final String table) throws SQLException {
+        try (Connection dba = SharedTestDatabase.asDba(); Statement statement = dba.createStatement()) {
+            statement.execute("CREATE TABLE " + table + " (id integer PRIMARY KEY, amount numeric NOT NULL)");
+        }
+        SharedTestDatabase.applySetup("client-writes", java.util.Map.of("SCHEMA", table.substring(0,
+                table.indexOf('.')), "ROLE", TellerDatabase.ROLE));
     }
 
     List<Integer> sent() {
@@ -141,6 +189,7 @@ final class BufferedBatchApplierUseCaseFixture {
     }
 
     void close() throws SQLException {
+        resumeTheApply();
         if (this.session != null) {
             this.session.close();
             this.session = null;

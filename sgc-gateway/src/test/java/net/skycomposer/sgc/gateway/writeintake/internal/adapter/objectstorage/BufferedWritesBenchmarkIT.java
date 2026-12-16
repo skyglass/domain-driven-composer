@@ -244,7 +244,7 @@ class BufferedWritesBenchmarkIT {
                     // measured here as a whole
                 }, deadLetter -> {
                     // none expected
-                });
+                }, new net.skycomposer.sgc.gateway.logapply.application.service.InMemoryBufferedRegistrations());
     }
 
     private static ProviderEndpoint endpoint() {

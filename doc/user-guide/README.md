@@ -646,6 +646,18 @@ new leader applies every transaction once.
 * **A conflict** (`40001`, `40P01`, or `55P03` after the apply login waited 5 s for a lock a client holds) commits the transactions before it, and the next run starts at it;
   `sgc.buffer.apply.conflicts` counts it.
 * **A lost connection or a failed commit** retries the whole batch at the next run; `W-SGC-114` names the reference.
+* **A schema the DBA dropped**, or on which the apply login lost `USAGE`, loses its registration once its log is
+  applied: what was still unapplied becomes dead letters first (a write to a dropped schema fails with `42P01`), then
+  the leader removes the registration with an audit row by `gateway apply`, `SHOW GATEWAY SCHEMAS` no longer lists it,
+  and the gateway logs `W-SGC-119`. A refusal on one table, such as a table the apply login has no grant on, ends
+  nothing. The next asynchronous write to a schema of that name registers it again and continues its log.
+
+```text
+W-SGC-119: The registration of the buffered schema 'card_feed' of reference 'rewind-bank' ended, because the apply login
+can no longer use the schema and its write log is applied. To buffer it again, have the DBA create the schema and grant
+the apply login its writes; the next asynchronous write registers it. Its earlier dead letters stay in the apply
+schema's table dead_letter.
+```
 
 ```sql
 SELECT position, transaction_id, sqlstate, message, writes FROM sgc_apply.dead_letter WHERE schema_name = 'transfers';
