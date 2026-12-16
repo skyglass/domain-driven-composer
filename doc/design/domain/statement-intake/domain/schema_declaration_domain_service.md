@@ -2,14 +2,13 @@
 
 `dom~schema-declaration-domain-service~1`
 
-The Schema Declaration decides what a gateway statement that declares a schema, or ends its declaration, does (ADR-173),
-from the statement and the facts of the client's own session: whether it runs inside a transaction, which role it is,
-whether that role administers the schema (its owner, a member of its owner role, or a superuser, as PostgreSQL decides),
-and whether the schema exists and is declared. A declaration inside a transaction, on another reference than the
-session's, for another database than the gateway's, of a declared schema, or of an existing schema the role does not
-administer is refused with its SQLSTATE and error code; a declaration of a schema that does not exist yet creates it
-first; otherwise the schema is declared pass-through on the session's reference. Ending a declaration is refused inside
-a transaction, for an undeclared schema, and for an existing schema the role does not administer. Its rules are the
+The Schema Declaration decides what a removed declaration statement gets, and what a client sees when it lists the
+declarations and registrations (ADR-173). A schema needs no declaration, so `CREATE GATEWAY SCHEMA` and `DROP GATEWAY
+SCHEMA` are refused, inside a transaction or not, with SQLSTATE `0A000` and an error code whose mitigation says that
+the DBA creates the schema and the gateway passes it through. A listing shows only the session's reference, only the
+schemas the session's role may use (as the database decides in the client's own session), and no pass-through row an
+older release left; it names who declared a schema only to that role. A listing inside a transaction is refused, since
+the database's answer about the role's privileges must not depend on the transaction's state. Its rules are the
 scenarios of [schema_declaration_domain_service.feature](schema_declaration_domain_service.feature), run by
 `SchemaDeclarationDomainServiceDomainAcceptanceTest`.
 

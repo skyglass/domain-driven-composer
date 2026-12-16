@@ -223,64 +223,61 @@ gateway's settings, and the refusals are on the page [Log in with an OpenID toke
 
 ## Schema configurations and routes
 
-The gateway routes every statement by the schemas it names. A schema nobody has declared passes through unchanged to
-the default reference database, so nothing needs declaring to start. A configuration says how the
-gateway treats one schema:
+The gateway routes every statement by the schemas it names. A schema without a configuration passes through unchanged to
+its reference database, so nothing needs declaring. A configuration says how the gateway treats one schema:
 
 | Mode | A read | A write or a structure change |
 |---|---|---|
-| `PASS_THROUGH` | goes unchanged to the schema's reference | goes unchanged to the schema's reference |
+| none | goes unchanged to the schema's reference | goes unchanged to the schema's reference |
 | `BUFFERED` | goes unchanged to the schema's reference | is refused with `E-SGC-20` until buffered writes arrive |
 | `REPLICABLE` | goes unchanged to the schema's reference | is refused with `E-SGC-20` until replication arrives |
 
-### Declaring a schema with SQL
+### Schemas need no declaration
 
-The schema's owner, or the DBA, declares a schema through the gateway with SQL, from any client, as any other
-statement; the gateway answers it itself, and the database never sees it:
+The DBA creates each schema with its roles and grants ([Set up the database](set-up-the-database.md)), and the gateway
+passes it through to your session's reference: nothing needs declaring. The gateway registers a schema as `BUFFERED` at
+its first asynchronous write. A replicable schema is declared with `CREATE EXCLUSIVE REPLICABLE VIRTUAL SCHEMA` when the
+issue `create-an-exclusive-replicable-virtual-schema` brings it; the replicable declarations that exist already stay,
+and are listed.
+
+`CREATE GATEWAY SCHEMA` and `DROP GATEWAY SCHEMA` were removed: the gateway refuses them with SQLSTATE `0A000`, inside
+a transaction or not, and changes nothing.
+
+```text
+ERROR:  E-SGC-118: 'CREATE GATEWAY SCHEMA' was removed: a schema needs no declaration. Ask the DBA to create the schema
+with its grants. The gateway passes every schema through, and registers it at its first asynchronous write.
+```
+
+The upgrade removes the pass-through declarations of earlier releases, each with an audit row by `migration V6` in
+`sgc.sgc_gateway_schema_audit`. During a rolling upgrade, a pass-through declaration that an instance of the earlier
+release still writes changes no route and is not listed; the next instance that starts removes it, with an audit row by
+`gateway start`.
+
+`SHOW GATEWAY SCHEMAS` lists the registrations and declarations of your session's reference that your role may use
+(`USAGE` on the schema, as PostgreSQL decides in your own session), and names who declared one only when that is you:
 
 ```sql
-CREATE GATEWAY SCHEMA accounts;                                  -- pass-through on the session's reference
-CREATE GATEWAY SCHEMA accounts USING POSTGRESQL AT "rewind-bank"; -- the same, with the database and reference named
-DROP GATEWAY SCHEMA accounts;                                    -- back to the default: pass-through, undeclared
 SHOW GATEWAY SCHEMAS;
 ```
 
 ```text
-  schema  |     mode     |  reference  | declared_by |         declared_at
-----------+--------------+-------------+-------------+-----------------------------
- accounts | PASS_THROUGH | rewind-bank | teller      | 2026-12-09T10:00:00.123456Z
+  schema  |    mode    |  reference  | declared_by |         declared_at
+----------+------------+-------------+-------------+-----------------------------
+ accounts | BUFFERED   | rewind-bank | teller      | 2026-12-16T10:00:00.123456Z
+ ledger   | REPLICABLE | rewind-bank |             | 2026-12-09T10:00:00.123456Z
 ```
 
-PostgreSQL decides who may, in your own session: the schema's owner, a member of its owner role, or a superuser. A
-schema that does not exist yet is created first with `CREATE SCHEMA`, as your grants allow (`CREATE` on the database).
-Every declaration and its end are audited with your role in `sgc.sgc_gateway_schema_audit` (who, when, before, and
-after; an ended declaration has no mode and reference after it), and route the next statement on every instance.
-`SHOW GATEWAY SCHEMAS` lists the declarations for anyone logged in. A name folds to lower case unless it is quoted, as
-in SQL; a reference's name with a hyphen is quoted.
-
-| Refused when | SQLSTATE | Error code |
-|---|---|---|
-| your role neither owns the schema nor is a member of its owner role | `42501` | `E-SGC-29` |
-| it runs inside a transaction: run it after `COMMIT` or `ROLLBACK` | `25001` | `E-SGC-30` |
-| the schema is declared already: `DROP GATEWAY SCHEMA` first | `42710` | `E-SGC-31` |
-| `DROP GATEWAY SCHEMA` names an undeclared schema | `3F000` | `E-SGC-32` |
-| `USING` names another database than the gateway's | `0A000` | `E-SGC-33` |
-| `AT` names another reference than your session's: connect to that reference instead | `0A000` | `E-SGC-28` |
-
-```text
-ERROR:  E-SGC-30: A gateway statement cannot run inside a transaction: the gateway's configuration cannot join it. End
-the transaction with COMMIT or ROLLBACK, and run the statement outside a transaction.
-```
+Run it outside a transaction; inside one it is refused with SQLSTATE `25001` and `E-SGC-30`.
 
 In the extended protocol, send a gateway statement on its own before `Sync`, as every driver does for one statement;
 a round that mixes it with database statements is refused with `E-PG-7`.
 
-Buffered and replicable schemas are declared with their own statements when their routes arrive; until then, the DBA
-writes those configurations into the configuration database, without an audit row:
+Until `CREATE EXCLUSIVE REPLICABLE VIRTUAL SCHEMA` arrives, the DBA writes a replicable configuration into the
+configuration database, without an audit row:
 
 ```sql
 INSERT INTO sgc.sgc_gateway_schema (schema_name, mode, reference, declared_by, declared_at)
-VALUES ('transfers', 'BUFFERED', 'rewind-bank', 'dba', now());
+VALUES ('ledger', 'REPLICABLE', 'rewind-bank', 'dba', now());
 ```
 
 Every transaction reads the configuration afresh, so a change routes the next statement on every instance. How the
@@ -289,7 +286,7 @@ gateway reads a statement:
 * A name without a schema belongs to the session's schema, the first schema of its `search_path`.
 * Transaction control and session settings (`BEGIN`, `COMMIT`, `SET`, `SHOW`) go to the session schema's reference.
 * A statement the gateway's grammar does not cover, such as `CALL` or `GRANT`, is routed as a write on the session's
-  schema: it passes through on a `PASS_THROUGH` schema and is refused on the others.
+  schema: it passes through on a schema without a configuration and is refused on the others.
 * A statement that names schemas on two reference databases is refused with `E-SGC-21`; send one statement per
   database.
 * Through a client's session, a schema without a configuration belongs to the session's own reference, and a statement
@@ -301,7 +298,7 @@ A refusal names the route and the issue that brings it:
 
 ```text
 E-SGC-20: The route 'BUFFER' of schema 'transfers' is not available yet: it comes with the issue
-'buffer-asynchronous-writes-of-a-schema-in-the-gateway'. Configure the schema as PASS_THROUGH until then.
+'buffer-asynchronous-writes-of-a-schema-in-the-gateway'. Write to a schema without a replicable declaration until then.
 ```
 
 | Setting | Default | Meaning |

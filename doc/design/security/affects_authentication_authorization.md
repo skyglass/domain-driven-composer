@@ -67,6 +67,8 @@ Needs: dsn
 * let PostgreSQL decide every right; Keycloak can only refuse
 * accept only tokens that carry the database-only scope
 * end a token session when its token can no longer be renewed
+* list to a client only the schemas of its reference that its own role may use, as PostgreSQL decides in its session,
+  and name who declared one only to that role, so `SHOW GATEWAY SCHEMAS` reveals no other schema or user (ADR-173)
 
 ## Mitigations
 

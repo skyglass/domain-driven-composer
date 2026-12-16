@@ -41,13 +41,15 @@ the write intake reads the key from what intake passes on).
 | StatementRouterDomainService | `net.skycomposer.sgc.gateway.intake.domain.StatementRouterDomainService` | IMPLEMENTED | route |
 | SchemaConfiguration | `net.skycomposer.sgc.gateway.intake.domain.SchemaConfiguration` | IMPLEMENTED | schema, mode, reference |
 | SchemaDeclaration | `net.skycomposer.sgc.gateway.intake.domain.SchemaDeclaration` | IMPLEMENTED | configuration, declared by, declared at |
-| GatewayStatement | `net.skycomposer.sgc.gateway.intake.domain.GatewayStatement` | IMPLEMENTED | create, drop, show |
-| SessionFacts | `net.skycomposer.sgc.gateway.intake.domain.SessionFacts` | IMPLEMENTED | role, in transaction, administers |
-| SchemaDeclarationDomainService | `net.skycomposer.sgc.gateway.intake.domain.SchemaDeclarationDomainService` | IMPLEMENTED | decide |
-| SchemaDeclarer | `net.skycomposer.sgc.gateway.intake.application.service.SchemaDeclarerUseCase` | IMPLEMENTED | declare, end |
+| GatewayStatement | `net.skycomposer.sgc.gateway.intake.domain.GatewayStatement` | IMPLEMENTED | removed (create, drop), show |
+| ListedSchema | `net.skycomposer.sgc.gateway.intake.domain.ListedSchema` | IMPLEMENTED | configuration, declared by (only to the declarer), declared at |
+| SchemaListing | `net.skycomposer.sgc.gateway.intake.domain.SchemaListing` | IMPLEMENTED | listed, refused |
+| SessionFacts | `net.skycomposer.sgc.gateway.intake.domain.SessionFacts` | IMPLEMENTED | role, in transaction, usable schemas |
+| SchemaDeclarationDomainService | `net.skycomposer.sgc.gateway.intake.domain.SchemaDeclarationDomainService` | IMPLEMENTED | refuse, list |
+| SchemaDeclarer | `net.skycomposer.sgc.gateway.intake.application.service.SchemaDeclarerUseCase` | IMPLEMENTED | refuse a removed declaration |
 | SchemaLister | `net.skycomposer.sgc.gateway.intake.application.service.SchemaListerUseCase` | IMPLEMENTED | list |
 | GatewayAnswer | `net.skycomposer.sgc.database.spi.GatewayAnswer` | IMPLEMENTED | completed, rows, refused |
-| ClientSessionAccess | `net.skycomposer.sgc.database.spi.ClientSessionAccess` | IMPLEMENTED | facts, create schema |
+| ClientSessionAccess | `net.skycomposer.sgc.database.spi.ClientSessionAccess` | IMPLEMENTED | facts |
 | SchemaMode | `net.skycomposer.sgc.gateway.intake.domain.SchemaMode` | IMPLEMENTED | PASS_THROUGH, BUFFERED, REPLICABLE |
 | ProtocolSessions | `net.skycomposer.sgc.gateway.intake.domain.ProtocolSessions` | IMPLEMENTED | open sessions and drain start, held by the keeper |
 | ProtocolSessionKeeper | `net.skycomposer.sgc.gateway.intake.application.service.ProtocolSessionKeeperUseCase` | IMPLEMENTED | lease, drain, end due, resume |

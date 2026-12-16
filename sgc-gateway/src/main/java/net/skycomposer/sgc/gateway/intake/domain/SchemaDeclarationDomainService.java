@@ -1,113 +1,75 @@
 package net.skycomposer.sgc.gateway.intake.domain;
 
-import java.util.Objects;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.jmolecules.ddd.annotation.Service;
 
 import net.skycomposer.sgc.errors.ErrorMessage;
 
 /**
- * Decides what a gateway statement that declares a schema, or ends its declaration, does in a client session
- * (`dom~schema-declaration-domain-service~1`, ADR-173): the database decides who administers a schema, in the client's
- * own session; the gateway refuses what it cannot keep, such as a declaration inside a transaction, which the
- * configuration database cannot join.
+ * Decides what a removed declaration statement gets, and what a client sees of the declarations and registrations
+ * (`dom~schema-declaration-domain-service~1`, ADR-173): a schema needs no declaration, and a listing shows a client
+ * only what its role may use on its own reference.
  */
 @Service
 public final class SchemaDeclarationDomainService {
-    private static final String NOT_SUPPORTED = "0A000";
-
-    private final String database;
-
     /**
-     * @param database the name of the gateway's database plugin, such as {@code postgresql}
+     * @param removed a removed declaration statement
+     * @return its refusal, inside a transaction or not
      */
-    public SchemaDeclarationDomainService(final String database) {
-        this.database = Objects.requireNonNull(database, "database");
+    // [impl -> dsn~schemas-declared-only-with-sql~1]
+    public Refusal refuse(final GatewayStatement.Removed removed) {
+        return new Refusal("0A000", ErrorMessage.error("E-SGC-118")
+                .message("{{statement}} was removed: a schema needs no declaration.", removed.statement())
+                .mitigation("Ask the DBA to create the schema with its grants. The gateway passes every schema "
+                        + "through, and registers it at its first asynchronous write.")
+                .toString());
     }
 
     /**
-     * @param statement a declaration, or the end of one
-     * @param session   the client's session
-     * @param facts     what the session told about itself and the schema
-     * @param declared  whether the schema is declared now
-     * @return what the statement does
+     * @param declarations every declaration and registration
+     * @param session      the client's session
+     * @return the schemas whose privileges the client's session must be asked about: those of its reference, without
+     *         the pass-through rows an older release left
+     */
+    public Set<String> candidates(final List<SchemaDeclaration> declarations, final ClientSession session) {
+        return declarations.stream().map(SchemaDeclaration::configuration)
+                .filter(configuration -> listable(configuration, session)).map(SchemaConfiguration::schema)
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    /**
+     * @param declarations every declaration and registration
+     * @param session      the client's session
+     * @param facts        what the client's session told about itself and the candidates
+     * @return what the client sees, or the refusal of a listing inside a transaction
      */
     // [impl -> dsn~schemas-declared-only-with-sql~1]
-    public SchemaDeclarationDecision decide(final GatewayStatement statement, final ClientSession session,
-            final SessionFacts facts, final boolean declared) {
+    public SchemaListing list(final List<SchemaDeclaration> declarations, final ClientSession session,
+            final SessionFacts facts) {
         if (facts.inTransaction()) {
-            return refused("25001", ErrorMessage.error("E-SGC-30")
+            return new SchemaListing.Refused(new Refusal("25001", ErrorMessage.error("E-SGC-30")
                     .message("A gateway statement cannot run inside a transaction: the gateway's configuration cannot "
                             + "join it.")
                     .mitigation("End the transaction with COMMIT or ROLLBACK, and run the statement outside a "
                             + "transaction.")
-                    .toString());
+                    .toString()));
         }
-        return switch (statement) {
-            case final GatewayStatement.Declare declare -> declare(declare, session, facts, declared);
-            case GatewayStatement.EndDeclaration(final String schema) -> end(schema, facts, declared);
-            case final GatewayStatement.ListDeclarations _ -> throw new IllegalArgumentException(
-                    "Listing the declarations declares nothing.");
-        };
+        return new SchemaListing.Listed(declarations.stream()
+                .filter(declaration -> listable(declaration.configuration(), session))
+                .filter(declaration -> facts.usable().contains(declaration.configuration().schema()))
+                .sorted(Comparator.comparing(declaration -> declaration.configuration().schema()))
+                .map(declaration -> new ListedSchema(declaration.configuration(),
+                        Optional.of(declaration.declaredBy()).filter(facts.role()::equals),
+                        declaration.declaredAt()))
+                .toList());
     }
 
-    private SchemaDeclarationDecision declare(final GatewayStatement.Declare declare, final ClientSession session,
-            final SessionFacts facts, final boolean declared) {
-        final Optional<String> otherDatabase = declare.database().filter(name -> !name.equalsIgnoreCase(this.database));
-        if (otherDatabase.isPresent()) {
-            return refused(NOT_SUPPORTED, ErrorMessage.error("E-SGC-33")
-                    .message("The gateway serves the database {{gateway}}, not {{database}}.", this.database,
-                            otherDatabase.get())
-                    .mitigation("Write USING {{gateway}}, or leave USING out.", this.database.toUpperCase(
-                            java.util.Locale.ROOT))
-                    .toString());
-        }
-        final Optional<String> otherReference = declare.reference()
-                .filter(reference -> !reference.equals(session.reference()));
-        if (otherReference.isPresent()) {
-            return refused(NOT_SUPPORTED,
-                    StatementRouterDomainService.otherReference(otherReference.get(), session.reference()));
-        }
-        final String schema = declare.schema();
-        if (declared) {
-            return refused("42710", ErrorMessage.error("E-SGC-31")
-                    .message("The schema {{schema}} is declared already.", schema)
-                    .mitigation("End its declaration with DROP GATEWAY SCHEMA first, or list the declarations with "
-                            + "SHOW GATEWAY SCHEMAS.")
-                    .toString());
-        }
-        if (facts.administers().filter(Boolean.FALSE::equals).isPresent()) {
-            return notAdministered(schema, facts.role());
-        }
-        return new SchemaDeclarationDecision.Declare(
-                new SchemaConfiguration(schema, SchemaMode.PASS_THROUGH, session.reference()),
-                facts.administers().isEmpty(), facts.role());
-    }
-
-    private static SchemaDeclarationDecision end(final String schema, final SessionFacts facts,
-            final boolean declared) {
-        if (!declared) {
-            return refused("3F000", ErrorMessage.error("E-SGC-32")
-                    .message("The schema {{schema}} is not declared.", schema)
-                    .mitigation("List the declarations with SHOW GATEWAY SCHEMAS.").toString());
-        }
-        if (facts.administers().filter(Boolean.FALSE::equals).isPresent()) {
-            return notAdministered(schema, facts.role());
-        }
-        return new SchemaDeclarationDecision.End(schema, facts.role());
-    }
-
-    private static SchemaDeclarationDecision notAdministered(final String schema, final String role) {
-        return refused("42501", ErrorMessage.error("E-SGC-29")
-                .message("The role {{role}} neither owns the schema {{schema}} nor is a member of its owner role.",
-                        role, schema)
-                .mitigation("Ask the schema's owner or the DBA to declare it, or to grant you membership in the "
-                        + "schema's owner role.")
-                .toString());
-    }
-
-    private static SchemaDeclarationDecision refused(final String sqlState, final String message) {
-        return new SchemaDeclarationDecision.Refused(new Refusal(sqlState, message));
+    private static boolean listable(final SchemaConfiguration configuration, final ClientSession session) {
+        return configuration.mode() != SchemaMode.PASS_THROUGH && configuration.reference().equals(session.reference());
     }
 }

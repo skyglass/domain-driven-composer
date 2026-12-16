@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
@@ -393,26 +394,14 @@ class PostgresqlWireProtocolServerTest {
 
     // [utest -> dsn~schemas-declared-only-with-sql~1]
     @Test
-    void asksTheClientsOwnSessionWhoAdministersTheSchema() throws IOException {
+    void asksTheClientsOwnSessionWhichSchemasItsRoleMayUse() throws IOException {
         try (Client client = Client.connect(port(), "bank", "secret")) {
             client.login();
-            assertThat(client.query("CREATE GATEWAY SCHEMA accounts")).containsExactly("C", "Z");
-            assertThat(client.query("CREATE GATEWAY SCHEMA ledger")).containsExactly("E 42501 not yours", "Z");
+            assertThat(client.query("SHOW GATEWAY SCHEMAS")).containsExactly("T", "D accounts", "C", "Z");
         }
         assertThat(this.database.received()).anyMatch(message -> message.startsWith("Q SELECT current_user, ")
-                && message.contains("E'accounts'"));
-    }
-
-    // [utest -> dsn~schemas-declared-only-with-sql~1]
-    @Test
-    void createsAMissingSchemaInTheClientsOwnSessionAndPassesItsRefusalOn() throws IOException {
-        try (Client client = Client.connect(port(), "bank", "secret")) {
-            client.login();
-            assertThat(client.query("CREATE GATEWAY SCHEMA reporting")).containsExactly("C", "Z");
-            assertThat(client.query("CREATE GATEWAY SCHEMA forbidden")).containsExactly(
-                    "E 42501 permission denied for database real_bank", "Z");
-        }
-        assertThat(this.database.received()).contains("Q CREATE SCHEMA \"reporting\"");
+                && message.contains("E'accounts'") && message.contains("E'ledger'")
+                && message.contains("has_schema_privilege(n.oid, 'USAGE')"));
     }
 
     // [utest -> dsn~schemas-declared-only-with-sql~1]
@@ -421,7 +410,7 @@ class PostgresqlWireProtocolServerTest {
         try (Client client = Client.connect(port(), "bank", "secret")) {
             client.login();
             assertThat(client.query("BEGIN")).containsExactly("C", "Z T");
-            assertThat(client.query("CREATE GATEWAY SCHEMA accounts")).containsExactly("E 25001 in a transaction",
+            assertThat(client.query("SHOW GATEWAY SCHEMAS")).containsExactly("E 25001 in a transaction",
                     "Z T");
             assertThat(client.query("COMMIT")).containsExactly("C", "Z");
         }
@@ -581,7 +570,7 @@ class PostgresqlWireProtocolServerTest {
         }
     }
 
-    /** The gateway's own statements in the tests: one declared schema, and the rules that ask the session. */
+    /** The gateway's own statements in the tests: a listing that asks the session which schemas its role may use. */
     private static final class GatewayStatements {
         private volatile boolean fails;
 
@@ -596,21 +585,19 @@ class PostgresqlWireProtocolServerTest {
             if (this.fails) {
                 throw new IllegalStateException("the configuration database is down");
             }
-            if (statement.startsWith("SHOW GATEWAY")) {
-                return Optional.of(new GatewayAnswer.Rows(List.of("schema"), List.of(List.of("accounts")), "SHOW"));
+            if (statement.startsWith("CREATE GATEWAY SCHEMA ")) {
+                return Optional.of(statement.endsWith("accounts") ? new GatewayAnswer.Completed("CREATE GATEWAY SCHEMA")
+                        : new GatewayAnswer.Refused("42501", "not yours"));
             }
-            final String schema = statement.substring("CREATE GATEWAY SCHEMA ".length());
-            final ClientSessionFacts facts = access.facts(schema);
+            if (!statement.startsWith("SHOW GATEWAY")) {
+                return Optional.empty();
+            }
+            final ClientSessionFacts facts = access.facts(Set.of("accounts", "ledger"));
             if (facts.inTransaction()) {
                 return Optional.of(new GatewayAnswer.Refused("25001", "in a transaction"));
             }
-            if (facts.administers().isEmpty()) {
-                return Optional.of(access.createSchema(schema).<GatewayAnswer>map(refused -> refused)
-                        .orElse(new GatewayAnswer.Completed("CREATE GATEWAY SCHEMA")));
-            }
-            return Optional.of(facts.administers().get() && "teller".equals(facts.role())
-                    ? new GatewayAnswer.Completed("CREATE GATEWAY SCHEMA")
-                    : new GatewayAnswer.Refused("42501", "not yours"));
+            return Optional.of(new GatewayAnswer.Rows(List.of("schema"), facts.usable().stream().sorted()
+                    .map(List::of).toList(), "SHOW"));
         }
     }
 

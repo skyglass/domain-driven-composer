@@ -1,24 +1,17 @@
 package net.skycomposer.sgc.gateway.intake.application.port;
 
-import java.util.Optional;
+import java.util.Set;
 
 import org.jmolecules.architecture.hexagonal.Port;
 
-import net.skycomposer.sgc.gateway.intake.domain.Refusal;
 import net.skycomposer.sgc.gateway.intake.domain.SessionFacts;
 
 /** The client's own session on its reference database, for one gateway statement (ADR-173). */
 @Port
 public interface SessionAccess {
     /**
-     * @param schema the schema the statement names
-     * @return what the session tells about itself and the schema
+     * @param schemas the schemas to ask about
+     * @return what the session tells about itself, and which of the schemas exist and its role may use
      */
-    SessionFacts facts(String schema);
-
-    /**
-     * @param schema the schema to create in the client's own session, as its grants allow
-     * @return the database's refusal, or empty when the schema was created
-     */
-    Optional<Refusal> createSchema(String schema);
+    SessionFacts facts(Set<String> schemas);
 }

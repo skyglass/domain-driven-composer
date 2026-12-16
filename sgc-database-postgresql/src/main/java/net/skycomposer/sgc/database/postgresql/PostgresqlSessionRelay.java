@@ -6,12 +6,15 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.ExecutionException;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import net.skycomposer.sgc.database.spi.ClientSessionAccess;
 import net.skycomposer.sgc.database.spi.ClientSessionFacts;
@@ -559,25 +562,19 @@ final class PostgresqlSessionRelay {
     /** The client's own session, as the gateway asks it about one of its statements. */
     private final class SessionAccess implements ClientSessionAccess {
         @Override
-        public ClientSessionFacts facts(final String schemaName) {
+        public ClientSessionFacts facts(final Set<String> schemas) {
             if (PostgresqlSessionRelay.this.transactionStatus != IDLE) {
-                return new ClientSessionFacts("", true, Optional.empty());
+                return new ClientSessionFacts("", true, Set.of());
             }
-            final InternalQuery query = ask("SELECT current_user, (SELECT pg_catalog.pg_has_role(current_user, "
-                    + "n.nspowner, 'MEMBER') FROM pg_catalog.pg_namespace n WHERE n.nspname = " + literal(schemaName)
-                    + ")");
+            final InternalQuery query = ask("SELECT current_user, n.nspname FROM (SELECT 1) one LEFT JOIN "
+                    + "pg_catalog.pg_namespace n ON n.nspname = ANY (ARRAY[" + schemas.stream()
+                            .map(PostgresqlSessionRelay::literal).collect(Collectors.joining(", "))
+                    + "]::text[]) AND pg_catalog.has_schema_privilege(n.oid, 'USAGE')");
             if (query.error != null || query.rows.isEmpty()) {
                 throw new IllegalStateException(query.error == null ? "no answer" : query.error.errorField('M'));
             }
-            final List<String> row = query.rows.getFirst();
-            return new ClientSessionFacts(row.get(0), false, Optional.ofNullable(row.get(1)).map("t"::equals));
-        }
-
-        @Override
-        public Optional<GatewayAnswer.Refused> createSchema(final String schemaName) {
-            final InternalQuery query = ask("CREATE SCHEMA " + identifier(schemaName));
-            return Optional.ofNullable(query.error)
-                    .map(error -> new GatewayAnswer.Refused(error.errorField('C'), error.errorField('M')));
+            return new ClientSessionFacts(query.rows.getFirst().get(0), false, query.rows.stream()
+                    .map(row -> row.get(1)).filter(Objects::nonNull).collect(Collectors.toSet()));
         }
 
         private InternalQuery ask(final String sql) {

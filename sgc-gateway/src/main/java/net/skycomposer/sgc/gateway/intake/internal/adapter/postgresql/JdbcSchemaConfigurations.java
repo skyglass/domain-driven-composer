@@ -51,13 +51,13 @@ class JdbcSchemaConfigurations implements SchemaConfigurations {
                 (schema_name, changed_by, changed_at, mode_before, reference_before, mode_after, reference_after)
             SELECT schema_name, :declaredBy, now(), NULL, NULL, :mode, :reference FROM declared
             """;
-    private static final String END = """
-            WITH ended AS (
-                DELETE FROM sgc.sgc_gateway_schema WHERE schema_name = :schema RETURNING schema_name, mode, reference
+    private static final String REMOVE_PASS_THROUGH = """
+            WITH removed AS (
+                DELETE FROM sgc.sgc_gateway_schema WHERE mode = 'PASS_THROUGH' RETURNING schema_name, mode, reference
             )
             INSERT INTO sgc.sgc_gateway_schema_audit
                 (schema_name, changed_by, changed_at, mode_before, reference_before, mode_after, reference_after)
-            SELECT schema_name, :endedBy, now(), mode, reference, NULL, NULL FROM ended
+            SELECT schema_name, :removedBy, now(), mode, reference, NULL, NULL FROM removed
             """;
 
     private static final String SCHEMA = "schema";
@@ -83,7 +83,8 @@ class JdbcSchemaConfigurations implements SchemaConfigurations {
     }
 
     private Map<String, SchemaConfiguration> readAll() {
-        return this.jdbc.sql("SELECT schema_name, mode, reference FROM sgc.sgc_gateway_schema")
+        return this.jdbc.sql("SELECT schema_name, mode, reference FROM sgc.sgc_gateway_schema "
+                + "WHERE mode <> 'PASS_THROUGH'")
                 .query((row, number) -> new SchemaConfiguration(row.getString("schema_name"),
                         SchemaMode.valueOf(row.getString(MODE)), row.getString(REFERENCE)))
                 .list().stream().collect(Collectors.toMap(SchemaConfiguration::schema, Function.identity()));
@@ -110,10 +111,11 @@ class JdbcSchemaConfigurations implements SchemaConfigurations {
         }
     }
 
+    // [impl -> dsn~schemas-declared-only-with-sql~1]
     @Override
-    public boolean end(final String schema, final String endedBy) {
+    public int removePassThroughDeclarations(final String removedBy) {
         try {
-            return this.jdbc.sql(END).param(SCHEMA, schema).param("endedBy", endedBy).update() == 1;
+            return this.jdbc.sql(REMOVE_PASS_THROUGH).param("removedBy", removedBy).update();
         } finally {
             this.snapshot.changed();
         }

@@ -2,8 +2,6 @@ package net.skycomposer.sgc.gateway.intake.internal.adapter.antlr;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.Optional;
-
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -15,24 +13,23 @@ class AntlrGatewayStatementParserTest {
 
     // [utest -> dsn~antlr-grammar-for-extension-statements~1]
     @Test
-    void parsesADeclarationWithItsDatabaseAndReference() {
+    void recognizesARemovedDeclarationWithItsDatabaseAndReference() {
         assertThat(this.parser.parse("create gateway schema Accounts using PostgreSQL at \"rewind-bank\";"))
-                .contains(new GatewayStatement.Declare("accounts", Optional.of("postgresql"),
-                        Optional.of("rewind-bank")));
+                .contains(new GatewayStatement.Removed("CREATE GATEWAY SCHEMA"));
     }
 
     // [utest -> dsn~antlr-grammar-for-extension-statements~1]
     @Test
-    void keepsAQuotedNameAsWrittenWithItsDoubledQuotes() {
+    void recognizesARemovedDeclarationOfAQuotedName() {
         assertThat(this.parser.parse("CREATE GATEWAY SCHEMA \"Odd \"\"Name\"\"\""))
-                .contains(new GatewayStatement.Declare("Odd \"Name\"", Optional.empty(), Optional.empty()));
+                .contains(new GatewayStatement.Removed("CREATE GATEWAY SCHEMA"));
     }
 
     // [utest -> dsn~antlr-grammar-for-extension-statements~1]
     @Test
-    void parsesTheEndOfADeclarationAndTheListAfterComments() {
+    void recognizesARemovedEndAndParsesTheListAfterComments() {
         assertThat(this.parser.parse("-- end it\nDROP GATEWAY SCHEMA accounts"))
-                .contains(new GatewayStatement.EndDeclaration("accounts"));
+                .contains(new GatewayStatement.Removed("DROP GATEWAY SCHEMA"));
         assertThat(this.parser.parse("/* list */ SHOW  GATEWAY\n SCHEMAS"))
                 .contains(new GatewayStatement.ListDeclarations());
     }

@@ -1,7 +1,7 @@
 /*
  * The gateway's own statements (ADR-66), recognized before a statement reaches any database plugin, and the same for
- * every database: they declare how the gateway treats a schema, end a declaration, or list the declarations (ADR-173).
- * Keywords are case-insensitive; a name is folded to lower case unless it is quoted, as in SQL.
+ * every database: they list the declarations and registrations, and recognize the removed declaration statements only
+ * to refuse them, since a schema needs no declaration (ADR-173). Keywords are case-insensitive.
  */
 grammar GatewayStatements;
 

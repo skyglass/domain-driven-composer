@@ -14,7 +14,8 @@ import net.skycomposer.sgc.gateway.intake.application.service.SchemaListerUseCas
 import net.skycomposer.sgc.gateway.intake.domain.ClientSession;
 import net.skycomposer.sgc.gateway.intake.domain.GatewayStatement;
 import net.skycomposer.sgc.gateway.intake.domain.Refusal;
-import net.skycomposer.sgc.gateway.intake.domain.SchemaDeclaration;
+import net.skycomposer.sgc.gateway.intake.domain.ListedSchema;
+import net.skycomposer.sgc.gateway.intake.domain.SchemaListing;
 import net.skycomposer.sgc.gateway.intake.domain.SessionFacts;
 
 /**
@@ -47,43 +48,30 @@ final class ProtocolGatewayStatements {
     Optional<GatewayAnswer> answer(final String statement, final ClientSession session,
             final ClientSessionAccess access) {
         return this.parser.parse(statement).map(parsed -> switch (parsed) {
-            case final GatewayStatement.ListDeclarations _ -> rows(this.lister.list());
-            case final GatewayStatement.Declare _ -> outcome(this.declarer.run(parsed, session, sessionAccess(access)),
-                    "CREATE GATEWAY SCHEMA");
-            case final GatewayStatement.EndDeclaration _ -> outcome(
-                    this.declarer.run(parsed, session, sessionAccess(access)), "DROP GATEWAY SCHEMA");
+            case final GatewayStatement.ListDeclarations _ -> listing(this.lister.list(session, sessionAccess(access)));
+            case final GatewayStatement.Removed removed -> refused(this.declarer.run(removed));
         });
     }
 
-    private static GatewayAnswer rows(final List<SchemaDeclaration> declarations) {
-        return new GatewayAnswer.Rows(COLUMNS, declarations.stream()
-                .map(declaration -> Arrays.asList(declaration.configuration().schema(),
-                        declaration.configuration().mode().name(), declaration.configuration().reference(),
-                        declaration.declaredBy(), declaration.declaredAt().toString()))
-                .toList(), "SHOW");
-    }
-
-    private static GatewayAnswer outcome(final SchemaDeclarerUseCase.Outcome outcome, final String commandTag) {
-        return switch (outcome) {
-            case final SchemaDeclarerUseCase.Outcome.Refused refused -> new GatewayAnswer.Refused(
-                    refused.refusal().sqlState(), refused.refusal().message());
-            case SchemaDeclarerUseCase.Outcome.Declared _, SchemaDeclarerUseCase.Outcome.Ended _ ->
-                new GatewayAnswer.Completed(commandTag);
+    private static GatewayAnswer listing(final SchemaListing listing) {
+        return switch (listing) {
+            case SchemaListing.Refused(final Refusal refusal) -> refused(refusal);
+            case SchemaListing.Listed(final List<ListedSchema> schemas) -> new GatewayAnswer.Rows(COLUMNS,
+                    schemas.stream().map(listed -> Arrays.asList(listed.configuration().schema(),
+                            listed.configuration().mode().name(), listed.configuration().reference(),
+                            listed.declaredBy().orElse(null), listed.declaredAt().toString()))
+                            .toList(), "SHOW");
         };
     }
 
-    static SessionAccess sessionAccess(final ClientSessionAccess access) {
-        return new SessionAccess() {
-            @Override
-            public SessionFacts facts(final String schema) {
-                final ClientSessionFacts facts = access.facts(schema);
-                return new SessionFacts(facts.role(), facts.inTransaction(), facts.administers());
-            }
+    private static GatewayAnswer refused(final Refusal refusal) {
+        return new GatewayAnswer.Refused(refusal.sqlState(), refusal.message());
+    }
 
-            @Override
-            public Optional<Refusal> createSchema(final String schema) {
-                return access.createSchema(schema).map(refused -> new Refusal(refused.sqlState(), refused.message()));
-            }
+    static SessionAccess sessionAccess(final ClientSessionAccess access) {
+        return schemas -> {
+            final ClientSessionFacts facts = access.facts(schemas);
+            return new SessionFacts(facts.role(), facts.inTransaction(), facts.usable());
         };
     }
 }

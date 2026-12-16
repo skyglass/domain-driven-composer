@@ -2,9 +2,9 @@
 
 The DBA provides every database identity: roles, logins, grants, the schemas of the clients, and the OpenID subject
 mapping (ADR-59). The gateway creates no role and no grant, changes no server setting, and runs no migration on a
-client's schema; it needs no superuser. A client may create a schema of its own through `CREATE GATEWAY SCHEMA` (see
-[Declaring a schema with SQL](README.md#declaring-a-schema-with-sql)): the gateway then runs `CREATE SCHEMA` in the
-client's own session, so the client's grants decide, and the gateway uses no right of its own.
+client's schema; it needs no superuser. It creates no schema either: a schema needs no declaration, and the gateway
+passes every schema the DBA created through to its reference (see
+[Schemas need no declaration](README.md#schemas-need-no-declaration)).
 
 The blocks below are exactly what the project's own tests run: every integration test, Cucumber scenario, and
 end-to-end scenario applies them through `FreshDatabaseSetup`, as a DBA without superuser, with names of its own. A
@@ -120,7 +120,7 @@ A schema the DBA owns:
 CREATE SCHEMA ${SCHEMA}
 ```
 
-A schema the client owns, which the client may then declare with `CREATE GATEWAY SCHEMA`:
+A schema the client owns:
 
 <!-- fresh-database-setup:client-owned-schema -->
 ```sql
@@ -161,7 +161,7 @@ A client that may see a schema's objects, but reads nothing it was not granted:
 GRANT USAGE ON SCHEMA ${SCHEMA} TO ${ROLE}
 ```
 
-A client that creates schemas of its own, for example through `CREATE GATEWAY SCHEMA`:
+A client that creates schemas of its own with `CREATE SCHEMA`:
 
 <!-- fresh-database-setup:client-creates-schemas -->
 ```sql

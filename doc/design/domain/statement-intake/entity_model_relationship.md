@@ -46,7 +46,14 @@ erDiagram
     SESSIONFACTS {
         string role
         boolean inTransaction
-        boolean administers
+        string usableSchemas
+    }
+    LISTEDSCHEMA {
+        string schema
+        string mode
+        string reference
+        string declaredBy
+        timestamp declaredAt
     }
     SCHEMADECLARATIONDOMAINSERVICE {
         string name
@@ -80,6 +87,7 @@ erDiagram
     SCHEMACONFIGURATION }o--|| REFERENCEDATABASE : "names"
     CLIENTSESSION ||--o{ GATEWAYSTATEMENT : "sends"
     CLIENTSESSION ||--|| SESSIONFACTS : "tells"
-    SCHEMADECLARATIONDOMAINSERVICE ||--o{ SCHEMADECLARATION : "decides, from a gateway statement and session facts"
+    SCHEMADECLARATIONDOMAINSERVICE ||--o{ LISTEDSCHEMA : "lists, by the session facts"
     SCHEMADECLARATION ||--|| SCHEMACONFIGURATION : "holds"
+    SCHEMADECLARATION ||--o| LISTEDSCHEMA : "is shown to one client as"
 ```

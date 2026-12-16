@@ -44,11 +44,12 @@ func run(ctx context.Context, connection *pgx.Conn, sql string) (any, error) {
 	return fmt.Sprintf("%s %v", rows.CommandTag(), values), nil
 }
 
-// gatewaySchema declares, lists, and drops a schema with the gateway's statements, prepared as pgx prepares any.
+// gatewaySchema sends a removed declaration, which the gateway refuses, and lists the schemas with the gateway's
+// statement, prepared as pgx prepares any.
 func gatewaySchema(ctx context.Context, connection *pgx.Conn) (any, error) {
-	created, err := connection.Exec(ctx, "CREATE GATEWAY SCHEMA rt_go")
-	if err != nil {
-		return nil, err
+	_, refused := connection.Exec(ctx, "CREATE GATEWAY SCHEMA rt_go")
+	if refused == nil {
+		return nil, fmt.Errorf("CREATE GATEWAY SCHEMA was not refused")
 	}
 	rows, err := connection.Query(ctx, "SHOW GATEWAY SCHEMAS")
 	if err != nil {
@@ -60,19 +61,13 @@ func gatewaySchema(ctx context.Context, connection *pgx.Conn) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if row[0] == "rt_go" {
-			listed = append(listed, row)
-		}
+		listed = append(listed, row)
 	}
 	rows.Close()
 	if rows.Err() != nil {
 		return nil, rows.Err()
 	}
-	dropped, err := connection.Exec(ctx, "DROP GATEWAY SCHEMA rt_go")
-	if err != nil {
-		return nil, err
-	}
-	return fmt.Sprintf("%s %v %s", created, listed, dropped), nil
+	return fmt.Sprintf("%s %d listed", refused.Error(), len(listed)), nil
 }
 
 func main() {

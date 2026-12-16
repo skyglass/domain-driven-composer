@@ -1,12 +1,12 @@
 # Declare Each Schema's Configuration
 
-`req~declare-each-schemas-configuration~1`
+`req~declare-each-schemas-configuration~2`
 
-The owner of a schema, or the DBA, must be able to declare with SQL through the gateway how the gateway treats the
-schema, end the declaration, and list the declarations, from any PostgreSQL client and in the client's own session:
-PostgreSQL decides who may declare a schema, a declaration runs outside a transaction on the session's own reference,
-and every declaration and its end is audited with the client's role. A declaration routes the next transaction on
-every instance; a schema without one passes through to the default reference.
+A schema needs no declaration: the DBA creates it with its roles and grants, and the gateway passes it through to the
+session's reference. A client that sends a removed declaration statement, `CREATE GATEWAY SCHEMA` or `DROP GATEWAY
+SCHEMA`, is refused with an error code whose mitigation says so, and nothing changes. Every client logged in through the
+gateway must be able to list with SQL the replicable declarations and the buffered registrations of its session's
+reference that its role may use, and sees who declared a schema only when that is the client itself.
 
 Status: proposed
 

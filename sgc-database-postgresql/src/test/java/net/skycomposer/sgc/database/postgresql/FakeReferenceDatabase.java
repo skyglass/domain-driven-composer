@@ -10,9 +10,9 @@ import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.regex.Pattern;
 
 import javax.net.ssl.SSLSocket;
 
@@ -32,7 +32,8 @@ final class FakeReferenceDatabase implements AutoCloseable {
     private volatile byte status = 'I';
     private volatile boolean tokenLogins;
     /** The schemas, and whether the session's role {@code teller} administers each. */
-    private final Map<String, String> administered = new ConcurrentHashMap<>(Map.of("accounts", "t", "ledger", "f"));
+    private static final Set<String> USABLE = Set.of("accounts");
+    private static final Pattern LITERAL = Pattern.compile("E'([^']*)'");
 
     FakeReferenceDatabase() throws IOException {
         this.server = new ServerSocket(0, 50, InetAddress.getByName("0.0.0.0"));
@@ -178,16 +179,13 @@ final class FakeReferenceDatabase implements AutoCloseable {
         if (sql.equals(PostgresqlSessionRelay.CURRENT_SCHEMA)) {
             row(output, this.schema);
         } else if (sql.startsWith("SELECT current_user, ")) {
-            final String asked = sql.substring(sql.indexOf("E'") + 2, sql.lastIndexOf('\''));
-            row(output, "teller", this.administered.get(asked));
-        } else if (sql.startsWith("CREATE SCHEMA ")) {
-            final String created = sql.substring("CREATE SCHEMA \"".length(), sql.length() - 1);
-            if ("forbidden".equals(created)) {
-                PostgresqlMessage.error("ERROR", "42501", "permission denied for database real_bank").write(output);
-            } else {
-                this.administered.put(created, "t");
-                send(output, 'C', text("CREATE SCHEMA"));
+            final List<String> usable = LITERAL.matcher(sql).results().map(found -> found.group(1))
+                    .filter(USABLE::contains).sorted().toList();
+            send(output, 'T', new byte[] { 0, 2 });
+            for (final String schema : usable.isEmpty() ? java.util.Collections.<String>singletonList(null) : usable) {
+                send(output, 'D', PostgresqlMessage.dataRow(java.util.Arrays.asList("teller", schema)).body());
             }
+            send(output, 'C', text("SELECT " + Math.max(1, usable.size())));
         } else if (setSearchPath(sql)) {
             send(output, 'C', text("SET"));
         } else if (sql.equals(FAILING_QUERY)) {

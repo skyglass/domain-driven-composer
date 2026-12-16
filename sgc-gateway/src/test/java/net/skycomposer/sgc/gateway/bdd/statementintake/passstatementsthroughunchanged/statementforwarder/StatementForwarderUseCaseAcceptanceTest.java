@@ -41,7 +41,6 @@ public class StatementForwarderUseCaseAcceptanceTest {
     private boolean created;
 
     private final JdbcClient jdbc;
-    private boolean declared;
 
     StatementForwarderUseCaseAcceptanceTest(final MeterRegistry registry, final JdbcClient jdbc) {
         this.registry = registry;
@@ -58,20 +57,9 @@ public class StatementForwarderUseCaseAcceptanceTest {
         if (this.session != null) {
             this.session.close();
         }
-        if (this.declared) {
-            this.jdbc.sql("DELETE FROM sgc.sgc_gateway_schema_audit WHERE schema_name = 'accounts'").update();
-            this.jdbc.sql("DELETE FROM sgc.sgc_gateway_schema WHERE schema_name = 'accounts'").update();
-        }
         if (this.created) {
             this.teller.dropAll();
         }
-    }
-
-    @Given("the DBA declared schema {string} with {string} through the gateway")
-    public void theDbaDeclaredTheSchema(final String schema, final String sql) {
-        assertThat(sql).contains("GATEWAY SCHEMA " + schema);
-        this.declared = true;
-        this.teller.throughTheGatewayAsDba(REWIND_BANK, sql);
     }
 
     @Given("the DBA created role {string} with a password and its grants on schemas {string} and {string}")
@@ -220,7 +208,7 @@ public class StatementForwarderUseCaseAcceptanceTest {
     public void theErrorHasTheGatewaysCode(final String sqlState, final String code) {
         assertThat((Throwable) this.error).isNotNull();
         assertThat(this.error.getSQLState()).isEqualTo(sqlState);
-        assertThat(this.error.getMessage()).contains(code + ":").contains("Configure the schema as PASS_THROUGH");
+        assertThat(this.error.getMessage()).contains(code + ":").contains("Write to a schema without a replicable declaration");
     }
 
     @Then("the teller's next statement {string} in the same session returns {int}")

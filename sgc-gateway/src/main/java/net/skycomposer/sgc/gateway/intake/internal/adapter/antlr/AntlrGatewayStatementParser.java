@@ -1,6 +1,5 @@
 package net.skycomposer.sgc.gateway.intake.internal.adapter.antlr;
 
-import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -77,24 +76,12 @@ class AntlrGatewayStatementParser implements GatewayStatementParser {
             return Optional.empty();
         }
         if (parsed.createSchema() != null) {
-            final var create = parsed.createSchema();
-            return Optional.of(new GatewayStatement.Declare(name(create.schema),
-                    Optional.ofNullable(create.database).map(AntlrGatewayStatementParser::name),
-                    Optional.ofNullable(create.reference).map(AntlrGatewayStatementParser::name)));
+            return Optional.of(new GatewayStatement.Removed("CREATE GATEWAY SCHEMA"));
         }
         if (parsed.dropSchema() != null) {
-            return Optional.of(new GatewayStatement.EndDeclaration(name(parsed.dropSchema().schema)));
+            return Optional.of(new GatewayStatement.Removed("DROP GATEWAY SCHEMA"));
         }
         return Optional.of(new GatewayStatement.ListDeclarations());
-    }
-
-    /** A name as SQL folds it: lower case unless quoted, and a doubled quote inside quotes is one quote. */
-    private static String name(final GatewayStatementsParser.NameContext name) {
-        if (name.QUOTED_IDENTIFIER() != null) {
-            final String quoted = name.QUOTED_IDENTIFIER().getText();
-            return quoted.substring(1, quoted.length() - 1).replace("\"\"", "\"");
-        }
-        return name.IDENTIFIER().getText().toLowerCase(Locale.ROOT);
     }
 
     /** Stops at the first syntax error: such a statement is not the gateway's, and the database answers it. */

@@ -11,6 +11,7 @@ import java.util.TreeMap;
 import net.skycomposer.sgc.gateway.intake.application.port.SchemaConfigurations;
 import net.skycomposer.sgc.gateway.intake.domain.SchemaConfiguration;
 import net.skycomposer.sgc.gateway.intake.domain.SchemaDeclaration;
+import net.skycomposer.sgc.gateway.intake.domain.SchemaMode;
 
 /** The schemas' configurations of the use cases' unit tests, in memory, with the lookups they made. */
 class InMemorySchemaConfigurations implements SchemaConfigurations {
@@ -52,12 +53,15 @@ class InMemorySchemaConfigurations implements SchemaConfigurations {
     }
 
     @Override
-    public boolean end(final String schema, final String endedBy) {
-        if (this.stored.remove(schema) == null) {
-            return false;
-        }
-        this.audit.add(endedBy + " ended " + schema);
-        return true;
+    public int removePassThroughDeclarations(final String removedBy) {
+        final List<String> removed = this.stored.values().stream()
+                .filter(declaration -> declaration.configuration().mode() == SchemaMode.PASS_THROUGH)
+                .map(declaration -> declaration.configuration().schema()).toList();
+        removed.forEach(schema -> {
+            this.stored.remove(schema);
+            this.audit.add(removedBy + " removed " + schema);
+        });
+        return removed.size();
     }
 
     @Override

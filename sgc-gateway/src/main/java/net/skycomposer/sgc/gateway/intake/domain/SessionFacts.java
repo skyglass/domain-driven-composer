@@ -1,23 +1,22 @@
 package net.skycomposer.sgc.gateway.intake.domain;
 
 import java.util.Objects;
-import java.util.Optional;
+import java.util.Set;
 
 import org.jmolecules.ddd.annotation.ValueObject;
 
 /**
- * What the client's own session tells the gateway before a schema declaration.
+ * What the client's own session tells the gateway before it lists the declarations.
  *
  * @param role          the session's role
  * @param inTransaction whether the session is inside a transaction
- * @param administers   whether the role administers the schema: its owner, a member of its owner role, or a
- *                      superuser, as the database decides; empty when the schema does not exist
+ * @param usable        the schemas, of those asked about, that exist and that the role may use, as the database decides
  */
 @ValueObject
-public record SessionFacts(String role, boolean inTransaction, Optional<Boolean> administers) {
+public record SessionFacts(String role, boolean inTransaction, Set<String> usable) {
     /** Refuses facts without a role. */
     public SessionFacts {
         Objects.requireNonNull(role, "role");
-        Objects.requireNonNull(administers, "administers");
+        usable = Set.copyOf(usable);
     }
 }

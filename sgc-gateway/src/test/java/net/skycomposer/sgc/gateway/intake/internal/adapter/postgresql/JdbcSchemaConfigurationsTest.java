@@ -36,7 +36,7 @@ class JdbcSchemaConfigurationsTest {
     void database() throws SQLException {
         final ResultSet row = mock(ResultSet.class);
         when(row.getString("schema_name")).thenReturn("accounts");
-        when(row.getString("mode")).thenReturn(SchemaMode.PASS_THROUGH.name());
+        when(row.getString("mode")).thenReturn(SchemaMode.BUFFERED.name());
         when(row.getString("reference")).thenReturn("reference");
         when(this.jdbc.sql(anyString())).thenReturn(this.statement);
         when(this.statement.param(anyString(), any())).thenReturn(this.statement);
@@ -55,14 +55,15 @@ class JdbcSchemaConfigurationsTest {
     @Test
     void routesFromOneReadUntilThisInstanceChangesAConfiguration() {
         assertThat(this.configurations.find(Set.of("accounts", "ledger"))).containsOnlyKeys("accounts");
-        assertThat(this.configurations.find(Set.of("accounts")).get("accounts").mode()).isEqualTo(SchemaMode.PASS_THROUGH);
+        assertThat(this.configurations.find(Set.of("accounts")).get("accounts").mode()).isEqualTo(SchemaMode.BUFFERED);
         verify(this.jdbc, times(1)).sql(startsWith(READ));
-        final SchemaConfiguration ledger = new SchemaConfiguration("ledger", SchemaMode.PASS_THROUGH, "reference");
+        verify(this.jdbc).sql(org.mockito.ArgumentMatchers.endsWith("WHERE mode <> 'PASS_THROUGH'"));
+        final SchemaConfiguration ledger = new SchemaConfiguration("ledger", SchemaMode.REPLICABLE, "reference");
         assertThat(this.configurations.declare(ledger, "dba")).isTrue();
         this.configurations.find(Set.of("accounts"));
         this.configurations.save(ledger, "dba");
         this.configurations.find(Set.of("accounts"));
-        assertThat(this.configurations.end("ledger", "dba")).isTrue();
+        assertThat(this.configurations.removePassThroughDeclarations("gateway start")).isEqualTo(1);
         this.configurations.find(Set.of("accounts"));
         verify(this.jdbc, times(4)).sql(startsWith(READ));
     }
