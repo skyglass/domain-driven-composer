@@ -31,7 +31,7 @@ import net.skycomposer.sgc.gateway.logapply.domain.BufferedDeadLetter;
  */
 @ApplicationService
 public class BufferedBatchApplierUseCase {
-    private static final System.Logger LOG = System.getLogger(BufferedBatchApplierUseCase.class.getName());
+    private static final System.Logger LOGGER = System.getLogger(BufferedBatchApplierUseCase.class.getName());
     /** How many batches one run applies to a schema at most, so a long log does not hold the run. */
     static final int MAX_BATCHES_PER_RUN = 100;
 
@@ -98,7 +98,7 @@ public class BufferedBatchApplierUseCase {
                 }
             } catch (final ProviderException | RuntimeException failure) {
                 tally.failed.add(reference.getKey());
-                LOG.log(System.Logger.Level.WARNING, () -> ErrorMessage.warning("W-SGC-114")
+                LOGGER.log(System.Logger.Level.WARNING, () -> ErrorMessage.warning("W-SGC-114")
                         .message("The gateway could not apply the write log of reference {{reference}}: {{reason}}.",
                                 reference.getKey(), failure.getMessage())
                         .mitigation("Check the apply login of the reference and the apply schema; the next run "
@@ -131,8 +131,9 @@ public class BufferedBatchApplierUseCase {
             if (applied.position() > position) {
                 this.log.applied(schemaLog.reference(), schemaLog.schema(), applied.position());
             }
-            if (applied.stop().isPresent()) {
-                if (applied.stop().get().kind() == LogApplier.StopKind.FENCED) {
+            final Optional<LogApplier.StopKind> stopped = applied.stop().map(LogApplier.Stop::kind);
+            if (stopped.isPresent()) {
+                if (stopped.get() == LogApplier.StopKind.FENCED) {
                     tally.fenced = true;
                 } else {
                     tally.conflicts++;
@@ -155,7 +156,7 @@ public class BufferedBatchApplierUseCase {
                         .map(Logged::transactionId).orElse("");
                 final BufferedDeadLetter deadLetter = new BufferedDeadLetter(schemaLog.reference(),
                         schemaLog.schema(), member.position(), transactionId, member.sqlState().orElse(""));
-                LOG.log(System.Logger.Level.WARNING, deadLetter::warning);
+                LOGGER.log(System.Logger.Level.WARNING, deadLetter::warning);
                 this.announcements.announce(deadLetter);
             }
         }

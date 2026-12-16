@@ -32,7 +32,7 @@ public final class InstanceGroupDeadLetters implements DeadLetterAnnouncements, 
     /** The kind of a dead letter's entry in the instance group. */
     static final String KIND = "buffered-write-dead-letter";
     /** How many dead letters every peer keeps for their sessions at most. */
-    static final int KEPT = 10_000;
+    static final int MAX_KEPT = 10_000;
     private static final System.Logger LOG = System.getLogger(InstanceGroupDeadLetters.class.getName());
 
     private final Supplier<InstanceGroupEntries> group;
@@ -79,7 +79,7 @@ public final class InstanceGroupDeadLetters implements DeadLetterAnnouncements, 
         final BufferedDeadLetter deadLetter = read(metadata, in -> List.of(readOne(in))).getFirst();
         synchronized (this) {
             this.kept.put(deadLetter.transactionId(), deadLetter);
-            if (this.kept.size() > KEPT) {
+            if (this.kept.size() > MAX_KEPT) {
                 this.kept.remove(this.kept.keySet().iterator().next());
             }
         }

@@ -1,6 +1,7 @@
 package net.skycomposer.sgc.gateway.logapply.internal.adapter.scheduler;
 
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.jmolecules.architecture.hexagonal.PrimaryAdapter;
 import org.springframework.beans.factory.ObjectProvider;
@@ -75,7 +76,7 @@ public class BufferedApplyJob {
      */
     static final class Wake implements BufferedWriteCommits {
         private final Duration maxDelay;
-        private volatile LeaderJobRegistration registration;
+        private final AtomicReference<LeaderJobRegistration> registration = new AtomicReference<>();
         private volatile boolean quiet = true;
 
         Wake(final Duration maxDelay) {
@@ -83,7 +84,7 @@ public class BufferedApplyJob {
         }
 
         void registered(final LeaderJobRegistration job) {
-            this.registration = job;
+            this.registration.set(job);
         }
 
         void ran(final BufferedBatchApplierUseCase.Run run) {
@@ -93,7 +94,7 @@ public class BufferedApplyJob {
         // [impl -> dsn~wake-the-apply-by-an-in-memory-commit-signal~1]
         @Override
         public void committed(final String reference, final String schema) {
-            final LeaderJobRegistration job = this.registration;
+            final LeaderJobRegistration job = this.registration.get();
             if (job != null && this.quiet) {
                 job.wake(this.maxDelay);
             }

@@ -28,7 +28,7 @@ final class PositionsBufferBacklogs implements BufferBacklogs {
     @Override
     public long backlog(final String reference, final String schema) {
         if (this.measured.add(new BufferedWriteLogPositions.LogId(reference, schema))) {
-            Gauge.builder("sgc.buffer.backlog", this.positions, positions -> positions.backlog(reference, schema))
+            Gauge.builder("sgc.buffer.backlog", this.positions, log -> log.backlog(reference, schema))
                     .description("The committed transactions of a buffered schema's write log not applied yet")
                     .tag("reference", reference).tag("schema", schema).register(this.registry);
         }

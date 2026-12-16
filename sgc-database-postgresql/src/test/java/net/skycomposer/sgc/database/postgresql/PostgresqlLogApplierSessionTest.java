@@ -210,7 +210,7 @@ class PostgresqlLogApplierSessionTest {
     }
 
     @Test
-    void refusesAMissingApplySchemaAndReleasesTheConnection() throws Exception {
+    void refusesAMissingApplySchemaAndReleasesTheConnection() {
         this.schemaExists = false;
         this.released.set(false);
 

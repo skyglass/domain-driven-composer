@@ -222,7 +222,7 @@ class LeaderOnlyJobRunnerTest {
             if (hold.get()) {
                 try {
                     release.await();
-                } catch (final InterruptedException interrupted) {
+                } catch (final InterruptedException _) {
                     Thread.currentThread().interrupt();
                 }
             }

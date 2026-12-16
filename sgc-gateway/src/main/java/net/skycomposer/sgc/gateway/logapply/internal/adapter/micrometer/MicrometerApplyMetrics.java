@@ -22,6 +22,10 @@ import net.skycomposer.sgc.gateway.logapply.application.port.ApplyMetrics;
 class MicrometerApplyMetrics implements ApplyMetrics {
     static final String PREFIX = "sgc.buffer.apply.";
 
+    private static final String REFERENCE = "reference";
+    private static final String SCHEMA = "schema";
+    private static final String OUTCOME = "outcome";
+
     private final MeterRegistry registry;
 
     MicrometerApplyMetrics(final MeterRegistry registry) {
@@ -32,19 +36,19 @@ class MicrometerApplyMetrics implements ApplyMetrics {
     public void batch(final String reference, final String schema, final LogApplier.BatchApplied applied,
             final Duration duration) {
         final String outcome = outcome(applied);
-        Timer.builder(PREFIX + "batch.duration").tags("reference", reference, "schema", schema, "outcome", outcome)
+        Timer.builder(PREFIX + "batch.duration").tags(REFERENCE, reference, SCHEMA, schema, OUTCOME, outcome)
                 .register(this.registry).record(duration);
-        Timer.builder(PREFIX + "batch.commit").tags("reference", reference, "schema", schema)
+        Timer.builder(PREFIX + "batch.commit").tags(REFERENCE, reference, SCHEMA, schema)
                 .register(this.registry).record(applied.commitTime());
         DistributionSummary.builder(PREFIX + "batch.transactions")
-                .tags("reference", reference, "schema", schema, "outcome", outcome).register(this.registry)
+                .tags(REFERENCE, reference, SCHEMA, schema, OUTCOME, outcome).register(this.registry)
                 .record(applied.members().size());
         for (final LogApplier.MemberApplied member : applied.members()) {
-            this.registry.counter(PREFIX + "transactions", "reference", reference, "schema", schema, "outcome",
+            this.registry.counter(PREFIX + "transactions", REFERENCE, reference, SCHEMA, schema, OUTCOME,
                     member.outcome().name().toLowerCase(Locale.ROOT)).increment();
         }
         applied.stop().filter(stop -> stop.kind() == LogApplier.StopKind.CONFLICT)
-                .ifPresent(stop -> this.registry.counter(PREFIX + "conflicts", "reference", reference, "schema",
+                .ifPresent(stop -> this.registry.counter(PREFIX + "conflicts", REFERENCE, reference, SCHEMA,
                         schema).increment());
     }
 

@@ -80,7 +80,7 @@ class InstanceGroupDeadLettersTest {
         restored.restore(new byte[0]);
         assertThat(restored.take(List.of("tx-20"))).isEmpty();
 
-        for (int number = 0; number <= InstanceGroupDeadLetters.KEPT; ++number) {
+        for (int number = 0; number <= InstanceGroupDeadLetters.MAX_KEPT; ++number) {
             alone.apply(number, InstanceGroupDeadLetters.entry(new BufferedDeadLetter("r", "s", number, "t-" + number,
                     "23505")));
         }

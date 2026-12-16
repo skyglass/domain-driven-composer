@@ -18,6 +18,7 @@ import net.skycomposer.sgc.database.spi.LogApplier.Outcome;
 import net.skycomposer.sgc.database.spi.ProviderException;
 import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites;
 import net.skycomposer.sgc.gateway.logapply.domain.BufferedApplyBatch;
+import net.skycomposer.sgc.gateway.logapply.domain.BufferedDeadLetter;
 
 class BufferedBatchApplierUseCaseTest {
     private final Map<String, Long> lastPositions = new HashMap<>();
@@ -110,7 +111,7 @@ class BufferedBatchApplierUseCaseTest {
 
         assertThat(run.applied()).isEqualTo(4);
         assertThat(run.deadLetters()).isEqualTo(1);
-        assertThat(this.announced).extracting(deadLetter -> deadLetter.transactionId()).containsExactly("tx-3");
+        assertThat(this.announced).extracting(BufferedDeadLetter::transactionId).containsExactly("tx-3");
         assertThat(this.reported).containsExactlyInAnyOrder("rewind-bank/transfers@3", "rewind-bank/transfers@5",
                 "rewind-bank/accounts@1");
         assertThat(run.failedReferences()).isEmpty();

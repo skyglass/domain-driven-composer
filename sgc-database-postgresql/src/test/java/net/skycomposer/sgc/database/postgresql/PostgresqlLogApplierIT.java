@@ -112,14 +112,13 @@ class PostgresqlLogApplierIT {
             blocker.execute("UPDATE " + this.transfers + ".transfer SET amount = 2 WHERE id = 20");
             final CompletableFuture<BatchApplied> applying = CompletableFuture.supplyAsync(() -> applyQuietly(batch(1,
                     member(1, deposit(1, "1")), member(2, raise(10)), member(3, raise(20)))));
-            Thread.sleep(300);
             final CompletableFuture<Void> waiting = CompletableFuture.runAsync(() -> {
                 try {
                     blocker.execute("UPDATE " + this.transfers + ".transfer SET amount = 2 WHERE id = 10");
-                } catch (final SQLException ignored) {
+                } catch (final SQLException _) {
                     // the applier holds the row until it committed
                 }
-            });
+            }, CompletableFuture.delayedExecutor(300, TimeUnit.MILLISECONDS));
 
             final BatchApplied done = applying.get(30, TimeUnit.SECONDS);
             waiting.get(30, TimeUnit.SECONDS);
@@ -182,12 +181,11 @@ class PostgresqlLogApplierIT {
             locker.execute("LOCK TABLE " + this.applySchema + ".apply_position IN ACCESS EXCLUSIVE MODE");
             final CompletableFuture<Void> release = CompletableFuture.runAsync(() -> {
                 try {
-                    TimeUnit.MILLISECONDS.sleep(300);
                     other.rollback();
-                } catch (final InterruptedException | SQLException exception) {
+                } catch (final SQLException exception) {
                     throw new IllegalStateException(exception);
                 }
-            });
+            }, CompletableFuture.delayedExecutor(300, TimeUnit.MILLISECONDS));
             try (ApplySession shortly = waitingShortly.open(null, new LoginCredentials.Password("apply", new char[0]),
                     this.applySchema)) {
                 assertThat(shortly.position(this.transfers)).isZero();

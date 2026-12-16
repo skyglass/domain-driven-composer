@@ -108,24 +108,9 @@ public class StatementForwarderUseCase {
         final boolean failedThere = statement.transaction() == ClientStatement.Transaction.FAILED;
         final ClientTransaction current = transaction.observed(open, failedThere);
         final String sql = statement.sql();
-        switch (ClientTransaction.control(sql)) {
-            case COMMIT -> {
-                return current.held().isPresent() || open && current.failed()
-                        ? Decided.answers(new GatewayAnswer.Deferred(), current)
-                        : Decided.passes(current.ended());
-            }
-            case ROLLBACK -> {
-                return Decided.passes(current.ended());
-            }
-            case SAVEPOINT -> {
-                if (open && current.chosen().filter(WriteMode.ASYNCHRONOUS::equals).isPresent()) {
-                    return refused(ClientTransaction.noSavepointsWhenAsynchronous(), current, open);
-                }
-                return Decided.passes(current);
-            }
-            default -> {
-                // BEGIN and every other statement go on
-            }
+        final Optional<Decided> controlled = controlled(ClientTransaction.control(sql), current, open);
+        if (controlled.isPresent()) {
+            return controlled.get();
         }
         if (open && current.failed() && !failedThere) {
             return refused(ClientTransaction.ignoredUntilTheEnd(), current, open);
@@ -137,8 +122,9 @@ public class StatementForwarderUseCase {
                     .orElseGet(() -> Decided.passes(step.transaction()));
         }
         final WriteModeMarker.Reading marker = WriteModeMarker.read(sql);
-        if (marker.refusal().isPresent()) {
-            return refused(new Refusal(WriteModeMarker.UNREADABLE, marker.refusal().get()), current, open);
+        final Optional<String> unreadable = marker.refusal();
+        if (unreadable.isPresent()) {
+            return refused(new Refusal(WriteModeMarker.UNREADABLE, unreadable.get()), current, open);
         }
         final WriteMode mode = current.modeOf(marker.marker());
         final StatementAnalysis analysis;
@@ -158,24 +144,38 @@ public class StatementForwarderUseCase {
         ClientTransaction next = current;
         if (open && writes(analysis, decision)) {
             final ClientTransaction.Step chosen = current.choose(mode);
-            if (chosen.refusal().isPresent()) {
-                return refused(chosen.refusal().get(), chosen.transaction(), open);
+            final Optional<Refusal> refusal = chosen.refusal();
+            if (refusal.isPresent()) {
+                return refused(refusal.get(), chosen.transaction(), open);
             }
             next = chosen.transaction();
         }
         if (decision.route() == Route.BUFFER) {
             final String reference = decision.reference().orElse(session.reference());
-            final Optional<GatewayAnswer.Refused> refused = register(reference, schemas, configured)
-                    .or(() -> this.checks.refusal(reference, analysis, searchPath));
-            if (refused.isPresent()) {
-                return refused(new Refusal(refused.get().sqlState(), refused.get().message()), next, open);
-            }
-            return Decided.answers(new GatewayAnswer.Deferred(), next);
+            final ClientTransaction afterwards = next;
+            return register(reference, schemas, configured)
+                    .or(() -> this.checks.refusal(reference, analysis, searchPath))
+                    .map(refused -> refused(new Refusal(refused.sqlState(), refused.message()), afterwards, open))
+                    .orElseGet(() -> Decided.answers(new GatewayAnswer.Deferred(), afterwards));
         }
-        if (decision.refusal().isPresent()) {
-            return refused(new Refusal(NOT_SUPPORTED, decision.refusal().get()), next, open);
-        }
-        return Decided.passes(next);
+        final ClientTransaction afterwards = next;
+        return decision.refusal().map(refusal -> refused(new Refusal(NOT_SUPPORTED, refusal), afterwards, open))
+                .orElseGet(() -> Decided.passes(afterwards));
+    }
+
+    /** @return the decision on a statement that ends or changes the transaction block; empty for any other */
+    private Optional<Decided> controlled(final ClientTransaction.Control control, final ClientTransaction current,
+            final boolean open) {
+        return switch (control) {
+            case COMMIT -> Optional.of(current.held().isPresent() || open && current.failed()
+                    ? Decided.answers(new GatewayAnswer.Deferred(), current)
+                    : Decided.passes(current.ended()));
+            case ROLLBACK -> Optional.of(Decided.passes(current.ended()));
+            case SAVEPOINT -> Optional.of(open && current.chosen().filter(WriteMode.ASYNCHRONOUS::equals).isPresent()
+                    ? refused(ClientTransaction.noSavepointsWhenAsynchronous(), current, open)
+                    : Decided.passes(current));
+            default -> Optional.empty();
+        };
     }
 
     /**
@@ -223,10 +223,10 @@ public class StatementForwarderUseCase {
         final String reference = decision.reference().orElse(session.reference());
         final List<String> parameters = statement.parameters().orElse(List.of());
         if (!parameters.isEmpty()) {
-            final Optional<GatewayAnswer.Refused> refused = this.checks.refusal(reference, analysis.bound(parameters),
-                    searchPath);
+            final Optional<Decided> refused = this.checks.refusal(reference, analysis.bound(parameters), searchPath)
+                    .map(refusal -> refused(new Refusal(refusal.sqlState(), refusal.message()), current, open));
             if (refused.isPresent()) {
-                return refused(new Refusal(refused.get().sqlState(), refused.get().message()), current, open);
+                return refused.get();
             }
         }
         if (!open) {
@@ -236,13 +236,15 @@ public class StatementForwarderUseCase {
             return Decided.appended(appended, appended.answer(), current);
         }
         final ClientTransaction.Step chosen = current.choose(WriteMode.ASYNCHRONOUS);
-        if (chosen.refusal().isPresent()) {
-            return refused(chosen.refusal().get(), chosen.transaction(), open);
+        final Optional<Refusal> notChosen = chosen.refusal();
+        if (notChosen.isPresent()) {
+            return refused(notChosen.get(), chosen.transaction(), open);
         }
         final ClientTransaction.Step held = chosen.transaction().hold(reference, schemas.first(), searchPath,
                 current.keyOf(marker), new ClientTransaction.HeldWrite(sql, parameters));
-        if (held.refusal().isPresent()) {
-            return refused(held.refusal().get(), held.transaction(), open);
+        final Optional<Refusal> notHeld = held.refusal();
+        if (notHeld.isPresent()) {
+            return refused(notHeld.get(), held.transaction(), open);
         }
         return Decided.answers(new GatewayAnswer.Accepted(AsynchronousWrites.commandTag(sql), ""), held.transaction());
     }
@@ -253,11 +255,12 @@ public class StatementForwarderUseCase {
      */
     private Decided commit(final ClientTransaction transaction) {
         final ClientTransaction ended = transaction.ended();
-        if (transaction.failed() || transaction.held().isEmpty()) {
+        final Optional<ClientTransaction.HeldWrites> holding = transaction.held();
+        if (transaction.failed() || holding.isEmpty()) {
             return Decided.answers(new GatewayAnswer.EndsTransaction(ROLLBACK, new GatewayAnswer.Completed(ROLLBACK)),
                     ended);
         }
-        final ClientTransaction.HeldWrites held = transaction.held().get();
+        final ClientTransaction.HeldWrites held = holding.get();
         final AsynchronousWrites.Appended appended = this.writes.append(new AsynchronousWrites.AsynchronousTransaction(
                 held.reference(), held.schema(), held.writes().stream()
                         .map(write -> new AsynchronousWrites.Write(write.sql(), write.parameters())).toList(),

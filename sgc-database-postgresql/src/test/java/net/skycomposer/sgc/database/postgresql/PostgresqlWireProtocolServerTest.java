@@ -734,9 +734,9 @@ class PostgresqlWireProtocolServerTest {
 
                 @Override
                 public List<String> notices() {
-                    final List<String> notices = List.copyOf(PostgresqlWireProtocolServerTest.this.notices);
+                    final List<String> taken = List.copyOf(PostgresqlWireProtocolServerTest.this.notices);
                     PostgresqlWireProtocolServerTest.this.notices.clear();
-                    return notices;
+                    return taken;
                 }
             };
         }

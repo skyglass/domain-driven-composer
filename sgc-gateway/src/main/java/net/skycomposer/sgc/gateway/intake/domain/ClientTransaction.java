@@ -41,7 +41,8 @@ public record ClientTransaction(Optional<WriteMode> sessionMode, Optional<WriteM
     /** PostgreSQL's {@code invalid_parameter_value}. */
     public static final String INVALID_PARAMETER_VALUE = "22023";
 
-    private static final Set<String> CONTROL_VERBS = Set.of("begin", "start", "commit", "end", "rollback", "abort",
+    private static final String START = "start";
+    private static final Set<String> CONTROL_VERBS = Set.of("begin", START, "commit", "end", "rollback", "abort",
             "savepoint", "release");
     private static final Pattern WORD_SEPARATORS = Pattern.compile("[^a-z_]++");
     private static final Pattern SET = Pattern.compile(
@@ -137,11 +138,11 @@ public record ClientTransaction(Optional<WriteMode> sessionMode, Optional<WriteM
     public static Control control(final String sql) {
         final String[] words = WORD_SEPARATORS.split(withoutLeadingComments(sql).toLowerCase(Locale.ROOT), 5);
         final String verb = words[0];
-        if (!CONTROL_VERBS.contains(verb) || "start".equals(verb) && (words.length < 2
+        if (!CONTROL_VERBS.contains(verb) || START.equals(verb) && (words.length < 2
                 || !"transaction".equals(words[1]))) {
             return Control.NONE;
         }
-        int next = "start".equals(verb) ? 2 : 1;
+        int next = START.equals(verb) ? 2 : 1;
         if (next < words.length && ("work".equals(words[next]) || "transaction".equals(words[next]))) {
             ++next;
         }

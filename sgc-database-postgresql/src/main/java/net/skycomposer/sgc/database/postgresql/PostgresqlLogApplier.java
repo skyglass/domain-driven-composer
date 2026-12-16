@@ -29,10 +29,12 @@ import net.skycomposer.sgc.errors.ErrorMessage;
  */
 final class PostgresqlLogApplier implements LogApplier {
     private static final Pattern IDENTIFIER = Pattern.compile("[a-z_][a-z0-9_]{0,62}");
-    private static final Set<String> CONFLICTS = Set.of("40001", "40P01", "55P03");
+    private static final String LOCK_NOT_AVAILABLE = "55P03";
+    private static final Set<String> CONFLICTS = Set.of("40001", "40P01", LOCK_NOT_AVAILABLE);
     private static final String MEMBER = "sgc_apply_member";
     private static final String WRITE = "sgc_apply_write";
-    private static final String LOCK_NOT_AVAILABLE = "55P03";
+    private static final String CREATE_TABLE = "CREATE TABLE IF NOT EXISTS ";
+    private static final String INSERT_INTO = "INSERT INTO ";
     /** How often the applier tries to create its tables while another session holds their lock. */
     static final int DDL_ATTEMPTS = 3;
     /** How long the applier waits for a lock before it gives the statement up, ADR-187. */
@@ -98,6 +100,8 @@ final class PostgresqlLogApplier implements LogApplier {
         private final String positions;
         private final String deadLetters;
         private final String batches;
+        private final String positionOf;
+        private final String termOf;
         private boolean prepared;
         private String conflict = "";
 
@@ -108,6 +112,8 @@ final class PostgresqlLogApplier implements LogApplier {
             this.positions = schema + ".apply_position";
             this.deadLetters = schema + ".dead_letter";
             this.batches = schema + ".apply_batch";
+            this.positionOf = "SELECT position FROM " + this.positions + " WHERE schema_name = ?";
+            this.termOf = "SELECT term FROM " + this.positions + " WHERE schema_name = ?";
         }
 
         /**
@@ -116,9 +122,7 @@ final class PostgresqlLogApplier implements LogApplier {
          */
         // [impl -> dsn~autocommit-results-stream-with-a-cursor~1]
         private void waitForLocksAtMost(final Duration timeout) throws SQLException {
-            try (Statement statement = this.connection.createStatement()) {
-                statement.execute("SET lock_timeout = '" + timeout.toMillis() + "ms'");
-            }
+            update("SELECT set_config('lock_timeout', ?, false)", timeout.toMillis() + "ms");
             this.connection.commit();
         }
 
@@ -159,20 +163,19 @@ final class PostgresqlLogApplier implements LogApplier {
         // [impl -> dsn~autocommit-results-stream-with-a-cursor~1]
         private long createTablesAndReadPosition(final String bufferedSchema) throws SQLException {
             try (Statement statement = this.connection.createStatement()) {
-                statement.execute("CREATE TABLE IF NOT EXISTS " + this.positions
+                statement.execute(CREATE_TABLE + this.positions
                         + " (schema_name text PRIMARY KEY, position bigint NOT NULL, term bigint NOT NULL)");
-                statement.execute("CREATE TABLE IF NOT EXISTS " + this.deadLetters
+                statement.execute(CREATE_TABLE + this.deadLetters
                         + " (schema_name text NOT NULL, position bigint NOT NULL, transaction_id text NOT NULL, "
                         + "idempotency_key text, sqlstate text NOT NULL, message text NOT NULL, writes jsonb NOT NULL, "
                         + "failed_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (schema_name, position))");
-                statement.execute("CREATE TABLE IF NOT EXISTS " + this.batches
+                statement.execute(CREATE_TABLE + this.batches
                         + " (schema_name text NOT NULL, term bigint NOT NULL, from_position bigint NOT NULL, "
                         + "to_position bigint NOT NULL, applied integer NOT NULL, dead_letters integer NOT NULL, "
                         + "changed_rows bigint NOT NULL, stopped_by text, applied_at timestamptz NOT NULL DEFAULT now(), "
                         + "PRIMARY KEY (schema_name, to_position))");
-                update("INSERT INTO " + this.positions + " VALUES (?, 0, 0) ON CONFLICT DO NOTHING", bufferedSchema);
-                final long position = read("SELECT position FROM " + this.positions + " WHERE schema_name = ?",
-                        bufferedSchema);
+                update(INSERT_INTO + this.positions + " VALUES (?, 0, 0) ON CONFLICT DO NOTHING", bufferedSchema);
+                final long position = read(this.positionOf, bufferedSchema);
                 this.connection.commit();
                 return position;
             }
@@ -193,16 +196,13 @@ final class PostgresqlLogApplier implements LogApplier {
                 final long term = batch.term();
                 if (update("UPDATE " + this.positions + " SET term = ? WHERE schema_name = ? AND term <= ?", term,
                         batch.schema(), term) == 0) {
-                    final long newer = read("SELECT term FROM " + this.positions + " WHERE schema_name = ?",
-                            batch.schema());
-                    final long position = read("SELECT position FROM " + this.positions + " WHERE schema_name = ?",
-                            batch.schema());
+                    final long newer = read(this.termOf, batch.schema());
+                    final long position = read(this.positionOf, batch.schema());
                     this.connection.rollback();
                     return new BatchApplied(List.of(), Optional.of(new Stop(StopKind.FENCED,
                             batch.members().getFirst().position(), "term " + newer)), position, Duration.ZERO);
                 }
-                final long from = read("SELECT position FROM " + this.positions + " WHERE schema_name = ?",
-                        batch.schema());
+                final long from = read(this.positionOf, batch.schema());
                 final List<MemberApplied> applied = new ArrayList<>();
                 Optional<Stop> stop = Optional.empty();
                 long last = from;
@@ -210,21 +210,21 @@ final class PostgresqlLogApplier implements LogApplier {
                     if (member.position() <= from) {
                         applied.add(new MemberApplied(member.position(), Outcome.ALREADY_APPLIED, 0, Optional.empty(),
                                 Optional.empty()));
-                        continue;
+                    } else {
+                        final Optional<MemberApplied> done = applyMember(batch.schema(), member);
+                        if (done.isEmpty()) {
+                            stop = Optional.of(new Stop(StopKind.CONFLICT, member.position(), this.conflict));
+                            break;
+                        }
+                        applied.add(done.get());
+                        last = member.position();
                     }
-                    final Optional<MemberApplied> done = applyMember(batch.schema(), member);
-                    if (done.isEmpty()) {
-                        stop = Optional.of(new Stop(StopKind.CONFLICT, member.position(), this.conflict));
-                        break;
-                    }
-                    applied.add(done.get());
-                    last = member.position();
                 }
                 Duration commitTime = Duration.ZERO;
                 if (last > from) {
                     update("UPDATE " + this.positions + " SET position = ? WHERE schema_name = ?", last,
                             batch.schema());
-                    record(batch, from, last, applied, stop);
+                    recordStatistics(batch, from, last, applied, stop);
                     final long started = System.nanoTime();
                     this.connection.commit();
                     commitTime = Duration.ofNanos(System.nanoTime() - started);
@@ -238,15 +238,15 @@ final class PostgresqlLogApplier implements LogApplier {
         }
 
         /** Records the batch's statistics in its own commit, one row per committed batch (ADR-210). */
-        private void record(final Batch batch, final long from, final long last, final List<MemberApplied> applied,
+        private void recordStatistics(final Batch batch, final long from, final long last, final List<MemberApplied> applied,
                 final Optional<Stop> stop) throws SQLException {
             final long changedRows = applied.stream().mapToLong(MemberApplied::changedRows).sum();
-            final long deadLetters = applied.stream().filter(member -> member.outcome() == Outcome.DEAD_LETTER)
+            final long deadLetterCount = applied.stream().filter(member -> member.outcome() == Outcome.DEAD_LETTER)
                     .count();
             final long done = applied.stream().filter(member -> member.outcome() != Outcome.ALREADY_APPLIED).count();
-            update("INSERT INTO " + this.batches + " (schema_name, term, from_position, to_position, applied, "
+            update(INSERT_INTO + this.batches + " (schema_name, term, from_position, to_position, applied, "
                     + "dead_letters, changed_rows, stopped_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", batch.schema(),
-                    batch.term(), from, last, (int) (done - deadLetters), (int) deadLetters, changedRows,
+                    batch.term(), from, last, (int) (done - deadLetterCount), (int) deadLetterCount, changedRows,
                     stop.map(Stop::detail).orElse(null));
         }
 
@@ -276,7 +276,7 @@ final class PostgresqlLogApplier implements LogApplier {
                         return Optional.empty();
                     }
                     final String message = Objects.requireNonNullElse(refused.getMessage(), state);
-                    update("INSERT INTO " + this.deadLetters + " (schema_name, position, transaction_id, "
+                    update(INSERT_INTO + this.deadLetters + " (schema_name, position, transaction_id, "
                             + "idempotency_key, sqlstate, message, writes) VALUES (?, ?, ?, ?, ?, ?, ?::jsonb) "
                             + "ON CONFLICT DO NOTHING", bufferedSchema, member.position(), member.transactionId(),
                             member.idempotencyKey().orElse(null), state, message, json(member.writes()));
@@ -350,7 +350,7 @@ final class PostgresqlLogApplier implements LogApplier {
         public void close() {
             try {
                 this.connection.close();
-            } catch (final SQLException ignored) {
+            } catch (final SQLException _) {
                 // the connection is gone either way
             } finally {
                 this.connected.release().run();

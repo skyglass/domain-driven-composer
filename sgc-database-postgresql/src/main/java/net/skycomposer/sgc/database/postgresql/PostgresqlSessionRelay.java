@@ -56,7 +56,7 @@ final class PostgresqlSessionRelay {
     private static final char IDLE = 'I';
     private static final char IN_TRANSACTION = 'T';
     private static final char FAILED = 'E';
-    private static final String LEADING = "\\s*(?:/\\*.*?\\*/\\s*)*";
+    private static final String LEADING = "\\s*+(?:/\\*(?:[^*]|\\*(?!/))*+\\*/\\s*+)*+";
     private static final Pattern BEGINS = Pattern.compile(LEADING + "(?:BEGIN|START\\s+TRANSACTION)\\b",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
     private static final Pattern ENDS = Pattern.compile(LEADING
@@ -447,18 +447,7 @@ final class PostgresqlSessionRelay {
         switch (message.type()) {
             case 'P' -> answer.add(PostgresqlMessage.empty('1'));
             case 'B' -> answer.add(PostgresqlMessage.empty('2'));
-            case 'D' -> {
-                final boolean statement = message.describedKind() == 'S';
-                if (statement) {
-                    final List<Integer> types = this.deferredStatements.get(message.describedName());
-                    answer.add(types == null ? PostgresqlMessage.noParameters()
-                            : PostgresqlMessage.parameterDescription(types));
-                }
-                final String described = (statement ? this.gatewayStatements : this.gatewayPortals)
-                        .get(message.describedName());
-                final List<String> columns = describe(described).orElse(List.of());
-                answer.add(columns.isEmpty() ? PostgresqlMessage.empty('n') : PostgresqlMessage.rowDescription(columns));
-            }
+            case 'D' -> answerDescribe(message, answer);
             case 'E' -> {
                 final PostgresqlMessage bind = this.deferredPortals.get(message.firstText());
                 final String statement = this.gatewayPortals.get(message.firstText());
@@ -476,6 +465,18 @@ final class PostgresqlSessionRelay {
             }
         }
         return true;
+    }
+
+    private void answerDescribe(final PostgresqlMessage message, final List<PostgresqlMessage> answer) {
+        final boolean statement = message.describedKind() == 'S';
+        if (statement) {
+            final List<Integer> types = this.deferredStatements.get(message.describedName());
+            answer.add(types == null ? PostgresqlMessage.noParameters() : PostgresqlMessage.parameterDescription(types));
+        }
+        final String described = (statement ? this.gatewayStatements : this.gatewayPortals)
+                .get(message.describedName());
+        final List<String> columns = describe(described).orElse(List.of());
+        answer.add(columns.isEmpty() ? PostgresqlMessage.empty('n') : PostgresqlMessage.rowDescription(columns));
     }
 
     private GatewayAnswer runBound(final String statement, final PostgresqlMessage bind) {

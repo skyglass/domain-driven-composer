@@ -1,5 +1,7 @@
 package net.skycomposer.sgc.gateway.writeintake.internal.adapter.objectstorage;
 
+import java.io.DataInputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -304,20 +306,7 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
             if (format < 1 || format > SNAPSHOT_FORMAT) {
                 throw IntakeBatch.malformed(null);
             }
-            final int logCount = in.readInt();
-            for (int number = 0; number < logCount; ++number) {
-                final LogId log = new LogId(IntakeBatch.readText(in), IntakeBatch.readText(in));
-                this.lastPositions.put(log, in.readLong());
-                final int committedCount = in.readInt();
-                final NavigableMap<Long, Committed> entries = new TreeMap<>();
-                for (int entry = 0; entry < committedCount; ++entry) {
-                    final Committed committed = new Committed(in.readLong(), IntakeBatch.readText(in),
-                            IntakeBatch.readText(in), in.readInt());
-                    entries.put(committed.position(), committed);
-                    this.unapplied.merge(committed.objectKey(), 1, Integer::sum);
-                }
-                this.logs.put(log, entries);
-            }
+            readLogs(in);
             final int keyCount = in.readInt();
             for (int number = 0; number < keyCount; ++number) {
                 final LogId log = new LogId(IntakeBatch.readText(in), IntakeBatch.readText(in));
@@ -329,13 +318,34 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
                         in.readLong());
             }
             if (format >= 3) {
-                this.clock = in.readLong();
-                final int releasedCount = in.readInt();
-                for (int number = 0; number < releasedCount; ++number) {
-                    this.released.put(IntakeBatch.readText(in), in.readLong());
-                }
+                readReleased(in);
             }
             return keyCount;
         });
+    }
+
+    private void readLogs(final DataInputStream in) throws IOException {
+        final int logCount = in.readInt();
+        for (int number = 0; number < logCount; ++number) {
+            final LogId log = new LogId(IntakeBatch.readText(in), IntakeBatch.readText(in));
+            this.lastPositions.put(log, in.readLong());
+            final int committedCount = in.readInt();
+            final NavigableMap<Long, Committed> entries = new TreeMap<>();
+            for (int entry = 0; entry < committedCount; ++entry) {
+                final Committed committed = new Committed(in.readLong(), IntakeBatch.readText(in),
+                        IntakeBatch.readText(in), in.readInt());
+                entries.put(committed.position(), committed);
+                this.unapplied.merge(committed.objectKey(), 1, Integer::sum);
+            }
+            this.logs.put(log, entries);
+        }
+    }
+
+    private void readReleased(final DataInputStream in) throws IOException {
+        this.clock = in.readLong();
+        final int releasedCount = in.readInt();
+        for (int number = 0; number < releasedCount; ++number) {
+            this.released.put(IntakeBatch.readText(in), in.readLong());
+        }
     }
 }

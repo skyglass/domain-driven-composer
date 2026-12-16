@@ -202,7 +202,7 @@ class BufferedWritesApplyOnceIT {
                                 SharedTestDatabase.container().getPassword().toCharArray()),
                         this.applySchema)),
                 entries::term, new BufferedApplyBatch.Limits(maxTransactions, 1_000, 8_000_000),
-                (reference, schema, done, duration) -> {
+                (reference, measured, done, duration) -> {
                     // not measured here
                 }, deadLetter -> {
                     // none expected

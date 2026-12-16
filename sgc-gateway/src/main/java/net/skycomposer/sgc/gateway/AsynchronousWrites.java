@@ -6,8 +6,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import net.skycomposer.sgc.database.spi.GatewayAnswer;
 import net.skycomposer.sgc.database.spi.SessionSearchPath;
@@ -56,8 +54,20 @@ public interface AsynchronousWrites {
      *         {@code INSERT 0 0}
      */
     static String commandTag(final String sql) {
-        final Matcher command = Pattern.compile("^\\s*(?:/\\*.*?\\*/\\s*)*([A-Za-z]+)", Pattern.DOTALL).matcher(sql);
-        final String name = command.find() ? command.group(1).toUpperCase(Locale.ROOT) : "INSERT";
+        int start = 0;
+        while (start < sql.length() && (Character.isWhitespace(sql.charAt(start)) || sql.startsWith("/*", start))) {
+            final int end = sql.startsWith("/*", start) ? sql.indexOf("*/", start + 2) : start;
+            if (end < 0) {
+                break;
+            }
+            start = end == start ? start + 1 : end + 2;
+        }
+        int end = start;
+        while (end < sql.length() && (sql.charAt(end) >= 'A' && sql.charAt(end) <= 'Z'
+                || sql.charAt(end) >= 'a' && sql.charAt(end) <= 'z')) {
+            ++end;
+        }
+        final String name = end > start ? sql.substring(start, end).toUpperCase(Locale.ROOT) : "INSERT";
         return "INSERT".equals(name) ? "INSERT 0 0" : name + " 0";
     }
 

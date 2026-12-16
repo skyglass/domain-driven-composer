@@ -8,7 +8,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Clock;
@@ -45,7 +44,6 @@ import net.skycomposer.sgc.gateway.logapply.domain.BufferedApplyBatch;
 import net.skycomposer.sgc.gateway.operations.internal.adapter.raft.InstanceGroupPeers;
 import net.skycomposer.sgc.gateway.operations.internal.adapter.raft.InstanceGroupSharedEntries;
 import net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction;
-import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
 import net.skycomposer.sgc.storage.ObjectStorage;
 import net.skycomposer.sgc.storage.S3ObjectStorage;
 import net.skycomposer.sgc.storage.S3StorageSettings;
@@ -64,7 +62,6 @@ class BufferedWritesBenchmarkIT {
     private static final Duration WAIT = Duration.ofSeconds(60);
     private static final int WRITERS = 64;
     private static final int PER_WRITER = 100;
-    private static final int APPLIED = 10_000;
     private static final DatabaseProvider POSTGRESQL = ServiceLoader.load(DatabaseProvider.class).stream()
             .map(ServiceLoader.Provider::get).filter(provider -> "postgresql".equals(provider.name())).findFirst()
             .orElseThrow();
@@ -127,8 +124,7 @@ class BufferedWritesBenchmarkIT {
     }
 
     private int answers(final ObjectStorage storage, final InstanceGroupPeers peers,
-            final BufferedWriteLogPositions positions, final Duration interval, final int first, final boolean reported)
-            throws Exception {
+            final BufferedWriteLogPositions positions, final Duration interval, final int first, final boolean reported) {
         final List<Long> latencies = Collections.synchronizedList(new ArrayList<>());
         final List<Long> afterFirst = Collections.synchronizedList(new ArrayList<>());
         final long started;
@@ -244,7 +240,7 @@ class BufferedWritesBenchmarkIT {
                                 SharedTestDatabase.container().getPassword().toCharArray()),
                         this.applySchema)),
                 entries::term, new BufferedApplyBatch.Limits(100, 1_000, 8_000_000),
-                (reference, schema, done, duration) -> {
+                (reference, measured, done, duration) -> {
                     // measured here as a whole
                 }, deadLetter -> {
                     // none expected

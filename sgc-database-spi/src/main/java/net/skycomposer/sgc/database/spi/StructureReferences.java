@@ -131,12 +131,12 @@ public record StructureReferences(boolean resolvable, Optional<ScopeItem> target
 
     private static ValueExpression bound(final ValueExpression value, final List<String> values) {
         return switch (value) {
-            case final ValueExpression.Parameter parameter -> parameter.number() > values.size()
+            case ValueExpression.Parameter(final int number) -> number > values.size()
                     ? new ValueExpression.Unknown()
-                    : java.util.Optional.ofNullable(values.get(parameter.number() - 1))
+                    : java.util.Optional.ofNullable(values.get(number - 1))
                             .<ValueExpression>map(ValueExpression.Literal::new).orElseGet(ValueExpression.Null::new);
-            case final ValueExpression.Arithmetic arithmetic -> new ValueExpression.Arithmetic(arithmetic.operands()
-                    .stream().map(operand -> bound(operand, values)).toList());
+            case ValueExpression.Arithmetic(final List<ValueExpression> operands) -> new ValueExpression.Arithmetic(
+                    operands.stream().map(operand -> bound(operand, values)).toList());
             default -> value;
         };
     }
