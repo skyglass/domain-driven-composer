@@ -1,4 +1,4 @@
-# Buffer Asynchronous Writes of a Schema in the Gateway
+# GH-70 Buffer Asynchronous Writes of a Schema in the Gateway
 
 **Milestone:** OS-1
 
