@@ -2353,6 +2353,8 @@ transaction open while the client reads (maintainer, 2026-12-11):
   before, but `ALTER TABLE`, `DROP`, and `TRUNCATE` on that table wait until the result ends. The applier therefore
   runs DDL with a `lock_timeout` and retries it, so that a slow reader delays one statement and never stops the log
   (`replicate-a-replicable-schema-to-a-subscriber-database`, `buffer-asynchronous-writes-of-a-schema-in-the-gateway`).
+  The apply of buffered writes waits at most 5 s for any lock and creates its own tables in up to three attempts; a
+  row lock a client holds ends the batch as a conflict at that transaction, and the next run starts there.
 * **An idle cursor is bounded:** an implicit cursor that stays unread longer than a configured time reads the rest of
   its result into memory, up to a configured number of bytes, and commits; above that, its session gets an error with
   an error code and a mitigation (`connect-with-the-jdbc-driver`).

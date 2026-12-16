@@ -640,7 +640,7 @@ new leader applies every transaction once.
   the gateway logs `W-SGC-97` with its transaction ID, without the client's values. The session that wrote it gets
   the same warning as a notice with the answer of its next statement, on whichever instance it is connected to; JDBC
   shows it as that statement's warning.
-* **A conflict** (`40001`, `40P01`, `55P03`) commits the transactions before it, and the next run starts at it;
+* **A conflict** (`40001`, `40P01`, or `55P03` after the apply login waited 5 s for a lock a client holds) commits the transactions before it, and the next run starts at it;
   `sgc.buffer.apply.conflicts` counts it.
 * **A lost connection or a failed commit** retries the whole batch at the next run; `W-SGC-114` names the reference.
 

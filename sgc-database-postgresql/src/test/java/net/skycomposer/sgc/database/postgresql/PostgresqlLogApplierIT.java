@@ -8,6 +8,7 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -163,6 +164,68 @@ class PostgresqlLogApplierIT {
         assertThatThrownBy(() -> this.applier.open(null, new LoginCredentials.Password("apply", new char[0]),
                 "Apply; DROP")).isInstanceOfSatisfying(ProviderException.class,
                         refused -> assertThat(refused.getMessage()).startsWith("E-PG-11"));
+    }
+
+    // [itest -> dsn~autocommit-results-stream-with-a-cursor~1]
+    @Test
+    void createsItsTablesWhileAnotherSessionHoldsTheirLockBrieflyAndGivesUpWhenItKeepsIt() throws Exception {
+        this.session.position(this.transfers);
+        final LogApplier waitingShortly = new PostgresqlLogApplier((endpoint, login) -> new PostgresqlLogApplier
+                .Connected(connect(), () -> {
+                    // nothing else to release
+                }), Duration.ofMillis(200));
+        try (Connection other = connect(); Statement locker = other.createStatement()) {
+            other.setAutoCommit(false);
+            locker.execute("LOCK TABLE " + this.applySchema + ".apply_position IN ACCESS EXCLUSIVE MODE");
+            final CompletableFuture<Void> release = CompletableFuture.runAsync(() -> {
+                try {
+                    TimeUnit.MILLISECONDS.sleep(300);
+                    other.rollback();
+                } catch (final InterruptedException | SQLException exception) {
+                    throw new IllegalStateException(exception);
+                }
+            });
+            try (ApplySession shortly = waitingShortly.open(null, new LoginCredentials.Password("apply", new char[0]),
+                    this.applySchema)) {
+                assertThat(shortly.position(this.transfers)).isZero();
+            }
+            release.get(5, TimeUnit.SECONDS);
+
+            locker.execute("LOCK TABLE " + this.applySchema + ".apply_position IN ACCESS EXCLUSIVE MODE");
+            try (ApplySession shortly = waitingShortly.open(null, new LoginCredentials.Password("apply", new char[0]),
+                    this.applySchema)) {
+                assertThatThrownBy(() -> shortly.position(this.transfers)).isInstanceOfSatisfying(
+                        ProviderException.class, refused -> assertThat(refused.sqlState()).isEqualTo("55P03"));
+            }
+            other.rollback();
+        }
+    }
+
+    // [itest -> dsn~autocommit-results-stream-with-a-cursor~1]
+    @Test
+    void aRowLockAClientHoldsStopsTheBatchAsAConflictInsteadOfTheLog() throws Exception {
+        execute("INSERT INTO " + this.transfers + ".transfer VALUES (10, 0)");
+        final LogApplier waitingShortly = new PostgresqlLogApplier((endpoint, login) -> new PostgresqlLogApplier
+                .Connected(connect(), () -> {
+                    // nothing else to release
+                }), Duration.ofMillis(200));
+        try (Connection client = connect(); Statement reader = client.createStatement();
+                ApplySession shortly = waitingShortly.open(null, new LoginCredentials.Password("apply", new char[0]),
+                        this.applySchema)) {
+            shortly.position(this.transfers);
+            client.setAutoCommit(false);
+            reader.execute("SELECT * FROM " + this.transfers + ".transfer WHERE id = 10 FOR UPDATE");
+
+            final BatchApplied done = shortly.apply(batch(1, member(1, deposit(1, "1")), member(2, raise(10))));
+
+            assertThat(done.stop()).hasValueSatisfying(stop -> {
+                assertThat(stop.kind()).isEqualTo(StopKind.CONFLICT);
+                assertThat(stop.position()).isEqualTo(2);
+            });
+            assertThat(done.position()).isEqualTo(1);
+            client.rollback();
+        }
+        assertThat(rows()).isEqualTo("1:1.00,10:0.00");
     }
 
     private BatchApplied applyQuietly(final Batch batch) {

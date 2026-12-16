@@ -32,8 +32,14 @@ final class PostgresqlLogApplier implements LogApplier {
     private static final Set<String> CONFLICTS = Set.of("40001", "40P01", "55P03");
     private static final String MEMBER = "sgc_apply_member";
     private static final String WRITE = "sgc_apply_write";
+    private static final String LOCK_NOT_AVAILABLE = "55P03";
+    /** How often the applier tries to create its tables while another session holds their lock. */
+    static final int DDL_ATTEMPTS = 3;
+    /** How long the applier waits for a lock before it gives the statement up, ADR-187. */
+    static final Duration LOCK_TIMEOUT = Duration.ofSeconds(5);
 
     private final Connector connector;
+    private final Duration lockTimeout;
 
     /** Opens a connection of a login to a reference database, and what to release after it closed. */
     @FunctionalInterface
@@ -51,7 +57,12 @@ final class PostgresqlLogApplier implements LogApplier {
     }
 
     PostgresqlLogApplier(final Connector connector) {
+        this(connector, LOCK_TIMEOUT);
+    }
+
+    PostgresqlLogApplier(final Connector connector, final Duration lockTimeout) {
         this.connector = Objects.requireNonNull(connector, "connector must not be null");
+        this.lockTimeout = Objects.requireNonNull(lockTimeout, "lockTimeout must not be null");
     }
 
     @Override
@@ -68,6 +79,7 @@ final class PostgresqlLogApplier implements LogApplier {
         final Session session = new Session(connected, applySchema);
         try {
             connected.connection().setAutoCommit(false);
+            session.waitForLocksAtMost(this.lockTimeout);
             session.requireSchema(login.user());
             return session;
         } catch (final SQLException exception) {
@@ -96,6 +108,18 @@ final class PostgresqlLogApplier implements LogApplier {
             this.deadLetters = schema + ".dead_letter";
         }
 
+        /**
+         * A lock a client holds, such as the row lock of its open transaction, then ends the statement with
+         * {@code 55P03} instead of stopping the log: a batch stops there as a conflict and its next run starts at it.
+         */
+        // [impl -> dsn~autocommit-results-stream-with-a-cursor~1]
+        private void waitForLocksAtMost(final Duration timeout) throws SQLException {
+            try (Statement statement = this.connection.createStatement()) {
+                statement.execute("SET lock_timeout = '" + timeout.toMillis() + "ms'");
+            }
+            this.connection.commit();
+        }
+
         private void requireSchema(final String user) throws SQLException, ProviderException {
             try (PreparedStatement exists = this.connection
                     .prepareStatement("SELECT 1 FROM pg_namespace WHERE nspname = ?")) {
@@ -117,6 +141,21 @@ final class PostgresqlLogApplier implements LogApplier {
         // [impl -> dsn~batched-apply-isolates-a-failing-transaction~1]
         @Override
         public long position(final String bufferedSchema) throws ProviderException {
+            for (int attempt = 1;; ++attempt) {
+                try {
+                    return createTablesAndReadPosition(bufferedSchema);
+                } catch (final SQLException exception) {
+                    if (!LOCK_NOT_AVAILABLE.equals(exception.getSQLState()) || attempt >= DDL_ATTEMPTS) {
+                        throw failed(exception);
+                    }
+                    // another session holds the lock of an apply table: give it up and try again
+                    rollbackQuietly(exception);
+                }
+            }
+        }
+
+        // [impl -> dsn~autocommit-results-stream-with-a-cursor~1]
+        private long createTablesAndReadPosition(final String bufferedSchema) throws SQLException {
             try (Statement statement = this.connection.createStatement()) {
                 statement.execute("CREATE TABLE IF NOT EXISTS " + this.positions
                         + " (schema_name text PRIMARY KEY, position bigint NOT NULL, term bigint NOT NULL)");
@@ -129,8 +168,14 @@ final class PostgresqlLogApplier implements LogApplier {
                         bufferedSchema);
                 this.connection.commit();
                 return position;
-            } catch (final SQLException exception) {
-                throw failed(exception);
+            }
+        }
+
+        private void rollbackQuietly(final SQLException cause) {
+            try {
+                this.connection.rollback();
+            } catch (final SQLException ignored) {
+                cause.addSuppressed(ignored);
             }
         }
 
