@@ -645,9 +645,13 @@ one refusal, like a missing privilege (`42501`, `E-SGC-98`, ADR-173), whose miti
 so a client cannot tell whether the schema exists. A replicable schema is never
 buffered: its asynchronous writes go to its transaction log.
 
+Measured (`doc/experiments/buffered-asynchronous-writes.md`, 2026-12-16): at the default flush interval of 2 ms a
+client waits about 9 ms for the answer, 16 ms at p99, on SeaweedFS with one instance; the defaults of the flush
+interval and size stay.
+
 Status: draft
 
-Needs: impl, utest
+Needs: impl, utest, itest
 
 Covers:
 - `constr~database-neutral-core~1`

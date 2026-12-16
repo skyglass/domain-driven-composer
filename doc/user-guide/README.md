@@ -660,7 +660,14 @@ SELECT position, transaction_id, sqlstate, message, writes FROM sgc_apply.dead_l
 The limits bound a batch and refuse nothing: a transaction larger than a limit is applied alone. Each batch is
 measured, tagged by reference, schema, and outcome (`committed`, `partly_committed`, `rolled_back`), to tune them:
 `sgc.buffer.apply.batch.duration`, `sgc.buffer.apply.batch.commit`, `sgc.buffer.apply.batch.transactions`, and
-`sgc.buffer.apply.transactions` by outcome (`applied`, `dead_letter`, `already_applied`).
+`sgc.buffer.apply.transactions` by outcome (`applied`, `dead_letter`, `already_applied`). Every committed batch also
+leaves a row in the apply schema's table `apply_batch`, in its own commit, so the history of the apply stays in the
+database:
+
+```sql
+SELECT from_position, to_position, applied, dead_letters, changed_rows, stopped_by, applied_at
+FROM sgc_apply.apply_batch WHERE schema_name = 'transfers' ORDER BY to_position DESC LIMIT 20;
+```
 
 ## The instance group
 

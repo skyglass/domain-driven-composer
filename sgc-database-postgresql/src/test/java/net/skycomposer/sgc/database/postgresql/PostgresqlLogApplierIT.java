@@ -96,6 +96,9 @@ class PostgresqlLogApplierIT {
         assertThat(single("SELECT sqlstate || ' ' || (writes -> 0 ->> 'sql') || ' ' || (writes -> 0 -> 'parameters' "
                 + "->> 1) FROM " + this.applySchema + ".dead_letter WHERE position = 2"))
                 .isEqualTo("23505 INSERT INTO transfer (id, amount) VALUES ($1, $2) 1");
+        assertThat(single("SELECT from_position || ' ' || to_position || ' ' || applied || ' ' || dead_letters || ' ' "
+                + "|| changed_rows || ' ' || coalesce(stopped_by, '-') FROM " + this.applySchema + ".apply_batch"))
+                .as("the batch's statistics, committed with it").isEqualTo("0 3 2 1 2 -");
     }
 
     // [itest -> dsn~batched-apply-isolates-a-failing-transaction~1]

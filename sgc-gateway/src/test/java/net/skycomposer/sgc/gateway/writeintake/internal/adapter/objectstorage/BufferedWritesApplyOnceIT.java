@@ -50,7 +50,8 @@ import net.skycomposer.sgc.testsupport.TestCertificateAuthority;
 /**
  * Asynchronous writes through the instance group's write log, applied by the batched apply to the shared PostgreSQL
  * (ADR-149, ADR-210): an answered write survives a crash and is applied once after the restart, and two instances
- * that write one schema's log at once, a resend included, get every transaction applied once.
+ * that write one schema's log at once, a resend included, get every transaction applied once. A thousand answered
+ * writes commit nothing in the database before the apply, and one commit per batch at it.
  */
 @Tag("Slow")
 class BufferedWritesApplyOnceIT {
@@ -130,6 +131,44 @@ class BufferedWritesApplyOnceIT {
             assertThat(applier.applyAll().applied()).isZero();
         }
         assertThat(rows()).hasSize(201).doesNotHaveDuplicates();
+    }
+
+    // [itest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void aThousandAsynchronousWritesCommitNothingAtIntakeAndOncePerBatchAtTheApply(@TempDir final Path directory)
+            throws Exception {
+        // each row records the top-level transaction that wrote it, also from inside a savepoint
+        dba("ALTER TABLE " + this.schema + ".transfer ADD COLUMN written_in bigint DEFAULT txid_current()");
+        final FileSystemObjectStorage storage = new FileSystemObjectStorage(directory.resolve("bucket"));
+        try (InstanceGroupPeers peers = InstanceGroupPeers.alone(directory.resolve("group"))) {
+            final BufferedWriteLogPositions positions = start(peers, List.of("gw-1"));
+            final List<CompletableFuture<BufferAcceptance>> answers = new ArrayList<>();
+            try (ObjectStorageBufferedWriteLog log = log(storage, peers, "gw-1", positions)) {
+                for (int id = 1; id <= 1_000; ++id) {
+                    answers.add(log.append(deposit(id, Optional.empty())));
+                }
+                answers.forEach(answer -> answer.orTimeout(WAIT.toSeconds(), TimeUnit.SECONDS).join());
+            }
+            assertThat(commits()).as("database commits after every answer, before the apply").isZero();
+
+            final BufferedBatchApplierUseCase applier = applier(storage, peers, "gw-1", positions, 100);
+            int applied = 0;
+            for (int run = 0; run < 20 && applied < 1_000; ++run) {
+                applied += applier.applyAll().applied();
+            }
+            assertThat(applied).isEqualTo(1_000);
+        }
+        assertThat(rows()).hasSize(1_000);
+        assertThat(commits()).as("one commit per batch of at most 100 transactions").isEqualTo(10);
+    }
+
+    private long commits() throws SQLException {
+        try (Connection dba = SharedTestDatabase.asDba(); Statement statement = dba.createStatement();
+                ResultSet result = statement.executeQuery("SELECT count(DISTINCT written_in) FROM " + this.schema
+                        + ".transfer")) {
+            result.next();
+            return result.getLong(1);
+        }
     }
 
     private static BufferedWriteLogPositions start(final InstanceGroupPeers peers, final List<String> ids) {
