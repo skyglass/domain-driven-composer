@@ -1727,9 +1727,15 @@ fallback poll, so the applied position in the database stays the only truth. Aft
 for a halted schema, only the period wakes the applier, never a commit, so a conflict or a halt does not turn into a
 busy loop. `sgc.gateway.buffer.apply.max-delay` (default `0ms`) lets a commit wait to gather more transactions into
 one batch. The signal is never a persisted event, and the apply's lag (positions and age) is a metric per schema
-(maintainer, 2026-12-15, after the reference project's commit-triggered apply).
+(maintainer, 2026-12-15, after the reference project's commit-triggered apply). The signal never waits for a lock of the
+job's runner, because a run's heartbeat waits for the instance group's apply thread that sends it (measured
+2026-12-16: a blocking wake stalled 200 asynchronous deposits for 162 s instead of 2.7 s). Measured with the acceptance
+scenario of 200 deposits: the last deposit was applied 2.4 s after its answer at a period of 1 s, and 6.2 s after it
+at a period of 60 s, where the period alone would wait up to 60 s.
 
-Status: proposed
+Status: draft
+
+Needs: impl, utest
 
 Covers:
 - `req~apply-buffered-writes-in-batches~1`

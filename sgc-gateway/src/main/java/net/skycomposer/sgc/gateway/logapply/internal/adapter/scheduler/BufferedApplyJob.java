@@ -13,6 +13,7 @@ import net.skycomposer.sgc.gateway.InstanceGroupEntries;
 import net.skycomposer.sgc.gateway.LeaderJobFailure;
 import net.skycomposer.sgc.gateway.LeaderJobFailureScope;
 import net.skycomposer.sgc.gateway.LeaderJobRegistrar;
+import net.skycomposer.sgc.gateway.BufferedWriteCommits;
 import net.skycomposer.sgc.gateway.LeaderJobRegistration;
 import net.skycomposer.sgc.gateway.LeaderJobSettings;
 import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites;
@@ -43,19 +44,59 @@ public class BufferedApplyJob {
                 announcements);
     }
 
+    @Bean
+    Wake bufferedApplyWake(@Value("${sgc.gateway.buffer.apply.max-delay:0ms}") final Duration maxDelay) {
+        return new Wake(maxDelay);
+    }
+
     // [impl -> dsn~batched-apply-isolates-a-failing-transaction~1]
     @Bean(destroyMethod = "close")
     LeaderJobRegistration bufferedBatchApply(final LeaderJobRegistrar registrar,
-            final BufferedBatchApplierUseCase applier,
+            final BufferedBatchApplierUseCase applier, final Wake wake,
             @Value("${sgc.gateway.buffer.apply.period:1s}") final Duration period) {
-        return registrar.register(new LeaderJobSettings(NAME, period, period.multipliedBy(30)), () -> run(applier));
+        final LeaderJobRegistration registration = registrar.register(
+                new LeaderJobSettings(NAME, period, period.multipliedBy(30)), () -> wake.ran(run(applier)));
+        wake.registered(registration);
+        return registration;
     }
 
-    static void run(final BufferedBatchApplierUseCase applier) throws LeaderJobFailure {
+    static BufferedBatchApplierUseCase.Run run(final BufferedBatchApplierUseCase applier) throws LeaderJobFailure {
         final BufferedBatchApplierUseCase.Run run = applier.applyAll();
         if (!run.failedReferences().isEmpty()) {
             throw new LeaderJobFailure(LeaderJobFailureScope.DEPENDENCY,
                     "The apply could not reach the references " + run.failedReferences() + ".", null);
+        }
+        return run;
+    }
+
+    /**
+     * Wakes the apply when the write log grows (ADR-211), unless its last run ended on a conflict or was fenced: then
+     * only the period starts the next run, so a conflict does not turn into a busy loop.
+     */
+    static final class Wake implements BufferedWriteCommits {
+        private final Duration maxDelay;
+        private volatile LeaderJobRegistration registration;
+        private volatile boolean quiet = true;
+
+        Wake(final Duration maxDelay) {
+            this.maxDelay = maxDelay;
+        }
+
+        void registered(final LeaderJobRegistration job) {
+            this.registration = job;
+        }
+
+        void ran(final BufferedBatchApplierUseCase.Run run) {
+            this.quiet = run.conflicts() == 0 && !run.fenced();
+        }
+
+        // [impl -> dsn~wake-the-apply-by-an-in-memory-commit-signal~1]
+        @Override
+        public void committed(final String reference, final String schema) {
+            final LeaderJobRegistration job = this.registration;
+            if (job != null && this.quiet) {
+                job.wake(this.maxDelay);
+            }
         }
     }
 }

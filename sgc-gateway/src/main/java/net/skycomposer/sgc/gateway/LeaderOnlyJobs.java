@@ -59,10 +59,18 @@ public final class LeaderOnlyJobs implements LeaderJobRegistrar, AutoCloseable {
                 () -> run(job, reported), new Alerts(settings.kind()));
         runners.add(runner);
         runner.leadershipChanged(this.leader);
-        return () -> {
-            reported.close();
-            runners.remove(runner);
-            runner.close();
+        return new LeaderJobRegistration() {
+            @Override
+            public void close() {
+                reported.close();
+                runners.remove(runner);
+                runner.close();
+            }
+
+            @Override
+            public void wake(final Duration delay) {
+                runner.wake(delay);
+            }
         };
     }
 

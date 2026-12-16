@@ -648,7 +648,8 @@ SELECT position, transaction_id, sqlstate, message, writes FROM sgc_apply.dead_l
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `sgc.gateway.buffer.apply.period` | `1s` | how often the leader looks for unapplied transactions |
+| `sgc.gateway.buffer.apply.period` | `1s` | how often the leader looks for unapplied transactions; a commit into the write log also wakes it at once, so the period is the fallback |
+| `sgc.gateway.buffer.apply.max-delay` | `0ms` | how long a commit's wake may wait to gather more transactions into one batch |
 | `sgc.gateway.buffer.apply.schema` | `sgc_apply` | the schema of the apply's tables, which the DBA creates for the apply login |
 | `sgc.gateway.buffer.apply.max-transactions` | `100` | the most transactions of one database commit |
 | `sgc.gateway.buffer.apply.max-statements` | `1000` | the most statements of one database commit |

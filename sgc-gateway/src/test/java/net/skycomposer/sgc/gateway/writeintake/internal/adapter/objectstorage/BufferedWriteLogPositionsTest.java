@@ -56,6 +56,18 @@ class BufferedWriteLogPositionsTest {
         assertThat(positions.lastPosition("rewind-bank", "transfers")).isEqualTo(1);
     }
 
+    // [utest -> dsn~wake-the-apply-by-an-in-memory-commit-signal~1]
+    @Test
+    void signalsEachSchemaWhoseLogGrewOnceABatchIsCommitted() {
+        final List<String> signals = new java.util.ArrayList<>();
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions(
+                (reference, schema) -> signals.add(reference + "/" + schema));
+        positions.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", "pay-1"), logged("t-2", "cards", null),
+                logged("t-3", "transfers", null)));
+        positions.apply(2, batch("intake/gw-1/1/2", logged("t-4", "transfers", "pay-1")));
+        assertThat(signals).containsExactly("rewind-bank/transfers", "rewind-bank/cards");
+    }
+
     @Test
     void forgetsABatchNobodyWaitsFor() {
         final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();

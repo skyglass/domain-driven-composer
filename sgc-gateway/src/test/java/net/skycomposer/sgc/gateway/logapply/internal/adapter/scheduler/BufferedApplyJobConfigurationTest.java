@@ -45,7 +45,8 @@ class BufferedApplyJobConfigurationTest {
             };
         });
 
-        new BufferedApplyJob().bufferedBatchApply(registrar, applier, Duration.ofSeconds(1));
+        new BufferedApplyJob().bufferedBatchApply(registrar, applier, new BufferedApplyJob.Wake(Duration.ZERO),
+                Duration.ofSeconds(1));
         job.get().run();
 
         assertThat(settings.get().kind()).isEqualTo(BufferedApplyJob.NAME);

@@ -209,6 +209,46 @@ class LeaderOnlyJobRunnerTest {
                 failureLimit, pauseDuration)).isInstanceOf(IllegalArgumentException.class).hasMessageStartingWith("E-SGC-71");
     }
 
+    // [utest -> dsn~wake-the-apply-by-an-in-memory-commit-signal~1]
+    @Test
+    void aWakeRunsTheJobBeforeItsPeriodOnTheLeaderOnlyAndCoalesces() {
+        final AtomicInteger runs = new AtomicInteger();
+        final CountDownLatch release = new CountDownLatch(1);
+        final AtomicBoolean hold = new AtomicBoolean();
+        final LeaderOnlyJobRunner.Settings hourly = new LeaderOnlyJobRunner.Settings(Duration.ofHours(1),
+                Duration.ofMinutes(1), Duration.ofHours(2), 1, Duration.ofSeconds(1));
+        try (LeaderOnlyJobRunner runner = runner(() -> {
+            runs.incrementAndGet();
+            if (hold.get()) {
+                try {
+                    release.await();
+                } catch (final InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }, new Observer(), hourly)) {
+            runner.wake(Duration.ZERO);
+            await().during(Duration.ofMillis(50)).atMost(Duration.ofSeconds(1)).until(() -> runs.get() == 0);
+            runner.leadershipChanged(true);
+            await().atMost(Duration.ofSeconds(1)).until(() -> runs.get() == 1);
+
+            hold.set(true);
+            runner.wake(Duration.ZERO);
+            await().atMost(Duration.ofSeconds(1)).until(() -> runs.get() == 2);
+            hold.set(false);
+            runner.wake(Duration.ZERO);
+            runner.wake(Duration.ZERO);
+            release.countDown();
+            await().atMost(Duration.ofSeconds(1)).until(() -> runs.get() == 3);
+            await().during(Duration.ofMillis(100)).atMost(Duration.ofSeconds(1)).until(() -> runs.get() == 3);
+
+            runner.wake(Duration.ofMillis(20));
+            runner.wake(Duration.ofMillis(20));
+            await().atMost(Duration.ofSeconds(1)).until(() -> runs.get() == 4);
+            await().during(Duration.ofMillis(100)).atMost(Duration.ofSeconds(1)).until(() -> runs.get() == 4);
+        }
+    }
+
     private LeaderOnlyJobRunner runner(final LeaderJob job, final Observer observer,
             final LeaderOnlyJobRunner.Settings settings) {
         return new LeaderOnlyJobRunner(background, Clock.systemUTC(), settings, job, observer);

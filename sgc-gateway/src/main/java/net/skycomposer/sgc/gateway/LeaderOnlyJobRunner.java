@@ -13,6 +13,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.springframework.scheduling.TaskScheduler;
 
@@ -88,6 +89,8 @@ final class LeaderOnlyJobRunner implements AutoCloseable {
     private int localFailures;
     private Instant lastTransferRequest = Instant.MIN;
     private Instant overdueReportedFor;
+    private final AtomicBoolean wakeScheduled = new AtomicBoolean();
+    private boolean wakeAfterRun;
 
     LeaderOnlyJobRunner(final BackgroundWork background, final Clock clock, final Settings settings,
             final LeaderJob job, final Observer observer) {
@@ -113,6 +116,34 @@ final class LeaderOnlyJobRunner implements AutoCloseable {
         } else {
             stop();
         }
+    }
+
+    /**
+     * Runs the job before its next period, on the leader only (ADR-211).
+     *
+     * @param delay how long the run may wait to gather more work
+     */
+    // [impl -> dsn~wake-the-apply-by-an-in-memory-commit-signal~1]
+    void wake(final Duration delay) {
+        // never waits for the runner's lock: the caller may be the instance group's apply thread, which a run's
+        // heartbeat waits for
+        if (this.wakeScheduled.compareAndSet(false, true)) {
+            this.scheduler.schedule(this::woken, this.scheduler.getClock().instant().plus(delay));
+        }
+    }
+
+    private void woken() {
+        this.wakeScheduled.set(false);
+        synchronized (this) {
+            if (!this.leader) {
+                return;
+            }
+            if (this.activeRun != null) {
+                this.wakeAfterRun = true;
+                return;
+            }
+        }
+        tick();
     }
 
     // [impl -> dsn~one-scheduler-one-executor~1]
@@ -149,14 +180,23 @@ final class LeaderOnlyJobRunner implements AutoCloseable {
         }
     }
 
-    private synchronized void succeeded(final long runId) {
-        if (!isActiveLeaderRun(runId)) {
-            return;
+    private void succeeded(final long runId) {
+        final boolean wakeAgain;
+        synchronized (this) {
+            if (!isActiveLeaderRun(runId)) {
+                return;
+            }
+            this.activeRun = null;
+            this.localFailures = 0;
+            this.overdueReportedFor = null;
+            wakeAgain = this.wakeAfterRun;
+            this.wakeAfterRun = false;
         }
-        this.activeRun = null;
-        this.localFailures = 0;
-        this.overdueReportedFor = null;
+        // outside the lock: the heartbeat waits for the instance group, and wakes and ticks must not wait for it
         this.observer.succeeded(this.clock.instant());
+        if (wakeAgain) {
+            wake(Duration.ZERO);
+        }
     }
 
     private void reportOverdueHeartbeat() {
@@ -173,6 +213,7 @@ final class LeaderOnlyJobRunner implements AutoCloseable {
             return;
         }
         this.activeRun = null;
+        this.wakeAfterRun = false;
         if (scope == LeaderJobFailureScope.DEPENDENCY) {
             this.observer.dependencyFailed(failure);
             return;
@@ -191,6 +232,7 @@ final class LeaderOnlyJobRunner implements AutoCloseable {
     }
 
     private void stop() {
+        this.wakeAfterRun = false;
         if (this.ticker != null) {
             this.ticker.cancel(false);
             this.ticker = null;

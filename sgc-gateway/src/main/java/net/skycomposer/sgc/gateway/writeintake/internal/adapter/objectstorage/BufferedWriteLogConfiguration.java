@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.util.unit.DataSize;
 
+import net.skycomposer.sgc.gateway.BufferedWriteCommits;
 import net.skycomposer.sgc.gateway.InstanceGroupEntries;
 import io.micrometer.core.instrument.MeterRegistry;
 import net.skycomposer.sgc.gateway.writeintake.application.port.BufferBacklogs;
@@ -28,8 +29,10 @@ import net.skycomposer.sgc.storage.ObjectStorage;
 class BufferedWriteLogConfiguration {
 
     @Bean
-    BufferedWriteLogPositions bufferedWriteLogPositions() {
-        return new BufferedWriteLogPositions();
+    BufferedWriteLogPositions bufferedWriteLogPositions(final ObjectProvider<BufferedWriteCommits> commits) {
+        // asked at each commit: the listener is the leader's apply job, which is built after the log
+        return new BufferedWriteLogPositions((reference, schema) -> commits
+                .ifAvailable(listener -> listener.committed(reference, schema)));
     }
 
     @Bean

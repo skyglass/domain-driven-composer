@@ -3,16 +3,20 @@ package net.skycomposer.sgc.gateway.writeintake.internal.adapter.objectstorage;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.jmolecules.architecture.hexagonal.SecondaryAdapter;
 
+import net.skycomposer.sgc.gateway.BufferedWriteCommits;
 import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites;
 import net.skycomposer.sgc.gateway.InstanceGroupEntryApplier;
 import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
@@ -38,6 +42,19 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
     private final Map<String, CompletableFuture<List<BufferAcceptance>>> awaited = new ConcurrentHashMap<>();
     private final Map<LogId, Long> lastPositions = new HashMap<>();
     private final Map<LogId, Long> appliedPositions = new HashMap<>();
+    private final BufferedWriteCommits commits;
+
+    /** A log nobody listens to. */
+    public BufferedWriteLogPositions() {
+        this((reference, schema) -> {
+            // nobody listens
+        });
+    }
+
+    /** @param commits told, in memory, of each schema whose log grew */
+    public BufferedWriteLogPositions(final BufferedWriteCommits commits) {
+        this.commits = Objects.requireNonNull(commits, "commits must not be null");
+    }
 
     /**
      * A schema's log.
@@ -88,11 +105,19 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
     public void apply(final long index, final byte[] metadata) {
         final IntakeBatch.Metadata batch = IntakeBatch.readMetadata(metadata);
         final List<BufferAcceptance> acceptances = new ArrayList<>(batch.transactions().size());
+        final Set<LogId> grown = new LinkedHashSet<>();
         synchronized (this) {
             for (int ordinal = 0; ordinal < batch.transactions().size(); ++ordinal) {
-                acceptances.add(accept(batch.objectKey(), ordinal, batch.transactions().get(ordinal)));
+                final IntakeBatch.Entry entry = batch.transactions().get(ordinal);
+                final BufferAcceptance acceptance = accept(batch.objectKey(), ordinal, entry);
+                acceptances.add(acceptance);
+                if (!acceptance.resend()) {
+                    grown.add(new LogId(entry.reference(), entry.schema()));
+                }
             }
         }
+        // [impl -> dsn~wake-the-apply-by-an-in-memory-commit-signal~1]
+        grown.forEach(log -> this.commits.committed(log.reference(), log.schema()));
         final CompletableFuture<List<BufferAcceptance>> waiting = this.awaited.remove(batch.objectKey());
         if (waiting != null) {
             waiting.complete(List.copyOf(acceptances));
