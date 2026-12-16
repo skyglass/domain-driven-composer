@@ -182,8 +182,8 @@ final class FakeReferenceDatabase implements AutoCloseable {
             final List<String> usable = LITERAL.matcher(sql).results().map(found -> found.group(1))
                     .filter(USABLE::contains).sorted().toList();
             send(output, 'T', new byte[] { 0, 2 });
-            for (final String schema : usable.isEmpty() ? java.util.Collections.<String>singletonList(null) : usable) {
-                send(output, 'D', PostgresqlMessage.dataRow(java.util.Arrays.asList("teller", schema)).body());
+            for (final String name : usable.isEmpty() ? java.util.Collections.<String>singletonList(null) : usable) {
+                send(output, 'D', PostgresqlMessage.dataRow(java.util.Arrays.asList("teller", name)).body());
             }
             send(output, 'C', text("SELECT " + Math.max(1, usable.size())));
         } else if (setSearchPath(sql)) {
