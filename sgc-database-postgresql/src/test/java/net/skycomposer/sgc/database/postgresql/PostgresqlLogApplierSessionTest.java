@@ -40,6 +40,8 @@ class PostgresqlLogApplierSessionTest {
     private int fenceRows = 1;
     private long position;
     private LogApplier.ApplySession session;
+    private final java.util.Deque<String> usableRows = new java.util.ArrayDeque<>();
+    private boolean refuseTheQuestion;
 
     @BeforeEach
     void aConnectionThatRecordsItsStatements() throws Exception {
@@ -70,6 +72,9 @@ class PostgresqlLogApplierSessionTest {
     }
 
     private PreparedStatement prepared(final String sql) {
+        if (sql.contains("has_schema_privilege")) {
+            return asked();
+        }
         final ResultSet result = fake(ResultSet.class, (method, arguments) -> switch (method) {
             case "next" -> !sql.contains("pg_namespace") || this.schemaExists;
             case "getLong" -> sql.startsWith("SELECT term") ? 9L : this.position;
@@ -84,6 +89,47 @@ class PostgresqlLogApplierSessionTest {
             case "getUpdateCount" -> sql.contains("SET term") ? this.fenceRows : 1;
             default -> null;
         });
+    }
+
+    private PreparedStatement asked() {
+        final java.util.concurrent.atomic.AtomicReference<String> current = new java.util.concurrent.atomic.AtomicReference<>();
+        final ResultSet result = fake(ResultSet.class, (method, arguments) -> switch (method) {
+            case "next" -> {
+                current.set(this.usableRows.poll());
+                yield current.get() != null;
+            }
+            case "getString" -> current.get();
+            default -> null;
+        });
+        return fake(PreparedStatement.class, (method, arguments) -> {
+            if ("executeQuery".equals(method)) {
+                if (this.refuseTheQuestion) {
+                    throw new SQLException("terminating connection", "57P01");
+                }
+                return result;
+            }
+            return null;
+        });
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void asksWhichSchemasTheApplyLoginMayUseAndEndsItsReadTransaction() throws ProviderException {
+        this.usableRows.add("transfers");
+        this.calls.clear();
+
+        assertThat(this.session.usable(java.util.Set.of("transfers", "card_feed"))).containsExactly("transfers");
+        assertThat(this.calls).contains("createArrayOf", "rollback");
+        assertThat(this.session.usable(java.util.Set.of())).isEmpty();
+    }
+
+    @Test
+    void aRefusedQuestionIsTheProvidersFailure() {
+        this.refuseTheQuestion = true;
+
+        assertThatThrownBy(() -> this.session.usable(java.util.Set.of("transfers")))
+                .isInstanceOf(ProviderException.class);
+        assertThat(this.calls).contains("rollback");
     }
 
     @FunctionalInterface

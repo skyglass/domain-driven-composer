@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
+import net.skycomposer.sgc.gateway.BufferedRegistrations;
 import net.skycomposer.sgc.gateway.intake.application.port.SchemaConfigurations;
 import net.skycomposer.sgc.gateway.intake.domain.SchemaConfiguration;
 import net.skycomposer.sgc.gateway.intake.domain.SchemaDeclaration;
@@ -24,7 +25,7 @@ import net.skycomposer.sgc.gateway.intake.domain.SchemaMode;
  */
 @SecondaryAdapter
 @Component
-class JdbcSchemaConfigurations implements SchemaConfigurations {
+class JdbcSchemaConfigurations implements SchemaConfigurations, BufferedRegistrations {
     private static final String SAVE = """
             WITH before AS (
                 SELECT mode, reference FROM sgc.sgc_gateway_schema WHERE schema_name = :schema FOR UPDATE
@@ -58,6 +59,17 @@ class JdbcSchemaConfigurations implements SchemaConfigurations {
             INSERT INTO sgc.sgc_gateway_schema_audit
                 (schema_name, changed_by, changed_at, mode_before, reference_before, mode_after, reference_after)
             SELECT schema_name, :removedBy, now(), mode, reference, NULL, NULL FROM removed
+            """;
+
+    private static final String END_REGISTRATION = """
+            WITH ended AS (
+                DELETE FROM sgc.sgc_gateway_schema
+                WHERE schema_name = :schema AND reference = :reference AND mode = 'BUFFERED'
+                RETURNING schema_name, mode, reference
+            )
+            INSERT INTO sgc.sgc_gateway_schema_audit
+                (schema_name, changed_by, changed_at, mode_before, reference_before, mode_after, reference_after)
+            SELECT schema_name, :endedBy, now(), mode, reference, NULL, NULL FROM ended
             """;
 
     private static final String SCHEMA = "schema";
@@ -116,6 +128,24 @@ class JdbcSchemaConfigurations implements SchemaConfigurations {
     public int removePassThroughDeclarations(final String removedBy) {
         try {
             return this.jdbc.sql(REMOVE_PASS_THROUGH).param("removedBy", removedBy).update();
+        } finally {
+            this.snapshot.changed();
+        }
+    }
+
+    @Override
+    public Map<String, Set<String>> registered() {
+        return this.snapshot.all().values().stream().filter(configuration -> configuration.mode() == SchemaMode.BUFFERED)
+                .collect(Collectors.groupingBy(SchemaConfiguration::reference,
+                        Collectors.mapping(SchemaConfiguration::schema, Collectors.toUnmodifiableSet())));
+    }
+
+    // [impl -> dsn~buffered-asynchronous-writes~1]
+    @Override
+    public boolean end(final String reference, final String schema, final String endedBy) {
+        try {
+            return this.jdbc.sql(END_REGISTRATION).param(SCHEMA, schema).param(REFERENCE, reference)
+                    .param("endedBy", endedBy).update() == 1;
         } finally {
             this.snapshot.changed();
         }

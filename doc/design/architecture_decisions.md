@@ -645,6 +645,18 @@ one refusal, like a missing privilege (`42501`, `E-SGC-98`, ADR-173), whose miti
 so a client cannot tell whether the schema exists. A replicable schema is never
 buffered: its asynchronous writes go to its transaction log.
 
+A registration ends when its schema is gone (maintainer, 2026-12-16, gap review of
+`end-a-buffered-registration-when-its-schema-is-gone`): after a run, at most once per
+`sgc.gateway.schema-configurations.refresh-interval` (maintainer, 2026-12-16: "confirm"), the leader asks the reference, in the apply
+login's own session, which registered schemas it may still use (`has_schema_privilege(..., 'USAGE')`, which is false for
+a dropped schema too), and ends the registration of each one it may not use whose applied position has reached its
+log's last position, read again after that check, with an audit row by `gateway apply` and the warning `W-SGC-119`.
+The catalog decides, never a SQLSTATE: PostgreSQL refuses a write to a dropped schema with `42P01` like a dropped table,
+and a `42501` on one table only dead-letters its transaction. The registration is a row of `sgc_gateway_schema` and the
+log's positions live in the instance group, so the apply follows the log, never the registration: a transaction another
+instance appended while the registration ended, from a configuration up to one refresh interval old (ADR-52), is still
+applied or dead-lettered, and a later asynchronous write registers the schema again and continues its log's positions.
+
 Each installation keeps its write log under a prefix of its own, `sgc.gateway.object-storage.prefix`, and claims it
 before any call: the instance group agrees on one installation ID, the first committed proposal winning, and the
 prefix's object `installation` holds it, created with a conditional create. A prefix whose `installation` holds
@@ -1737,7 +1749,7 @@ Status: draft
 Needs: impl, utest, itest
 
 Covers:
-- `req~apply-buffered-writes-in-batches~1`
+- `req~apply-buffered-writes-in-batches~2`
 - `req~apply-each-transaction-exactly-once~1`
 
 #### ADR-211: A commit in the write log wakes the apply in memory; the period stays the fallback
@@ -1761,7 +1773,7 @@ Status: draft
 Needs: impl, utest
 
 Covers:
-- `req~apply-buffered-writes-in-batches~1`
+- `req~apply-buffered-writes-in-batches~2`
 #### ADR-165: Every commit is scanned for secrets
 `dsn~secret-scan-of-every-commit~1`
 

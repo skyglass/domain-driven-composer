@@ -48,7 +48,13 @@ public class SchemaListerUseCaseAcceptanceTest {
         schemas.asMaps().forEach(row -> {
             final String schema = row.get("schema");
             switch (row.get("teller's role")) {
-                case "has USAGE" -> this.steps.teller().createSchema(schema, true);
+                case "has USAGE" -> {
+                    this.steps.teller().createSchema(schema, true);
+                    if ("BUFFERED".equals(row.get("mode"))) {
+                        // a registration needs the apply login's writes, or the leader ends it
+                        applyLoginMayWrite(schema);
+                    }
+                }
                 case "has no privilege" -> this.steps.teller().createSchema(schema, false);
                 default -> {
                     // the teller owns accounts already, warehouse is on another reference, and gone was dropped
@@ -59,6 +65,15 @@ public class SchemaListerUseCaseAcceptanceTest {
                     .param("mode", row.get("mode")).param("reference", row.get("reference"))
                     .param("declaredBy", row.get("declared by")).update();
         });
+    }
+
+    private static void applyLoginMayWrite(final String schema) {
+        try {
+            net.skycomposer.sgc.testsupport.SharedTestDatabase.applySetup("apply-login-grants", java.util.Map.of(
+                    "SCHEMA", schema, "ROLE", net.skycomposer.sgc.gateway.TestProtocolConnector.APPLY_USER));
+        } catch (final java.sql.SQLException exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 
     @Given("an instance of the older release declared schema {string} as {string} on reference {string} for {string}")

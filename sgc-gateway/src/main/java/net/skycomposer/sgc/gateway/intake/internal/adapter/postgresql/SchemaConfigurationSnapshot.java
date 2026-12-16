@@ -47,6 +47,11 @@ final class SchemaConfigurationSnapshot {
                 .collect(Collectors.toMap(schema -> schema, bySchema::get));
     }
 
+    /** @return every schema's configuration, by schema */
+    Map<String, SchemaConfiguration> all() {
+        return current();
+    }
+
     /** Reads again at the next lookup, after this instance changed a configuration. */
     void changed() {
         this.last.set(null);

@@ -30,6 +30,11 @@ class BufferedBatchApplierUseCaseTest {
     private int metered;
     private final List<String> reported = new ArrayList<>();
     private final List<net.skycomposer.sgc.gateway.logapply.domain.BufferedDeadLetter> announced = new ArrayList<>();
+    private final InMemoryBufferedRegistrations registrations = new InMemoryBufferedRegistrations();
+    private final java.util.Set<String> unusable = new java.util.HashSet<>();
+    private Runnable whenAsked = () -> {
+        // the log stays as it is
+    };
 
     private final LoggedAsynchronousWrites log = new LoggedAsynchronousWrites() {
         @Override
@@ -64,7 +69,7 @@ class BufferedBatchApplierUseCaseTest {
         }
         return Optional.of(session(reference));
     }, () -> 7, new BufferedApplyBatch.Limits(2, 100, 1_000_000), (reference, schema, done, duration) -> ++this.metered,
-            this.announced::add);
+            this.announced::add, this.registrations);
 
     private LogApplier.ApplySession session(final String reference) {
         return new LogApplier.ApplySession() {
@@ -89,6 +94,13 @@ class BufferedBatchApplierUseCaseTest {
                 final long last = batch.members().getLast().position();
                 applied.put(reference + "/" + batch.schema(), last);
                 return new BatchApplied(members, Optional.empty(), last, Duration.ofMillis(1));
+            }
+
+            @Override
+            public java.util.Set<String> usable(final java.util.Set<String> schemas) {
+                whenAsked.run();
+                return schemas.stream().filter(schema -> !unusable.contains(reference + "/" + schema))
+                        .collect(java.util.stream.Collectors.toSet());
             }
 
             @Override
@@ -152,5 +164,94 @@ class BufferedBatchApplierUseCaseTest {
 
         assertThat(run.failedReferences()).containsExactly("branch");
         assertThat(run.applied()).isEqualTo(1);
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void endsTheRegistrationOfASchemaTheApplyLoginCannotUseOnceItsLogIsApplied() {
+        this.registrations.register("rewind-bank", "card_feed");
+        this.registrations.register("rewind-bank", "transfers");
+        this.registrations.register("rewind-bank", "ledger");
+        this.lastPositions.put("rewind-bank/card_feed", 2L);
+        this.applied.put("rewind-bank/card_feed", 2L);
+        this.unusable.add("rewind-bank/card_feed");
+        this.unusable.add("rewind-bank/ledger");
+
+        final BufferedBatchApplierUseCase.Run run = this.applier.applyAll();
+
+        assertThat(run.endedRegistrations()).isEqualTo(2);
+        assertThat(this.registrations.ended()).containsExactly("rewind-bank/card_feed by gateway apply",
+                "rewind-bank/ledger by gateway apply");
+        assertThat(this.registrations.registered()).containsExactly(java.util.Map.entry("rewind-bank",
+                java.util.Set.of("transfers")));
+        assertThat(this.applier.applyAll().endedRegistrations()).isZero();
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void keepsTheRegistrationWhenATransactionArrivesWhileTheDatabaseIsAskedAndAppliesItFirst() {
+        this.registrations.register("rewind-bank", "card_feed");
+        this.lastPositions.put("rewind-bank/card_feed", 2L);
+        this.applied.put("rewind-bank/card_feed", 2L);
+        this.unusable.add("rewind-bank/card_feed");
+        this.whenAsked = () -> this.lastPositions.put("rewind-bank/card_feed", 3L);
+
+        assertThat(this.applier.applyAll().endedRegistrations()).isZero();
+        assertThat(this.registrations.ended()).isEmpty();
+
+        final BufferedBatchApplierUseCase.Run next = this.applier.applyAll();
+        assertThat(next.applied()).isEqualTo(1);
+        assertThat(next.endedRegistrations()).isEqualTo(1);
+    }
+
+    @Test
+    void endsNoRegistrationOfAReferenceThatCannotBeReachedOrHasNoApplyLogin() {
+        this.registrations.register("branch", "card_feed");
+        this.registrations.register("archive", "history");
+        this.unusable.add("branch/card_feed");
+        this.unusable.add("archive/history");
+        this.unreachable.add("branch");
+
+        final BufferedBatchApplierUseCase.Run run = this.applier.applyAll();
+
+        assertThat(run.failedReferences()).containsExactly("branch");
+        assertThat(run.endedRegistrations()).isZero();
+        assertThat(this.registrations.ended()).isEmpty();
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void asksWhetherTheRegisteredSchemasAreUsableOncePerIntervalAtMost() {
+        final long[] now = { 0 };
+        final BufferedBatchApplierUseCase throttled = new BufferedBatchApplierUseCase(this.log, reference -> Optional
+                .of(session(reference)), () -> 7, new BufferedApplyBatch.Limits(2, 100, 1_000_000),
+                (reference, schema, done, duration) -> ++this.metered, this.announced::add, this.registrations,
+                Duration.ofSeconds(5), () -> now[0]);
+        this.registrations.register("rewind-bank", "card_feed");
+        final int[] asked = { 0 };
+        this.whenAsked = () -> ++asked[0];
+
+        throttled.applyAll();
+        now[0] = Duration.ofSeconds(4).toNanos();
+        throttled.applyAll();
+        assertThat(asked[0]).isEqualTo(1);
+
+        now[0] = Duration.ofSeconds(5).toNanos();
+        this.unusable.add("rewind-bank/card_feed");
+        assertThat(throttled.applyAll().endedRegistrations()).isEqualTo(1);
+        assertThat(asked[0]).isEqualTo(2);
+    }
+
+    @Test
+    void aFencedRunEndsNoRegistration() {
+        this.registrations.register("rewind-bank", "card_feed");
+        this.unusable.add("rewind-bank/card_feed");
+        this.lastPositions.put("rewind-bank/transfers", 4L);
+        this.stopAtSecondBatch = Optional.of(new LogApplier.Stop(LogApplier.StopKind.FENCED, 3, "term 8"));
+
+        final BufferedBatchApplierUseCase.Run run = this.applier.applyAll();
+
+        assertThat(run.fenced()).isTrue();
+        assertThat(this.registrations.ended()).isEmpty();
     }
 }

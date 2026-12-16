@@ -336,6 +336,29 @@ final class PostgresqlLogApplier implements LogApplier {
             }
         }
 
+        // [impl -> dsn~buffered-asynchronous-writes~1]
+        @Override
+        public Set<String> usable(final Set<String> schemas) throws ProviderException {
+            if (schemas.isEmpty()) {
+                return Set.of();
+            }
+            try (PreparedStatement asked = this.connection.prepareStatement("SELECT n.nspname FROM "
+                    + "pg_catalog.pg_namespace n WHERE n.nspname = ANY (?) "
+                    + "AND pg_catalog.has_schema_privilege(n.oid, 'USAGE')")) {
+                asked.setArray(1, this.connection.createArrayOf("text", schemas.toArray()));
+                final Set<String> usable = new java.util.HashSet<>();
+                try (ResultSet result = asked.executeQuery()) {
+                    while (result.next()) {
+                        usable.add(result.getString(1));
+                    }
+                }
+                this.connection.rollback();
+                return Set.copyOf(usable);
+            } catch (final SQLException exception) {
+                throw failed(exception);
+            }
+        }
+
         private ProviderException failed(final SQLException exception) {
             try {
                 this.connection.rollback();

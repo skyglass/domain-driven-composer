@@ -18,6 +18,8 @@ import io.cucumber.java.en.When;
 import net.skycomposer.sgc.gateway.bdd.BufferedWriteSteps;
 import net.skycomposer.sgc.gateway.bdd.statementintake.passstatementsthroughunchanged.statementforwarder.StatementForwarderUseCaseAcceptanceTest;
 import io.micrometer.core.instrument.MeterRegistry;
+import net.skycomposer.sgc.testsupport.SharedTestDatabase;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * The glue of {@code buffered-batch-applier}: the teller's asynchronous deposits through the gateway, which the
@@ -29,10 +31,16 @@ public class BufferedBatchApplierUseCaseAcceptanceTest {
     private static final String TRANSFERS = "transfers.transfer";
 
     private final BufferedBatchApplierUseCaseFixture fixture;
+    private final StatementForwarderUseCaseAcceptanceTest forwarder;
+    private final JdbcClient jdbc;
+    private SQLException refusal;
+    private long auditBefore;
 
     BufferedBatchApplierUseCaseAcceptanceTest(final StatementForwarderUseCaseAcceptanceTest forwarder,
-            final MeterRegistry registry) {
+            final MeterRegistry registry, final JdbcClient jdbc) {
         this.fixture = new BufferedBatchApplierUseCaseFixture(forwarder.teller(), registry);
+        this.forwarder = forwarder;
+        this.jdbc = jdbc;
     }
 
     @After(order = 2)
@@ -119,6 +127,131 @@ public class BufferedBatchApplierUseCaseAcceptanceTest {
             return !notices.isEmpty();
         });
         assertThat(notices).anySatisfy(notice -> assertThat(notice).contains(code));
+    }
+
+    @Given("the teller's asynchronous deposit {int} was applied to {string}")
+    public void theDepositWasApplied(final int id, final String table) throws SQLException {
+        this.fixture.deposit(List.of(id));
+        await().atMost(APPLIED_WITHIN).until(() -> BufferedWriteSteps.rows(table, id) == 1);
+    }
+
+    @Given("the apply of every buffered schema is held")
+    public void theApplyIsHeld() throws SQLException {
+        // the apply creates its tables at its first batch, and the hold locks one of them
+        theDepositWasApplied(37, "transfers.transfer");
+        this.fixture.holdTheApply();
+    }
+
+    @Given("the teller sent the asynchronous deposits {int} and {int} through the gateway")
+    public void theTellerSentTwoDeposits(final int first, final int second) throws SQLException {
+        this.fixture.deposit(List.of(first, second));
+    }
+
+    @Given("the DBA added the table {string} and granted its writes to the teller only")
+    public void theDbaAddedATableForTheTellerOnly(final String table) throws SQLException {
+        BufferedBatchApplierUseCaseFixture.addTableForTheTellerOnly(table);
+    }
+
+    @Given("the gateway ended the registration of schema {string} after the DBA dropped it")
+    public void theGatewayEndedTheRegistration(final String schema) throws SQLException {
+        theDepositWasApplied(36, schema + ".transfer");
+        theDbaDropsTheSchema(schema);
+        theGatewayEndsTheRegistration(schema, "BUFFERED -> -", "gateway apply");
+    }
+
+    @Given("the DBA created the schema {string} again with its grants to the teller and the apply login")
+    public void theDbaCreatedTheSchemaAgain(final String schema) throws SQLException {
+        assertThat(schema).isEqualTo("transfers");
+        this.forwarder.teller().createTransfers();
+        SharedTestDatabase.applySetup("apply-login-grants", java.util.Map.of("SCHEMA", schema, "ROLE",
+                TestProtocolConnector.APPLY_USER));
+    }
+
+    // [at -> scn~log-apply.buffered-batch-applier-ends-the-registration-of-a-dropped-schema~1]
+    @When("the DBA drops the schema {string}")
+    public void theDbaDropsTheSchema(final String schema) throws SQLException {
+        SharedTestDatabase.dropSchemas(schema);
+    }
+
+    // [at -> scn~log-apply.buffered-batch-applier-dead-letters-what-is-unapplied-before-a-registration-ends~1]
+    @When("the DBA drops the schema {string} and the apply resumes")
+    public void theDbaDropsTheSchemaAndTheApplyResumes(final String schema) throws SQLException {
+        theDbaDropsTheSchema(schema);
+        this.fixture.resumeTheApply();
+    }
+
+    // [at -> scn~log-apply.buffered-batch-applier-keeps-the-registration-when-one-table-is-refused~1]
+    @When("the teller sends the asynchronous fee {int} through the gateway")
+    public void theTellerSendsAFee(final int id) throws SQLException {
+        this.auditBefore = this.jdbc.sql("SELECT coalesce(max(id), 0) FROM sgc.sgc_gateway_schema_audit")
+                .query(Long.class).single();
+        this.fixture.sendAsynchronously("INSERT INTO transfers.fee (id, amount) VALUES (" + id + ", 1)");
+    }
+
+    // [at -> scn~log-apply.buffered-batch-applier-registers-a-dropped-schema-again-at-its-next-write~1]
+    @When("the teller sends the asynchronous deposit {int} through the gateway")
+    public void theTellerSendsTheDeposit(final int id) throws SQLException {
+        this.fixture.deposit(List.of(id));
+    }
+
+    @Then("the gateway ends the registration of schema {string} with the audit row {string} by {string}")
+    public void theGatewayEndsTheRegistration(final String schema, final String change, final String endedBy) {
+        await().atMost(APPLIED_WITHIN).untilAsserted(() -> {
+            assertThat(registrations(schema)).isZero();
+            assertThat(audit(schema)).last().isEqualTo(change + " by " + endedBy);
+        });
+    }
+
+    @Then("the teller's next asynchronous deposit {int} is refused with SQLSTATE {string}, as on a schema that was never registered")
+    public void theNextDepositIsRefused(final int id, final String sqlState) {
+        this.refusal = null;
+        try {
+            this.fixture.deposit(List.of(id));
+        } catch (final SQLException refused) {
+            this.refusal = refused;
+        }
+        assertThat((Throwable) this.refusal).isNotNull();
+        assertThat(this.refusal.getSQLState()).isEqualTo(sqlState);
+        assertThat(this.refusal.getMessage()).contains("E-SGC-98");
+        assertThat(registrations("transfers")).isZero();
+    }
+
+    @Then("the deposits {int} and {int} are dead letters with SQLSTATE {string}")
+    public void theDepositsAreDeadLetters(final int first, final int second, final String sqlState) {
+        await().atMost(APPLIED_WITHIN).untilAsserted(() -> assertThat(List.of(first, second)).allSatisfy(id ->
+                assertThat(BufferedBatchApplierUseCaseFixture.deadLetterState(id)).contains(sqlState)));
+    }
+
+    @Then("the fee {int} is a dead letter with SQLSTATE {string}")
+    public void theFeeIsADeadLetter(final int id, final String sqlState) {
+        theDepositIsADeadLetter(id, sqlState);
+    }
+
+    @Then("schema {string} stays registered, without an audit row by {string}")
+    public void theSchemaStaysRegistered(final String schema, final String endedBy) {
+        await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(3)).untilAsserted(() -> {
+            assertThat(registrations(schema)).isOne();
+            assertThat(this.jdbc.sql("SELECT count(*) FROM sgc.sgc_gateway_schema_audit WHERE schema_name = :schema "
+                    + "AND changed_by = :endedBy AND id > :before").param("schema", schema).param("endedBy", endedBy)
+                    .param("before", this.auditBefore).query(Integer.class).single()).isZero();
+        });
+    }
+
+    @Then("schema {string} is registered again with the audit row {string}")
+    public void theSchemaIsRegisteredAgain(final String schema, final String change) {
+        assertThat(registrations(schema)).isOne();
+        assertThat(audit(schema)).last().satisfies(row -> assertThat(row).startsWith(change + " by "));
+    }
+
+    private int registrations(final String schema) {
+        return this.jdbc.sql("SELECT count(*) FROM sgc.sgc_gateway_schema WHERE schema_name = :schema "
+                + "AND mode = 'BUFFERED'").param("schema", schema).query(Integer.class).single();
+    }
+
+    private List<String> audit(final String schema) {
+        return this.jdbc.sql("SELECT coalesce(mode_before, '-') || ' -> ' || coalesce(mode_after, '-') || ' by ' "
+                + "|| changed_by FROM sgc.sgc_gateway_schema_audit WHERE schema_name = :schema ORDER BY id")
+                .param("schema", schema).query(String.class).list();
     }
 
     @Then("{string} saw it written by the apply login, without SET ROLE")

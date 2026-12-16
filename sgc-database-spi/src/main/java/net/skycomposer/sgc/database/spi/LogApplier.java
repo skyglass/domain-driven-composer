@@ -47,6 +47,16 @@ public interface LogApplier {
          */
         BatchApplied apply(Batch batch) throws ProviderException;
 
+        /**
+         * Asks the database, in the apply login's own session, which of the schemas it may still use; a schema that no
+         * longer exists is not usable.
+         *
+         * @param schemas the buffered schemas to ask about
+         * @return the schemas the apply login may use
+         * @throws ProviderException when the database refuses the question
+         */
+        java.util.Set<String> usable(java.util.Set<String> schemas) throws ProviderException;
+
         @Override
         void close();
     }

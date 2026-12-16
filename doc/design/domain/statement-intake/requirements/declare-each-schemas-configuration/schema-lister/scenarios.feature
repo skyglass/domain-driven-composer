@@ -11,8 +11,8 @@ Feature: schema-lister
   Scenario: List the registrations and declarations the client may use, and name only the client as their declarer
     Given these schemas are registered:
       | schema    | mode       | reference   | declared by | teller's role         |
-      | accounts  | BUFFERED   | rewind-bank | teller      | owns it               |
-      | ledger    | REPLICABLE | rewind-bank | dba         | has USAGE             |
+      | accounts  | REPLICABLE | rewind-bank | teller      | owns it               |
+      | ledger    | BUFFERED   | rewind-bank | gateway     | has USAGE             |
       | vault     | BUFFERED   | rewind-bank | dba         | has no privilege      |
       | gone      | BUFFERED   | rewind-bank | teller      | the schema is dropped |
       | warehouse | REPLICABLE | reference   | teller      | owns it               |
@@ -20,8 +20,8 @@ Feature: schema-lister
     Then the result has the columns "schema", "mode", "reference", "declared_by", and "declared_at"
     And it lists exactly:
       | schema   | mode       | reference   | declared_by |
-      | accounts | BUFFERED   | rewind-bank | teller      |
-      | ledger   | REPLICABLE | rewind-bank |             |
+      | accounts | REPLICABLE | rewind-bank | teller      |
+      | ledger   | BUFFERED   | rewind-bank |             |
 
   @id:scn~statement-intake.schema-lister-leaves-out-a-pass-through-row-of-an-older-release~1
   # Covers: req~declare-each-schemas-configuration~2

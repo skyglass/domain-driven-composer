@@ -61,6 +61,17 @@ class PostgresqlLogApplierIT {
         execute("DROP SCHEMA " + this.applySchema + " CASCADE", "DROP SCHEMA " + this.transfers + " CASCADE");
     }
 
+    // [itest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void answersWhichSchemasTheApplyLoginMayStillUseAndADroppedOneIsNotAmongThem() throws Exception {
+        final String dropped = "dropped_" + this.suffix;
+        execute("CREATE SCHEMA " + dropped, "DROP SCHEMA " + dropped);
+
+        assertThat(this.session.usable(java.util.Set.of(this.transfers, dropped))).containsExactly(this.transfers);
+        assertThat(this.session.usable(java.util.Set.of())).isEmpty();
+        assertThat(this.session.position(this.transfers)).as("the session goes on").isZero();
+    }
+
     // [itest -> dsn~batched-apply-isolates-a-failing-transaction~1]
     @Test
     void appliesABatchInOneCommitWithTypedParametersAndTheSessionsSearchPath() throws Exception {
