@@ -61,6 +61,7 @@ public final class InstanceGroupPeers implements AutoCloseable {
     private final InstanceGroupSettings.Tls tls;
     private final Map<String, Running> running = new LinkedHashMap<>();
     private Supplier<EntryApplier> extra = () -> null;
+    private Supplier<List<EntryApplier>> more = List::of;
     private final CapturedLog ratis = CapturedLog.of("org.apache.ratis");
 
     private InstanceGroupPeers(final Path directory, final List<InstanceGroupSettings.Peer> peers,
@@ -100,6 +101,15 @@ public final class InstanceGroupPeers implements AutoCloseable {
      */
     public InstanceGroupPeers with(final Supplier<EntryApplier> applier) {
         this.extra = applier;
+        return this;
+    }
+
+    /**
+     * @param appliers makes the further appliers of each started peer, after the one of {@link #with(Supplier)}
+     * @return these peers
+     */
+    public InstanceGroupPeers alsoWith(final Supplier<List<EntryApplier>> appliers) {
+        this.more = appliers;
         return this;
     }
 
@@ -157,8 +167,12 @@ public final class InstanceGroupPeers implements AutoCloseable {
                 10_000, this.tls);
         final RecordingApplier applier = new RecordingApplier();
         final EntryApplier other = this.extra.get();
-        final RatisInstanceGroup group = new RatisInstanceGroup(settings,
-                other == null ? List.of(applier) : List.of(applier, other), EXECUTOR).start();
+        final List<EntryApplier> appliers = new java.util.ArrayList<>(List.of(applier));
+        if (other != null) {
+            appliers.add(other);
+        }
+        appliers.addAll(this.more.get());
+        final RatisInstanceGroup group = new RatisInstanceGroup(settings, appliers, EXECUTOR).start();
         final InstanceLeaderElectorUseCase elector = new InstanceLeaderElectorUseCase(group);
         final MeterRegistry metrics = new SimpleMeterRegistry();
         new InstanceGroupMetrics(elector, metrics);

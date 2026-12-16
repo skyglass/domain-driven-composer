@@ -23,13 +23,15 @@ final class BufferedWriteAppliedPositions implements InstanceGroupEntryApplier {
      * @param reference the schema's reference
      * @param schema    the schema
      * @param position  the applied position
+     * @param time      the leader's time, in epoch milliseconds, which dates the batches it releases
      * @return the entry's metadata
      */
-    static byte[] entry(final String reference, final String schema, final long position) {
+    static byte[] entry(final String reference, final String schema, final long position, final long time) {
         return IntakeBatch.write(out -> {
             IntakeBatch.writeText(out, reference);
             IntakeBatch.writeText(out, schema);
             out.writeLong(position);
+            out.writeLong(time);
         });
     }
 
@@ -41,7 +43,11 @@ final class BufferedWriteAppliedPositions implements InstanceGroupEntryApplier {
     @Override
     public void apply(final long index, final byte[] metadata) {
         IntakeBatch.read(metadata, in -> {
-            this.positions.applied(IntakeBatch.readText(in), IntakeBatch.readText(in), in.readLong());
+            final String reference = IntakeBatch.readText(in);
+            final String schema = IntakeBatch.readText(in);
+            final long position = in.readLong();
+            // an entry written before it carried the time dates its batches at the last known time
+            this.positions.applied(reference, schema, position, in.available() > 0 ? in.readLong() : 0);
             return index;
         });
     }

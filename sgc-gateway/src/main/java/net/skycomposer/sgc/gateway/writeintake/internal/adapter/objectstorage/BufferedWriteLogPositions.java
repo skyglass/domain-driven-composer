@@ -35,13 +35,18 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
     static final int REMEMBERED_KEYS = 100_000;
     /** The kind of the entry that records a schema's applied position. */
     static final String APPLIED_KIND = "buffered-write-applied";
-    private static final int SNAPSHOT_FORMAT = 2;
+    /** The kind of the entry that records a batch object the retention removed. */
+    static final String REMOVED_KIND = "buffered-write-removed";
+    private static final int SNAPSHOT_FORMAT = 3;
 
     private final Map<LogId, NavigableMap<Long, Committed>> logs = new HashMap<>();
     private final LinkedHashMap<KeyId, String> keys = new LinkedHashMap<>();
     private final Map<String, CompletableFuture<List<BufferAcceptance>>> awaited = new ConcurrentHashMap<>();
     private final Map<LogId, Long> lastPositions = new HashMap<>();
     private final Map<LogId, Long> appliedPositions = new HashMap<>();
+    private final Map<String, Integer> unapplied = new HashMap<>();
+    private final LinkedHashMap<String, Long> released = new LinkedHashMap<>();
+    private long clock;
     private final BufferedWriteCommits commits;
 
     /** A log nobody listens to. */
@@ -116,6 +121,12 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
                 }
             }
         }
+        synchronized (this) {
+            if (!this.unapplied.containsKey(batch.objectKey())) {
+                // only resends: nothing of it is ever read
+                this.released.putIfAbsent(batch.objectKey(), this.clock);
+            }
+        }
         // [impl -> dsn~wake-the-apply-by-an-in-memory-commit-signal~1]
         grown.forEach(log -> this.commits.committed(log.reference(), log.schema()));
         final CompletableFuture<List<BufferAcceptance>> waiting = this.awaited.remove(batch.objectKey());
@@ -136,6 +147,7 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
         final long position = this.lastPositions.merge(log, 1L, Long::sum);
         this.logs.computeIfAbsent(log, id -> new TreeMap<>()).put(position,
                 new Committed(position, entry.transactionId(), objectKey, ordinal));
+        this.unapplied.merge(objectKey, 1, Integer::sum);
         key.ifPresent(id -> remember(id, entry.transactionId()));
         return new BufferAcceptance(entry.transactionId(), false);
     }
@@ -148,14 +160,53 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
     }
 
     /**
-     * Records the position up to which the applier committed a schema's log; an older position changes nothing.
+     * Records the position up to which the applier committed a schema's log, forgets the applied transactions, and
+     * releases each batch object whose transactions are all applied; an older position changes nothing.
      *
      * @param reference the schema's reference
      * @param schema    the schema
      * @param position  the applied position
+     * @param time      the leader's time of the record, in epoch milliseconds, 0 when the entry carried none
      */
-    synchronized void applied(final String reference, final String schema, final long position) {
-        this.appliedPositions.merge(new LogId(reference, schema), position, Math::max);
+    // [impl -> dsn~buffered-asynchronous-writes~1]
+    synchronized void applied(final String reference, final String schema, final long position, final long time) {
+        this.clock = Math.max(this.clock, time);
+        final LogId log = new LogId(reference, schema);
+        this.appliedPositions.merge(log, position, Math::max);
+        final NavigableMap<Long, Committed> committed = this.logs.get(log);
+        if (committed == null) {
+            return;
+        }
+        final NavigableMap<Long, Committed> done = committed.headMap(position, true);
+        for (final Committed transaction : done.values()) {
+            if (this.unapplied.merge(transaction.objectKey(), -1, Integer::sum) <= 0) {
+                this.unapplied.remove(transaction.objectKey());
+                this.released.putIfAbsent(transaction.objectKey(), this.clock);
+            }
+        }
+        done.clear();
+    }
+
+    /**
+     * @param time epoch milliseconds
+     * @return the batch objects whose transactions were all applied at or before the time, oldest first
+     */
+    synchronized List<String> releasedUpTo(final long time) {
+        return this.released.entrySet().stream().filter(entry -> entry.getValue() <= time).map(Map.Entry::getKey)
+                .toList();
+    }
+
+    /** @param objectKey a released batch object the retention removed from object storage */
+    synchronized void removed(final String objectKey) {
+        this.released.remove(objectKey);
+    }
+
+    /**
+     * @param objectKey an object's key
+     * @return whether a committed batch refers to it and the retention has not removed it
+     */
+    synchronized boolean known(final String objectKey) {
+        return this.unapplied.containsKey(objectKey) || this.released.containsKey(objectKey);
     }
 
     /**
@@ -227,6 +278,12 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
                 IntakeBatch.writeText(out, applied.getKey().schema());
                 out.writeLong(applied.getValue());
             }
+            out.writeLong(this.clock);
+            out.writeInt(this.released.size());
+            for (final Map.Entry<String, Long> object : this.released.entrySet()) {
+                IntakeBatch.writeText(out, object.getKey());
+                out.writeLong(object.getValue());
+            }
         });
     }
 
@@ -236,12 +293,15 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
         this.logs.clear();
         this.keys.clear();
         this.appliedPositions.clear();
+        this.unapplied.clear();
+        this.released.clear();
+        this.clock = 0;
         if (snapshot.length == 0) {
             return;
         }
         IntakeBatch.read(snapshot, in -> {
             final int format = in.readInt();
-            if (format != 1 && format != SNAPSHOT_FORMAT) {
+            if (format < 1 || format > SNAPSHOT_FORMAT) {
                 throw IntakeBatch.malformed(null);
             }
             final int logCount = in.readInt();
@@ -254,6 +314,7 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
                     final Committed committed = new Committed(in.readLong(), IntakeBatch.readText(in),
                             IntakeBatch.readText(in), in.readInt());
                     entries.put(committed.position(), committed);
+                    this.unapplied.merge(committed.objectKey(), 1, Integer::sum);
                 }
                 this.logs.put(log, entries);
             }
@@ -266,6 +327,13 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
             for (int number = 0; number < appliedCount; ++number) {
                 this.appliedPositions.put(new LogId(IntakeBatch.readText(in), IntakeBatch.readText(in)),
                         in.readLong());
+            }
+            if (format >= 3) {
+                this.clock = in.readLong();
+                final int releasedCount = in.readInt();
+                for (int number = 0; number < releasedCount; ++number) {
+                    this.released.put(IntakeBatch.readText(in), in.readLong());
+                }
             }
             return keyCount;
         });

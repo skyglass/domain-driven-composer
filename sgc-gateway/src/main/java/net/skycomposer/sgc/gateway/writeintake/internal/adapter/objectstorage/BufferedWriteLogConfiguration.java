@@ -1,5 +1,6 @@
 package net.skycomposer.sgc.gateway.writeintake.internal.adapter.objectstorage;
 
+import java.time.Clock;
 import java.util.List;
 
 import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites;
@@ -16,6 +17,9 @@ import org.springframework.util.unit.DataSize;
 
 import net.skycomposer.sgc.gateway.BufferedWriteCommits;
 import net.skycomposer.sgc.gateway.InstanceGroupEntries;
+import net.skycomposer.sgc.gateway.LeaderJobRegistrar;
+import net.skycomposer.sgc.gateway.LeaderJobRegistration;
+import net.skycomposer.sgc.gateway.LeaderJobSettings;
 import io.micrometer.core.instrument.MeterRegistry;
 import net.skycomposer.sgc.gateway.writeintake.application.port.BufferBacklogs;
 import net.skycomposer.sgc.gateway.writeintake.application.port.BufferedWriteLog;
@@ -69,7 +73,22 @@ class BufferedWriteLogConfiguration {
                 }
             };
         }
-        return new ObjectStorageLoggedAsynchronousWrites(objects, positions, entries);
+        return new ObjectStorageLoggedAsynchronousWrites(objects, positions, entries, Clock.systemUTC());
+    }
+
+    @Bean
+    WriteLogRetention writeLogRetention(final ObjectProvider<ObjectStorage> storage,
+            final ObjectProvider<InstanceGroupEntries> group, final BufferedWriteLogPositions positions,
+            @Value("${sgc.gateway.buffer.retention:7d}") final Duration retention, final MeterRegistry registry) {
+        return new WriteLogRetention(storage::getIfAvailable, group::getIfAvailable, positions, retention,
+                Clock.systemUTC(), registry);
+    }
+
+    @Bean(destroyMethod = "close")
+    LeaderJobRegistration writeLogRetentionJob(final LeaderJobRegistrar registrar, final WriteLogRetention retention,
+            @Value("${sgc.gateway.buffer.cleanup-period:1h}") final Duration period) {
+        return registrar.register(new LeaderJobSettings("buffered-write-retention", period, period.multipliedBy(3)),
+                retention::run);
     }
 
     @Bean

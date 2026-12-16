@@ -124,4 +124,54 @@ class BufferedWriteLogOnTheInstanceGroupTest {
                     .hasSize(4);
         }
     }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void theRetentionRemovesAnAppliedBatchThroughTheGroupAndARestartedInstanceStillKnowsIt(
+            @TempDir final Path directory) throws net.skycomposer.sgc.gateway.LeaderJobFailure {
+        final FileSystemObjectStorage storage = new FileSystemObjectStorage(directory.resolve("bucket"));
+        final java.time.Clock later = java.time.Clock.offset(java.time.Clock.systemUTC(), Duration.ofHours(2));
+        final List<String> batches;
+        try (InstanceGroupPeers peers = InstanceGroupPeers.alone(directory.resolve("group"))) {
+            final BufferedWriteLogPositions positions = startWithRetention(peers);
+            try (ObjectStorageBufferedWriteLog log = log(storage, peers, "gw-1", positions)) {
+                log.append(transaction("transfers", null)).orTimeout(20, TimeUnit.SECONDS).join();
+                log.append(transaction("transfers", null)).orTimeout(20, TimeUnit.SECONDS).join();
+            }
+            batches = storage.list("intake/gw-1/");
+            assertThat(batches).hasSize(2);
+            new ObjectStorageLoggedAsynchronousWrites(storage, positions, peers.sharedEntries("gw-1"),
+                    java.time.Clock.systemUTC()).applied("rewind-bank", "transfers", 1);
+            assertThat(InstanceGroupPeers.await(() -> !positions.releasedUpTo(Long.MAX_VALUE).isEmpty(), WAIT))
+                    .isTrue();
+            new WriteLogRetention(() -> storage, () -> peers.sharedEntries("gw-1"), positions, Duration.ofHours(1),
+                    later, new io.micrometer.core.instrument.simple.SimpleMeterRegistry()).run();
+            assertThat(storage.list("intake/gw-1/")).containsExactly(batches.get(1));
+            assertThat(InstanceGroupPeers.await(() -> !positions.known(batches.getFirst()), WAIT)).isTrue();
+            peers.snapshot("gw-1");
+        }
+        try (InstanceGroupPeers peers = InstanceGroupPeers.alone(directory.resolve("group"))) {
+            final BufferedWriteLogPositions positions = startWithRetention(peers);
+            assertThat(InstanceGroupPeers.await(() -> positions.known(batches.get(1)), WAIT)).isTrue();
+            assertThat(positions.known(batches.getFirst())).isFalse();
+            assertThat(positions.backlog("rewind-bank", "transfers")).isEqualTo(1);
+            assertThat(positions.committedAfter("rewind-bank", "transfers", 0, 10))
+                    .extracting(BufferedWriteLogPositions.Committed::position).containsExactly(2L);
+        }
+    }
+
+    private static BufferedWriteLogPositions startWithRetention(final InstanceGroupPeers peers) {
+        final AtomicReference<BufferedWriteLogPositions> current = new AtomicReference<>();
+        peers.with(() -> {
+            current.set(new BufferedWriteLogPositions());
+            return InstanceGroupSharedEntries.applier(current.get());
+        }).alsoWith(() -> List.of(
+                InstanceGroupSharedEntries.applier(new BufferedWriteAppliedPositions(current.get())),
+                InstanceGroupSharedEntries.applier(new WriteLogRetention(() -> null, () -> null, current.get(),
+                        Duration.ofHours(1), java.time.Clock.systemUTC(),
+                        new io.micrometer.core.instrument.simple.SimpleMeterRegistry()))));
+        peers.start("gw-1");
+        assertThat(peers.awaitLeader(WAIT)).isPresent();
+        return current.get();
+    }
 }

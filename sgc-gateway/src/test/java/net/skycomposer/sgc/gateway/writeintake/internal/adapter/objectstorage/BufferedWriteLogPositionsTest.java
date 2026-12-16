@@ -102,7 +102,7 @@ class BufferedWriteLogPositionsTest {
         positions.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", null), logged("t-2", "transfers", null)));
         final BufferedWriteAppliedPositions applied = new BufferedWriteAppliedPositions(positions);
         assertThat(applied.kind()).isEqualTo("buffered-write-applied");
-        applied.apply(2, BufferedWriteAppliedPositions.entry("rewind-bank", "transfers", 1));
+        applied.apply(2, BufferedWriteAppliedPositions.entry("rewind-bank", "transfers", 1, 0));
         assertThat(positions.backlog("rewind-bank", "transfers")).isEqualTo(1);
         assertThat(positions.backlog("rewind-bank", "cards")).isZero();
         assertThat(applied.snapshot()).isEmpty();
@@ -115,6 +115,48 @@ class BufferedWriteLogPositionsTest {
             out.writeInt(0);
         }));
         assertThat(positions.backlog("rewind-bank", "transfers")).isZero();
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void releasesABatchOnceEveryOneOfItsTransactionsIsAppliedAndKeepsTheReleasedInItsSnapshot() {
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+        positions.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", "pay-1"), logged("t-2", "cards", null)));
+        positions.apply(2, batch("intake/gw-1/1/2", logged("t-3", "transfers", null)));
+        positions.apply(3, batch("intake/gw-1/1/3", logged("t-4", "transfers", "pay-1")));
+        assertThat(positions.releasedUpTo(Long.MAX_VALUE)).containsExactly("intake/gw-1/1/3");
+
+        positions.applied("rewind-bank", "transfers", 2, 1_000);
+        assertThat(positions.committedAfter("rewind-bank", "transfers", 0, 10)).isEmpty();
+        assertThat(positions.releasedUpTo(Long.MAX_VALUE)).containsExactly("intake/gw-1/1/3", "intake/gw-1/1/2");
+        assertThat(positions.known("intake/gw-1/1/1")).isTrue();
+        positions.applied("rewind-bank", "cards", 1, 500);
+        assertThat(positions.releasedUpTo(999)).containsExactly("intake/gw-1/1/3");
+        assertThat(positions.releasedUpTo(1_000)).containsExactly("intake/gw-1/1/3", "intake/gw-1/1/2",
+                "intake/gw-1/1/1");
+
+        final BufferedWriteLogPositions restored = new BufferedWriteLogPositions();
+        restored.restore(positions.snapshot());
+        assertThat(restored.releasedUpTo(1_000)).containsExactly("intake/gw-1/1/3", "intake/gw-1/1/2",
+                "intake/gw-1/1/1");
+        restored.removed("intake/gw-1/1/2");
+        assertThat(restored.known("intake/gw-1/1/2")).isFalse();
+        assertThat(restored.known("intake/gw-9/1/1")).isFalse();
+    }
+
+    @Test
+    void releasesTheBatchesOfASnapshotWithoutReleasesOnceTheyAreApplied() {
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+        positions.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", null)));
+        final byte[] current = positions.snapshot();
+        // the same state in format 2, which had no releases
+        final byte[] formatTwo = java.util.Arrays.copyOf(current, current.length - Long.BYTES - Integer.BYTES);
+        formatTwo[3] = 2;
+        final BufferedWriteLogPositions restored = new BufferedWriteLogPositions();
+        restored.restore(formatTwo);
+        assertThat(restored.known("intake/gw-1/1/1")).isTrue();
+        restored.applied("rewind-bank", "transfers", 1, 0);
+        assertThat(restored.releasedUpTo(0)).containsExactly("intake/gw-1/1/1");
     }
 
     @Test

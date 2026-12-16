@@ -37,6 +37,8 @@ class BufferedWriteLogConfigurationTest {
             return CompletableFuture.completedFuture(1L);
         }
     };
+    private static final java.util.Set<String> REGISTERED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withInitializer(context -> context.getBeanFactory()
                     .setConversionService(ApplicationConversionService.getSharedInstance()))
@@ -44,7 +46,11 @@ class BufferedWriteLogConfigurationTest {
             .withBean("applicationTaskExecutor", Executor.class, () -> Runnable::run)
             .withBean("taskScheduler", TaskScheduler.class, SimpleAsyncTaskScheduler::new)
             .withBean(io.micrometer.core.instrument.MeterRegistry.class,
-                    io.micrometer.core.instrument.simple.SimpleMeterRegistry::new);
+                    io.micrometer.core.instrument.simple.SimpleMeterRegistry::new)
+            .withBean(net.skycomposer.sgc.gateway.LeaderJobRegistrar.class, () -> (settings, job) -> {
+                REGISTERED.add(settings.kind());
+                return () -> REGISTERED.remove(settings.kind());
+            });
 
     @Test
     void logsInObjectStorageAndTheInstanceGroupWhenTheGatewayHasBoth(@TempDir final Path bucket) {
@@ -54,6 +60,8 @@ class BufferedWriteLogConfigurationTest {
                 .run(context -> {
                     assertThat(context.getBean(BufferedWriteLog.class)).isInstanceOf(ObjectStorageBufferedWriteLog.class);
                     assertThat(context).hasSingleBean(BufferedWriteLogPositions.class);
+                    assertThat(context).hasSingleBean(WriteLogRetention.class);
+                    assertThat(REGISTERED).contains("buffered-write-retention");
                 });
     }
 

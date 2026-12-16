@@ -1,5 +1,6 @@
 package net.skycomposer.sgc.gateway.writeintake.internal.adapter.objectstorage;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,6 +28,7 @@ final class ObjectStorageLoggedAsynchronousWrites implements LoggedAsynchronousW
     private final ObjectStorage storage;
     private final BufferedWriteLogPositions positions;
     private final InstanceGroupEntries group;
+    private final Clock clock;
     private final Map<String, IntakeBatch> batches = new LinkedHashMap<>(16, 0.75f, true) {
         private static final long serialVersionUID = 1L;
 
@@ -37,16 +39,18 @@ final class ObjectStorageLoggedAsynchronousWrites implements LoggedAsynchronousW
     };
 
     ObjectStorageLoggedAsynchronousWrites(final ObjectStorage storage, final BufferedWriteLogPositions positions,
-            final InstanceGroupEntries group) {
+            final InstanceGroupEntries group, final Clock clock) {
         this.storage = Objects.requireNonNull(storage, "storage must not be null");
         this.positions = Objects.requireNonNull(positions, "positions must not be null");
         this.group = Objects.requireNonNull(group, "group must not be null");
+        this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
 
     @Override
     public void applied(final String reference, final String schema, final long position) {
         this.group.propose(BufferedWriteLogPositions.APPLIED_KIND, String.join("/", "applied", reference, schema,
-                String.valueOf(position)), BufferedWriteAppliedPositions.entry(reference, schema, position))
+                String.valueOf(position)), BufferedWriteAppliedPositions.entry(reference, schema, position,
+                this.clock.millis()))
                 .exceptionally(failure -> {
                     LOG.log(System.Logger.Level.DEBUG, "The applied position {0} of {1} is reported with the next "
                             + "batch: {2}", position, schema, failure.getMessage());

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -38,7 +39,7 @@ class ObjectStorageLoggedAsynchronousWritesTest {
             log.append(deposit("accounts", "9")).orTimeout(10, TimeUnit.SECONDS).join();
         }
         final ObjectStorageLoggedAsynchronousWrites logged = new ObjectStorageLoggedAsynchronousWrites(storage,
-                positions, group);
+                positions, group, Clock.systemUTC());
 
         assertThat(logged.logs()).containsExactlyInAnyOrder(
                 new LoggedAsynchronousWrites.SchemaLog("rewind-bank", "transfers", 3),
@@ -61,7 +62,7 @@ class ObjectStorageLoggedAsynchronousWritesTest {
 
         storage.list("").forEach(storage::delete);
         final ObjectStorageLoggedAsynchronousWrites uncached = new ObjectStorageLoggedAsynchronousWrites(storage,
-                positions, group);
+                positions, group, Clock.systemUTC());
         assertThatThrownBy(() -> uncached.after("rewind-bank", "transfers", 0, 10))
                 .hasMessageStartingWith("E-SGC-115");
     }

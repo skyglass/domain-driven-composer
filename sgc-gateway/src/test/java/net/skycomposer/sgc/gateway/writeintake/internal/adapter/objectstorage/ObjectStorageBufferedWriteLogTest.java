@@ -65,8 +65,14 @@ class ObjectStorageBufferedWriteLogTest {
             synchronized (this.index) {
                 final long committed = this.index.incrementAndGet();
                 this.proposed.add(idempotencyKey);
-                this.peers.forEach(peer -> (BufferedWriteLogPositions.APPLIED_KIND.equals(kind)
-                        ? new BufferedWriteAppliedPositions(peer) : peer).apply(committed, metadata));
+                for (final BufferedWriteLogPositions peer : this.peers) {
+                    if (BufferedWriteLogPositions.REMOVED_KIND.equals(kind)) {
+                        peer.removed(IntakeBatch.read(metadata, IntakeBatch::readText));
+                    } else {
+                        (BufferedWriteLogPositions.APPLIED_KIND.equals(kind) ? new BufferedWriteAppliedPositions(peer)
+                                : peer).apply(committed, metadata);
+                    }
+                }
                 return CompletableFuture.completedFuture(committed);
             }
         }
