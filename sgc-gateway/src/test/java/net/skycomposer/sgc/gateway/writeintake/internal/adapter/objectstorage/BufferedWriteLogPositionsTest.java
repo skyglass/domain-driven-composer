@@ -159,6 +159,28 @@ class BufferedWriteLogPositionsTest {
         assertThat(restored.releasedUpTo(0)).containsExactly("intake/gw-1/1/1");
     }
 
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void aRedeliveredAppliedPositionOrRemovalChangesNothing() {
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+        positions.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", null), logged("t-2", "transfers", null)));
+        final BufferedWriteAppliedPositions applied = new BufferedWriteAppliedPositions(positions);
+        final byte[] entry = BufferedWriteAppliedPositions.entry("rewind-bank", "transfers", 2, 1_000);
+        applied.apply(2, entry);
+        final byte[] once = positions.snapshot();
+        applied.apply(2, entry);
+        assertThat(positions.snapshot()).isEqualTo(once);
+        // an older position only moves the clock on, which dates later releases
+        applied.apply(3, BufferedWriteAppliedPositions.entry("rewind-bank", "transfers", 1, 2_000));
+        assertThat(positions.backlog("rewind-bank", "transfers")).isZero();
+        assertThat(positions.releasedUpTo(1_000)).containsExactly("intake/gw-1/1/1");
+
+        positions.removed("intake/gw-1/1/1");
+        positions.removed("intake/gw-1/1/1");
+        assertThat(positions.known("intake/gw-1/1/1")).isFalse();
+        assertThat(positions.releasedUpTo(Long.MAX_VALUE)).isEmpty();
+    }
+
     @Test
     void remembersOnlyTheNewestKeys() {
         final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();

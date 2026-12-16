@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.stream.IntStream;
 
+import net.skycomposer.sgc.gateway.TestProtocolConnector;
 import io.cucumber.java.After;
 import io.cucumber.java.PendingException;
 import io.cucumber.java.en.Given;
@@ -24,6 +25,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 public class BufferedBatchApplierUseCaseAcceptanceTest {
     private static final Duration APPLIED_WITHIN = Duration.ofSeconds(10);
     private static final int FIRST_DEPOSIT = 1_000;
+    private static final String TRANSFERS = "transfers.transfer";
 
     private final BufferedBatchApplierUseCaseFixture fixture;
 
@@ -44,7 +46,8 @@ public class BufferedBatchApplierUseCaseAcceptanceTest {
 
     @Given("the applier stops before it applies")
     public void theApplierStops() {
-        throw new PendingException("missing boundary: a way to hold the applier");
+        throw new PendingException("missing boundary: a gateway restart inside a scenario; BufferedWritesApplyOnceIT "
+                + "(Slow) proves it on the instance group and PostgreSQL");
     }
 
     @When("the teller sends {int} asynchronous deposits through the gateway")
@@ -60,18 +63,20 @@ public class BufferedBatchApplierUseCaseAcceptanceTest {
 
     @When("the teller sends an asynchronous deposit through the gateway")
     public void theTellerSendsADeposit() throws SQLException {
+        BufferedBatchApplierUseCaseFixture.recordWhoWrites(TRANSFERS);
         this.fixture.deposit(List.of(FIRST_DEPOSIT));
     }
 
     @When("the teller sends an asynchronous deposit through the gateway and the gateway restarts")
     public void theTellerSendsADepositAndTheGatewayRestarts() {
-        throw new PendingException("missing boundary: a restart of the gateway inside a scenario (Slow)");
+        throw new PendingException("missing boundary: a gateway restart inside a scenario; BufferedWritesApplyOnceIT "
+                + "(Slow) proves it on the instance group and PostgreSQL");
     }
 
     @When("two instances take {int} asynchronous deposits each at the same time")
     public void twoInstancesTakeDeposits(final int each) {
-        throw new PendingException("missing boundary: a second gateway instance inside a scenario (Slow), for "
-                + each + " deposits each");
+        throw new PendingException("missing boundary: a second gateway instance inside a scenario, for " + each
+                + " deposits each; BufferedWritesApplyOnceIT (Slow) proves it on three instance-group peers");
     }
 
     @Then("every deposit is in {string} once the gateway applied the log")
@@ -117,8 +122,10 @@ public class BufferedBatchApplierUseCaseAcceptanceTest {
 
     @Then("{string} saw it written by the apply login, without SET ROLE")
     public void theReferenceSawItWrittenByTheApplyLogin(final String reference) {
-        throw new PendingException("missing boundary: the apply login's name, to compare with what " + reference
-                + " recorded");
+        assertThat(reference).isEqualTo("rewind-bank");
+        await().atMost(APPLIED_WITHIN).untilAsserted(() -> assertThat(BufferedBatchApplierUseCaseFixture.writerOf(
+                TRANSFERS, FIRST_DEPOSIT)).as("the acting role and the session's login").containsExactly(
+                        TestProtocolConnector.APPLY_USER, TestProtocolConnector.APPLY_USER));
     }
 
     @Then("the deposit is in {string} once, after the gateway applied the log")

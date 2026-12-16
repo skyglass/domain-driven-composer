@@ -102,6 +102,36 @@ final class BufferedBatchApplierUseCaseFixture {
         }
     }
 
+    /**
+     * The DBA records who writes each new row of the table: the role a statement acts as and the login of its session,
+     * which differ after a SET ROLE.
+     *
+     * @param table the table, with its schema
+     */
+    static void recordWhoWrites(final String table) throws SQLException {
+        try (Connection dba = SharedTestDatabase.asDba(); Statement statement = dba.createStatement()) {
+            // defaults are evaluated as the role that inserts, so they need no grant of their own
+            statement.execute("ALTER TABLE " + table + " ADD COLUMN acting name DEFAULT current_user, "
+                    + "ADD COLUMN logged_in name DEFAULT session_user");
+        }
+    }
+
+    /**
+     * @param table the table, with its schema, whose writers {@link #recordWhoWrites(String)} records
+     * @param id    the row's key
+     * @return the acting role and the session's login that wrote the row, empty while nobody did
+     */
+    static List<String> writerOf(final String table, final int id) throws SQLException {
+        try (Connection dba = SharedTestDatabase.asDba();
+                java.sql.PreparedStatement writer = dba.prepareStatement("SELECT acting, logged_in FROM " + table
+                        + " WHERE id = ?")) {
+            writer.setInt(1, id);
+            try (java.sql.ResultSet result = writer.executeQuery()) {
+                return result.next() ? List.of(result.getString(1), result.getString(2)) : List.of();
+            }
+        }
+    }
+
     /** The DBA writes a row directly, outside the gateway. */
     static void insertDirectly(final int id, final String table) throws SQLException {
         try (Connection dba = SharedTestDatabase.asDba(); Statement statement = dba.createStatement()) {

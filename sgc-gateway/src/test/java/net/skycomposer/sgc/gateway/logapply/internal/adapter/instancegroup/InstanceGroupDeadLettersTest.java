@@ -57,6 +57,17 @@ class InstanceGroupDeadLettersTest {
         assertThat(peers[0].take(List.of("tx-20"))).hasSize(1);
     }
 
+    // [utest -> dsn~batched-apply-isolates-a-failing-transaction~1]
+    @Test
+    void aRedeliveredAnnouncementWarnsTheSessionOnce() {
+        final InstanceGroupDeadLetters peer = new InstanceGroupDeadLetters(() -> null);
+        final byte[] entry = InstanceGroupDeadLetters.entry(DEAD);
+        peer.apply(1, entry);
+        peer.apply(1, entry);
+        assertThat(peer.take(List.of("tx-20"))).hasSize(1);
+        assertThat(peer.take(List.of("tx-20"))).isEmpty();
+    }
+
     @Test
     void keepsItsDeadLettersInItsSnapshotAndTheNewestOnly() {
         final InstanceGroupDeadLetters alone = new InstanceGroupDeadLetters(() -> null);
