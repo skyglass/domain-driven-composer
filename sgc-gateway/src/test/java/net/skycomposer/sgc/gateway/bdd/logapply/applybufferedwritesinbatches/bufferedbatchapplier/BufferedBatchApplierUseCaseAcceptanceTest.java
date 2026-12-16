@@ -18,7 +18,6 @@ import io.cucumber.java.en.When;
 import net.skycomposer.sgc.gateway.bdd.BufferedWriteSteps;
 import net.skycomposer.sgc.gateway.bdd.statementintake.passstatementsthroughunchanged.statementforwarder.StatementForwarderUseCaseAcceptanceTest;
 import io.micrometer.core.instrument.MeterRegistry;
-import net.skycomposer.sgc.gateway.TestProtocolConnector;
 import net.skycomposer.sgc.testsupport.SharedTestDatabase;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
