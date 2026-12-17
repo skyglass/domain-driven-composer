@@ -94,12 +94,12 @@ class WriteIntakeAsynchronousWrites implements AsynchronousWrites {
             return Appended.refused(new GatewayAnswer.Refused(cause instanceof IllegalArgumentException ? LIMIT_EXCEEDED
                     : SYSTEM_ERROR, String.valueOf(cause.getMessage())));
         }
-        if (accepted.refusal().isPresent()) {
+        final Optional<IntakeRefusal> refusal = accepted.refusal();
+        if (refusal.isPresent()) {
             Counter.builder(REFUSED_RESENDS).description("Transactions refused under an idempotency key of another one")
                     .tag("reference", write.reference()).tag("schema", write.schema()).register(this.registry)
                     .increment();
-            return Appended.refused(new GatewayAnswer.Refused(accepted.refusal().get().sqlState(),
-                    accepted.refusal().get().message()));
+            return Appended.refused(new GatewayAnswer.Refused(refusal.get().sqlState(), refusal.get().message()));
         }
         return new Appended(new GatewayAnswer.Accepted(AsynchronousWrites.commandTag(write.writes().getFirst().sql()),
                 warning(accepted, write.schema())), Optional.of(accepted.transactionId()), accepted.position());

@@ -1,4 +1,4 @@
-# Refuse a Resend That Is Not the Same Transaction
+# GH-84 Refuse a Resend That Is Not the Same Transaction
 
 **Milestone:** OS-1
 
