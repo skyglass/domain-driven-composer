@@ -120,7 +120,7 @@ class GatewayApplicationIT {
 
     // [itest -> dsn~web-server-jetty-behind-traefik~1]
     @Test
-    void answersReadinessOverCleartextHttp2() throws Exception {
+    void answersReadinessOverCleartextHttp2() {
         try (HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_2).build()) {
             final HttpRequest readiness = HttpRequest
                     .newBuilder(URI.create("http://localhost:" + port + "/actuator/health/readiness")).build();

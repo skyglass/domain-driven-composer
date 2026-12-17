@@ -236,12 +236,12 @@ public final class RatisInstanceGroup implements InstanceGroup, AutoCloseable {
                 .orElseThrow();
         if (retry(() -> this.closed, () -> changed(this.client.admin().setConfiguration(others, List.of(self))),
                 cause -> LOG.log(Level.WARNING, "Peer {0} could not rejoin as a listener and tries once more: {1}",
-                        new Object[] { this.id, cause }), Duration.ofMillis(100))) {
+                        this.id, cause), Duration.ofMillis(100))) {
             LOG.log(Level.INFO, "Peer {0} rejoined the running instance group as a listener.", this.id);
             if (retry(() -> this.closed, () -> caughtUp(rejoinedAt)
                     && changed(this.client.admin().setConfiguration(peers(false))),
                     cause -> LOG.log(Level.WARNING, "Peer {0} could not become a voting peer again and tries once "
-                            + "more: {1}", new Object[] { this.id, cause }), Duration.ofMillis(50))) {
+                            + "more: {1}", this.id, cause), Duration.ofMillis(50))) {
                 LOG.log(Level.INFO, "Peer {0} caught up and votes again.", this.id);
             }
         }
