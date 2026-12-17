@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -107,7 +108,7 @@ public final class RatisInstanceGroup implements InstanceGroup, AutoCloseable {
         // Ratis ends the JVM on a fatal error; it throws instead, so a failed start fails the instance's start.
         ExitUtils.disableSystemExit();
         try {
-            final long rejoinedAt = existing || this.settings.alone() ? -1 : leaveAsListener();
+            final long rejoinedAt = existing || this.settings.alone() ? -1 : leave();
             this.server = RaftServer.newBuilder().setServerId(this.id)
                     .setGroup(RaftGroup.valueOf(GROUP_ID, peers(rejoinedAt >= 0))).setStateMachine(this.stateMachine)
                     .setProperties(this.properties).setParameters(this.parameters)
@@ -117,7 +118,7 @@ public final class RatisInstanceGroup implements InstanceGroup, AutoCloseable {
             this.client = client(clientPeers());
             if (rejoinedAt >= 0) {
                 this.rejoined = true;
-                this.executor.execute(() -> promote(rejoinedAt));
+                this.executor.execute(() -> rejoin(rejoinedAt));
             }
             return this;
         } catch (final IOException | ExitUtils.ExitException exception) {
@@ -202,21 +203,21 @@ public final class RatisInstanceGroup implements InstanceGroup, AutoCloseable {
     }
 
     /**
-     * A peer without storage asks a running group to keep it as a listener, so that it cannot vote with an empty log.
+     * A peer without storage first leaves the running group, so that its leader forgets what it replicated to this
+     * peer before the storage was lost; rejoining under the same peer ID, the leader would resume from that point,
+     * which the empty log refuses, and never send this peer an entry.
      *
      * @return the index of that configuration change, or -1 when no group runs and this peer starts a new one
      */
-    private long leaveAsListener() throws IOException {
+    private long leave() throws IOException {
         final List<RaftPeer> others = peers(false).stream().filter(peer -> !peer.getId().equals(this.id)).toList();
-        final RaftPeer self = peers(true).stream().filter(peer -> peer.getId().equals(this.id)).findFirst()
-                .orElseThrow();
         try (RaftClient running = client(others, RetryPolicies.retryUpToMaximumCountWithFixedSleep(REJOIN_ATTEMPTS,
                 millis(REJOIN_PAUSE)))) {
-            final RaftClientReply reply = running.admin().setConfiguration(others, List.of(self));
+            final RaftClientReply reply = running.admin().setConfiguration(others, List.of());
             if (reply.isSuccess()) {
-                LOG.log(Level.INFO, "Peer {0} has no storage and rejoins the running instance group as a listener.",
-                        this.id);
-                return reply.getLogIndex();
+                LOG.log(Level.INFO, "Peer {0} has no storage, left the running instance group, and rejoins it as a "
+                        + "listener.", this.id);
+                return Math.max(0, reply.getLogIndex());
             }
         } catch (final IOException | RuntimeException exception) {
             LOG.log(Level.INFO, "No instance group runs for peer {0} to rejoin; it starts with the configured peers: {1}",
@@ -225,20 +226,69 @@ public final class RatisInstanceGroup implements InstanceGroup, AutoCloseable {
         return -1;
     }
 
-    private void promote(final long rejoinedAt) {
-        try {
-            while (division().getInfo().getLastAppliedIndex() < rejoinedAt
-                    || division().getInfo().getLeaderId() == null) {
-                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(50));
-                if (this.closed) {
-                    return;
-                }
+    /**
+     * Once its server runs, the peer joins the group again as a listener, which cannot vote with an empty log, and
+     * votes again once it caught up; both are retried until they succeed or the peer stops.
+     */
+    private void rejoin(final long rejoinedAt) {
+        final List<RaftPeer> others = peers(false).stream().filter(peer -> !peer.getId().equals(this.id)).toList();
+        final RaftPeer self = peers(true).stream().filter(peer -> peer.getId().equals(this.id)).findFirst()
+                .orElseThrow();
+        if (retry(() -> this.closed, () -> changed(this.client.admin().setConfiguration(others, List.of(self))),
+                cause -> LOG.log(Level.WARNING, "Peer {0} could not rejoin as a listener and tries once more: {1}",
+                        this.id, cause), Duration.ofMillis(100))) {
+            LOG.log(Level.INFO, "Peer {0} rejoined the running instance group as a listener.", this.id);
+            if (retry(() -> this.closed, () -> caughtUp(rejoinedAt)
+                    && changed(this.client.admin().setConfiguration(peers(false))),
+                    cause -> LOG.log(Level.WARNING, "Peer {0} could not become a voting peer again and tries once "
+                            + "more: {1}", this.id, cause), Duration.ofMillis(50))) {
+                LOG.log(Level.INFO, "Peer {0} caught up and votes again.", this.id);
             }
-            final RaftClientReply reply = this.client.admin().setConfiguration(peers(false));
-            LOG.log(Level.INFO, "Peer {0} caught up and votes again: {1}", this.id, reply.isSuccess());
-        } catch (final IOException exception) {
-            LOG.log(Level.WARNING, "Peer {0} could not become a voting peer again: {1}", this.id, exception.getMessage());
         }
+    }
+
+    /** @return whether this listener applied the configuration that made it one, and knows its leader */
+    private boolean caughtUp(final long rejoinedAt) throws IOException {
+        final long joinedAt = listenerConfigurationIndex();
+        return joinedAt >= 0 && division().getInfo().getLastAppliedIndex() >= Math.max(rejoinedAt, joinedAt)
+                && division().getInfo().getLeaderId() != null;
+    }
+
+    /** @return {@code true} for a configuration change the group accepted; its refusal as the failure otherwise */
+    static boolean changed(final RaftClientReply reply) throws IOException {
+        if (!reply.isSuccess()) {
+            throw new IOException(String.valueOf(reply.getException()));
+        }
+        return true;
+    }
+
+    /** One step of a rejoin: whether it succeeded, or why it failed. */
+    @FunctionalInterface
+    interface Attempt {
+        /** @return whether the step succeeded; {@code false} when it cannot be tried yet */
+        boolean succeeded() throws IOException;
+    }
+
+    /**
+     * @param stopped whether the peer stopped, which ends the retries
+     * @param attempt the step
+     * @param failed  told why an attempt failed
+     * @param pause   the pause between attempts
+     * @return whether the step succeeded before the peer stopped
+     */
+    static boolean retry(final BooleanSupplier stopped, final Attempt attempt, final Consumer<String> failed,
+            final Duration pause) {
+        while (!stopped.getAsBoolean()) {
+            try {
+                if (attempt.succeeded()) {
+                    return true;
+                }
+            } catch (final IOException | RuntimeException exception) {
+                failed.accept(exception.getMessage());
+            }
+            LockSupport.parkNanos(pause.toNanos());
+        }
+        return false;
     }
 
     // [impl -> dsn~raft-groups-coordinate-the-gateway~1]
@@ -298,6 +348,15 @@ public final class RatisInstanceGroup implements InstanceGroup, AutoCloseable {
         case LISTENER -> PeerRole.LISTENER;
         default -> PeerRole.STOPPED;
         };
+    }
+
+    /**
+     * @return the log index of the configuration that keeps this peer as a listener, once this peer has read it from
+     *         the leader's log, or -1 before (the configuration it starts with has no index)
+     */
+    private long listenerConfigurationIndex() throws IOException {
+        final org.apache.ratis.server.RaftConfiguration conf = division().getRaftConf();
+        return conf.getPeer(this.id, RaftPeerRole.LISTENER) != null ? conf.getLogEntryIndex() : -1;
     }
 
     private RaftServer.Division division() throws IOException {

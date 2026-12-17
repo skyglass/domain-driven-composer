@@ -64,10 +64,55 @@ class RatisInstanceGroupTest {
             peers.wipe(lost);
             peers.start(lost);
             assertThat(peers.rejoinedAsListener(lost)).isTrue();
-            assertThat(InstanceGroupPeers.await(() -> peers.applied(lost).contains("before-the-loss"), WAIT)).isTrue();
+            assertThat(InstanceGroupPeers.await(() -> peers.applied(lost).contains("before-the-loss"),
+                    InstanceGroupPeers.REJOIN_TIMEOUT)).isTrue();
             assertThat(InstanceGroupPeers.await(() -> peers.status(leader).peers().size() == 3
-                    && peers.status(lost).role() != PeerRole.LISTENER, WAIT)).isTrue();
+                    && peers.status(lost).role() != PeerRole.LISTENER, InstanceGroupPeers.REJOIN_TIMEOUT)).isTrue();
         }
+    }
+
+    @Test
+    void retriesARejoinStepAfterItsFailuresUntilItSucceeds() {
+        final java.util.ArrayList<String> failures = new java.util.ArrayList<>();
+        final int[] attempts = { 0 };
+
+        assertThat(RatisInstanceGroup.retry(() -> false, () -> switch (++attempts[0]) {
+            case 1 -> throw new IOException("no leader yet");
+            case 2 -> throw new IllegalStateException("reconfiguration in progress");
+            case 3 -> false;
+            default -> true;
+        }, failures::add, Duration.ZERO)).isTrue();
+        assertThat(attempts[0]).isEqualTo(4);
+        assertThat(failures).containsExactly("no leader yet", "reconfiguration in progress");
+    }
+
+    @Test
+    void takesARefusedConfigurationChangeAsTheRejoinStepsFailure() throws IOException {
+        final org.apache.ratis.protocol.ClientId client = org.apache.ratis.protocol.ClientId.randomId();
+        final org.apache.ratis.protocol.RaftPeerId server = org.apache.ratis.protocol.RaftPeerId.valueOf("gw-1");
+        final org.apache.ratis.protocol.RaftGroupId group = org.apache.ratis.protocol.RaftGroupId.randomId();
+        final org.apache.ratis.protocol.RaftClientReply accepted = org.apache.ratis.protocol.RaftClientReply
+                .newBuilder().setClientId(client).setServerId(server).setGroupId(group).setSuccess(true).build();
+        final org.apache.ratis.protocol.RaftClientReply refused = org.apache.ratis.protocol.RaftClientReply
+                .newBuilder().setClientId(client).setServerId(server).setGroupId(group).setSuccess(false)
+                .setException(new org.apache.ratis.protocol.exceptions.StateMachineException(
+                        "a change is in progress"))
+                .build();
+
+        assertThat(RatisInstanceGroup.changed(accepted)).isTrue();
+        assertThatThrownBy(() -> RatisInstanceGroup.changed(refused)).isInstanceOf(IOException.class)
+                .hasMessageContaining("a change is in progress");
+    }
+
+    @Test
+    void stopsRetryingARejoinStepOnceThePeerStopped() {
+        final int[] attempts = { 0 };
+
+        assertThat(RatisInstanceGroup.retry(() -> attempts[0] >= 2, () -> {
+            ++attempts[0];
+            throw new IOException("the group is gone");
+        }, failure -> { }, Duration.ZERO)).isFalse();
+        assertThat(attempts[0]).isEqualTo(2);
     }
 
     // [utest -> dsn~raft-groups-coordinate-the-gateway~1]
@@ -78,6 +123,21 @@ class RatisInstanceGroupTest {
             peers.awaitLeader(WAIT).orElseThrow();
             assertThat(peers.leaderElection("gw-1").transferLeadership()).isFalse();
             assertThat(peers.status("gw-1").role()).isEqualTo(PeerRole.LEADER);
+        }
+    }
+
+    @Test
+    void transfersTheLeadershipToAnotherPeerOfThreeAndOnlyFromTheLeader(@TempDir final Path directory) {
+        try (InstanceGroupPeers peers = InstanceGroupPeers.of(directory, 3, TestCertificateAuthority.instances())
+                .with(LeaderJobHeartbeats::new)) {
+            peers.startAll();
+            final String leader = peers.awaitLeader(WAIT).orElseThrow();
+            final String follower = peers.ids().stream().filter(id -> !id.equals(leader)).findFirst().orElseThrow();
+
+            assertThat(peers.leaderElection(follower).transferLeadership()).isFalse();
+            assertThat(peers.leaderElection(leader).transferLeadership()).isTrue();
+            assertThat(InstanceGroupPeers.await(() -> peers.awaitLeader(WAIT).filter(id -> !id.equals(leader))
+                    .isPresent(), WAIT)).isTrue();
         }
     }
 
@@ -100,6 +160,7 @@ class RatisInstanceGroupTest {
         assertThat(group.appliedIndex()).isEqualTo(-1);
         group.start();
         assertThat(InstanceGroupPeers.await(() -> group.status().leads(), WAIT)).isTrue();
+        assertThat(InstanceGroupPeers.await(() -> group.appliedIndex() >= 0, WAIT)).isTrue();
         assertThat(group.rejoinedAsListener()).isFalse();
         group.close();
         assertThat(group.status().role()).isEqualTo(PeerRole.STOPPED);

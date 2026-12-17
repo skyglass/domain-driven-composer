@@ -45,6 +45,9 @@
 * When the DBA drops a buffered schema, or takes the apply login's `USAGE` on it, the leader ends its registration
   once its write log is applied, unapplied transactions becoming dead letters first, with an audit row and
   `W-SGC-119`; a refusal on one table ends nothing, and the next asynchronous write registers the schema again.
+* A gateway instance that lost its Raft storage leaves the instance group before it starts, rejoins as a listener,
+  and votes again once it caught up; it had stayed a listener whose log the leader never filled. The tests wait for
+  readiness and the apply instead of asking once, with short intervals of their own.
 
 ## Features
 
@@ -67,3 +70,4 @@
   tokens lacked `sgc-gateway-client`; their scope mappings now carry it.
 * A PostgreSQL-protocol session idle for more than 5 seconds was closed without an answer, because Spring Boot set
   `server.jetty.connection-idle-timeout` on the protocol connector too; it now keeps `sgc.gateway.protocol.idle-timeout`.
+* GH-78: Steady the Readiness and Raft Rejoin Tests

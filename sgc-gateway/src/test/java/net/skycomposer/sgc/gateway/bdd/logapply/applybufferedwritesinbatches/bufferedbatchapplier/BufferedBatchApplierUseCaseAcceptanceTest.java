@@ -90,8 +90,14 @@ public class BufferedBatchApplierUseCaseAcceptanceTest {
 
     @Then("every deposit is in {string} once the gateway applied the log")
     public void everyDepositIsIn(final String table) {
-        await().atMost(APPLIED_WITHIN).untilAsserted(() -> assertThat(this.fixture.sent())
-                .allSatisfy(id -> assertThat(BufferedWriteSteps.rows(table, id)).isEqualTo(1)));
+        await().atMost(APPLIED_WITHIN).untilAsserted(() -> {
+            int applied = 0;
+            for (final var id : this.fixture.sent()) {
+                applied += BufferedWriteSteps.rows(table, id) == 1 ? 1 : 0;
+            }
+            assertThat(applied).as("deposits in %s of %d sent", table, this.fixture.sent().size())
+                    .isEqualTo(this.fixture.sent().size());
+        });
     }
 
     @Then("{string} committed fewer than {int} transactions for them")
