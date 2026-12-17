@@ -34,6 +34,7 @@ import net.skycomposer.sgc.database.spi.LoginKind;
 import net.skycomposer.sgc.database.spi.ProtocolSession;
 import net.skycomposer.sgc.database.spi.ReferenceEndpoint;
 import net.skycomposer.sgc.database.spi.SessionLease;
+import net.skycomposer.sgc.database.spi.SessionRole;
 import net.skycomposer.sgc.database.spi.SessionSearchPath;
 import net.skycomposer.sgc.database.spi.PasswordAdmission;
 import net.skycomposer.sgc.database.spi.TokenAdmission;
@@ -263,11 +264,12 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
         }
 
         @Override
-        public Optional<GatewayAnswer> decide(final ClientStatement statement, final SessionSearchPath searchPath) {
+        public Optional<GatewayAnswer> decide(final ClientStatement statement, final SessionSearchPath searchPath,
+                final SessionRole role) {
             final ClientSession session = new ClientSession(this.reference, searchPath.schema());
             final StatementForwarderUseCase.Decided admitted = statement.parameters().isPresent()
-                    ? this.forwarder.buffer(statement, session, searchPath, this.transaction)
-                    : this.forwarder.admit(statement, session, searchPath, this.transaction);
+                    ? this.forwarder.buffer(statement, session, role, searchPath, this.transaction)
+                    : this.forwarder.admit(statement, session, role, searchPath, this.transaction);
             final StatementForwarderUseCase.Awaiting awaited = this.forwarder.awaitOwnWrites(admitted, this.own);
             final StatementForwarderUseCase.Decided decided = awaited.decided();
             this.own = awaited.own();

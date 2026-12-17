@@ -38,6 +38,7 @@ import net.skycomposer.sgc.database.spi.LoginKind;
 import net.skycomposer.sgc.database.spi.ProtocolSession;
 import net.skycomposer.sgc.database.spi.ReferenceEndpoint;
 import net.skycomposer.sgc.database.spi.SessionLease;
+import net.skycomposer.sgc.database.spi.SessionRole;
 import net.skycomposer.sgc.database.spi.SessionSearchPath;
 import net.skycomposer.sgc.database.spi.TokenAdmission;
 import net.skycomposer.sgc.identity.spi.AccessToken;
@@ -50,6 +51,7 @@ class PostgresqlWireProtocolServerTest {
     private static final String MIXED = "E 0A000 E-PG-7: A gateway statement and a database statement";
     private static final String ASYNC = "/* sgc: async */ INSERT INTO buffered.transfer";
     private final List<String> routed = new CopyOnWriteArrayList<>();
+    private final List<String> roles = new CopyOnWriteArrayList<>();
     private final List<String> transactions = new CopyOnWriteArrayList<>();
     private final List<String> notices = new CopyOnWriteArrayList<>();
     private FakeReferenceDatabase database;
@@ -131,6 +133,49 @@ class PostgresqlWireProtocolServerTest {
             assertThat(client.query("SELECT 1")).containsExactly("C", "Z");
         }
         assertThat(this.routed).contains("SELECT 1 @ transfers on bank");
+    }
+
+    // [utest -> dsn~grant-snapshot-as-events~1]
+    @Test
+    void decidesEachStatementByTheRoleTheSessionRunsAs() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            client.query("SELECT 1");
+            assertThat(client.query("SET ROLE transfer_writers")).containsExactly("C", "Z");
+            client.query("SELECT 2");
+            assertThat(client.query("RESET ROLE")).containsExactly("C", "Z");
+            client.query("SELECT 3");
+        }
+        assertThat(this.roles).contains("SELECT 1 as " + SessionRole.of("teller"),
+                "SELECT 2 as " + new SessionRole("teller", true), "SELECT 3 as " + SessionRole.of("teller"));
+    }
+
+    // [utest -> dsn~grant-snapshot-as-events~1]
+    @Test
+    void asksForTheRoleAgainWhenATransactionThatChangedItEnds() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            client.query("BEGIN");
+            client.query("SET ROLE transfer_writers");
+            client.query("RESET ROLE");
+            client.query("ROLLBACK");
+            client.query("SELECT 1");
+        }
+        assertThat(this.database.received().stream()
+                .filter(message -> message.equals("Q " + PostgresqlSessionRelay.CURRENT_SCHEMA))).hasSize(4);
+        assertThat(this.roles).contains("SELECT 1 as " + SessionRole.of("teller"));
+    }
+
+    // [utest -> dsn~grant-snapshot-as-events~1]
+    @Test
+    void takesTheRoleAsChangedWhenTheDatabaseCannotTellIt() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            this.database.failFacts();
+            client.query("RESET ROLE");
+            client.query("SELECT 1");
+        }
+        assertThat(this.roles).contains("SELECT 1 as " + new SessionRole("teller", true));
     }
 
     // [utest -> dsn~wire-protocol-through-plugin~1]
@@ -689,13 +734,14 @@ class PostgresqlWireProtocolServerTest {
         @Override
         public ClientStatements statements(final String reference) {
             final List<List<String>> held = new ArrayList<>();
-            final ClientStatements decisions = (bound, searchPath) -> {
+            final ClientStatements decisions = (bound, searchPath, role) -> {
                 if (PostgresqlWireProtocolServerTest.this.routingFails) {
                     throw new IllegalStateException("the configuration database is down");
                 }
                 final String statement = bound.sql();
                 PostgresqlWireProtocolServerTest.this.routed.add(statement + " @ " + searchPath.schema() + " on "
                         + reference);
+                PostgresqlWireProtocolServerTest.this.roles.add(statement + " as " + role);
                 PostgresqlWireProtocolServerTest.this.transactions.add(statement + ": " + bound.transaction());
                 if ("COMMIT".equals(statement) && !held.isEmpty()) {
                     return Optional.of(bound.parameters().isEmpty() ? new GatewayAnswer.Deferred() : commit(held));
@@ -715,8 +761,9 @@ class PostgresqlWireProtocolServerTest {
             };
             return new ClientStatements() {
                 @Override
-                public Optional<GatewayAnswer> decide(final ClientStatement bound, final SessionSearchPath searchPath) {
-                    return decisions.decide(bound, searchPath);
+                public Optional<GatewayAnswer> decide(final ClientStatement bound, final SessionSearchPath searchPath,
+                        final SessionRole role) {
+                    return decisions.decide(bound, searchPath, role);
                 }
 
                 @Override

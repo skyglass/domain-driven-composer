@@ -72,6 +72,23 @@ class PostgresqlStructureReferencesTest {
         assertThat(references(sql).resolvable()).isFalse();
     }
 
+    // [utest -> dsn~grant-snapshot-as-events~1]
+    @Test
+    void aWriteThatReadsThroughASubqueryOrACommonTableExpressionSaysSo() {
+        assertThat(references("INSERT INTO transfers.transfer (id, amount) VALUES (7, 10)").subqueries()).isFalse();
+        assertThat(references("UPDATE transfers.transfer SET amount = 1 WHERE id = 7").subqueries()).isFalse();
+        assertThat(references("INSERT INTO transfers.transfer (id) SELECT id FROM transfers.transfer").subqueries())
+                .isTrue();
+        assertThat(references("INSERT INTO transfers.transfer (id) VALUES ((SELECT max(id) FROM transfers.transfer))")
+                .subqueries()).isTrue();
+        assertThat(references("UPDATE transfers.transfer SET amount = (SELECT max(amount) FROM transfers.transfer)")
+                .subqueries()).isTrue();
+        assertThat(references("WITH x AS (SELECT 1) DELETE FROM transfers.transfer").subqueries()).isTrue();
+        assertThat(references("DELETE FROM transfers.transfer WHERE id = 7").bound(List.of()).subqueries()).isFalse();
+        assertThat(references("DELETE FROM transfers.transfer WHERE id IN (SELECT 1)").bound(List.of()).subqueries())
+                .isTrue();
+    }
+
     @Test
     void aFieldSelectionAndAWholeRowAreNoColumnsOfTheirOwn() {
         assertThat(references("DELETE FROM transfers.transfer t WHERE t.* IS NULL RETURNING t.*").columns())

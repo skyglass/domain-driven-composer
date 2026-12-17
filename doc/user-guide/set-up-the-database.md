@@ -138,6 +138,31 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA ${SCHEMA} GRANT SELECT, INSERT, UPDATE, DELET
 ALTER DEFAULT PRIVILEGES IN SCHEMA ${SCHEMA} GRANT USAGE ON SEQUENCES TO ${ROLE}
 ```
 
+A client that writes a table through a role it is a member of, such as a team's role; PostgreSQL and the gateway's
+grant snapshot count the role's grants as the client's own:
+
+<!-- fresh-database-setup:client-writes-through-a-role -->
+```sql
+CREATE ROLE ${GROUP} NOLOGIN;
+GRANT ${GROUP} TO ${ROLE};
+GRANT INSERT ON ${TABLE} TO ${GROUP}
+```
+
+A client that inserts into one table only:
+
+<!-- fresh-database-setup:client-inserts-into-table -->
+```sql
+GRANT INSERT ON ${TABLE} TO ${ROLE}
+```
+
+A client that may no longer insert into a table; its asynchronous inserts are refused with `E-SGC-122` once the
+gateway's grant snapshot is refreshed (`sgc.gateway.authorization.snapshot-interval`):
+
+<!-- fresh-database-setup:client-no-longer-inserts -->
+```sql
+REVOKE INSERT ON ${TABLE} FROM ${ROLE}
+```
+
 A client that only reads them:
 
 <!-- fresh-database-setup:client-reads -->

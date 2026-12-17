@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
 
 import io.cucumber.java.After;
 import io.cucumber.java.en.Given;
@@ -15,6 +16,9 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.core.env.Environment;
 
 import net.skycomposer.sgc.gateway.InstanceGroupEntryApplier;
+import net.skycomposer.sgc.gateway.access.application.port.GrantCatalog;
+import net.skycomposer.sgc.gateway.access.application.port.GrantSnapshots;
+import net.skycomposer.sgc.gateway.bdd.statementintake.TellerDatabase;
 import net.skycomposer.sgc.storage.ObjectStorage;
 
 /**
@@ -28,17 +32,59 @@ public class AsynchronousWriteAcceptorUseCaseAcceptanceTest {
     private final Environment settings;
     private final ApplicationContext context;
     private long lateWaitsBefore;
+    private final GrantCatalog catalog;
+    private final GrantSnapshots snapshots;
+    private String group;
 
     AsynchronousWriteAcceptorUseCaseAcceptanceTest(final StatementForwarderUseCaseAcceptanceTest forwarder,
-            final MeterRegistry registry, final Environment settings, final ApplicationContext context) {
+            final MeterRegistry registry, final Environment settings, final ApplicationContext context,
+            final GrantCatalog catalog, final GrantSnapshots snapshots) {
         this.fixture = new AsynchronousWriteAcceptorUseCaseFixture(forwarder.teller(), registry);
+        this.catalog = catalog;
+        this.snapshots = snapshots;
         this.settings = settings;
         this.context = context;
     }
 
     @After(order = 2)
-    public void closeTheSession() throws SQLException {
+    public void closeTheSession() throws Exception {
         this.fixture.close();
+        this.fixture.restoreTheGrants(this.catalog, this.snapshots);
+    }
+
+    /** Drops the role the scenario's teller was a member of, after its schemas, which held its grants, are gone. */
+    @After(order = 0)
+    public void dropTheTellersGroup() throws SQLException {
+        if (this.group != null) {
+            try (java.sql.Connection dba = net.skycomposer.sgc.testsupport.SharedTestDatabase.asDba();
+                    java.sql.Statement statement = dba.createStatement()) {
+                statement.execute("DROP ROLE IF EXISTS " + this.group);
+            }
+            this.group = null;
+        }
+    }
+
+    @Given("the DBA revoked the teller's INSERT on {string}")
+    public void theDbaRevokedTheTellersInsert(final String table) throws SQLException {
+        this.fixture.changeTheGrants("client-no-longer-inserts", Map.of("TABLE", table, "ROLE", TellerDatabase.ROLE));
+    }
+
+    @Given("the DBA granted INSERT on {string} to the role {string} of the teller")
+    public void theDbaGrantedInsertToTheTellersRole(final String table, final String group) throws SQLException {
+        dropTheTellersGroup();
+        this.group = group;
+        this.fixture.changeTheGrants("client-writes-through-a-role", Map.of("GROUP", group, "ROLE",
+                TellerDatabase.ROLE, "TABLE", table));
+    }
+
+    @Given("the DBA enabled row-level security on {string}")
+    public void theDbaEnabledRowLevelSecurity(final String table) throws SQLException {
+        this.fixture.enableRowLevelSecurity(table);
+    }
+
+    @Given("the gateway refreshed its grant snapshot")
+    public void theGatewayRefreshedItsGrantSnapshot() throws Exception {
+        this.fixture.refreshTheGrantSnapshot(this.catalog, this.snapshots);
     }
 
     @Given("another installation of the gateway claimed the write log's prefix in object storage")
@@ -194,7 +240,7 @@ public class AsynchronousWriteAcceptorUseCaseAcceptanceTest {
         final List<String> ids = this.fixture.answers().stream()
                 .filter(answer -> answer.transactionId().isPresent())
                 .map(answer -> answer.transactionId().orElseThrow()).toList();
-        assertThat(ids).hasSize(2);
+        assertThat(ids).as("%s", this.fixture.answers()).hasSize(2);
         assertThat(ids.get(1)).isEqualTo(ids.getFirst());
     }
 

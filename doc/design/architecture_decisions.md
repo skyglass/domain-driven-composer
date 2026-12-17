@@ -713,14 +713,17 @@ Status: proposed
 Covers:
 - `constr~self-hosted-event-sourcing~1`
 
-#### ADR-77: The gateway's own state is event-sourced with the composer
-`dsn~gateway-state-is-event-sourced~1`
+#### ADR-77: The gateway's configuration is plain SQL tables of a replicable schema
+`dsn~gateway-configuration-in-replicable-sql-tables~1`
 
-Configuration settings, subscribers, the replication lease, durable operations, and administrator actions are annotated aggregates of the gateway, persisted by generated repositories in the configuration database; the administrator audit is their event history.
+Configuration settings, subscribers, the replication lease, durable operations, and administrator actions are plain SQL
+tables of the gateway's configuration schema, an exclusive replicable virtual schema written through the gateway's own
+transaction log; the administrator audit is an append-only table of it. So the configuration is replicated and
+replayable like a client's schema, without aggregates.
 
-In phases 1 and 2 of the build order the gateway keeps its configuration in plain SQL tables; the issue
-`move-the-gateways-configuration-onto-composer-aggregates` (phase 3, OS-1) moves it onto aggregates (maintainer,
-2026-12-09: "first we must lay the foundation, and then build on top of it").
+The gateway is not built on its client library, Semantic Graph Composer, because that library depends on the gateway's
+JDBC driver; aggregates of the gateway would make the two projects depend on each other (maintainer, 2026-12-17,
+replacing the earlier plan to move the configuration onto composer aggregates in phase 3).
 
 Status: proposed
 
@@ -2127,21 +2130,33 @@ Covers:
 - `thrt~gateway-acts-with-rights-of-its-own~1`
 - `thrt~a-login-refusal-reveals-accounts~1`
 
-#### ADR-146: The grant snapshot is kept as events of the gateway
+#### ADR-146: The grant snapshot is kept in the instance group
 `dsn~grant-snapshot-as-events~1`
 
-An asynchronous write is answered before PostgreSQL runs it, so intake compares it with a snapshot of the client role's
-grants: a leader-only job reads the grants of the roles PostgreSQL chose (`current_user`) from `pg_catalog` in one batch
-every `sgc.gateway.authorization.snapshot-interval` and records only the changes as events of the `GrantSnapshot`
-aggregate (ADR-77). The applier writes with the gateway's own apply login, which acts for no one (ADR-145), so the
-snapshot is the only check of the client's grants on an asynchronous write; PostgreSQL checks the apply login's grants
-at apply. Intake answers "grants not known" after `snapshot-max-age`; the gateway never revokes anything
-(`decide-asynchronous-writes-by-grant-snapshots`; maintainer, 2026-12-14: "confirm all", after the reference project).
+An asynchronous write is answered before PostgreSQL runs it, and the applier writes with the gateway's apply login,
+which acts for no one (ADR-145), so intake decides the write from a snapshot of the grants on its schema. A leader-only
+job reads them every `sgc.gateway.authorization.snapshot-interval` (10 s) from PostgreSQL's catalog through the
+reference's catalog login, resolved by PostgreSQL's own privilege functions for every role that may use the schema:
+`USAGE` on the schema, each column's `SELECT`, `INSERT`, and `UPDATE`, each table's `DELETE`, `USAGE` on the
+sequences of column defaults, and whether the role bypasses a table's row-level security. It proposes one
+`grant-snapshot` instance-group entry per (reference, schema) only when that schema's grants changed, and one
+`grant-snapshot-refreshed` entry per reference with the refresh time; every instance decides from the entries it
+applied. A schema without an entry, a snapshot older than `snapshot-max-age` (60 s), and one that does not know the
+write's table or columns yet are read at once, and the entry proposed, before the write is decided; when the catalog
+cannot be read, the write is refused as "grants not known" (`57P03`, `E-SGC-125`). A write the snapshot cannot
+decide, a `MERGE`, a subquery or common table expression, another relation, a statement the grammar cannot resolve,
+a sequence function, or a function of a schema other than `pg_catalog`, is refused with `0A000` and `E-SGC-126`.
+The gateway never revokes anything, and PostgreSQL checks the apply login's grants at apply.
+(`decide-asynchronous-writes-by-grant-snapshots`; maintainer, 2026-12-14: "confirm all", after the reference project;
+2026-12-17: instance-group entries per schema, "confirm all" and "confirm a"; reading at once a snapshot that is too old
+or lacks the table, and refusing what the structure checks pass but the snapshot cannot decide, "confirm").
 
-Status: proposed
+Status: draft
 
 Covers:
 - `constr~gateway-acts-for-no-one~1`
+
+Needs: impl, utest, itest
 
 #### ADR-147: The access model owns client identities, the gateway owns statement policies
 `dsn~gateway-owned-statement-policies~1`

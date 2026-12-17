@@ -3,6 +3,7 @@ package net.skycomposer.sgc.database.postgresql;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -13,6 +14,7 @@ import java.util.stream.Collectors;
 import net.skycomposer.sgc.database.spi.ProviderException;
 import net.skycomposer.sgc.database.spi.ProviderSession;
 import net.skycomposer.sgc.database.spi.ResultRows;
+import net.skycomposer.sgc.database.spi.SchemaGrants;
 import net.skycomposer.sgc.database.spi.StatementResult;
 import net.skycomposer.sgc.database.spi.StructureCatalog;
 
@@ -56,6 +58,49 @@ final class PostgresqlStructureCatalog implements StructureCatalog {
             SELECT p.pronargs, p.pronargdefaults, p.provariadic <> 0 FROM pg_catalog.pg_proc p
             JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
             WHERE n.nspname = ? AND p.proname = ?""";
+    private static final String GRANT_TABLES = """
+            SELECT c.relname, a.attname, c.relrowsecurity,
+                (SELECT sn.nspname || '.' || s.relname FROM pg_catalog.pg_attrdef d
+                    JOIN pg_catalog.pg_depend dep ON dep.classid = 'pg_catalog.pg_attrdef'::pg_catalog.regclass
+                        AND dep.objid = d.oid AND dep.refclassid = 'pg_catalog.pg_class'::pg_catalog.regclass
+                    JOIN pg_catalog.pg_class s ON s.oid = dep.refobjid AND s.relkind = 'S'
+                    JOIN pg_catalog.pg_namespace sn ON sn.oid = s.relnamespace
+                    WHERE d.adrelid = c.oid AND d.adnum = a.attnum ORDER BY s.relname LIMIT 1)
+            FROM pg_catalog.pg_class c
+            JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+            JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+            WHERE n.nspname = ? AND c.relkind IN ('r', 'p')
+            ORDER BY c.relname, a.attnum""";
+    private static final String GRANT_PRIVILEGES = """
+            SELECT r.rolname, c.relname, a.attname,
+                pg_catalog.has_column_privilege(r.oid, c.oid, a.attnum, 'SELECT'),
+                pg_catalog.has_column_privilege(r.oid, c.oid, a.attnum, 'INSERT'),
+                pg_catalog.has_column_privilege(r.oid, c.oid, a.attnum, 'UPDATE'),
+                pg_catalog.has_table_privilege(r.oid, c.oid, 'DELETE'),
+                r.rolsuper OR r.rolbypassrls
+                    OR (pg_catalog.pg_has_role(r.oid, c.relowner, 'USAGE') AND NOT c.relforcerowsecurity)
+            FROM pg_catalog.pg_roles r
+            CROSS JOIN pg_catalog.pg_class c
+            JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+            JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+            WHERE n.nspname = ? AND c.relkind IN ('r', 'p') AND r.rolcanlogin
+                AND pg_catalog.has_schema_privilege(r.oid, n.oid, 'USAGE')""";
+    private static final String GRANT_ROLES = """
+            SELECT r.rolname FROM pg_catalog.pg_roles r JOIN pg_catalog.pg_namespace n ON n.nspname = ?
+            WHERE r.rolcanlogin AND pg_catalog.has_schema_privilege(r.oid, n.oid, 'USAGE')""";
+    private static final String GRANT_SEQUENCES = """
+            SELECT DISTINCT r.rolname, sn.nspname || '.' || s.relname
+            FROM pg_catalog.pg_class c
+            JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+            JOIN pg_catalog.pg_attrdef d ON d.adrelid = c.oid
+            JOIN pg_catalog.pg_depend dep ON dep.classid = 'pg_catalog.pg_attrdef'::pg_catalog.regclass
+                AND dep.objid = d.oid AND dep.refclassid = 'pg_catalog.pg_class'::pg_catalog.regclass
+            JOIN pg_catalog.pg_class s ON s.oid = dep.refobjid AND s.relkind = 'S'
+            JOIN pg_catalog.pg_namespace sn ON sn.oid = s.relnamespace
+            CROSS JOIN pg_catalog.pg_roles r
+            WHERE n.nspname = ? AND c.relkind IN ('r', 'p') AND r.rolcanlogin
+                AND pg_catalog.has_schema_privilege(r.oid, n.oid, 'USAGE')
+                AND pg_catalog.has_sequence_privilege(r.oid, s.oid, 'USAGE')""";
     private static final String TYPE = """
             SELECT 1 FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace
             WHERE n.nspname = ? AND t.typname = ?""";
@@ -70,6 +115,79 @@ final class PostgresqlStructureCatalog implements StructureCatalog {
     public boolean mayWrite(final ProviderSession session, final String role, final String schema)
             throws ProviderException {
         return !rows(session, MAY_WRITE, List.of(schema, role, role, role, role, role)).isEmpty();
+    }
+
+    // [impl -> dsn~grant-snapshot-as-events~1]
+    @Override
+    public Optional<SchemaGrants> grants(final ProviderSession session, final String schema) throws ProviderException {
+        if (!schemaExists(session, schema)) {
+            return Optional.empty();
+        }
+        final Map<String, List<String>> columns = new LinkedHashMap<>();
+        final Map<String, Boolean> rowSecurity = new HashMap<>();
+        final Map<String, Map<String, String>> sequences = new HashMap<>();
+        for (final List<Object> row : rows(session, GRANT_TABLES, List.of(schema))) {
+            final String table = row.get(0).toString();
+            columns.computeIfAbsent(table, name -> new ArrayList<>()).add(row.get(1).toString());
+            rowSecurity.put(table, Boolean.TRUE.equals(row.get(2)));
+            if (row.get(3) != null) {
+                sequences.computeIfAbsent(table, name -> new HashMap<>()).put(row.get(1).toString(),
+                        row.get(3).toString());
+            }
+        }
+        final Map<String, Map<String, Privileges>> privileges = new HashMap<>();
+        for (final String role : rows(session, GRANT_ROLES, List.of(schema)).stream().map(row -> row.getFirst().toString())
+                .toList()) {
+            privileges.put(role, new HashMap<>());
+        }
+        for (final List<Object> row : rows(session, GRANT_PRIVILEGES, List.of(schema))) {
+            final Privileges held = privileges.computeIfAbsent(row.get(0).toString(), role -> new HashMap<>())
+                    .computeIfAbsent(row.get(1).toString(), table -> new Privileges());
+            final String column = row.get(2).toString();
+            held.add(column, Boolean.TRUE.equals(row.get(3)), Boolean.TRUE.equals(row.get(4)),
+                    Boolean.TRUE.equals(row.get(5)));
+            held.delete = Boolean.TRUE.equals(row.get(6));
+            held.bypass = Boolean.TRUE.equals(row.get(7));
+        }
+        final Map<String, Set<String>> usable = new HashMap<>();
+        for (final List<Object> row : rows(session, GRANT_SEQUENCES, List.of(schema))) {
+            usable.computeIfAbsent(row.get(0).toString(), role -> new HashSet<>()).add(row.get(1).toString());
+        }
+        final List<SchemaGrants.Table> tables = columns.entrySet().stream()
+                .map(table -> new SchemaGrants.Table(table.getKey(), table.getValue(),
+                        rowSecurity.getOrDefault(table.getKey(), false),
+                        sequences.getOrDefault(table.getKey(), Map.of())))
+                .toList();
+        final Map<String, SchemaGrants.RoleGrants> roles = new HashMap<>();
+        privileges.forEach((role, held) -> roles.put(role, new SchemaGrants.RoleGrants(
+                held.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().of())),
+                usable.getOrDefault(role, Set.of()))));
+        return Optional.of(new SchemaGrants(schema, tables, roles));
+    }
+
+    /** A role's privileges on one table while its columns are read. */
+    private static final class Privileges {
+        private final Set<String> select = new HashSet<>();
+        private final Set<String> insert = new HashSet<>();
+        private final Set<String> update = new HashSet<>();
+        private boolean delete;
+        private boolean bypass;
+
+        void add(final String column, final boolean selects, final boolean inserts, final boolean updates) {
+            if (selects) {
+                this.select.add(column);
+            }
+            if (inserts) {
+                this.insert.add(column);
+            }
+            if (updates) {
+                this.update.add(column);
+            }
+        }
+
+        SchemaGrants.TablePrivileges of() {
+            return new SchemaGrants.TablePrivileges(this.select, this.insert, this.update, this.delete, this.bypass);
+        }
     }
 
     @Override

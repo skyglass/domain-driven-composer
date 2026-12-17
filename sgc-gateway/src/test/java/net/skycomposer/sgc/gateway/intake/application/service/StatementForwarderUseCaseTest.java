@@ -14,11 +14,13 @@ import org.junit.jupiter.api.Test;
 import net.skycomposer.sgc.database.spi.ClientStatement;
 import net.skycomposer.sgc.database.spi.GatewayAnswer;
 import net.skycomposer.sgc.database.spi.RelationName;
+import net.skycomposer.sgc.database.spi.SessionRole;
 import net.skycomposer.sgc.database.spi.SessionSearchPath;
 import net.skycomposer.sgc.database.spi.StatementAnalysis;
 import net.skycomposer.sgc.database.spi.StatementKind;
 import net.skycomposer.sgc.database.spi.StatementTooComplexException;
 import net.skycomposer.sgc.gateway.AsynchronousWrites;
+import net.skycomposer.sgc.gateway.ClientGrants;
 import net.skycomposer.sgc.gateway.IntakeChecks;
 import net.skycomposer.sgc.gateway.intake.domain.ClientSession;
 import net.skycomposer.sgc.gateway.intake.domain.ClientTransaction;
@@ -63,6 +65,13 @@ class StatementForwarderUseCaseTest {
     };
     private ClientTransaction transaction = ClientTransaction.none();
 
+    private static final SessionRole TELLER = SessionRole.of("teller");
+    private Optional<GatewayAnswer.Refused> grantRefusal = Optional.empty();
+    private final ClientGrants grants = (reference, schema, role, sql, analysis) -> {
+        StatementForwarderUseCaseTest.this.checked.add("grants of " + role.login() + " on " + schema);
+        return StatementForwarderUseCaseTest.this.grantRefusal;
+    };
+
     private final IntakeChecks checks = new IntakeChecks() {
         @Override
         public Optional<GatewayAnswer.Refused> refusal(final String reference, final StatementAnalysis analysis,
@@ -96,13 +105,13 @@ class StatementForwarderUseCaseTest {
         return new StatementForwarderUseCase(
                 sql -> new StatementAnalysis(kind, Set.of(RelationName.of(schema, "row"))),
                 this.configurations, (route, schemas) -> schemas.forEach(name -> this.counted.add(route + " " + name)),
-                this.checks, this.writes, "reference",
+                this.checks, this.grants, this.writes, "reference",
                 Duration.ofMillis(200));
     }
 
     private static Optional<GatewayAnswer> admit(final StatementForwarderUseCase forwarder, final String sql,
             final ClientSession session, final SessionSearchPath searchPath) {
-        return forwarder.admit(ClientStatement.unbound(sql, NONE), session, searchPath, ClientTransaction.none())
+        return forwarder.admit(ClientStatement.unbound(sql, NONE), session, TELLER, searchPath, ClientTransaction.none())
                 .answer();
     }
 
@@ -110,7 +119,7 @@ class StatementForwarderUseCaseTest {
     private Optional<GatewayAnswer> arrives(final StatementForwarderUseCase forwarder, final String sql,
             final ClientStatement.Transaction status) {
         final StatementForwarderUseCase.Decided decided = forwarder.admit(ClientStatement.unbound(sql, status), SESSION,
-                PUBLIC, this.transaction);
+                TELLER, PUBLIC, this.transaction);
         this.transaction = decided.transaction();
         return decided.answer();
     }
@@ -119,7 +128,7 @@ class StatementForwarderUseCaseTest {
     private GatewayAnswer runs(final StatementForwarderUseCase forwarder, final String sql, final List<String> values,
             final ClientStatement.Transaction status) {
         final StatementForwarderUseCase.Decided decided = forwarder.buffer(ClientStatement.bound(sql, values, status),
-                SESSION, PUBLIC, this.transaction);
+                SESSION, TELLER, PUBLIC, this.transaction);
         this.transaction = decided.transaction();
         return decided.answer().orElseThrow();
     }
@@ -135,7 +144,7 @@ class StatementForwarderUseCaseTest {
     void anAsynchronousWriteToABufferedSchemaIsCheckedDeferredAndCountedUnderItsRoute() {
         assertThat(admit(forwarder("transfers"), ASYNC, SESSION, PUBLIC)).containsInstanceOf(GatewayAnswer.Deferred.class);
         assertThat(this.counted).containsExactly("BUFFER transfers");
-        assertThat(this.checked).containsExactly("checked on rewind-bank");
+        assertThat(this.checked).containsExactly("checked on rewind-bank", "grants of teller on transfers");
         assertThat(this.appended).isEmpty();
     }
 
@@ -271,17 +280,17 @@ class StatementForwarderUseCaseTest {
         this.checked.clear();
         this.checkRefusal = Optional.empty();
         runs(forwarder("transfers"), ASYNC, List.of(), NONE);
-        assertThat(this.checked).isEmpty();
+        assertThat(this.checked).containsExactly("grants of teller on transfers");
         assertThat(this.appended).hasSize(1);
     }
 
     @Test
     void anAsynchronousTransactionInTheWriteLogIsRememberedWithItsId() {
         final StatementForwarderUseCase forwarder = forwarder("transfers");
-        assertThat(forwarder.buffer(ClientStatement.bound(ASYNC, List.of(), NONE), SESSION, PUBLIC,
+        assertThat(forwarder.buffer(ClientStatement.bound(ASYNC, List.of(), NONE), SESSION, TELLER, PUBLIC,
                 ClientTransaction.none()).written()).contains("tx-1");
         this.logAnswer = new GatewayAnswer.Refused("58000", "E-SGC-105: lost");
-        assertThat(forwarder.buffer(ClientStatement.bound(ASYNC, List.of(), NONE), SESSION, PUBLIC,
+        assertThat(forwarder.buffer(ClientStatement.bound(ASYNC, List.of(), NONE), SESSION, TELLER, PUBLIC,
                 ClientTransaction.none()).written()).isEmpty();
     }
 
@@ -298,6 +307,18 @@ class StatementForwarderUseCaseTest {
         this.checkRefusal = Optional.of(new GatewayAnswer.Refused("42703", "E-SGC-86: no column"));
         assertThat(admit(forwarder("transfers"), ASYNC, new ClientSession("rewind-bank", "public"), PUBLIC))
                 .contains(new GatewayAnswer.Refused("42703", "E-SGC-86: no column"));
+    }
+
+    // [utest -> dsn~grant-snapshot-as-events~1]
+    @Test
+    void anAsynchronousWriteTheRoleMayNotMakeIsRefusedWhenItArrivesAndWhenItRuns() {
+        this.grantRefusal = Optional.of(new GatewayAnswer.Refused("42501", "E-SGC-122: lacks INSERT"));
+        assertThat(admit(forwarder("transfers"), ASYNC, new ClientSession("rewind-bank", "public"), PUBLIC))
+                .contains(new GatewayAnswer.Refused("42501", "E-SGC-122: lacks INSERT"));
+        assertThat(this.checked).contains("grants of teller on transfers");
+        assertThat(runs(forwarder("transfers"), ASYNC, List.of(), NONE))
+                .isEqualTo(new GatewayAnswer.Refused("42501", "E-SGC-122: lacks INSERT"));
+        assertThat(this.appended).isEmpty();
     }
 
     // [utest -> dsn~synchronous-transaction-applied-alone~1]
@@ -348,7 +369,7 @@ class StatementForwarderUseCaseTest {
     void aStatementNestedTooDeeplyIsRefusedBeforeItIsRouted() {
         final StatementForwarderUseCase forwarder = new StatementForwarderUseCase(sql -> {
             throw new StatementTooComplexException(201, 200);
-        }, this.configurations, (route, schemas) -> this.counted.add(route.name()), this.checks, this.writes, "reference",
+        }, this.configurations, (route, schemas) -> this.counted.add(route.name()), this.checks, this.grants, this.writes, "reference",
                 Duration.ofMillis(200));
         assertThat(admit(forwarder, "any", new ClientSession("rewind-bank", "public"), PUBLIC))
                 .contains(new GatewayAnswer.Refused("54001", "E-SGC-89: deeper than 200"));
@@ -372,7 +393,7 @@ class StatementForwarderUseCaseTest {
     private StatementForwarderUseCase.Awaiting awaitsAfter(final StatementForwarderUseCase forwarder, final String sql,
             final ClientStatement.Transaction status, final OwnAsynchronousWrites own) {
         final StatementForwarderUseCase.Decided decided = forwarder.admit(ClientStatement.unbound(sql, status), SESSION,
-                PUBLIC, this.transaction);
+                TELLER, PUBLIC, this.transaction);
         final StatementForwarderUseCase.Awaiting awaiting = forwarder.awaitOwnWrites(decided, own);
         this.transaction = awaiting.decided().transaction();
         return awaiting;
@@ -381,7 +402,7 @@ class StatementForwarderUseCaseTest {
     private OwnAsynchronousWrites writtenAsynchronously() {
         final StatementForwarderUseCase forwarder = forwarder("transfers");
         final StatementForwarderUseCase.Decided decided = forwarder.buffer(ClientStatement.bound(ASYNC, List.of(), NONE),
-                SESSION, PUBLIC, this.transaction);
+                SESSION, TELLER, PUBLIC, this.transaction);
         final StatementForwarderUseCase.Awaiting awaiting = forwarder.awaitOwnWrites(decided,
                 OwnAsynchronousWrites.none());
         assertThat(this.awaitedApplies).as("a write the gateway answers waits for nothing").isEmpty();
@@ -439,7 +460,7 @@ class StatementForwarderUseCaseTest {
         arrives(forwarder, ASYNC, OPEN);
         runs(forwarder, ASYNC, List.of(), OPEN);
         final StatementForwarderUseCase.Decided committed = forwarder.buffer(
-                ClientStatement.bound("COMMIT", List.of(), OPEN), SESSION, PUBLIC, this.transaction);
+                ClientStatement.bound("COMMIT", List.of(), OPEN), SESSION, TELLER, PUBLIC, this.transaction);
         assertThat(forwarder.awaitOwnWrites(committed, OwnAsynchronousWrites.none()).own()
                 .awaitedBy("rewind-bank", List.of("transfers")))
                 .containsExactly(new OwnAsynchronousWrites.Awaited(

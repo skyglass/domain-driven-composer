@@ -74,7 +74,7 @@ Needs: dsn
 
 | Threat | Decisions |
 |---|---|
-| `thrt~gateway-acts-with-rights-of-its-own~1` | ADR-58 `dsn~forwarded-client-login~1`, ADR-145 `dsn~postgresql-authorizes-keycloak-admits~1` |
+| `thrt~gateway-acts-with-rights-of-its-own~1` | ADR-58 `dsn~forwarded-client-login~1`, ADR-145 `dsn~postgresql-authorizes-keycloak-admits~1`, ADR-146 `dsn~grant-snapshot-as-events~1` |
 | `thrt~a-token-issued-for-another-purpose-logs-in~1` | ADR-164 `dsn~database-only-scope-for-token-logins~1` |
 | `thrt~a-token-session-outlives-its-token~1` | ADR-169 `dsn~gateway-ends-token-sessions~1` |
 | `thrt~a-login-refusal-reveals-accounts~1` | ADR-145 `dsn~postgresql-authorizes-keycloak-admits~1` |
@@ -82,9 +82,10 @@ Needs: dsn
 ## Residual Risk and Open Threats
 
 * `thrt~gateway-acts-with-rights-of-its-own~1`: an asynchronous write is applied with the gateway's apply login, so
-  PostgreSQL does not check it against the client's own grants; the DBA grants the apply login only the schemas whose
-  every writer may write them, and the user guide warns, until `decide-asynchronous-writes-by-grant-snapshots` refuses
-  such a write at intake.
+  intake decides it from the grant snapshot of its schema (ADR-146): a grant revoked in PostgreSQL still admits writes
+  until the next refresh, at most `snapshot-interval` later (10 s by default); a missing or old snapshot is read at once,
+  and asynchronous writes are refused with `E-SGC-125` only while the catalog cannot be read. Row-level security and a changed session role are refused, not
+  decided.
 * `thrt~a-token-session-outlives-its-token~1`: a client disabled in Keycloak keeps an access-token session until its
   token expires, at most the token's lifetime (5 minutes in the test realm); a client-secret session ends at its next
   renewal, and a password session at the next admission check of its instance (`admission-interval`, 5 minutes by

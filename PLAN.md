@@ -3,9 +3,9 @@
 ## Milestones
 
 * **OS-1, the first event reaches every database** (`doc/design/processes/orientation_scenarios.md`). It includes:
-  * the composer: annotations, the model generated from the specification, generated repositories and DDL, strict
-    event sourcing, replay, and raw-SQL queries;
-  * the gateway: pass-through with the client's own login and token logins, its own event-sourced configuration,
+  * event sourcing composed with the client library Semantic Graph Composer: its annotations, the model generated from
+    the specification, generated SQL and migrations, strict event sourcing, replay, and raw-SQL queries;
+  * the gateway: pass-through with the client's own login and token logins, its own configuration in a replicable schema,
     message translation, channels, and replication to a subscriber with chained checksums;
   * evolution without breaking changes, and corrections by rewind and replay;
   * Rewind Bank end to end.
@@ -22,7 +22,7 @@ its test level (`doc/design/testing_strategy.md`). The OS-1 story ends with dead
 
 ## Delivery sequence
 
-**Next issues:** `decide-asynchronous-writes-by-grant-snapshots`, `order-buffered-writes-with-producer-sessions-and-deadlines`, `write-synchronously-and-asynchronously-with-three-clients`, `run-long-reads-asynchronously-and-fetch-their-results-later`, `prove-that-logical-decoding-reveals-every-change-of-a-postgresql-table`, `create-an-exclusive-replicable-virtual-schema`, `pin-non-deterministic-values-and-refuse-what-cannot-be-replicated`, `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`, `batch-the-apply-of-the-transaction-log-and-isolate-a-failing-transaction`, `keep-a-dead-letter-log-of-the-transaction-logs-apply`, `compact-the-transaction-log-into-day-objects`, `route-reads-and-run-the-exclusive-replicable-virtual-schema-demo`, `check-the-provided-grants-at-readiness-and-report-health`, `replicate-a-replicable-schema-to-a-subscriber-database`, `create-an-exclusive-replicable-virtual-schema-based-on-a-postgresql-schema`, `verify-every-replicated-transaction-by-a-chained-checksum`, `write-the-threat-model`, `define-degraded-operation-when-a-dependency-is-unavailable`, `build-the-rest-api-foundation-with-problem-details`, `secure-the-administration-api-with-keycloak-roles`, `accept-any-openid-connect-provider`, `prove-http2-through-traefik-on-jetty`, `rotate-secrets-and-keys-without-a-restart`, `log-the-gateways-own-users-in-with-tokens-and-guide-the-cutover`
+**Next issues:** `refuse-a-resend-that-is-not-the-same-transaction`, `record-asynchronous-writes-that-changed-no-row`, `show-the-outcome-of-an-asynchronous-transaction`, `order-buffered-writes-with-producer-sessions-and-deadlines`, `write-synchronously-and-asynchronously-with-three-clients`, `run-long-reads-asynchronously-and-fetch-their-results-later`, `prove-that-logical-decoding-reveals-every-change-of-a-postgresql-table`, `create-an-exclusive-replicable-virtual-schema`, `pin-non-deterministic-values-and-refuse-what-cannot-be-replicated`, `commit-writes-to-the-transaction-log-and-apply-them-to-postgresql`, `batch-the-apply-of-the-transaction-log-and-isolate-a-failing-transaction`, `keep-a-dead-letter-log-of-the-transaction-logs-apply`, `compact-the-transaction-log-into-day-objects`, `route-reads-and-run-the-exclusive-replicable-virtual-schema-demo`, `check-the-provided-grants-at-readiness-and-report-health`, `replicate-a-replicable-schema-to-a-subscriber-database`, `create-an-exclusive-replicable-virtual-schema-based-on-a-postgresql-schema`, `verify-every-replicated-transaction-by-a-chained-checksum`, `write-the-threat-model`, `define-degraded-operation-when-a-dependency-is-unavailable`, `build-the-rest-api-foundation-with-problem-details`, `secure-the-administration-api-with-keycloak-roles`, `accept-any-openid-connect-provider`, `prove-http2-through-traefik-on-jetty`, `rotate-secrets-and-keys-without-a-restart`, `log-the-gateways-own-users-in-with-tokens-and-guide-the-cutover`
 
 The line above names the next issues in order, in three phases, all three in OS-1, which ends with working demos
 (maintainer, 2026-12-09: "we should still have a working demo in OS-1"; "first you need a working
@@ -33,9 +33,9 @@ the foundation, and then build on top of it"):
 1. **A working prototype:** Java, Python, and Go clients use the gateway as their PostgreSQL, logging in with their own
    Keycloak token, with asynchronous SQL and asynchronous transactions (`declare-each-schemas-configuration-and-route-statements-by-it` to `run-long-reads-asynchronously-and-fetch-their-results-later`).
 2. **Replicable virtual schemas on a transaction log** (`run-one-raft-group-over-the-gateways-instances` to `verify-every-replicated-transaction-by-a-chained-checksum`).
-3. **Event sourcing on top**, after the enablers (`write-the-threat-model` to `log-the-gateways-own-users-in-with-tokens-and-guide-the-cutover`): the lowest-numbered OS-1 issue still in
+3. **Event sourcing on top, with Semantic Graph Composer as the client library** (maintainer, 2026-12-17), after the enablers (`write-the-threat-model` to `log-the-gateways-own-users-in-with-tokens-and-guide-the-cutover`): the lowest-numbered OS-1 issue still in
    the backlog, starting with `save-and-load-an-aggregate-with-a-generated-repository` (its gap review and planning
-   audit are done) and `move-the-gateways-configuration-onto-composer-aggregates`; the composer's annotations,
+   audit are done) and `adopt-semantic-graph-composer-in-the-demos-and-retire-sgc-composer`; the library's annotations,
    generated repositories, generated SQL, time-series schemas, and the demos, which close OS-1.
 
 **OS-2 starts with the production-like environment (maintainer, 2026-12-12):**
@@ -43,7 +43,7 @@ the foundation, and then build on top of it"):
 `find-where-a-large-results-chunk-waits-and-close-the-gap-to-direct`, before the partition groups and the sharding
 demos; benchmarks beyond a quick comparison run there, not on a development machine.
 
-Synchronized with the reference project's implemented issues on 2026-12-14 (`follow-the-reference-project`).
+Synchronized with the reference project's implemented issues on 2026-12-17 (`follow-the-reference-project`).
 
 **The JDBC driver first (maintainer, 2026-12-10):** `sgc-jdbc` is the main client, needed as soon as possible so that
 its defects are found early and real data is benchmarked before the demo; its chain (provider SPI, WebSocket protocol,
@@ -51,7 +51,7 @@ driver, benchmark) comes right after the PostgreSQL protocol, ahead of the DBA f
 Keycloak roles, none of which it depends on.
 
 The next issue is the first of the line still in the backlog. In phases 1 and 2 the gateway keeps its configuration in
-plain SQL tables (ADR-77 waits for phase 3), and an issue of these phases depends on no phase-3 issue; its gap review
+plain SQL tables, also in phase 3 (ADR-77), and an issue of these phases depends on no phase-3 issue; its gap review
 replaces such a dependency with the simplest mechanism that works. Each plan follows the reference project's progress
 (`follow-the-reference-project`).
 
@@ -149,5 +149,8 @@ their own).
 GH-80 `read-your-asynchronous-writes-in-the-same-session` (a statement waits until the session's own asynchronous
 writes into the schemas it names are applied, up to `sgc.gateway.buffer.read-your-writes-timeout`; a late read runs
 with `W-SGC-120`, any other statement is refused with `E-SGC-121`; ADR-180).
+GH-82 `decide-asynchronous-writes-by-grant-snapshots` (the leader records each buffered schema's grants in the instance
+group when they change; intake refuses an asynchronous write the session's role may not make, `E-SGC-122` to `126`,
+and reads the grants at once when the snapshot is missing, old, or lacks the table; ADR-146).
 
 Planned, in order: [`doc/backlog/`](doc/backlog/) `001` to `025` with their dotted issues for OS-1, then `026` to `030`; `031` to `044` later (`018.5`, time-series schemas, is OS-1).

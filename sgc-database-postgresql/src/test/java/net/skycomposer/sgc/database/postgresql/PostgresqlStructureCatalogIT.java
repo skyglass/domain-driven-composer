@@ -18,6 +18,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import net.skycomposer.sgc.database.spi.JdbcProviderSession;
 import net.skycomposer.sgc.database.spi.ProviderSession;
+import net.skycomposer.sgc.database.spi.SchemaGrants;
 import net.skycomposer.sgc.database.spi.StructureCatalog.ColumnType;
 import net.skycomposer.sgc.database.spi.StructureCatalog.FunctionArity;
 import net.skycomposer.sgc.database.spi.StructureCatalog.RelationStructure;
@@ -139,6 +140,49 @@ class PostgresqlStructureCatalogIT {
         } finally {
             execute("DROP OWNED BY " + applyLogin);
             execute("DROP ROLE " + applyLogin);
+        }
+    }
+
+    // [itest -> dsn~grant-snapshot-as-events~1]
+    @Test
+    void theCatalogLoginReadsTheGrantsAsPostgresqlResolvesThem() throws Exception {
+        final String teller = "teller_" + this.suffix;
+        final String writers = "writers_" + this.suffix;
+        final String stranger = "stranger_" + this.suffix;
+        execute("CREATE ROLE " + teller + " LOGIN");
+        execute("CREATE ROLE " + stranger + " LOGIN");
+        execute("CREATE ROLE " + writers + " NOLOGIN");
+        execute("GRANT " + writers + " TO " + teller);
+        execute("CREATE TABLE " + this.schema + ".payment (id bigserial PRIMARY KEY, amount numeric, note text)");
+        execute("ALTER TABLE " + this.schema + ".card ENABLE ROW LEVEL SECURITY");
+        execute("GRANT USAGE ON SCHEMA " + this.schema + " TO " + teller);
+        execute("GRANT SELECT (id), UPDATE (amount) ON " + this.schema + ".payment TO " + teller);
+        execute("GRANT INSERT, DELETE ON " + this.schema + ".payment TO " + writers);
+        execute("GRANT USAGE ON SEQUENCE " + this.schema + ".payment_id_seq TO " + writers);
+        execute("GRANT SELECT ON " + this.schema + ".card TO PUBLIC");
+        try (Connection connection = connect(this.catalogLogin, this.password);
+                ProviderSession session = new JdbcProviderSession(connection)) {
+            final SchemaGrants grants = this.catalog.grants(session, this.schema).orElseThrow();
+            assertThat(grants.table("payment")).hasValueSatisfying(payment -> {
+                assertThat(payment.columns()).containsExactly("id", "amount", "note");
+                assertThat(payment.rowSecurity()).isFalse();
+                assertThat(payment.defaultSequences()).containsExactly(
+                        java.util.Map.entry("id", this.schema + ".payment_id_seq"));
+            });
+            assertThat(grants.table("card")).hasValueSatisfying(card -> assertThat(card.rowSecurity()).isTrue());
+            assertThat(grants.roles()).containsKey(teller).doesNotContainKey(stranger).doesNotContainKey(writers);
+            final SchemaGrants.RoleGrants tellers = grants.roles().get(teller);
+            assertThat(tellers.sequences()).containsExactly(this.schema + ".payment_id_seq");
+            assertThat(tellers.tables().get("payment")).isEqualTo(new SchemaGrants.TablePrivileges(
+                    java.util.Set.of("id"), java.util.Set.of("id", "amount", "note"), java.util.Set.of("amount"), true,
+                    false));
+            assertThat(tellers.tables().get("card").select()).contains("id", "iban");
+            assertThat(tellers.tables().get("card").bypassRowSecurity()).isFalse();
+            assertThat(this.catalog.grants(session, "no_such_schema")).isEmpty();
+        } finally {
+            execute("DROP TABLE " + this.schema + ".payment");
+            execute("DROP OWNED BY " + teller + ", " + writers + ", " + stranger);
+            execute("DROP ROLE " + teller + ", " + writers + ", " + stranger);
         }
     }
 

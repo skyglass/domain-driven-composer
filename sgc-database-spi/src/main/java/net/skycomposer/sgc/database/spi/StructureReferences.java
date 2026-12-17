@@ -18,10 +18,13 @@ import java.util.Set;
  * @param mergedColumns  the columns a join merges by {@code USING}, which are not ambiguous
  * @param columns        the column names of the statement's own scope, without those of its subqueries
  * @param functions      every function the statement calls, in its subqueries too
+ * @param assignments    the values it writes to columns of its target, where the grammar can tell them
+ * @param subqueries     whether it reads through a subquery or a common table expression, whose names it does not
+ *                       list
  */
 public record StructureReferences(boolean resolvable, Optional<ScopeItem> target, List<String> targetColumns,
         List<ScopeItem> scope, Set<String> mergedColumns, List<ColumnReference> columns,
-        List<FunctionReference> functions, List<Assignment> assignments) {
+        List<FunctionReference> functions, List<Assignment> assignments, boolean subqueries) {
 
     /** Copies the lists, so the references cannot change. */
     public StructureReferences {
@@ -46,6 +49,23 @@ public record StructureReferences(boolean resolvable, Optional<ScopeItem> target
             final List<String> targetColumns, final List<ScopeItem> scope, final Set<String> mergedColumns,
             final List<ColumnReference> columns, final List<FunctionReference> functions) {
         this(resolvable, target, targetColumns, scope, mergedColumns, columns, functions, List.of());
+    }
+
+    /**
+     * @param resolvable    whether the grammar resolves the statement's names
+     * @param target        the relation the statement writes
+     * @param targetColumns the columns it names in the target
+     * @param scope         the relations whose columns its expressions may name
+     * @param mergedColumns the columns a join merges
+     * @param columns       the columns its expressions name
+     * @param functions     the functions it calls
+     * @param assignments   the values it writes to columns of its target
+     */
+    public StructureReferences(final boolean resolvable, final Optional<ScopeItem> target,
+            final List<String> targetColumns, final List<ScopeItem> scope, final Set<String> mergedColumns,
+            final List<ColumnReference> columns, final List<FunctionReference> functions,
+            final List<Assignment> assignments) {
+        this(resolvable, target, targetColumns, scope, mergedColumns, columns, functions, assignments, false);
     }
 
     /** @return the references of a statement whose names the grammar does not resolve */
@@ -126,7 +146,7 @@ public record StructureReferences(boolean resolvable, Optional<ScopeItem> target
         return new StructureReferences(this.resolvable, this.target, this.targetColumns, this.scope,
                 this.mergedColumns, this.columns, this.functions, this.assignments.stream()
                         .map(assignment -> new Assignment(assignment.column(), bound(assignment.value(), values)))
-                        .toList());
+                        .toList(), this.subqueries);
     }
 
     private static ValueExpression bound(final ValueExpression value, final List<String> values) {

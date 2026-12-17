@@ -15,7 +15,10 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import net.skycomposer.sgc.database.spi.SchemaGrants;
 import net.skycomposer.sgc.gateway.InstanceGroupEntryApplier;
+import net.skycomposer.sgc.gateway.access.application.port.GrantCatalog;
+import net.skycomposer.sgc.gateway.access.application.port.GrantSnapshots;
 import net.skycomposer.sgc.gateway.TestProtocolConnector;
 import net.skycomposer.sgc.storage.ObjectStorage;
 import net.skycomposer.sgc.gateway.bdd.statementintake.TellerDatabase;
@@ -30,6 +33,7 @@ import io.micrometer.core.instrument.MeterRegistry;
  */
 final class AsynchronousWriteAcceptorUseCaseFixture {
     private static final String REWIND_BANK = "rewind-bank";
+    private static final String TRANSFERS = "transfers";
     private static final Pattern TRANSACTION_ID = Pattern.compile("transaction '([^']+)'");
     private static final String ACCEPTED = "sgc.buffer.accepted";
     private static final String READ_YOUR_WRITES_WAIT = "sgc.gateway.buffer.read-your-writes.wait";
@@ -40,6 +44,8 @@ final class AsynchronousWriteAcceptorUseCaseFixture {
     private Connection session;
     private Runnable giveThePrefixBack;
     private Connection applyHold;
+    private boolean grantsChanged;
+    private String rowSecurity;
     private String sent;
     private double acceptedBefore;
 
@@ -214,6 +220,56 @@ final class AsynchronousWriteAcceptorUseCaseFixture {
             ours.ifPresent(bytes -> storage.create(marker, bytes));
             installation.restore(installation.snapshot());
         };
+    }
+
+    /**
+     * Changes the teller's grants on a table by a part of the user guide's setup; the scenario's end gives the teller
+     * the usual grants back, and records them in the grant snapshot, so no later scenario decides from these.
+     *
+     * @param part   the part of the user guide's setup
+     * @param values its placeholders
+     */
+    void changeTheGrants(final String part, final java.util.Map<String, String> values) throws SQLException {
+        SharedTestDatabase.applySetup(part, values);
+        this.grantsChanged = true;
+    }
+
+    /** Enables row-level security on a table, which the DBA owns; the scenario's end disables it again. */
+    void enableRowLevelSecurity(final String table) throws SQLException {
+        try (Connection dba = SharedTestDatabase.asDba(); Statement statement = dba.createStatement()) {
+            statement.execute("ALTER TABLE " + table + " ENABLE ROW LEVEL SECURITY");
+        }
+        this.rowSecurity = table;
+        this.grantsChanged = true;
+    }
+
+    /**
+     * Records the grants of the schema {@code transfers} as the catalog shows them now, as the leader's refresh does,
+     * and waits until this instance applied them.
+     */
+    void refreshTheGrantSnapshot(final GrantCatalog catalog, final GrantSnapshots snapshots) throws Exception {
+        final SchemaGrants grants = catalog.read(REWIND_BANK, TRANSFERS).orElseThrow();
+        snapshots.recordGrants(REWIND_BANK, grants, java.time.Instant.now());
+        org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(10)).pollInterval(Duration.ofMillis(20))
+                .until(() -> snapshots.snapshot(REWIND_BANK, TRANSFERS)
+                        .filter(snapshot -> snapshot.grants().equals(grants)).isPresent());
+    }
+
+    /** Gives the teller the usual grants back, when the scenario changed them, and records them. */
+    void restoreTheGrants(final GrantCatalog catalog, final GrantSnapshots snapshots) throws Exception {
+        if (!this.grantsChanged) {
+            return;
+        }
+        this.grantsChanged = false;
+        if (this.rowSecurity != null) {
+            try (Connection dba = SharedTestDatabase.asDba(); Statement statement = dba.createStatement()) {
+                statement.execute("ALTER TABLE " + this.rowSecurity + " DISABLE ROW LEVEL SECURITY");
+            }
+            this.rowSecurity = null;
+        }
+        SharedTestDatabase.applySetup("client-writes", java.util.Map.of("SCHEMA", TRANSFERS, "ROLE",
+                TellerDatabase.ROLE));
+        refreshTheGrantSnapshot(catalog, snapshots);
     }
 
     void close() throws SQLException {

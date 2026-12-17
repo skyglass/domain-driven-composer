@@ -50,7 +50,7 @@ The gateway that serves Rewind Bank keeps its settings as events.
 
 * req~keep-the-configuration-in-a-configuration-database~1
 * req~keep-the-gateways-own-state-as-events~1
-* dsn~gateway-state-is-event-sourced~1
+* dsn~gateway-configuration-in-replicable-sql-tables~1
 * dsn~hexagonal-layers~1
 * dsn~jmolecules-building-blocks~1
 

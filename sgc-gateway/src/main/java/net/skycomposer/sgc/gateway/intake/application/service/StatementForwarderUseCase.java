@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import net.skycomposer.sgc.database.spi.ClientStatement;
 import net.skycomposer.sgc.database.spi.GatewayAnswer;
+import net.skycomposer.sgc.database.spi.SessionRole;
 import net.skycomposer.sgc.database.spi.SessionSearchPath;
 import net.skycomposer.sgc.database.spi.StatementAnalysis;
 import net.skycomposer.sgc.database.spi.StatementKind;
@@ -21,6 +22,7 @@ import net.skycomposer.sgc.database.spi.StatementTooComplexException;
 import net.skycomposer.sgc.ddd.ApplicationService;
 import net.skycomposer.sgc.errors.ErrorMessage;
 import net.skycomposer.sgc.gateway.AsynchronousWrites;
+import net.skycomposer.sgc.gateway.ClientGrants;
 import net.skycomposer.sgc.gateway.IntakeChecks;
 import net.skycomposer.sgc.gateway.intake.application.port.RouteCounter;
 import net.skycomposer.sgc.gateway.intake.application.port.SchemaConfigurations;
@@ -56,17 +58,20 @@ public class StatementForwarderUseCase {
     private final RouteCounter counter;
     private final StatementRouterDomainService router;
     private final IntakeChecks checks;
+    private final ClientGrants grants;
     private final AsynchronousWrites writes;
     private final Duration readYourWritesTimeout;
 
     @SuppressWarnings("java:S107") // one setting each, as Spring injects them
     StatementForwarderUseCase(final StatementGrammar grammar, final SchemaConfigurations configurations,
-            final RouteCounter counter, final IntakeChecks checks, final AsynchronousWrites writes,
+            final RouteCounter counter, final IntakeChecks checks, final ClientGrants grants,
+            final AsynchronousWrites writes,
             @Value("${sgc.gateway.default-reference}") final String defaultReference,
             @Value("${sgc.gateway.buffer.read-your-writes-timeout:5s}") final Duration readYourWritesTimeout) {
         this.readYourWritesTimeout = readYourWritesTimeout;
         this.grammar = grammar;
         this.checks = checks;
+        this.grants = grants;
         this.writes = writes;
         this.configurations = configurations;
         this.counter = counter;
@@ -180,6 +185,7 @@ public class StatementForwarderUseCase {
      *
      * @param statement   the statement as the client sent it, with the session's transaction status
      * @param session     the session that sends it
+     * @param role        the role the session runs as, which an asynchronous write needs the grants of
      * @param searchPath  the session's search path, where an unqualified name is found
      * @param transaction the session's transaction before the statement
      * @return the gateway's answer, with its SQLSTATE, error code, and mitigation when it is refused, and the session's
@@ -188,7 +194,7 @@ public class StatementForwarderUseCase {
     // [impl -> dsn~statement-nesting-limit-before-parsing~1]
     // [impl -> dsn~write-mode-chosen-per-transaction~1]
     @Transactional
-    public Decided admit(final ClientStatement statement, final ClientSession session,
+    public Decided admit(final ClientStatement statement, final ClientSession session, final SessionRole role,
             final SessionSearchPath searchPath, final ClientTransaction transaction) {
         final boolean open = statement.transaction() != ClientStatement.Transaction.NONE;
         final boolean failedThere = statement.transaction() == ClientStatement.Transaction.FAILED;
@@ -241,6 +247,7 @@ public class StatementForwarderUseCase {
             final ClientTransaction afterwards = next;
             return register(reference, schemas, configured)
                     .or(() -> this.checks.refusal(reference, analysis, searchPath))
+                    .or(() -> this.grants.refusal(reference, schemas.first(), role, sql, analysis))
                     .map(refused -> refused(new Refusal(refused.sqlState(), refused.message()), afterwards, open))
                     .orElseGet(() -> Decided.answers(new GatewayAnswer.Deferred(), afterwards));
         }
@@ -273,13 +280,14 @@ public class StatementForwarderUseCase {
      *
      * @param statement   the statement, bound, which {@link #admit} deferred, with the session's transaction status
      * @param session     the session that runs it
+     * @param role        the role the session runs as now
      * @param searchPath  the session's search path, where the apply finds an unqualified name
      * @param transaction the session's transaction before the statement
      * @return the gateway's answer and the session's transaction afterwards
      */
     // [impl -> dsn~buffered-asynchronous-writes~1]
     // [impl -> dsn~write-mode-chosen-per-transaction~1]
-    public Decided buffer(final ClientStatement statement, final ClientSession session,
+    public Decided buffer(final ClientStatement statement, final ClientSession session, final SessionRole role,
             final SessionSearchPath searchPath, final ClientTransaction transaction) {
         final boolean open = statement.transaction() != ClientStatement.Transaction.NONE;
         final boolean failedThere = statement.transaction() == ClientStatement.Transaction.FAILED;
@@ -315,6 +323,11 @@ public class StatementForwarderUseCase {
             if (refused.isPresent()) {
                 return refused.get();
             }
+        }
+        final Optional<GatewayAnswer.Refused> denied = this.grants.refusal(reference, schemas.first(), role, sql,
+                analysis);
+        if (denied.isPresent()) {
+            return refused(new Refusal(denied.get().sqlState(), denied.get().message()), current, open);
         }
         if (!open) {
             final AsynchronousWrites.Appended appended = this.writes.append(

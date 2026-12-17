@@ -44,6 +44,8 @@ final class PostgresqlStructureReferences {
     private final List<FunctionReference> functions = new ArrayList<>();
     private final List<Assignment> assignments = new ArrayList<>();
     private final Set<String> commonTableExpressions = new HashSet<>();
+    private int queries;
+    private boolean subqueries;
 
     private PostgresqlStructureReferences() {
     }
@@ -70,12 +72,15 @@ final class PostgresqlStructureReferences {
             return StructureReferences.none();
         }
         references.functions(statement);
+        final int ownQueries = statement.insertStatement() != null && values(statement.insertStatement().insertSource())
+                .isPresent() ? 1 : 0;
+        references.subqueries |= references.queries > ownQueries;
         return references.references();
     }
 
     private StructureReferences references() {
         return new StructureReferences(this.resolvable, this.target, this.targetColumns, this.scope,
-                this.mergedColumns, this.columns, this.functions, this.assignments);
+                this.mergedColumns, this.columns, this.functions, this.assignments, this.subqueries);
     }
 
     private void insert(final PostgresqlStatementParser.InsertStatementContext insert) {
@@ -156,6 +161,7 @@ final class PostgresqlStructureReferences {
 
     private void withClause(final PostgresqlStatementParser.WithClauseContext with) {
         if (with != null) {
+            this.subqueries = true;
             with.commonTableExpression().forEach(cte -> this.commonTableExpressions.add(fold(cte.identifier())));
         }
     }
@@ -236,6 +242,11 @@ final class PostgresqlStructureReferences {
             @Override
             public void enterFunctionCall(final PostgresqlStatementParser.FunctionCallContext call) {
                 function(call).ifPresent(PostgresqlStructureReferences.this.functions::add);
+            }
+
+            @Override
+            public void enterQueryStatement(final PostgresqlStatementParser.QueryStatementContext query) {
+                PostgresqlStructureReferences.this.queries++;
             }
         }, statement);
     }
