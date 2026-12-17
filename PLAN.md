@@ -43,7 +43,7 @@ the foundation, and then build on top of it"):
 `find-where-a-large-results-chunk-waits-and-close-the-gap-to-direct`, before the partition groups and the sharding
 demos; benchmarks beyond a quick comparison run there, not on a development machine.
 
-Synchronized with the reference project's implemented issues on 2026-12-14 (`follow-the-reference-project`).
+Synchronized with the reference project's implemented issues on 2026-12-17 (`follow-the-reference-project`).
 
 **The JDBC driver first (maintainer, 2026-12-10):** `sgc-jdbc` is the main client, needed as soon as possible so that
 its defects are found early and real data is benchmarked before the demo; its chain (provider SPI, WebSocket protocol,

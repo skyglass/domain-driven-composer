@@ -83,8 +83,8 @@ Needs: dsn
 
 * `thrt~gateway-acts-with-rights-of-its-own~1`: an asynchronous write is applied with the gateway's apply login, so
   intake decides it from the grant snapshot of its schema (ADR-146): a grant revoked in PostgreSQL still admits writes
-  until the next refresh, at most `snapshot-interval` later (10 s by default), and a snapshot older than
-  `snapshot-max-age` refuses every asynchronous write. Row-level security and a changed session role are refused, not
+  until the next refresh, at most `snapshot-interval` later (10 s by default); a missing or old snapshot is read at once,
+  and asynchronous writes are refused with `E-SGC-125` only while the catalog cannot be read. Row-level security and a changed session role are refused, not
   decided.
 * `thrt~a-token-session-outlives-its-token~1`: a client disabled in Keycloak keeps an access-token session until its
   token expires, at most the token's lifetime (5 minutes in the test realm); a client-secret session ends at its next
