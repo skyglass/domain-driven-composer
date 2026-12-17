@@ -61,6 +61,7 @@ import net.skycomposer.sgc.gateway.intake.application.service.SchemaListerUseCas
 import net.skycomposer.sgc.gateway.intake.application.service.StatementForwarderUseCase;
 import net.skycomposer.sgc.gateway.intake.domain.ClientSession;
 import net.skycomposer.sgc.gateway.intake.domain.ClientTransaction;
+import net.skycomposer.sgc.gateway.intake.domain.OwnAsynchronousWrites;
 import net.skycomposer.sgc.gateway.intake.domain.GatewayStatement;
 import net.skycomposer.sgc.gateway.intake.domain.ProtocolSessions;
 import net.skycomposer.sgc.gateway.intake.domain.ReferenceDatabase;
@@ -141,6 +142,8 @@ class ProtocolConnectorTest {
 
     @BeforeEach
     void start() throws Exception {
+        when(this.forwarder.awaitOwnWrites(any(), any())).thenAnswer(call -> new StatementForwarderUseCase.Awaiting(
+                call.getArgument(0), call.getArgument(1), java.util.Optional.empty()));
         final SSLContext tls = ProtocolTls.server(Secret.of(Base64.getMimeEncoder().encodeToString(
                 Files.readAllBytes(AUTHORITY.serverKeystore()))), Secret.of(AUTHORITY.keystorePassword()));
         this.presented = ProtocolTls.presentedKey(Secret.of(Base64.getMimeEncoder().encodeToString(
@@ -295,6 +298,21 @@ class ProtocolConnectorTest {
                 Optional.of("tx-7")));
         statements.decide(bound, SessionSearchPath.of("transfers"));
         assertThat(statements.notices()).containsExactly("W-SGC-97: tx-7 is a dead letter");
+        assertThat(statements.notices()).isEmpty();
+    }
+
+    @Test
+    void sendsTheWarningOfAReadThatWaitedTooLongForTheSessionsOwnWritesOnce() {
+        final ClientStatements statements = this.connector.statements("rewind-bank");
+        final ClientStatement read = ClientStatement.unbound("SELECT 1", ClientStatement.Transaction.NONE);
+        final StatementForwarderUseCase.Decided passes = new StatementForwarderUseCase.Decided(Optional.empty(),
+                ClientTransaction.none(), Optional.empty());
+        when(this.forwarder.admit(any(), any(), any(), any())).thenReturn(passes);
+        when(this.forwarder.awaitOwnWrites(passes, OwnAsynchronousWrites.none())).thenReturn(
+                new StatementForwarderUseCase.Awaiting(passes, OwnAsynchronousWrites.none(),
+                        Optional.of("W-SGC-120: not applied yet")));
+        assertThat(statements.decide(read, SessionSearchPath.of("transfers"))).isEmpty();
+        assertThat(statements.notices()).containsExactly("W-SGC-120: not applied yet");
         assertThat(statements.notices()).isEmpty();
     }
 

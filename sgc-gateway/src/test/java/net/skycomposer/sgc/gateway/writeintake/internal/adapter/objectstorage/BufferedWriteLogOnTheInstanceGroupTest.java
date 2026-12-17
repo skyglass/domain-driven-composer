@@ -117,7 +117,7 @@ class BufferedWriteLogOnTheInstanceGroupTest {
                     .isTrue();
             try (ObjectStorageBufferedWriteLog log = log(storage, peers, "gw-1", positions)) {
                 assertThat(log.append(transaction("transfers", "pay-4712")).orTimeout(20, TimeUnit.SECONDS).join())
-                        .isEqualTo(new BufferAcceptance(answered.transactionId(), true));
+                        .isEqualTo(new BufferAcceptance(answered.transactionId(), true, 3));
             }
             assertThat(positions.lastPosition("rewind-bank", "transfers")).isEqualTo(3);
             assertThat(storage.list("intake/gw-1/")).as("the resend's batch is stored, and the group logs nothing of it")

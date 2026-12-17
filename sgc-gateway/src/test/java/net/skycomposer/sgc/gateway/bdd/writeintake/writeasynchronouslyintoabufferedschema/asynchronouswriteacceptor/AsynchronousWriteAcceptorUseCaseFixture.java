@@ -8,6 +8,7 @@ import java.sql.SQLException;
 import java.sql.SQLWarning;
 import java.sql.Statement;
 import java.sql.Types;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -31,6 +32,7 @@ final class AsynchronousWriteAcceptorUseCaseFixture {
     private static final String REWIND_BANK = "rewind-bank";
     private static final Pattern TRANSACTION_ID = Pattern.compile("transaction '([^']+)'");
     private static final String ACCEPTED = "sgc.buffer.accepted";
+    private static final String READ_YOUR_WRITES_WAIT = "sgc.gateway.buffer.read-your-writes.wait";
 
     private final TellerDatabase teller;
     private final MeterRegistry registry;
@@ -41,8 +43,15 @@ final class AsynchronousWriteAcceptorUseCaseFixture {
     private String sent;
     private double acceptedBefore;
 
-    /** One answer of the gateway: the row count, the notices, or the refusal. */
-    record Answer(int rowCount, List<String> notices, SQLException refusal) {
+    /**
+     * One answer of the gateway: the row count, the notices, or the refusal, the first value of a query's rows, and
+     * how long it took.
+     */
+    record Answer(int rowCount, List<String> notices, SQLException refusal, Optional<String> value, Duration took) {
+        Answer(final int rowCount, final List<String> notices, final SQLException refusal) {
+            this(rowCount, notices, refusal, Optional.empty(), Duration.ZERO);
+        }
+
         Optional<String> transactionId() {
             return this.notices.stream().map(TRANSACTION_ID::matcher).filter(Matcher::find)
                     .map(matcher -> matcher.group(1)).findFirst();
@@ -61,9 +70,12 @@ final class AsynchronousWriteAcceptorUseCaseFixture {
         for (final String sql : statements) {
             this.sent = sql;
             try (Statement statement = connection.createStatement()) {
+                final long start = System.nanoTime();
                 try {
-                    statement.execute(sql);
-                    this.answers.add(new Answer(statement.getUpdateCount(), notices(statement.getWarnings()), null));
+                    final boolean rows = statement.execute(sql);
+                    final Optional<String> value = rows ? firstValue(statement.getResultSet()) : Optional.empty();
+                    this.answers.add(new Answer(statement.getUpdateCount(), notices(statement.getWarnings()), null,
+                            value, Duration.ofNanos(System.nanoTime() - start)));
                 } catch (final SQLException refusal) {
                     this.answers.add(new Answer(-1, List.of(), refusal));
                 }
@@ -230,6 +242,19 @@ final class AsynchronousWriteAcceptorUseCaseFixture {
     private double accepted() {
         final Counter counter = this.registry.find(ACCEPTED).counter();
         return counter == null ? 0 : counter.count();
+    }
+
+    private static Optional<String> firstValue(final ResultSet rows) throws SQLException {
+        try (rows) {
+            return rows.next() ? Optional.ofNullable(rows.getString(1)) : Optional.empty();
+        }
+    }
+
+    /** @return how many waits for a session's own asynchronous writes ended at the timeout */
+    long lateWaits() {
+        final io.micrometer.core.instrument.Timer timer = this.registry.find(READ_YOUR_WRITES_WAIT)
+                .tag("outcome", "late").timer();
+        return timer == null ? 0 : timer.count();
     }
 
     private static List<String> notices(final SQLWarning first) {

@@ -1595,8 +1595,11 @@ would depend on a batching period and on other clients' work.
 Considered and rejected: group commit of synchronous transactions with a savepoint each (the previous draft of this
 decision): it combines transactions the maintainer wants kept apart and makes one client's latency depend on others.
 
-The wait of a synchronous statement for its session's asynchronous ones comes with
-`read-your-asynchronous-writes-in-the-same-session`.
+The session's instance waits for its own asynchronous writes without polling and without a commit of its own: the
+applied position that the leader's applier records in the instance group reaches every instance, and applying it wakes
+the waiting session, so the session's instance and the applier may be different instances. A read waits too, so a
+session reads its own writes; the wait is bounded by `sgc.gateway.buffer.read-your-writes-timeout` (5 s), after which a
+read runs with `W-SGC-120` and a synchronous statement is refused with `E-SGC-121` (GH-80, maintainer, 2026-12-17).
 
 Status: draft
 

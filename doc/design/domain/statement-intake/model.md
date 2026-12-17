@@ -8,6 +8,13 @@ Status: specified; the routing by schema configuration and the PostgreSQL pass-t
 
 See the [glossary](glossary.md) for every term and the [entity model](entity_model_relationship.md) for their relationships.
 
+**Own asynchronous writes** (value object, `dom~own-asynchronous-writes~1`): what a session keeps of its asynchronous
+transactions whose apply it has not seen yet, the last write-log position per schema; a read or a synchronous statement
+waits for the schemas it names, outside any transaction of the configuration database, until the applied position that
+the instance group carries to every instance reaches it, and after `sgc.gateway.buffer.read-your-writes-timeout` a read
+runs with `W-SGC-120` and any other statement is refused with `E-SGC-121` (ADR-180,
+`read-your-asynchronous-writes-in-the-same-session`).
+
 **Write mode marker** (value object, `dom~write-mode-marker~1`): the leading `sgc:` comment of a statement that
 chooses its transaction's write mode, `SYNCHRONOUS` or `ASYNCHRONOUS`, and may carry its idempotency key; the router
 takes the write mode with the schemas' configurations (maintainer, 2026-12-14: the marker lives with the router, and
@@ -60,6 +67,7 @@ the write intake reads the key from what intake passes on).
 | Route | `net.skycomposer.sgc.gateway.intake.domain.Route` | IMPLEMENTED | PASS_THROUGH, BUFFER, REPLICATE, REFUSE |
 | WriteMode | `net.skycomposer.sgc.gateway.intake.domain.WriteMode` | IMPLEMENTED | SYNCHRONOUS, ASYNCHRONOUS |
 | WriteModeMarker | `net.skycomposer.sgc.gateway.intake.domain.WriteModeMarker` | IMPLEMENTED | mode, idempotency key |
+| OwnAsynchronousWrites | `net.skycomposer.sgc.gateway.intake.domain.OwnAsynchronousWrites` | IMPLEMENTED | committed, awaited by, applied, late answer |
 | RouteDecision | `net.skycomposer.sgc.gateway.intake.domain.RouteDecision` | IMPLEMENTED | route, reference, refusal |
 | StatementRouteResolver | `net.skycomposer.sgc.gateway.intake.application.service.StatementRouteResolverUseCase` | IMPLEMENTED | resolve |
 | StatementAnalyzer | `net.skycomposer.sgc.database.spi.StatementAnalyzer` | IMPLEMENTED | name, analyze |

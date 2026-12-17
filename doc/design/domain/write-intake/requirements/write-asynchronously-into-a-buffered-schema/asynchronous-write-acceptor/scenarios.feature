@@ -114,3 +114,42 @@ Feature: asynchronous-write-acceptor
     Then the gateway refuses it with SQLSTATE "58000" and error code "E-SGC-105"
     And the refusal names error code "E-SGC-116"
     And nothing was buffered
+
+  @id:scn~write-intake.asynchronous-write-acceptor-lets-the-session-read-its-asynchronous-write~1
+  # Covers: req~write-asynchronously-into-a-buffered-schema~1
+  # Covers: uc~write-intake.asynchronous-write-acceptor~1
+  Scenario: Read an asynchronous deposit back at once in the same session
+    When the teller writes "/* sgc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (18, 10)" and then "SELECT count(*) FROM transfers.transfer WHERE id = 18" through the gateway
+    Then the read answers 1 without a notice of warning code "W-SGC-120"
+
+  @id:scn~write-intake.asynchronous-write-acceptor-runs-a-synchronous-write-after-the-sessions-asynchronous-ones~1
+  # Covers: req~write-asynchronously-into-a-buffered-schema~1
+  # Covers: uc~write-intake.asynchronous-write-acceptor~1
+  Scenario: Run a synchronous update after the session's asynchronous deposit was applied
+    When the teller writes "/* sgc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (19, 10)" and then "/* sgc: sync */ UPDATE transfers.transfer SET amount = 20 WHERE id = 19" through the gateway
+    Then the gateway answers "UPDATE 1"
+
+  @id:scn~write-intake.asynchronous-write-acceptor-warns-a-read-that-waited-too-long~1
+  # Covers: req~write-asynchronously-into-a-buffered-schema~1
+  # Covers: uc~write-intake.asynchronous-write-acceptor~1
+  Scenario: Answer a read with a warning when the session's asynchronous deposit is not applied in time
+    Given the gateway's apply of buffered schemas is held
+    When the teller writes "/* sgc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (20, 10)" and then "SELECT count(*) FROM transfers.transfer WHERE id = 20" through the gateway
+    Then the read answers 0 with a notice of warning code "W-SGC-120"
+    And the metric "sgc.gateway.buffer.read-your-writes.wait" counted the wait
+
+  @id:scn~write-intake.asynchronous-write-acceptor-refuses-a-synchronous-write-that-waited-too-long~1
+  # Covers: req~write-asynchronously-into-a-buffered-schema~1
+  # Covers: uc~write-intake.asynchronous-write-acceptor~1
+  Scenario: Refuse a synchronous write when the session's asynchronous deposit is not applied in time
+    Given the gateway's apply of buffered schemas is held
+    When the teller writes "/* sgc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (21, 10)" and then "/* sgc: sync */ UPDATE transfers.transfer SET amount = 20 WHERE id = 21" through the gateway
+    Then the gateway refuses it with SQLSTATE "55000" and error code "E-SGC-121"
+
+  @id:scn~write-intake.asynchronous-write-acceptor-reads-another-schema-without-waiting~1
+  # Covers: req~write-asynchronously-into-a-buffered-schema~1
+  # Covers: uc~write-intake.asynchronous-write-acceptor~1
+  Scenario: Read another schema at once while the session's asynchronous deposit waits for its apply
+    Given the gateway's apply of buffered schemas is held
+    When the teller writes "/* sgc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (22, 10)" and then "SELECT count(*) FROM accounts.account" through the gateway
+    Then the read is answered at once without a notice of warning code "W-SGC-120"

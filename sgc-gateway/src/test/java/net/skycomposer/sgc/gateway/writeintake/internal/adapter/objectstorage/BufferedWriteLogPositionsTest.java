@@ -51,8 +51,10 @@ class BufferedWriteLogPositionsTest {
         positions.apply(2, batch("intake/gw-2/1/1", logged("t-3", "transfers", "pay-4711"),
                 logged("t-4", "cards", "pay-4711")));
 
-        assertThat(first.join()).containsExactly(new BufferAcceptance("t-1", false), new BufferAcceptance("t-1", true));
-        assertThat(later.join()).containsExactly(new BufferAcceptance("t-1", true), new BufferAcceptance("t-4", false));
+        assertThat(first.join()).containsExactly(new BufferAcceptance("t-1", false, 1),
+                new BufferAcceptance("t-1", true, 1));
+        assertThat(later.join()).containsExactly(new BufferAcceptance("t-1", true, 1),
+                new BufferAcceptance("t-4", false, 1));
         assertThat(positions.lastPosition("rewind-bank", "transfers")).isEqualTo(1);
     }
 
@@ -88,7 +90,8 @@ class BufferedWriteLogPositionsTest {
                 .isEqualTo(positions.committedAfter("rewind-bank", "transfers", 0, 10));
         final CompletableFuture<List<BufferAcceptance>> resend = restored.awaiting("intake/gw-1/1/2");
         restored.apply(2, batch("intake/gw-1/1/2", logged("t-3", "transfers", "pay-1"), logged("t-4", "cards", null)));
-        assertThat(resend.join()).containsExactly(new BufferAcceptance("t-1", true), new BufferAcceptance("t-4", false));
+        assertThat(resend.join()).containsExactly(new BufferAcceptance("t-1", true, 1),
+                new BufferAcceptance("t-4", false, 2));
         assertThat(restored.lastPosition("rewind-bank", "cards")).isEqualTo(2);
 
         restored.restore(new byte[0]);
@@ -190,7 +193,61 @@ class BufferedWriteLogPositionsTest {
         final CompletableFuture<List<BufferAcceptance>> oldest = positions.awaiting("intake/gw-1/2/1");
         positions.apply(BufferedWriteLogPositions.REMEMBERED_KEYS + 1L,
                 batch("intake/gw-1/2/1", logged("t-again", "transfers", "k-0"), logged("t-new", "transfers", "k-2")));
-        assertThat(oldest.join()).containsExactly(new BufferAcceptance("t-again", false),
-                new BufferAcceptance("t-2", true));
+        assertThat(oldest.join()).containsExactly(
+                new BufferAcceptance("t-again", false, BufferedWriteLogPositions.REMEMBERED_KEYS + 2L),
+                new BufferAcceptance("t-2", true, BufferedWriteLogPositions.REMEMBERED_KEYS + 2L));
+    }
+
+    // [utest -> dsn~synchronous-transaction-applied-alone~1]
+    @Test
+    void wakesAWaitForTheAppliedPositionOnceTheGroupsAppliedEntryReachesIt() {
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+        final BufferedWriteAppliedPositions fromTheApplier = new BufferedWriteAppliedPositions(positions);
+        final java.util.concurrent.CompletableFuture<Void> second = positions.appliedUpTo("rewind-bank", "transfers", 2);
+        final java.util.concurrent.CompletableFuture<Void> third = positions.appliedUpTo("rewind-bank", "transfers", 3);
+        fromTheApplier.apply(1, BufferedWriteAppliedPositions.entry("rewind-bank", "transfers", 1, 10));
+        assertThat(second).isNotDone();
+        fromTheApplier.apply(2, BufferedWriteAppliedPositions.entry("rewind-bank", "transfers", 2, 20));
+        assertThat(second).isCompleted();
+        assertThat(third).isNotDone();
+        assertThat(positions.appliedUpTo("rewind-bank", "transfers", 2)).isCompleted();
+        assertThat(positions.appliedUpTo("rewind-bank", "audit", 1)).isNotDone();
+    }
+
+    @Test
+    void forgetsAWaitItsCallerCancelled() {
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+        final java.util.concurrent.CompletableFuture<Void> cancelled = positions.appliedUpTo("rewind-bank", "transfers",
+                2);
+        final java.util.concurrent.CompletableFuture<Void> kept = positions.appliedUpTo("rewind-bank", "transfers", 2);
+        cancelled.cancel(false);
+        positions.applied("rewind-bank", "transfers", 2, 0);
+        assertThat(kept).isCompleted();
+        final java.util.concurrent.CompletableFuture<Void> alone = positions.appliedUpTo("rewind-bank", "audit", 1);
+        alone.cancel(false);
+        positions.applied("rewind-bank", "audit", 1, 0);
+        assertThat(alone).isCancelled();
+    }
+
+    @Test
+    void wakesAWaitWhoseAppliedPositionArrivesWithASnapshot() {
+        final BufferedWriteLogPositions applied = new BufferedWriteLogPositions();
+        applied.applied("rewind-bank", "transfers", 4, 0);
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+        final java.util.concurrent.CompletableFuture<Void> waiting = positions.appliedUpTo("rewind-bank", "transfers",
+                3);
+        positions.restore(applied.snapshot());
+        assertThat(waiting).isCompleted();
+    }
+
+    @Test
+    void acceptsATransactionWithItsPositionAndAResendWithTheLogsLastPosition() {
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+        final var first = positions.awaiting("o-1");
+        positions.apply(1, batch("o-1", logged("t-1", "transfers", "pay-1"), logged("t-2", "transfers", null)));
+        assertThat(first.join()).extracting(BufferAcceptance::position).containsExactly(1L, 2L);
+        final var resend = positions.awaiting("o-2");
+        positions.apply(2, batch("o-2", logged("t-3", "transfers", "pay-1")));
+        assertThat(resend.join()).containsExactly(new BufferAcceptance("t-1", true, 2));
     }
 }

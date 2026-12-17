@@ -2,6 +2,7 @@ package net.skycomposer.sgc.gateway.intake.internal.adapter.protocol;
 
 import java.security.cert.Certificate;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -51,6 +52,7 @@ import net.skycomposer.sgc.gateway.intake.application.service.SchemaListerUseCas
 import net.skycomposer.sgc.gateway.intake.application.service.StatementForwarderUseCase;
 import net.skycomposer.sgc.gateway.intake.domain.ClientSession;
 import net.skycomposer.sgc.gateway.intake.domain.ClientTransaction;
+import net.skycomposer.sgc.gateway.intake.domain.OwnAsynchronousWrites;
 import net.skycomposer.sgc.gateway.intake.domain.ReferenceDatabase;
 
 /**
@@ -226,6 +228,8 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
         private final DeadLetterNotices deadLetters;
         private final Set<String> written = new LinkedHashSet<>();
         private ClientTransaction transaction = ClientTransaction.none();
+        private OwnAsynchronousWrites own = OwnAsynchronousWrites.none();
+        private final List<String> warnings = new ArrayList<>();
 
         SessionStatements(final StatementForwarderUseCase forwarder, final String reference,
                 final DeadLetterNotices deadLetters) {
@@ -236,12 +240,19 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
 
         @Override
         public synchronized List<String> notices() {
+            final List<String> notices = new ArrayList<>(this.warnings);
+            this.warnings.clear();
             if (this.written.isEmpty()) {
-                return List.of();
+                return List.copyOf(notices);
             }
-            final List<DeadLetterNotices.Notice> notices = this.deadLetters.take(this.written);
-            notices.forEach(notice -> this.written.remove(notice.transactionId()));
-            return notices.stream().map(DeadLetterNotices.Notice::warning).toList();
+            final List<DeadLetterNotices.Notice> deadLetters = this.deadLetters.take(this.written);
+            deadLetters.forEach(notice -> this.written.remove(notice.transactionId()));
+            deadLetters.stream().map(DeadLetterNotices.Notice::warning).forEach(notices::add);
+            return List.copyOf(notices);
+        }
+
+        private synchronized void warn(final String warning) {
+            this.warnings.add(warning);
         }
 
         private synchronized void wrote(final String transactionId) {
@@ -254,11 +265,15 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
         @Override
         public Optional<GatewayAnswer> decide(final ClientStatement statement, final SessionSearchPath searchPath) {
             final ClientSession session = new ClientSession(this.reference, searchPath.schema());
-            final StatementForwarderUseCase.Decided decided = statement.parameters().isPresent()
+            final StatementForwarderUseCase.Decided admitted = statement.parameters().isPresent()
                     ? this.forwarder.buffer(statement, session, searchPath, this.transaction)
                     : this.forwarder.admit(statement, session, searchPath, this.transaction);
+            final StatementForwarderUseCase.Awaiting awaited = this.forwarder.awaitOwnWrites(admitted, this.own);
+            final StatementForwarderUseCase.Decided decided = awaited.decided();
+            this.own = awaited.own();
             this.transaction = decided.transaction();
             decided.written().ifPresent(this::wrote);
+            awaited.warning().ifPresent(this::warn);
             return decided.answer();
         }
     }

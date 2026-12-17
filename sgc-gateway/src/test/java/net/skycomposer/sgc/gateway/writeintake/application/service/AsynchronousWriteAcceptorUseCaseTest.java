@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 
@@ -16,8 +17,24 @@ import net.skycomposer.sgc.gateway.writeintake.domain.Bufferability;
 
 class AsynchronousWriteAcceptorUseCaseTest {
     private static final BufferBacklogs NO_BACKLOG = (reference, schema) -> 0;
-    private static final BufferedWriteLog NO_LOG = transaction -> CompletableFuture
-            .failedFuture(new IllegalStateException("no write log"));
+    private static final BufferedWriteLog NO_LOG = appending(transaction -> CompletableFuture
+            .failedFuture(new IllegalStateException("no write log")));
+
+    private static BufferedWriteLog appending(
+            final Function<AsynchronousTransaction, CompletableFuture<BufferAcceptance>> append) {
+        return new BufferedWriteLog() {
+            @Override
+            public CompletableFuture<BufferAcceptance> append(final AsynchronousTransaction transaction) {
+                return append.apply(transaction);
+            }
+
+            @Override
+            public CompletableFuture<Void> appliedUpTo(final String reference, final String schema,
+                    final long position) {
+                return CompletableFuture.completedFuture(null);
+            }
+        };
+    }
 
     // [utest -> dsn~buffered-asynchronous-writes~1]
     @Test
@@ -26,7 +43,8 @@ class AsynchronousWriteAcceptorUseCaseTest {
                 List.of(new AsynchronousTransaction.Write("INSERT INTO transfers.transfer VALUES (7)")),
                 Optional.empty(), "\"transfers\"", "");
         assertThat(new AsynchronousWriteAcceptorUseCase((reference, schema) -> Bufferability.BUFFERABLE,
-                appended -> CompletableFuture.completedFuture(new BufferAcceptance("tx-" + appended.schema(), false)),
+                appending(appended -> CompletableFuture.completedFuture(
+                        new BufferAcceptance("tx-" + appended.schema(), false))),
                 NO_BACKLOG, 10)
                 .accept(transaction).join()).isEqualTo(new BufferAcceptance("tx-transfers", false));
     }

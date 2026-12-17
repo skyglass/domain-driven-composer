@@ -1,13 +1,21 @@
 package net.skycomposer.sgc.gateway.writeintake.internal.adapter.intake;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 import org.jmolecules.architecture.hexagonal.PrimaryAdapter;
 import org.springframework.stereotype.Component;
+
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 
 import net.skycomposer.sgc.database.spi.GatewayAnswer;
 import net.skycomposer.sgc.errors.ErrorMessage;
@@ -27,10 +35,39 @@ class WriteIntakeAsynchronousWrites implements AsynchronousWrites {
     private static final String SYSTEM_ERROR = "58000";
     private static final String LIMIT_EXCEEDED = "54000";
 
-    private final AsynchronousWriteAcceptorUseCase acceptor;
+    /** The time a session waited for its own asynchronous writes, by its outcome {@code applied} or {@code late}. */
+    static final String READ_YOUR_WRITES_WAIT = "sgc.gateway.buffer.read-your-writes.wait";
 
-    WriteIntakeAsynchronousWrites(final AsynchronousWriteAcceptorUseCase acceptor) {
+    private final AsynchronousWriteAcceptorUseCase acceptor;
+    private final MeterRegistry registry;
+
+    WriteIntakeAsynchronousWrites(final AsynchronousWriteAcceptorUseCase acceptor, final MeterRegistry registry) {
         this.acceptor = acceptor;
+        this.registry = registry;
+    }
+
+    // [impl -> dsn~synchronous-transaction-applied-alone~1]
+    @Override
+    public boolean awaitApplied(final String reference, final String schema, final long position,
+            final Duration timeout) {
+        final long start = System.nanoTime();
+        final CompletableFuture<Void> applied = this.acceptor.appliedUpTo(reference, schema, position);
+        boolean inTime;
+        try {
+            applied.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
+            inTime = true;
+        } catch (final TimeoutException | ExecutionException late) {
+            inTime = false;
+        } catch (final InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            inTime = false;
+        } finally {
+            applied.cancel(false);
+        }
+        Timer.builder(READ_YOUR_WRITES_WAIT).description("The time a session waited for its own asynchronous writes")
+                .tag("outcome", inTime ? "applied" : "late").register(this.registry)
+                .record(System.nanoTime() - start, TimeUnit.NANOSECONDS);
+        return inTime;
     }
 
     // [impl -> dsn~buffered-asynchronous-writes~1]
@@ -54,7 +91,7 @@ class WriteIntakeAsynchronousWrites implements AsynchronousWrites {
                     : SYSTEM_ERROR, String.valueOf(cause.getMessage())));
         }
         return new Appended(new GatewayAnswer.Accepted(AsynchronousWrites.commandTag(write.writes().getFirst().sql()),
-                warning(accepted, write.schema())), Optional.of(accepted.transactionId()));
+                warning(accepted, write.schema())), Optional.of(accepted.transactionId()), accepted.position());
     }
 
     private static String warning(final BufferAcceptance accepted, final String schema) {
