@@ -102,11 +102,13 @@ public interface AsynchronousWrites {
      * @param writes         its writes, in order
      * @param idempotencyKey the client's idempotency key; empty for none
      * @param searchPath     the session's search path at intake
+     * @param role           the role the session runs as, part of what makes a resend the same transaction
      */
     record AsynchronousTransaction(String reference, String schema, List<Write> writes, Optional<String> idempotencyKey,
-            SessionSearchPath searchPath) {
+            SessionSearchPath searchPath, String role) {
         /** Validates the transaction and copies its writes. */
         public AsynchronousTransaction {
+            Objects.requireNonNull(role, "role must not be null");
             Objects.requireNonNull(reference, "reference must not be null");
             Objects.requireNonNull(schema, "schema must not be null");
             Objects.requireNonNull(idempotencyKey, "idempotencyKey must not be null");

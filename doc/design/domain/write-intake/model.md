@@ -274,6 +274,7 @@ checksum function and any refusal follow the strategy that a design decision sel
 | AsynchronousTransaction | `net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction` | IMPLEMENTED | none |
 | AsynchronousWriteAcceptanceDomainService | `net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousWriteAcceptanceDomainService` | IMPLEMENTED | stateless; the form of a write (`E-SGC-93`) and the backlog limit (`E-SGC-95`) |
 | BufferAcceptance | `net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance` | IMPLEMENTED | none |
+| RememberedKey | `net.skycomposer.sgc.gateway.writeintake.domain.RememberedKey` | IMPLEMENTED | the remembered keys of the instance group's state |
 | BufferedWriteLog | `net.skycomposer.sgc.gateway.writeintake.application.port.BufferedWriteLog` | IMPLEMENTED | the batches in object storage and their metadata in the instance group; the backlog follows |
 | AsynchronousWriteAcceptorUseCase | `net.skycomposer.sgc.gateway.writeintake.application.service.AsynchronousWriteAcceptorUseCase` | IMPLEMENTED | the registration check of a schema; the write log follows |
 

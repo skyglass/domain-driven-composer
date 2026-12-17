@@ -26,7 +26,7 @@ class WriteIntakeAsynchronousWritesTest {
     private static final String SQL = "/* sgc: async key='pay-4711' */ INSERT INTO transfer (id) VALUES ($1)";
     private static final AsynchronousWrites.AsynchronousTransaction WRITE = new AsynchronousWrites.AsynchronousTransaction(
             "rewind-bank", "transfers", List.of(new AsynchronousWrites.Write(SQL, List.of("7"))),
-            Optional.of("pay-4711"), new SessionSearchPath("transfers", List.of("transfers", "public")));
+            Optional.of("pay-4711"), new SessionSearchPath("transfers", List.of("transfers", "public")), "teller");
 
     private static GatewayAnswer append(
             final Function<AsynchronousTransaction, CompletableFuture<BufferAcceptance>> log,
@@ -50,7 +50,7 @@ class WriteIntakeAsynchronousWritesTest {
         });
         assertThat(logged[0]).isEqualTo(new AsynchronousTransaction("rewind-bank", "transfers",
                 List.of(new AsynchronousTransaction.Write(SQL, List.of("7"))), Optional.of("pay-4711"),
-                "\"transfers\", \"public\"", ""));
+                "\"transfers\", \"public\"", "teller"));
     }
 
     @Test
@@ -58,6 +58,21 @@ class WriteIntakeAsynchronousWritesTest {
         assertThat(append(transaction -> CompletableFuture.completedFuture(new BufferAcceptance("tx-1", true)), WRITE))
                 .isInstanceOfSatisfying(GatewayAnswer.Accepted.class,
                         accepted -> assertThat(accepted.warning()).contains("'tx-1'", "resend", "adds nothing"));
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void refusesATransactionUnderAnotherOnesKeyAndCountsIt() {
+        final AsynchronousWriteAcceptorUseCase acceptor = mock(AsynchronousWriteAcceptorUseCase.class);
+        when(acceptor.accept(any())).thenReturn(CompletableFuture.completedFuture(BufferAcceptance.refused("tx-1", 3,
+                new net.skycomposer.sgc.gateway.writeintake.domain.IntakeRefusal("idempotency-key", "pay-4711", "22023",
+                        "E-SGC-131: taken"))));
+        final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        final AsynchronousWrites.Appended appended = new WriteIntakeAsynchronousWrites(acceptor, registry).append(WRITE);
+        assertThat(appended).isEqualTo(AsynchronousWrites.Appended.refused(
+                new GatewayAnswer.Refused("22023", "E-SGC-131: taken")));
+        assertThat(registry.get(WriteIntakeAsynchronousWrites.REFUSED_RESENDS).tag("schema", "transfers").counter()
+                .count()).isEqualTo(1);
     }
 
     @Test

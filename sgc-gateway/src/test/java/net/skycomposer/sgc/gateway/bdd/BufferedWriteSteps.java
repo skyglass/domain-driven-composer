@@ -43,6 +43,11 @@ public class BufferedWriteSteps {
         await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(2)).until(() -> rows(table, id) == 1);
     }
 
+    @Then("the row {int} of {string} does not exist once the gateway applied the log")
+    public void theRowDoesNotExistOnceApplied(final int id, final String table) {
+        await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(2)).until(() -> rows(table, id) == 0);
+    }
+
     /**
      * @param table the table, with its schema
      * @param id    the row's key

@@ -26,7 +26,8 @@ import net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction;
  */
 record IntakeBatch(String objectKey, List<Logged> transactions) {
     private static final int CONTENT_FORMAT = 1;
-    private static final int METADATA_FORMAT = 1;
+    private static final int DIGEST_BYTES = 64;
+    private static final int METADATA_FORMAT = 2;
 
     IntakeBatch {
         Objects.requireNonNull(objectKey, "objectKey must not be null");
@@ -48,8 +49,8 @@ record IntakeBatch(String objectKey, List<Logged> transactions) {
         /** @return how many bytes it adds to the batch's metadata */
         int metadataBytes() {
             return 4 + utf8(this.transactionId) + 4 + utf8(this.transaction.reference()) + 4
-                    + utf8(this.transaction.schema()) + 1
-                    + this.transaction.idempotencyKey().map(key -> 4 + utf8(key)).orElse(0);
+                    + utf8(this.transaction.schema()) + 2
+                    + this.transaction.idempotencyKey().map(key -> 4 + utf8(key) + 4 + DIGEST_BYTES).orElse(0);
         }
     }
 
@@ -57,7 +58,7 @@ record IntakeBatch(String objectKey, List<Logged> transactions) {
      * What the instance group commits of a batch.
      *
      * @param objectKey    the key of the batch's object
-     * @param transactions each transaction's ID, schema, and idempotency key, in the batch's order
+     * @param transactions each transaction's ID, schema, idempotency key, and digest, in the batch's order
      */
     record Metadata(String objectKey, List<Entry> transactions) {
         Metadata {
@@ -73,8 +74,15 @@ record IntakeBatch(String objectKey, List<Logged> transactions) {
      * @param reference      its schema's reference
      * @param schema         its schema
      * @param idempotencyKey its idempotency key, empty for none
+     * @param digest         the digest of a transaction with a key ({@code dom~remembered-key~1}); empty without a key,
+     *                       and in metadata written before digests were kept
      */
-    record Entry(String transactionId, String reference, String schema, Optional<String> idempotencyKey) {
+    record Entry(String transactionId, String reference, String schema, Optional<String> idempotencyKey,
+            Optional<String> digest) {
+        Entry(final String transactionId, final String reference, final String schema,
+                final Optional<String> idempotencyKey) {
+            this(transactionId, reference, schema, idempotencyKey, Optional.empty());
+        }
     }
 
     /** @return how many bytes the metadata of a batch without transactions holds, for its object key */
@@ -118,6 +126,8 @@ record IntakeBatch(String objectKey, List<Logged> transactions) {
                 writeText(out, logged.transaction().reference());
                 writeText(out, logged.transaction().schema());
                 writeOptional(out, logged.transaction().idempotencyKey().orElse(null));
+                writeOptional(out, logged.transaction().idempotencyKey().map(key -> logged.transaction().digest())
+                        .orElse(null));
             }
         });
     }
@@ -167,14 +177,20 @@ record IntakeBatch(String objectKey, List<Logged> transactions) {
      */
     static Metadata readMetadata(final byte[] metadata) {
         return read(metadata, in -> {
-            if (in.readInt() != METADATA_FORMAT) {
+            final int format = in.readInt();
+            if (format < 1 || format > METADATA_FORMAT) {
                 throw malformed(null);
             }
             final String objectKey = readText(in);
             final int count = in.readInt();
             final List<Entry> entries = new ArrayList<>(count);
             for (int number = 0; number < count; ++number) {
-                entries.add(new Entry(readText(in), readText(in), readText(in), Optional.ofNullable(readOptional(in))));
+                final String transactionId = readText(in);
+                final String reference = readText(in);
+                final String schema = readText(in);
+                final Optional<String> key = Optional.ofNullable(readOptional(in));
+                final Optional<String> digest = format == 1 ? Optional.empty() : Optional.ofNullable(readOptional(in));
+                entries.add(new Entry(transactionId, reference, schema, key, digest));
             }
             return new Metadata(objectKey, entries);
         });
@@ -194,14 +210,14 @@ record IntakeBatch(String objectKey, List<Logged> transactions) {
         return new String(in.readNBytes(length), StandardCharsets.UTF_8);
     }
 
-    private static void writeOptional(final DataOutputStream out, final String text) throws IOException {
+    static void writeOptional(final DataOutputStream out, final String text) throws IOException {
         out.writeBoolean(text != null);
         if (text != null) {
             writeText(out, text);
         }
     }
 
-    private static String readOptional(final DataInputStream in) throws IOException {
+    static String readOptional(final DataInputStream in) throws IOException {
         return in.readBoolean() ? readText(in) : null;
     }
 

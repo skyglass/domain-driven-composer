@@ -46,6 +46,28 @@ Feature: asynchronous-write-acceptor
     Then both answers carry the same transaction ID
     And the row 8 of "transfers.transfer" exists once the gateway applied the log, and only once
 
+  @id:scn~write-intake.asynchronous-write-acceptor-refuses-another-transaction-under-a-used-key~1
+  # Covers: req~write-asynchronously-into-a-buffered-schema~1
+  # Covers: uc~write-intake.asynchronous-write-acceptor~1
+  Scenario: Refuse another transaction under an idempotency key the log already holds
+    When the teller writes "/* sgc: async key='pay-4721' */ INSERT INTO transfers.transfer (id, amount) VALUES (4721, 10)" and then "/* sgc: async key='pay-4721' */ INSERT INTO transfers.transfer (id, amount) VALUES (4722, 10)" through the gateway
+    Then the gateway refuses the second with SQLSTATE "22023" and error code "E-SGC-131"
+    And the refusal names the key "pay-4721" and no transaction ID
+    And the row 4721 of "transfers.transfer" exists once the gateway applied the log, and only once
+    And the row 4722 of "transfers.transfer" does not exist once the gateway applied the log
+
+  @id:scn~write-intake.asynchronous-write-acceptor-answers-a-resend-of-a-dead-letter-once~1
+  # Covers: req~write-asynchronously-into-a-buffered-schema~1
+  # Covers: uc~write-intake.asynchronous-write-acceptor~1
+  Scenario: Answer a resend of a transaction that became a dead letter with the first answer, and apply nothing again
+    Given the teller writes "/* sgc: sync */ INSERT INTO transfers.transfer (id, amount) VALUES (4723, 10)" through the gateway
+    And the teller writes "/* sgc: async key='pay-4723' */ INSERT INTO transfers.transfer (id, amount) VALUES (4723, 10)" through the gateway
+    And the transaction of the key "pay-4723" became a dead letter with SQLSTATE "23505"
+    When the teller writes "/* sgc: async key='pay-4723' */ INSERT INTO transfers.transfer (id, amount) VALUES (4723, 10)" through the gateway
+    Then the gateway answers "INSERT 0 0" with a notice of warning code "W-SGC-96" and a transaction ID
+    And both answers carry the same transaction ID
+    And the key "pay-4723" has one dead letter
+
   @id:scn~write-intake.asynchronous-write-acceptor-takes-the-key-of-set-local~1
   # Covers: req~write-asynchronously-into-a-buffered-schema~1
   # Covers: uc~write-intake.asynchronous-write-acceptor~1

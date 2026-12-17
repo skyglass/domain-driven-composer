@@ -22,12 +22,14 @@ import net.skycomposer.sgc.gateway.BufferedWriteCommits;
 import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites;
 import net.skycomposer.sgc.gateway.InstanceGroupEntryApplier;
 import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
+import net.skycomposer.sgc.gateway.writeintake.domain.RememberedKey;
 
 /**
  * The buffered write log as the instance group commits it (ADR-149, GH-54's format): every peer applies the committed
  * batches in commit order, gives each transaction the next position of its schema's log, and remembers each
- * idempotency key with the ID of its first transaction, so that a resend in any batch, on any instance, gets the first
- * answer and adds nothing. The instance that wrote a batch learns its acceptances once it applied the batch itself.
+ * idempotency key with the ID and the digest of its first transaction, so that a resend in any batch, on any instance,
+ * gets the first answer and adds nothing, and another transaction under the key is refused
+ * ({@code dom~remembered-key~1}). The instance that wrote a batch learns its acceptances once it applied the batch itself.
  */
 @SecondaryAdapter
 public final class BufferedWriteLogPositions implements InstanceGroupEntryApplier {
@@ -39,10 +41,10 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
     static final String APPLIED_KIND = "buffered-write-applied";
     /** The kind of the entry that records a batch object the retention removed. */
     static final String REMOVED_KIND = "buffered-write-removed";
-    private static final int SNAPSHOT_FORMAT = 3;
+    private static final int SNAPSHOT_FORMAT = 4;
 
     private final Map<LogId, NavigableMap<Long, Committed>> logs = new HashMap<>();
-    private final LinkedHashMap<KeyId, String> keys = new LinkedHashMap<>();
+    private final LinkedHashMap<KeyId, RememberedKey> keys = new LinkedHashMap<>();
     private final Map<String, CompletableFuture<List<BufferAcceptance>>> awaited = new ConcurrentHashMap<>();
     private final Map<LogId, Long> lastPositions = new HashMap<>();
     private final Map<LogId, Long> appliedPositions = new HashMap<>();
@@ -142,21 +144,24 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
         final LogId log = new LogId(entry.reference(), entry.schema());
         final Optional<KeyId> key = entry.idempotencyKey().map(value -> new KeyId(log, value));
         if (key.isPresent()) {
-            final String first = this.keys.get(key.get());
+            final RememberedKey first = this.keys.get(key.get());
             if (first != null) {
-                return new BufferAcceptance(first, true, this.lastPositions.getOrDefault(log, 0L));
+                final long last = this.lastPositions.getOrDefault(log, 0L);
+                return first.refusal(key.get().key(), log.schema(), entry.digest())
+                        .map(refusal -> BufferAcceptance.refused(first.transactionId(), last, refusal))
+                        .orElseGet(() -> new BufferAcceptance(first.transactionId(), true, last));
             }
         }
         final long position = this.lastPositions.merge(log, 1L, Long::sum);
         this.logs.computeIfAbsent(log, id -> new TreeMap<>()).put(position,
                 new Committed(position, entry.transactionId(), objectKey, ordinal));
         this.unapplied.merge(objectKey, 1, Integer::sum);
-        key.ifPresent(id -> remember(id, entry.transactionId()));
+        key.ifPresent(id -> remember(id, new RememberedKey(entry.transactionId(), entry.digest())));
         return new BufferAcceptance(entry.transactionId(), false, position);
     }
 
-    private void remember(final KeyId key, final String transactionId) {
-        this.keys.put(key, transactionId);
+    private void remember(final KeyId key, final RememberedKey remembered) {
+        this.keys.put(key, remembered);
         if (this.keys.size() > REMEMBERED_KEYS) {
             this.keys.remove(this.keys.keySet().iterator().next());
         }
@@ -327,11 +332,12 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
                 }
             }
             out.writeInt(this.keys.size());
-            for (final Map.Entry<KeyId, String> key : this.keys.entrySet()) {
+            for (final Map.Entry<KeyId, RememberedKey> key : this.keys.entrySet()) {
                 IntakeBatch.writeText(out, key.getKey().log().reference());
                 IntakeBatch.writeText(out, key.getKey().log().schema());
                 IntakeBatch.writeText(out, key.getKey().key());
-                IntakeBatch.writeText(out, key.getValue());
+                IntakeBatch.writeText(out, key.getValue().transactionId());
+                IntakeBatch.writeOptional(out, key.getValue().digest().orElse(null));
             }
             out.writeInt(this.appliedPositions.size());
             for (final Map.Entry<LogId, Long> applied : this.appliedPositions.entrySet()) {
@@ -369,7 +375,10 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
             final int keyCount = in.readInt();
             for (int number = 0; number < keyCount; ++number) {
                 final LogId log = new LogId(IntakeBatch.readText(in), IntakeBatch.readText(in));
-                this.keys.put(new KeyId(log, IntakeBatch.readText(in)), IntakeBatch.readText(in));
+                final KeyId key = new KeyId(log, IntakeBatch.readText(in));
+                final String transactionId = IntakeBatch.readText(in);
+                this.keys.put(key, new RememberedKey(transactionId,
+                        format < 4 ? Optional.empty() : Optional.ofNullable(IntakeBatch.readOptional(in))));
             }
             final int appliedCount = format == 1 ? 0 : in.readInt();
             for (int number = 0; number < appliedCount; ++number) {

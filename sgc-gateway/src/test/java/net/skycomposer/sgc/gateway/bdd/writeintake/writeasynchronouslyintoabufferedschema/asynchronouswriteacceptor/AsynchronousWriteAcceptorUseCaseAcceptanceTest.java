@@ -230,6 +230,26 @@ public class AsynchronousWriteAcceptorUseCaseAcceptanceTest {
         assertThat((Throwable) this.fixture.last().refusal()).hasMessageContaining(code);
     }
 
+    @Then("the refusal names the key {string} and no transaction ID")
+    public void theRefusalNamesTheKeyOnly(final String key) {
+        final String message = this.fixture.last().refusal().getMessage();
+        assertThat(message).contains("'" + key + "'").doesNotContain("transaction '");
+        this.fixture.answers().stream().flatMap(answer -> answer.transactionId().stream())
+                .forEach(first -> assertThat(message).doesNotContain(first));
+    }
+
+    @Given("the transaction of the key {string} became a dead letter with SQLSTATE {string}")
+    public void theTransactionBecameADeadLetter(final String key, final String sqlState) {
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10))
+                .until(() -> this.fixture.deadLetters(key), states -> states.equals(List.of(sqlState)));
+    }
+
+    @Then("the key {string} has one dead letter")
+    public void theKeyHasOneDeadLetter(final String key) {
+        org.awaitility.Awaitility.await().during(java.time.Duration.ofSeconds(1))
+                .atMost(java.time.Duration.ofSeconds(3)).until(() -> this.fixture.deadLetters(key).size() == 1);
+    }
+
     @Then("nothing was buffered")
     public void nothingWasBuffered() {
         assertThat(this.fixture.acceptedSinceSent()).isZero();

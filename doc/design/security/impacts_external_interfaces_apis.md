@@ -41,6 +41,19 @@ Covers:
 
 Needs: dsn
 
+`thrt~a-reused-idempotency-key-reveals-another-transaction~1`
+
+A client that sends an asynchronous transaction under an idempotency key another client used, by chance or by guessing,
+would be answered as a resend with the other transaction's ID, and its own change would be lost silently. Found by a
+client library's handoff (2026-12-17).
+
+Status: proposed
+
+Covers:
+- `req~write-asynchronously-into-a-buffered-schema~1`
+
+Needs: dsn
+
 ## Required Controls
 
 * a password client changes only the host, the trusted CA, and `channel_binding=disable`, because the gateway presents a
@@ -56,6 +69,7 @@ Needs: dsn
 | `thrt~channel-binding-is-downgraded~1` | ADR-161 `dsn~database-certificate-at-the-gateway~1` |
 | `thrt~a-web-page-opens-the-gateways-websocket~1` | ADR-185 `dsn~websocket-handshake-refuses-browser-origins~1` |
 | `thrt~a-client-names-a-host-outside-the-gateways-certificate~1` | ADR-192 `dsn~websocket-connector-serves-any-host-name~1` |
+| `thrt~a-reused-idempotency-key-reveals-another-transaction~1` | ADR-149 `dsn~buffered-asynchronous-writes~1`: the digest covers the role, and the refusal (`E-SGC-131`) names the key only |
 
 ## Residual Risk and Open Threats
 

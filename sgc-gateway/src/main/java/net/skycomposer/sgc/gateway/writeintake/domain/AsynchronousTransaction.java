@@ -1,8 +1,12 @@
 package net.skycomposer.sgc.gateway.writeintake.domain;
 
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -19,7 +23,7 @@ import org.jmolecules.ddd.annotation.ValueObject;
  * @param writes         its writes, in order, at least one
  * @param idempotencyKey the client's idempotency key, which makes a resend take effect once; empty for none
  * @param searchPath     the session's {@code search_path} at intake
- * @param role           the session's role at intake, for the audit; the apply login acts for no one
+ * @param role           the session's role at intake, for the audit and the digest; the apply login acts for no one
  */
 @ValueObject
 public record AsynchronousTransaction(String reference, String schema, List<Write> writes,
@@ -36,6 +40,39 @@ public record AsynchronousTransaction(String reference, String schema, List<Writ
         if (writes.isEmpty()) {
             throw new IllegalArgumentException("An asynchronous transaction holds at least one write.");
         }
+    }
+
+    /**
+     * @return the digest of what makes it this transaction: its statements as the client sent them, their bound values
+     *         in their text form, the search path, and the role, as hexadecimal SHA-256 ({@code dom~remembered-key~1})
+     */
+    // [impl -> dsn~buffered-asynchronous-writes~1]
+    public String digest() {
+        final MessageDigest sha256;
+        try {
+            sha256 = MessageDigest.getInstance("SHA-256");
+        } catch (final NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("Every Java runtime provides SHA-256.", exception);
+        }
+        field(sha256, this.searchPath);
+        field(sha256, this.role);
+        for (final Write write : this.writes) {
+            field(sha256, write.sql());
+            sha256.update(ByteBuffer.allocate(4).putInt(write.parameters().size()).array());
+            for (final String parameter : write.parameters()) {
+                sha256.update((byte) (parameter == null ? 0 : 1));
+                if (parameter != null) {
+                    field(sha256, parameter);
+                }
+            }
+        }
+        return HexFormat.of().formatHex(sha256.digest());
+    }
+
+    private static void field(final MessageDigest sha256, final String text) {
+        final byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        sha256.update(ByteBuffer.allocate(4).putInt(bytes.length).array());
+        sha256.update(bytes);
     }
 
     /** @return its size in bytes: the UTF-8 bytes of its writes and their parameters */

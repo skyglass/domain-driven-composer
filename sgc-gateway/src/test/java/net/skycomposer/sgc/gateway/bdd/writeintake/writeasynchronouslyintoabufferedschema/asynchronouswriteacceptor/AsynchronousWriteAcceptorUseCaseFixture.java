@@ -48,6 +48,7 @@ final class AsynchronousWriteAcceptorUseCaseFixture {
     private String rowSecurity;
     private String sent;
     private double acceptedBefore;
+    private final java.time.Instant started = java.time.Instant.now();
 
     /**
      * One answer of the gateway: the row count, the notices, or the refusal, the first value of a query's rows, and
@@ -156,6 +157,26 @@ final class AsynchronousWriteAcceptorUseCaseFixture {
                 return result.getInt(1) > 0;
             }
         }
+    }
+
+    /**
+     * @param key an idempotency key
+     * @return the SQLSTATEs of the dead letters with the key since the scenario started, as the apply schema holds them
+     */
+    List<String> deadLetters(final String key) throws SQLException {
+        final List<String> states = new ArrayList<>();
+        try (Connection dba = SharedTestDatabase.asDba(); PreparedStatement letters = dba.prepareStatement(
+                "SELECT sqlstate FROM " + TestProtocolConnector.APPLY_USER + ".dead_letter WHERE idempotency_key = ? "
+                        + "AND failed_at >= ?")) {
+            letters.setString(1, key);
+            letters.setTimestamp(2, java.sql.Timestamp.from(this.started));
+            try (ResultSet result = letters.executeQuery()) {
+                while (result.next()) {
+                    states.add(result.getString(1));
+                }
+            }
+        }
+        return states;
     }
 
     /** @return the rows of {@code SHOW GATEWAY SCHEMAS}: schema, mode, and reference */
