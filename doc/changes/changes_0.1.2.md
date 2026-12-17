@@ -62,6 +62,7 @@
 * GH-70: Buffer Asynchronous Writes of a Schema in the Gateway
 * GH-74: Remove Pass-Through Declarations and Require an Existing Schema
 * GH-76: End a Buffered Registration When Its Schema Is Gone
+* GH-80: Read Your Asynchronous Writes in the Same Session
 
 ## Bug Fixes
 

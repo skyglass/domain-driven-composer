@@ -573,6 +573,7 @@ asynchronous write is refused with `E-SGC-107`, which names the missing one, and
 | `sgc.gateway.buffer.flush-interval` | `2ms` | how long a transaction waits for others at most before its batch is written |
 | `sgc.gateway.buffer.flush-size` | `1MB` | how many bytes of transactions write a batch at once |
 | `sgc.gateway.buffer.max-backlog` | `100000` | how many committed transactions of a schema's log may wait for the apply; past it, a new asynchronous transaction is refused (`53400`, `E-SGC-95`) until the apply catches up |
+| `sgc.gateway.buffer.read-your-writes-timeout` | `5s` | how long a read or a synchronous statement waits for the session's own asynchronous writes into the schemas it names; then a read runs with `W-SGC-120` and a synchronous statement is refused with `E-SGC-121` (SQLSTATE `55000`); the wait is the metric `sgc.gateway.buffer.read-your-writes.wait` |
 | `sgc.gateway.buffer.retention` | `7d` | how long a batch of the write log stays in object storage after every transaction in it was applied, and how long an upload no commit refers to stays |
 | `sgc.gateway.buffer.cleanup-period` | `1h` | how often the leader removes what the retention allows; `sgc.buffer.retention.removed{kind=applied\|orphan}` counts the removed objects |
 

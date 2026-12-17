@@ -27,6 +27,7 @@ public class AsynchronousWriteAcceptorUseCaseAcceptanceTest {
 
     private final Environment settings;
     private final ApplicationContext context;
+    private long lateWaitsBefore;
 
     AsynchronousWriteAcceptorUseCaseAcceptanceTest(final StatementForwarderUseCaseAcceptanceTest forwarder,
             final MeterRegistry registry, final Environment settings, final ApplicationContext context) {
@@ -45,6 +46,12 @@ public class AsynchronousWriteAcceptorUseCaseAcceptanceTest {
         this.fixture.letAnotherInstallationClaimThePrefix(
                 this.context.getBean("writeLogInstallation", InstanceGroupEntryApplier.class),
                 this.context.getBean(ObjectStorage.class));
+    }
+
+    @Given("the gateway's apply of buffered schemas is held")
+    public void theApplyIsHeld() throws SQLException {
+        this.fixture.holdTheApply();
+        this.lateWaitsBefore = this.fixture.lateWaits();
     }
 
     @Given("no statement declared the schema {string}")
@@ -108,6 +115,37 @@ public class AsynchronousWriteAcceptorUseCaseAcceptanceTest {
         assertThat((Throwable) answer.refusal()).as("the gateway's answer to %s", this.fixture.sent()).isNull();
         assertThat(answer.rowCount()).isEqualTo(rowCount(commandTag));
         assertThat(answer.notices()).noneMatch(notice -> notice.contains("W-SGC-"));
+    }
+
+    @Then("the read answers {int} without a notice of warning code {string}")
+    public void theReadAnswersWithoutANotice(final int value, final String code) {
+        final AsynchronousWriteAcceptorUseCaseFixture.Answer answer = this.fixture.last();
+        assertThat((Throwable) answer.refusal()).as("the gateway's answer to %s", this.fixture.sent()).isNull();
+        assertThat(answer.value()).contains(String.valueOf(value));
+        assertThat(answer.notices()).noneMatch(notice -> notice.contains(code));
+    }
+
+    @Then("the read answers {int} with a notice of warning code {string}")
+    public void theReadAnswersWithANotice(final int value, final String code) {
+        final AsynchronousWriteAcceptorUseCaseFixture.Answer answer = this.fixture.last();
+        assertThat((Throwable) answer.refusal()).as("the gateway's answer to %s", this.fixture.sent()).isNull();
+        assertThat(answer.value()).contains(String.valueOf(value));
+        assertThat(answer.notices()).anySatisfy(notice -> assertThat(notice).contains(code));
+    }
+
+    @Then("the read is answered at once without a notice of warning code {string}")
+    public void theReadIsAnsweredAtOnce(final String code) {
+        final AsynchronousWriteAcceptorUseCaseFixture.Answer answer = this.fixture.last();
+        assertThat((Throwable) answer.refusal()).as("the gateway's answer to %s", this.fixture.sent()).isNull();
+        assertThat(answer.notices()).noneMatch(notice -> notice.contains(code));
+        assertThat(answer.took()).isLessThan(this.settings.getRequiredProperty(
+                "sgc.gateway.buffer.read-your-writes-timeout", java.time.Duration.class));
+    }
+
+    @Then("the metric {string} counted the wait")
+    public void theMetricCountedTheWait(final String metric) {
+        assertThat(metric).isEqualTo("sgc.gateway.buffer.read-your-writes.wait");
+        assertThat(this.fixture.lateWaits()).isGreaterThan(this.lateWaitsBefore);
     }
 
     @Then("PostgreSQL received no statement of it from the teller's session")

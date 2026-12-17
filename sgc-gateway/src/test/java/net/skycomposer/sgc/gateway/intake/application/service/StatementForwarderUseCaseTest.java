@@ -2,6 +2,7 @@ package net.skycomposer.sgc.gateway.intake.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -21,6 +22,7 @@ import net.skycomposer.sgc.gateway.AsynchronousWrites;
 import net.skycomposer.sgc.gateway.IntakeChecks;
 import net.skycomposer.sgc.gateway.intake.domain.ClientSession;
 import net.skycomposer.sgc.gateway.intake.domain.ClientTransaction;
+import net.skycomposer.sgc.gateway.intake.domain.OwnAsynchronousWrites;
 import net.skycomposer.sgc.gateway.intake.domain.SchemaConfiguration;
 import net.skycomposer.sgc.gateway.intake.domain.SchemaMode;
 
@@ -39,10 +41,25 @@ class StatementForwarderUseCaseTest {
     private static final ClientStatement.Transaction OPEN = ClientStatement.Transaction.OPEN;
     private final List<AsynchronousWrites.AsynchronousTransaction> appended = new ArrayList<>();
     private GatewayAnswer logAnswer = new GatewayAnswer.Accepted("INSERT 0 0", "W-SGC-96: taken");
-    private final AsynchronousWrites writes = logged -> {
-        this.appended.add(logged);
-        return new AsynchronousWrites.Appended(this.logAnswer, this.logAnswer instanceof GatewayAnswer.Accepted
-                ? Optional.of("tx-" + this.appended.size()) : Optional.empty());
+    private final List<String> awaitedApplies = new ArrayList<>();
+    private boolean appliedInTime = true;
+    private final AsynchronousWrites writes = new AsynchronousWrites() {
+        @Override
+        public Appended append(final AsynchronousTransaction logged) {
+            StatementForwarderUseCaseTest.this.appended.add(logged);
+            final GatewayAnswer answer = StatementForwarderUseCaseTest.this.logAnswer;
+            final int position = StatementForwarderUseCaseTest.this.appended.size();
+            return answer instanceof GatewayAnswer.Accepted
+                    ? new AsynchronousWrites.Appended(answer, Optional.of("tx-" + position), position)
+                    : new AsynchronousWrites.Appended(answer, Optional.empty());
+        }
+
+        @Override
+        public boolean awaitApplied(final String reference, final String schema, final long position,
+                final Duration timeout) {
+            StatementForwarderUseCaseTest.this.awaitedApplies.add(schema + "@" + position);
+            return StatementForwarderUseCaseTest.this.appliedInTime;
+        }
     };
     private ClientTransaction transaction = ClientTransaction.none();
 
@@ -79,7 +96,8 @@ class StatementForwarderUseCaseTest {
         return new StatementForwarderUseCase(
                 sql -> new StatementAnalysis(kind, Set.of(RelationName.of(schema, "row"))),
                 this.configurations, (route, schemas) -> schemas.forEach(name -> this.counted.add(route + " " + name)),
-                this.checks, this.writes, "reference");
+                this.checks, this.writes, "reference",
+                Duration.ofMillis(200));
     }
 
     private static Optional<GatewayAnswer> admit(final StatementForwarderUseCase forwarder, final String sql,
@@ -330,7 +348,8 @@ class StatementForwarderUseCaseTest {
     void aStatementNestedTooDeeplyIsRefusedBeforeItIsRouted() {
         final StatementForwarderUseCase forwarder = new StatementForwarderUseCase(sql -> {
             throw new StatementTooComplexException(201, 200);
-        }, this.configurations, (route, schemas) -> this.counted.add(route.name()), this.checks, this.writes, "reference");
+        }, this.configurations, (route, schemas) -> this.counted.add(route.name()), this.checks, this.writes, "reference",
+                Duration.ofMillis(200));
         assertThat(admit(forwarder, "any", new ClientSession("rewind-bank", "public"), PUBLIC))
                 .contains(new GatewayAnswer.Refused("54001", "E-SGC-89: deeper than 200"));
         assertThat(this.counted).isEmpty();
@@ -348,5 +367,88 @@ class StatementForwarderUseCaseTest {
         assertThat(admit(forwarder("accounts"), "any", new ClientSession("reference", "public"), PUBLIC)
                 .map(GatewayAnswer.Refused.class::cast)).hasValueSatisfying(refusal -> assertThat(refusal.message()).startsWith("E-SGC-28:")
                         .contains("connected to 'reference'"));
+    }
+
+    private StatementForwarderUseCase.Awaiting awaitsAfter(final StatementForwarderUseCase forwarder, final String sql,
+            final ClientStatement.Transaction status, final OwnAsynchronousWrites own) {
+        final StatementForwarderUseCase.Decided decided = forwarder.admit(ClientStatement.unbound(sql, status), SESSION,
+                PUBLIC, this.transaction);
+        final StatementForwarderUseCase.Awaiting awaiting = forwarder.awaitOwnWrites(decided, own);
+        this.transaction = awaiting.decided().transaction();
+        return awaiting;
+    }
+
+    private OwnAsynchronousWrites writtenAsynchronously() {
+        final StatementForwarderUseCase forwarder = forwarder("transfers");
+        final StatementForwarderUseCase.Decided decided = forwarder.buffer(ClientStatement.bound(ASYNC, List.of(), NONE),
+                SESSION, PUBLIC, this.transaction);
+        final StatementForwarderUseCase.Awaiting awaiting = forwarder.awaitOwnWrites(decided,
+                OwnAsynchronousWrites.none());
+        assertThat(this.awaitedApplies).as("a write the gateway answers waits for nothing").isEmpty();
+        return awaiting.own();
+    }
+
+    // [utest -> dsn~synchronous-transaction-applied-alone~1]
+    @Test
+    void aReadWaitsForTheSessionsOwnAsynchronousWritesIntoTheSchemasItNamesOnly() {
+        final OwnAsynchronousWrites own = writtenAsynchronously();
+        assertThat(own.awaitedBy("rewind-bank", List.of("transfers"))).hasSize(1);
+        final StatementForwarderUseCase.Awaiting other = awaitsAfter(forwarder(StatementKind.READ, "accounts"), "any",
+                NONE, own);
+        assertThat(this.awaitedApplies).isEmpty();
+        assertThat(other.own()).isEqualTo(own);
+        final StatementForwarderUseCase.Awaiting read = awaitsAfter(forwarder(StatementKind.READ, "transfers"),
+                "SELECT 1", NONE, own);
+        assertThat(this.awaitedApplies).containsExactly("transfers@1");
+        assertThat(read.decided().answer()).isEmpty();
+        assertThat(read.warning()).isEmpty();
+        assertThat(read.own()).isEqualTo(OwnAsynchronousWrites.none());
+    }
+
+    @Test
+    void aReadThatWaitedTooLongRunsWithAWarningAndKeepsWaitingNextTime() {
+        final OwnAsynchronousWrites own = writtenAsynchronously();
+        this.appliedInTime = false;
+        final StatementForwarderUseCase.Awaiting read = awaitsAfter(forwarder(StatementKind.READ, "transfers"),
+                "SELECT 1", NONE, own);
+        assertThat(read.decided().answer()).isEmpty();
+        assertThat(read.warning()).hasValueSatisfying(warning -> assertThat(warning).startsWith("W-SGC-120:")
+                .contains("transfers"));
+        assertThat(read.own()).isEqualTo(own);
+    }
+
+    @Test
+    void aSynchronousStatementThatWaitedTooLongIsRefusedAndFailsItsTransaction() {
+        final OwnAsynchronousWrites own = writtenAsynchronously();
+        this.appliedInTime = false;
+        final StatementForwarderUseCase.Awaiting write = awaitsAfter(forwarder(StatementKind.WRITE, "transfers"),
+                "/* sgc: sync */ UPDATE 1", OPEN, own);
+        assertThat(write.decided().answer()).hasValueSatisfying(answer -> assertThat(answer)
+                .isInstanceOfSatisfying(GatewayAnswer.Refused.class, refusal -> {
+                    assertThat(refusal.sqlState()).isEqualTo("55000");
+                    assertThat(refusal.message()).startsWith("E-SGC-121:").contains("transfers");
+                }));
+        assertThat(write.warning()).isEmpty();
+        assertThat(write.own()).isEqualTo(own);
+        assertThat(this.transaction.failed()).isTrue();
+    }
+
+    @Test
+    void theCommitOfHeldAsynchronousWritesIsWhatTheSessionWaitsFor() {
+        final StatementForwarderUseCase forwarder = forwarder("transfers");
+        arrives(forwarder, ASYNC, OPEN);
+        runs(forwarder, ASYNC, List.of(), OPEN);
+        final StatementForwarderUseCase.Decided committed = forwarder.buffer(
+                ClientStatement.bound("COMMIT", List.of(), OPEN), SESSION, PUBLIC, this.transaction);
+        assertThat(forwarder.awaitOwnWrites(committed, OwnAsynchronousWrites.none()).own()
+                .awaitedBy("rewind-bank", List.of("transfers")))
+                .containsExactly(new OwnAsynchronousWrites.Awaited(
+                        new OwnAsynchronousWrites.Awaited.Log("rewind-bank", "transfers"), 1));
+    }
+
+    @Test
+    void aRefusedAsynchronousWriteIsNotWaitedFor() {
+        this.logAnswer = new GatewayAnswer.Refused("58000", "E-SGC-105: lost");
+        assertThat(writtenAsynchronously()).isEqualTo(OwnAsynchronousWrites.none());
     }
 }

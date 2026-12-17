@@ -15,7 +15,10 @@ key is answered with the first answer and applied once. Only `INSERT`, `UPDATE`,
 parameters, within the size limit and without a view, are taken asynchronously; anything else, a statement PostgreSQL
 would certainly refuse, and a transaction past the schema's backlog limit are refused at once with an error code and a
 mitigation, and nothing is buffered. A synchronous transaction on the same schema gets the database's own answer, as on
-any other schema.
+any other schema. The session's own order holds: a read or a synchronous statement on a schema after the session's
+asynchronous transactions into it waits until they are applied, also when another gateway instance applies them, up to
+`sgc.gateway.buffer.read-your-writes-timeout`; then a read is answered with a warning code and a mitigation, and a
+synchronous statement is refused with an error code and a mitigation, so it never runs before them.
 
 Status: draft
 

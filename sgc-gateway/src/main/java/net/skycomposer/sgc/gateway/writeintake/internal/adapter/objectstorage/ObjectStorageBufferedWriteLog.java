@@ -97,6 +97,11 @@ public final class ObjectStorageBufferedWriteLog implements BufferedWriteLog, Au
         this.timer = Objects.requireNonNull(timer, "timer must not be null");
     }
 
+    @Override
+    public CompletableFuture<Void> appliedUpTo(final String reference, final String schema, final long position) {
+        return this.positions.appliedUpTo(reference, schema, position);
+    }
+
     // [impl -> dsn~buffered-asynchronous-writes~1]
     @Override
     public CompletableFuture<BufferAcceptance> append(final AsynchronousTransaction transaction) {

@@ -48,6 +48,7 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
     private final Map<LogId, Long> appliedPositions = new HashMap<>();
     private final Map<String, Integer> unapplied = new HashMap<>();
     private final LinkedHashMap<String, Long> released = new LinkedHashMap<>();
+    private final Map<LogId, NavigableMap<Long, List<CompletableFuture<Void>>>> appliedWaits = new HashMap<>();
     private long clock;
     private final BufferedWriteCommits commits;
 
@@ -143,7 +144,7 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
         if (key.isPresent()) {
             final String first = this.keys.get(key.get());
             if (first != null) {
-                return new BufferAcceptance(first, true);
+                return new BufferAcceptance(first, true, this.lastPositions.getOrDefault(log, 0L));
             }
         }
         final long position = this.lastPositions.merge(log, 1L, Long::sum);
@@ -151,7 +152,7 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
                 new Committed(position, entry.transactionId(), objectKey, ordinal));
         this.unapplied.merge(objectKey, 1, Integer::sum);
         key.ifPresent(id -> remember(id, entry.transactionId()));
-        return new BufferAcceptance(entry.transactionId(), false);
+        return new BufferAcceptance(entry.transactionId(), false, position);
     }
 
     private void remember(final KeyId key, final String transactionId) {
@@ -175,6 +176,7 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
         this.clock = Math.max(this.clock, time);
         final LogId log = new LogId(reference, schema);
         this.appliedPositions.merge(log, position, Math::max);
+        wake(log);
         final NavigableMap<Long, Committed> committed = this.logs.get(log);
         if (committed == null) {
             return;
@@ -187,6 +189,63 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
             }
         }
         done.clear();
+    }
+
+    /**
+     * Waits until the applier committed a schema's log up to a position, as the instance group tells every peer, so a
+     * session on any instance reads its own asynchronous writes (ADR-180).
+     *
+     * @param reference the schema's reference
+     * @param schema    the schema
+     * @param position  the position to wait for
+     * @return completes once the schema's applied position reached the position; a caller that stops waiting cancels
+     *         it, and the log forgets it
+     */
+    // [impl -> dsn~synchronous-transaction-applied-alone~1]
+    synchronized CompletableFuture<Void> appliedUpTo(final String reference, final String schema,
+            final long position) {
+        final LogId log = new LogId(reference, schema);
+        if (this.appliedPositions.getOrDefault(log, 0L) >= position) {
+            return CompletableFuture.completedFuture(null);
+        }
+        final CompletableFuture<Void> applied = new CompletableFuture<>();
+        this.appliedWaits.computeIfAbsent(log, id -> new TreeMap<>()).computeIfAbsent(position, at -> new ArrayList<>())
+                .add(applied);
+        applied.whenComplete((done, failure) -> {
+            if (applied.isCancelled()) {
+                forgetWait(log, position, applied);
+            }
+        });
+        return applied;
+    }
+
+    private synchronized void forgetWait(final LogId log, final long position, final CompletableFuture<Void> wait) {
+        final NavigableMap<Long, List<CompletableFuture<Void>>> waits = this.appliedWaits.get(log);
+        if (waits == null) {
+            return;
+        }
+        final List<CompletableFuture<Void>> atPosition = waits.get(position);
+        if (atPosition != null && atPosition.remove(wait) && atPosition.isEmpty()) {
+            waits.remove(position);
+        }
+        if (waits.isEmpty()) {
+            this.appliedWaits.remove(log);
+        }
+    }
+
+    private void wake(final LogId log) {
+        final NavigableMap<Long, List<CompletableFuture<Void>>> waits = this.appliedWaits.get(log);
+        if (waits == null) {
+            return;
+        }
+        final NavigableMap<Long, List<CompletableFuture<Void>>> reached = waits.headMap(
+                this.appliedPositions.getOrDefault(log, 0L), true);
+        final List<CompletableFuture<Void>> woken = reached.values().stream().flatMap(List::stream).toList();
+        reached.clear();
+        if (waits.isEmpty()) {
+            this.appliedWaits.remove(log);
+        }
+        woken.forEach(wait -> wait.complete(null));
     }
 
     /**
@@ -322,6 +381,7 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
             }
             return keyCount;
         });
+        List.copyOf(this.appliedWaits.keySet()).forEach(this::wake);
     }
 
     private void readLogs(final DataInputStream in) throws IOException {

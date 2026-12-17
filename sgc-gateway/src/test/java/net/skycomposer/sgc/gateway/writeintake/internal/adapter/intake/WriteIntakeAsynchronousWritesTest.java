@@ -7,14 +7,17 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Optional;
+import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
+
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import net.skycomposer.sgc.database.spi.GatewayAnswer;
 import net.skycomposer.sgc.database.spi.SessionSearchPath;
 import net.skycomposer.sgc.gateway.AsynchronousWrites;
-import net.skycomposer.sgc.gateway.writeintake.application.port.BufferedWriteLog;
 import net.skycomposer.sgc.gateway.writeintake.application.service.AsynchronousWriteAcceptorUseCase;
 import net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction;
 import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
@@ -25,11 +28,12 @@ class WriteIntakeAsynchronousWritesTest {
             "rewind-bank", "transfers", List.of(new AsynchronousWrites.Write(SQL, List.of("7"))),
             Optional.of("pay-4711"), new SessionSearchPath("transfers", List.of("transfers", "public")));
 
-    private static GatewayAnswer append(final BufferedWriteLog log,
+    private static GatewayAnswer append(
+            final Function<AsynchronousTransaction, CompletableFuture<BufferAcceptance>> log,
             final AsynchronousWrites.AsynchronousTransaction write) {
         final AsynchronousWriteAcceptorUseCase acceptor = mock(AsynchronousWriteAcceptorUseCase.class);
-        when(acceptor.accept(any())).thenAnswer(call -> log.append(call.getArgument(0)));
-        return new WriteIntakeAsynchronousWrites(acceptor).append(write).answer();
+        when(acceptor.accept(any())).thenAnswer(call -> log.apply(call.getArgument(0)));
+        return new WriteIntakeAsynchronousWrites(acceptor, new SimpleMeterRegistry()).append(write).answer();
     }
 
     // [utest -> dsn~buffered-asynchronous-writes~1]
@@ -72,5 +76,50 @@ class WriteIntakeAsynchronousWritesTest {
         assertThat(AsynchronousWrites.commandTag("DELETE FROM t")).isEqualTo("DELETE 0");
         assertThat(AsynchronousWrites.commandTag("/* a */ /* sgc: async */ MERGE INTO t USING s ON true"))
                 .isEqualTo("MERGE 0");
+    }
+
+    // [utest -> dsn~synchronous-transaction-applied-alone~1]
+    @Test
+    void waitsForTheAppliedPositionAndMeasuresTheWait() {
+        final AsynchronousWriteAcceptorUseCase acceptor = mock(AsynchronousWriteAcceptorUseCase.class);
+        final CompletableFuture<Void> applied = new CompletableFuture<>();
+        when(acceptor.appliedUpTo("rewind-bank", "transfers", 7)).thenReturn(applied);
+        final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        final WriteIntakeAsynchronousWrites writes = new WriteIntakeAsynchronousWrites(acceptor, registry);
+        Thread.ofVirtual().start(() -> applied.complete(null));
+        assertThat(writes.awaitApplied("rewind-bank", "transfers", 7, Duration.ofSeconds(5))).isTrue();
+        assertThat(registry.get(WriteIntakeAsynchronousWrites.READ_YOUR_WRITES_WAIT).tag("outcome", "applied").timer()
+                .count()).isEqualTo(1);
+    }
+
+    @Test
+    void stopsWaitingAtTheTimeoutOrAFailureAndForgetsTheWait() {
+        final AsynchronousWriteAcceptorUseCase acceptor = mock(AsynchronousWriteAcceptorUseCase.class);
+        final CompletableFuture<Void> never = new CompletableFuture<>();
+        when(acceptor.appliedUpTo("rewind-bank", "transfers", 7)).thenReturn(never);
+        when(acceptor.appliedUpTo("rewind-bank", "transfers", 8))
+                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("lost")));
+        final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        final WriteIntakeAsynchronousWrites writes = new WriteIntakeAsynchronousWrites(acceptor, registry);
+        assertThat(writes.awaitApplied("rewind-bank", "transfers", 7, Duration.ofMillis(20))).isFalse();
+        assertThat(never).isCancelled();
+        assertThat(writes.awaitApplied("rewind-bank", "transfers", 8, Duration.ofMillis(20))).isFalse();
+        assertThat(registry.get(WriteIntakeAsynchronousWrites.READ_YOUR_WRITES_WAIT).tag("outcome", "late").timer()
+                .count()).isEqualTo(2);
+    }
+
+    @Test
+    void stopsWaitingWhenItsThreadIsInterrupted() {
+        final AsynchronousWriteAcceptorUseCase acceptor = mock(AsynchronousWriteAcceptorUseCase.class);
+        when(acceptor.appliedUpTo("rewind-bank", "transfers", 7)).thenReturn(new CompletableFuture<>());
+        final WriteIntakeAsynchronousWrites writes = new WriteIntakeAsynchronousWrites(acceptor,
+                new SimpleMeterRegistry());
+        Thread.currentThread().interrupt();
+        try {
+            assertThat(writes.awaitApplied("rewind-bank", "transfers", 7, Duration.ofSeconds(5))).isFalse();
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
     }
 }

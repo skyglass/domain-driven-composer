@@ -61,6 +61,16 @@ public class AsynchronousWriteAcceptorUseCase {
     }
 
     /**
+     * @param reference the schema's reference
+     * @param schema    the schema
+     * @param position  the position of a session's last asynchronous write into the schema
+     * @return completes once the schema's log is applied up to the position; the caller cancels it when it stops waiting
+     */
+    public CompletableFuture<Void> appliedUpTo(final String reference, final String schema, final long position) {
+        return this.log.appliedUpTo(reference, schema, position);
+    }
+
+    /**
      * @param analysis the write's analysis
      * @return why the write cannot be taken asynchronously by its form; empty when it can
      */

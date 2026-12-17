@@ -179,7 +179,7 @@ class ObjectStorageBufferedWriteLogTest {
             final BufferAcceptance answer = one.append(transaction("transfers", "pay-4711")).join();
             final BufferAcceptance resend = two.append(transaction("transfers", "pay-4711")).join();
 
-            assertThat(resend).isEqualTo(new BufferAcceptance(answer.transactionId(), true));
+            assertThat(resend).isEqualTo(new BufferAcceptance(answer.transactionId(), true, answer.position()));
             assertThat(first.lastPosition("rewind-bank", "transfers")).isEqualTo(1);
         }
     }

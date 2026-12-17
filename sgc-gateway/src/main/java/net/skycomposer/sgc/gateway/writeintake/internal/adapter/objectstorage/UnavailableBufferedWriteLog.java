@@ -32,4 +32,10 @@ public final class UnavailableBufferedWriteLog implements BufferedWriteLog {
                         + "instance.")
                 .toString()));
     }
+
+    @Override
+    public CompletableFuture<Void> appliedUpTo(final String reference, final String schema, final long position) {
+        // a log that takes nothing has nothing left to apply
+        return CompletableFuture.completedFuture(null);
+    }
 }

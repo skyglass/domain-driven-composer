@@ -1,5 +1,7 @@
 package net.skycomposer.sgc.gateway.intake.application.service;
 
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -25,6 +27,7 @@ import net.skycomposer.sgc.gateway.intake.application.port.SchemaConfigurations;
 import net.skycomposer.sgc.gateway.intake.application.port.StatementGrammar;
 import net.skycomposer.sgc.gateway.intake.domain.ClientSession;
 import net.skycomposer.sgc.gateway.intake.domain.ClientTransaction;
+import net.skycomposer.sgc.gateway.intake.domain.OwnAsynchronousWrites;
 import net.skycomposer.sgc.gateway.intake.domain.Refusal;
 import net.skycomposer.sgc.gateway.intake.domain.Route;
 import net.skycomposer.sgc.gateway.intake.domain.RouteDecision;
@@ -54,10 +57,14 @@ public class StatementForwarderUseCase {
     private final StatementRouterDomainService router;
     private final IntakeChecks checks;
     private final AsynchronousWrites writes;
+    private final Duration readYourWritesTimeout;
 
+    @SuppressWarnings("java:S107") // one setting each, as Spring injects them
     StatementForwarderUseCase(final StatementGrammar grammar, final SchemaConfigurations configurations,
             final RouteCounter counter, final IntakeChecks checks, final AsynchronousWrites writes,
-            @Value("${sgc.gateway.default-reference}") final String defaultReference) {
+            @Value("${sgc.gateway.default-reference}") final String defaultReference,
+            @Value("${sgc.gateway.buffer.read-your-writes-timeout:5s}") final Duration readYourWritesTimeout) {
+        this.readYourWritesTimeout = readYourWritesTimeout;
         this.grammar = grammar;
         this.checks = checks;
         this.writes = writes;
@@ -72,10 +79,27 @@ public class StatementForwarderUseCase {
      * @param answer      the gateway's answer; empty when the statement passes through
      * @param transaction the session's transaction after the statement
      * @param written     the ID of the asynchronous transaction the statement took into the write log, if any
+     * @param logged      where in its schema's log the statement's asynchronous transaction is, if it took one
+     * @param use         what a statement that passes through uses, which waits for the session's own writes
      */
-    public record Decided(Optional<GatewayAnswer> answer, ClientTransaction transaction, Optional<String> written) {
+    public record Decided(Optional<GatewayAnswer> answer, ClientTransaction transaction, Optional<String> written,
+            Optional<OwnAsynchronousWrites.Awaited> logged, Optional<Use> use) {
+        /**
+         * @param answer      the gateway's answer; empty when the statement passes through
+         * @param transaction the session's transaction after the statement
+         * @param written     the ID of the asynchronous transaction the statement took into the write log, if any
+         */
+        public Decided(final Optional<GatewayAnswer> answer, final ClientTransaction transaction,
+                final Optional<String> written) {
+            this(answer, transaction, written, Optional.empty(), Optional.empty());
+        }
+
         static Decided passes(final ClientTransaction transaction) {
             return new Decided(Optional.empty(), transaction, Optional.empty());
+        }
+
+        static Decided passes(final ClientTransaction transaction, final Use use) {
+            return new Decided(Optional.empty(), transaction, Optional.empty(), Optional.empty(), Optional.of(use));
         }
 
         static Decided answers(final GatewayAnswer answer, final ClientTransaction transaction) {
@@ -83,9 +107,71 @@ public class StatementForwarderUseCase {
         }
 
         static Decided appended(final AsynchronousWrites.Appended appended, final GatewayAnswer answer,
-                final ClientTransaction transaction) {
-            return new Decided(Optional.of(answer), transaction, appended.transactionId());
+                final ClientTransaction transaction, final OwnAsynchronousWrites.Awaited.Log log) {
+            return new Decided(Optional.of(answer), transaction, appended.transactionId(),
+                    appended.transactionId().map(id -> new OwnAsynchronousWrites.Awaited(log, appended.position())),
+                    Optional.empty());
         }
+    }
+
+    /**
+     * What a statement that passes through uses.
+     *
+     * @param reference the reference it runs on
+     * @param schemas   the schemas it names
+     * @param kind      its kind
+     * @param open      whether it runs in a transaction block
+     */
+    public record Use(String reference, SortedSet<String> schemas, StatementKind kind, boolean open) {
+    }
+
+    /**
+     * A statement's decision after its wait for the session's own asynchronous writes.
+     *
+     * @param decided the decision, a refusal when a synchronous statement waited too long
+     * @param own     the session's own asynchronous writes afterwards
+     * @param warning the warning a read that waited too long runs with
+     */
+    public record Awaiting(Decided decided, OwnAsynchronousWrites own, Optional<String> warning) {
+    }
+
+    /**
+     * Lets a statement that passes through wait until the session's own asynchronous writes into the schemas it names
+     * are applied, also when another instance applies them, so the session reads its writes and keeps its order
+     * (ADR-180). It runs outside any transaction of the configuration database; a read that waited too long runs with
+     * a warning, and any other statement is refused.
+     *
+     * @param decided the statement's decision
+     * @param own     the session's own asynchronous writes before the statement
+     * @return the decision afterwards, the session's writes afterwards, and the warning of a late read
+     */
+    // [impl -> dsn~synchronous-transaction-applied-alone~1]
+    public Awaiting awaitOwnWrites(final Decided decided, final OwnAsynchronousWrites own) {
+        OwnAsynchronousWrites next = decided.logged().map(own::committed).orElse(own);
+        final Optional<Use> using = decided.answer().isPresent() ? Optional.empty() : decided.use();
+        if (using.isEmpty()) {
+            return new Awaiting(decided, next, Optional.empty());
+        }
+        final Use use = using.get();
+        final long deadline = System.nanoTime() + this.readYourWritesTimeout.toNanos();
+        final List<OwnAsynchronousWrites.Awaited> late = new ArrayList<>();
+        for (final OwnAsynchronousWrites.Awaited awaited : next.awaitedBy(use.reference(), use.schemas())) {
+            final Duration left = Duration.ofNanos(Math.max(0, deadline - System.nanoTime()));
+            if (this.writes.awaitApplied(awaited.log().reference(), awaited.log().schema(), awaited.position(), left)) {
+                next = next.applied(awaited);
+            } else {
+                late.add(awaited);
+            }
+        }
+        if (late.isEmpty()) {
+            return new Awaiting(decided, next, Optional.empty());
+        }
+        final OwnAsynchronousWrites.LateAnswer answer = OwnAsynchronousWrites.late(use.kind(), late);
+        final OwnAsynchronousWrites after = next;
+        return answer.refusal()
+                .map(refusal -> new Awaiting(refused(refusal, decided.transaction(), use.open()), after,
+                        Optional.empty()))
+                .orElseGet(() -> new Awaiting(decided, after, answer.warning()));
     }
 
     /**
@@ -159,8 +245,9 @@ public class StatementForwarderUseCase {
                     .orElseGet(() -> Decided.answers(new GatewayAnswer.Deferred(), afterwards));
         }
         final ClientTransaction afterwards = next;
+        final Use use = new Use(decision.reference().orElse(session.reference()), schemas, analysis.kind(), open);
         return decision.refusal().map(refusal -> refused(new Refusal(NOT_SUPPORTED, refusal), afterwards, open))
-                .orElseGet(() -> Decided.passes(afterwards));
+                .orElseGet(() -> Decided.passes(afterwards, use));
     }
 
     /** @return the decision on a statement that ends or changes the transaction block; empty for any other */
@@ -233,7 +320,8 @@ public class StatementForwarderUseCase {
             final AsynchronousWrites.Appended appended = this.writes.append(
                     new AsynchronousWrites.AsynchronousTransaction(reference, schemas.first(),
                             List.of(new AsynchronousWrites.Write(sql, parameters)), current.keyOf(marker), searchPath));
-            return Decided.appended(appended, appended.answer(), current);
+            return Decided.appended(appended, appended.answer(), current,
+                    new OwnAsynchronousWrites.Awaited.Log(reference, schemas.first()));
         }
         final ClientTransaction.Step chosen = current.choose(WriteMode.ASYNCHRONOUS);
         final Optional<Refusal> notChosen = chosen.refusal();
@@ -267,7 +355,8 @@ public class StatementForwarderUseCase {
                 held.idempotencyKey(), held.searchPath()));
         if (appended.answer() instanceof final GatewayAnswer.Accepted accepted) {
             return Decided.appended(appended, new GatewayAnswer.EndsTransaction("COMMIT",
-                    new GatewayAnswer.Accepted("COMMIT", accepted.warning())), ended);
+                    new GatewayAnswer.Accepted("COMMIT", accepted.warning())), ended,
+                    new OwnAsynchronousWrites.Awaited.Log(held.reference(), held.schema()));
         }
         return Decided.answers(new GatewayAnswer.EndsTransaction(ROLLBACK, appended.answer()), ended);
     }

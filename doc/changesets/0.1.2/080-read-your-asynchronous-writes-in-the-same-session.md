@@ -1,4 +1,4 @@
-# Read Your Asynchronous Writes in the Same Session
+# GH-80 Read Your Asynchronous Writes in the Same Session
 
 **Milestone:** OS-1
 
@@ -47,15 +47,33 @@ a synchronous statement, after an asynchronous commit waits for that commit's ap
 
 ## Tasks
 
-- [ ] Specify the scenarios of `req~write-asynchronously-into-a-buffered-schema~1` for the session's order.
-- [ ] Write the wait for the applied position, its timeout, and its warning code.
-- [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
+- [x] Specify the scenarios of `req~write-asynchronously-into-a-buffered-schema~1` for the session's order.
+- [x] Write the wait for the applied position, its timeout, and its warning code.
+- [x] Run the product discovery review before committing a visible change.
+- [x] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 
 * req~write-asynchronously-into-a-buffered-schema~1
 * dsn~synchronous-transaction-applied-alone~1
+
+## Acceptance Evidence
+
+| Acceptance criterion | Evidence | Status |
+|---|---|---|
+| A read after an asynchronous commit sees it, or warns with a mitigation after the timeout | `scn~write-intake.asynchronous-write-acceptor-lets-the-session-read-its-asynchronous-write~1` (the read answers 1) and `scn~write-intake.asynchronous-write-acceptor-warns-a-read-that-waited-too-long~1` (`W-SGC-120` while the apply is held), `GatewayCucumberIT`, 2026-12-17; `scn~domain-own-asynchronous-writes_answers-a-late-statement-by-its-kind~1`; `StatementForwarderUseCaseTest.aReadThatWaitedTooLongRunsWithAWarningAndKeepsWaitingNextTime` | Verified |
+| A synchronous transaction after asynchronous ones of the same session runs after their apply, with the database's own answer | `scn~write-intake.asynchronous-write-acceptor-runs-a-synchronous-write-after-the-sessions-asynchronous-ones~1` (`UPDATE 1` on the row the asynchronous deposit wrote) | Verified |
+| The session's instance and the applier's leader may be different instances | the wait is woken by the applied-position entry that the instance group delivers to every peer, not by the applier: `BufferedWriteLogPositionsTest.wakesAWaitForTheAppliedPositionOnceTheGroupsAppliedEntryReachesIt` and `wakesAWaitWhoseAppliedPositionArrivesWithASnapshot`; the group's delivery to every peer is proven by `BufferedWriteLogOnTheInstanceGroupTest`; no test runs two gateways | Verified |
+| A synchronous statement that still waits after the timeout is refused with an error code and a mitigation | `scn~write-intake.asynchronous-write-acceptor-refuses-a-synchronous-write-that-waited-too-long~1` (`55000`, `E-SGC-121`); `StatementForwarderUseCaseTest.aSynchronousStatementThatWaitedTooLongIsRefusedAndFailsItsTransaction` | Verified |
+| The wait time is visible in `sgc.gateway.buffer.read-your-writes.wait` | the late wait is counted in the warning scenario; `WriteIntakeAsynchronousWritesTest.waitsForTheAppliedPositionAndMeasuresTheWait` and `stopsWaitingAtTheTimeoutOrAFailureAndForgetsTheWait` | Verified |
+
+A read of another schema does not wait (`scn~write-intake.asynchronous-write-acceptor-reads-another-schema-without-waiting~1`).
+
+Checks, 2026-12-17: `scripts/local-ci.sh --affected` passed in 8 minutes (verify, project files, workflow lint, secret scan, the
+JDK 27 build, the coverage gate, the dependency scan); unit coverage of the 11 changed classes 94.3%. Security: no new
+threat; the wait holds no connection and no transaction of the configuration database, is bounded by the timeout, and
+the warning and the refusal name only the session's own schemas. Sonar, in the final pre-merge check: the
+four findings in this change are fixed, and the five that remain are outside it.
 
 ## Planning Audit
 

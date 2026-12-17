@@ -479,6 +479,7 @@
                                     <systemPropertyVariables>
                                         <cucumber.features>${cucumber.it.features}</cucumber.features>
                                     </systemPropertyVariables>
+                                    <includeJUnit5Engines>junit-platform-suite</includeJUnit5Engines>
                                 </configuration>
                             </execution>
                         </executions>

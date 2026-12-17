@@ -1,5 +1,6 @@
 package net.skycomposer.sgc.gateway;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -27,16 +28,38 @@ public interface AsynchronousWrites {
     Appended append(AsynchronousTransaction transaction);
 
     /**
+     * Waits until the applier committed a schema's log up to a position, also when another instance applies it, so a
+     * session reads its own asynchronous writes and keeps its order (ADR-180). The wait holds no connection.
+     *
+     * @param reference the schema's reference
+     * @param schema    the schema
+     * @param position  the position of the session's last asynchronous write into the schema
+     * @param timeout   how long to wait at most
+     * @return whether the log was applied up to the position within the timeout
+     */
+    boolean awaitApplied(String reference, String schema, long position, Duration timeout);
+
+    /**
      * The answer to an asynchronous transaction.
      *
      * @param answer        the client's answer
      * @param transactionId the transaction's ID in the write log; empty when it is not in the log
+     * @param position      its position in its schema's log, which the session waits for to read it; 0 when it is not
+     *                      in the log
      */
-    record Appended(GatewayAnswer answer, Optional<String> transactionId) {
+    record Appended(GatewayAnswer answer, Optional<String> transactionId, long position) {
         /** Validates the answer. */
         public Appended {
             Objects.requireNonNull(answer, "answer must not be null");
             Objects.requireNonNull(transactionId, "transactionId must not be null");
+        }
+
+        /**
+         * @param answer        the client's answer
+         * @param transactionId the transaction's ID in the write log; empty when it is not in the log
+         */
+        public Appended(final GatewayAnswer answer, final Optional<String> transactionId) {
+            this(answer, transactionId, 0);
         }
 
         /**

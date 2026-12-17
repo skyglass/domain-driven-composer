@@ -23,4 +23,13 @@ public interface BufferedWriteLog {
      *         and then nothing of it is in the log
      */
     CompletableFuture<BufferAcceptance> append(AsynchronousTransaction transaction);
+
+    /**
+     * @param reference the schema's reference
+     * @param schema    the schema
+     * @param position  a position of the schema's log
+     * @return completes once the applier committed the schema's log up to the position, as far as this instance knows
+     *         from the instance group; a caller that stops waiting cancels it
+     */
+    CompletableFuture<Void> appliedUpTo(String reference, String schema, long position);
 }
