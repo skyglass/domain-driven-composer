@@ -10,26 +10,30 @@ The foundation comes first, and everything else builds on it; all three phases a
 1. a working prototype: Java, Python, and Go clients through the gateway, logging in with their own Keycloak token, with
    asynchronous SQL and asynchronous transactions;
 2. replicable virtual schemas that replicate through a transaction log;
-3. event sourcing on top: the composer's annotations, generated repositories, and generated SQL.
+3. event sourcing on top, with Semantic Graph Composer as the client library: the gateway records the domain events of
+   every save in its transaction log, replays them, and answers as of any time; the demos annotate their aggregates and
+   events with Semantic Graph Composer (maintainer, 2026-12-17).
 
 Always synchronize the backlog plan with the reference project's implemented issues before planning, and answer design
 questions from its implementation before asking (`follow-the-reference-project`); never write its name or location
-anywhere in the repository. Until phase 3, the gateway keeps its configuration in plain SQL tables, and the
-rule below against hand-written tables for aggregate state waits for phase 3, when the configuration moves onto
-composer aggregates (ADR-77).
+anywhere in the repository. The gateway keeps its configuration in plain SQL tables of a replicable schema, never on
+aggregates of its client library, so the gateway does not depend on a library that depends on it (ADR-77).
 
 ## What the product is
 
 SQL Gateway Composer is a scalable SQL gateway behind a load balancer, with high write throughput and replicable
-databases, and it composes event-sourced persistence on any relational database on top:
+databases, and it composes event-sourced persistence on any relational database on top with its client library,
+[Semantic Graph Composer](https://github.com/skyglass/semantic-graph-composer):
 
 * **A load-balanced gateway.** Traefik spreads the clients over several gateway instances on Jetty with HTTP/2, which
   agree on one order of their entries in one instance group; a local cache is never the only source of truth (ADR-52).
 * **High write throughput.** An asynchronous write is answered once it is durable in the write log in object storage,
   and the buffered writes are applied to the database in batches, one commit per batch (ADR-149, ADR-150, ADR-180).
 
-* **Composition, at build time.** `sgc-composer` writes the JSON domain schema from the annotations. It also generates
-  a domain repository per aggregate and the DDL of its tables, in the dialect of the database plugin (ADR-72).
+* **Composition, at build time, in Semantic Graph Composer.** Its annotations mark the aggregates, entities, value
+  objects, and domain events; its build generates the SQL, the schema, and the Flyway migrations, which go through the
+  gateway. `sgc-composer` and `sgc-model` stay until the demos run on it, and then retire
+  (`adopt-semantic-graph-composer-in-the-demos-and-retire-sgc-composer`, ADR-72).
 * **Strict event sourcing.** Every save is one SQL transaction. Its events are appended to an append-only, time-series
   event table, the only source of truth. The state is derived from the events, and every state can be rebuilt by
   replaying them, now or as of any time (`constr~event-sourcing-integrity~1`).
@@ -37,7 +41,8 @@ databases, and it composes event-sourced persistence on any relational database 
   login. It passes SQL through unchanged and replicates schemas to subscriber databases through its own transaction
   log, with a chained checksum per transaction: a replicable schema is captured from the database's write-ahead log,
   and an exclusive replicable virtual schema is written only through the gateway (ADR-80, ADR-160).
-* **Self-hosting.** The gateway keeps its own state event-sourced with the composer (ADR-77).
+* **Self-hosting.** The gateway keeps its own configuration in a replicable schema on its own transaction log, so it
+  is replicated and replayable like a client's (ADR-77).
 * **A JDBC driver of the gateway.** `sgc-jdbc`, the main supported client of OS-1, is a thin driver over the
   gateway's database-neutral protocol on WebSocket, with Keycloak login; an application that wants only the database's own behaviour keeps the database's own driver
   and points it at the gateway (ADR-152, ADR-153).
@@ -71,7 +76,9 @@ databases, and it composes event-sourced persistence on any relational database 
   starts a build.
 * No secrets in the repository or on a command line, no telemetry, no personal data in external requests
   (`constr~no-internal-telemetry~1`, ADR-49).
-* Never name other projects in code, comments, commits, or documents.
+* Never name other projects in code, comments, commits, or documents. The one exception is Semantic Graph Composer
+  (`https://github.com/skyglass/semantic-graph-composer`), this project's client library, which may be named in the
+  README, documents, the demos, and commits (maintainer, 2026-12-17).
 
 ## Spec-Driven Development
 
@@ -136,12 +143,11 @@ databases, and it composes event-sourced persistence on any relational database 
 * Everything works with several gateway instances; a local cache is never the only source of truth (ADR-52).
 * Build the gateway from specification to deployment exactly the way a client application is built with it (ADR-77,
   ADR-95):
-  * Every state and every lifecycle of the gateway is an event-sourced aggregate generated by the composer. The
-    configuration database is an event log that each instance applies to its own lifecycle.
+  * The gateway's configuration is plain SQL tables of a replicable schema, written through its own transaction log,
+    which each instance applies to its own lifecycle (ADR-77).
   * Failures that wait for a person are dead letters, which are aggregates that can be retried by replay.
   * Every lifecycle can be travelled back in time and replayed.
-  * From phase 3 on (see "Build order"), never add a hand-written table, an in-memory registry, or an in-place
-    `UPDATE` for state that an aggregate can hold (`design-domain-architecture`, `implement-issue`, `write-integration-and-end-to-end-tests`).
+  * Never add an in-memory registry for state that the configuration tables can hold (ADR-52).
 
 ## Checks and tests
 

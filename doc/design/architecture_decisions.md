@@ -713,14 +713,17 @@ Status: proposed
 Covers:
 - `constr~self-hosted-event-sourcing~1`
 
-#### ADR-77: The gateway's own state is event-sourced with the composer
-`dsn~gateway-state-is-event-sourced~1`
+#### ADR-77: The gateway's configuration is plain SQL tables of a replicable schema
+`dsn~gateway-configuration-in-replicable-sql-tables~1`
 
-Configuration settings, subscribers, the replication lease, durable operations, and administrator actions are annotated aggregates of the gateway, persisted by generated repositories in the configuration database; the administrator audit is their event history.
+Configuration settings, subscribers, the replication lease, durable operations, and administrator actions are plain SQL
+tables of the gateway's configuration schema, an exclusive replicable virtual schema written through the gateway's own
+transaction log; the administrator audit is an append-only table of it. So the configuration is replicated and
+replayable like a client's schema, without aggregates.
 
-In phases 1 and 2 of the build order the gateway keeps its configuration in plain SQL tables; the issue
-`move-the-gateways-configuration-onto-composer-aggregates` (phase 3, OS-1) moves it onto aggregates (maintainer,
-2026-12-09: "first we must lay the foundation, and then build on top of it").
+The gateway is not built on its client library, Semantic Graph Composer, because that library depends on the gateway's
+JDBC driver; aggregates of the gateway would make the two projects depend on each other (maintainer, 2026-12-17,
+replacing the earlier plan to move the configuration onto composer aggregates in phase 3).
 
 Status: proposed
 

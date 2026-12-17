@@ -3,9 +3,9 @@
 ## Milestones
 
 * **OS-1, the first event reaches every database** (`doc/design/processes/orientation_scenarios.md`). It includes:
-  * the composer: annotations, the model generated from the specification, generated repositories and DDL, strict
-    event sourcing, replay, and raw-SQL queries;
-  * the gateway: pass-through with the client's own login and token logins, its own event-sourced configuration,
+  * event sourcing composed with the client library Semantic Graph Composer: its annotations, the model generated from
+    the specification, generated SQL and migrations, strict event sourcing, replay, and raw-SQL queries;
+  * the gateway: pass-through with the client's own login and token logins, its own configuration in a replicable schema,
     message translation, channels, and replication to a subscriber with chained checksums;
   * evolution without breaking changes, and corrections by rewind and replay;
   * Rewind Bank end to end.
@@ -33,9 +33,9 @@ the foundation, and then build on top of it"):
 1. **A working prototype:** Java, Python, and Go clients use the gateway as their PostgreSQL, logging in with their own
    Keycloak token, with asynchronous SQL and asynchronous transactions (`declare-each-schemas-configuration-and-route-statements-by-it` to `run-long-reads-asynchronously-and-fetch-their-results-later`).
 2. **Replicable virtual schemas on a transaction log** (`run-one-raft-group-over-the-gateways-instances` to `verify-every-replicated-transaction-by-a-chained-checksum`).
-3. **Event sourcing on top**, after the enablers (`write-the-threat-model` to `log-the-gateways-own-users-in-with-tokens-and-guide-the-cutover`): the lowest-numbered OS-1 issue still in
+3. **Event sourcing on top, with Semantic Graph Composer as the client library** (maintainer, 2026-12-17), after the enablers (`write-the-threat-model` to `log-the-gateways-own-users-in-with-tokens-and-guide-the-cutover`): the lowest-numbered OS-1 issue still in
    the backlog, starting with `save-and-load-an-aggregate-with-a-generated-repository` (its gap review and planning
-   audit are done) and `move-the-gateways-configuration-onto-composer-aggregates`; the composer's annotations,
+   audit are done) and `adopt-semantic-graph-composer-in-the-demos-and-retire-sgc-composer`; the library's annotations,
    generated repositories, generated SQL, time-series schemas, and the demos, which close OS-1.
 
 **OS-2 starts with the production-like environment (maintainer, 2026-12-12):**
@@ -51,7 +51,7 @@ driver, benchmark) comes right after the PostgreSQL protocol, ahead of the DBA f
 Keycloak roles, none of which it depends on.
 
 The next issue is the first of the line still in the backlog. In phases 1 and 2 the gateway keeps its configuration in
-plain SQL tables (ADR-77 waits for phase 3), and an issue of these phases depends on no phase-3 issue; its gap review
+plain SQL tables, also in phase 3 (ADR-77), and an issue of these phases depends on no phase-3 issue; its gap review
 replaces such a dependency with the simplest mechanism that works. Each plan follows the reference project's progress
 (`follow-the-reference-project`).
 
