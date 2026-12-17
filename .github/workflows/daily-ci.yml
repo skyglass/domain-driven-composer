@@ -25,7 +25,15 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - name: Enable the CI build
-        run: gh workflow enable ci-build.yml
+        # A dispatch right after enabling can leave an empty run queued forever, so the dispatch waits until GitHub
+        # reports the workflow active.
+        run: |
+          gh workflow enable ci-build.yml
+          for _ in $(seq 1 12); do
+            [ "$(gh workflow view ci-build.yml --json state --jq .state || true)" = active ] && break
+            sleep 5
+          done
+          sleep 15
       - name: Start the CI build on main, and check that GitHub starts it
         # A build GitHub leaves queued for 10 minutes is cancelled; five failed calls of GitHub's API in a row end the
         # check.
@@ -41,7 +49,16 @@ jobs:
           test -n "$run"
           echo "CI build: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$run" >> "$GITHUB_STEP_SUMMARY"
           failures=0
-          for _ in $(seq 1 20); do
+          for attempt in $(seq 1 20); do
+            if [ "$attempt" = 5 ] && [ "$(gh api "repos/$GH_REPO/actions/runs/$run/jobs" --jq .total_count || echo 1)" = 0 ]; then
+              echo "The CI build $run has no jobs after 2 minutes; it is dispatched once more." >> "$GITHUB_STEP_SUMMARY"
+              started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+              gh workflow run ci-build.yml --ref main
+              sleep 20
+              run="$(gh run list --workflow ci-build.yml --event workflow_dispatch --limit 1 --created ">=$started" --json databaseId --jq '.[0].databaseId // empty' || true)"
+              test -n "$run"
+              echo "CI build: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$run" >> "$GITHUB_STEP_SUMMARY"
+            fi
             if status="$(gh run view "$run" --json status --jq '.status')"; then
               failures=0
               case "$status" in

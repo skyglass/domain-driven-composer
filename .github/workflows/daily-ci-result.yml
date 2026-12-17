@@ -24,7 +24,9 @@ jobs:
           gh run list --workflow ci-build.yml --event workflow_dispatch --limit 1 --json conclusion,url \
               --jq '.[0] | "conclusion=\(.conclusion)\nurl=\(.url)"' >> "$GITHUB_OUTPUT"
       - name: Disable the CI build again
-        run: gh workflow disable ci-build.yml
+        # daily-ci.yml disables it already when the build did not start.
+        run: |
+          [ "$(gh workflow view ci-build.yml --json state --jq .state)" = active ] && gh workflow disable ci-build.yml || true
       - name: Report the CI build's result
         env:
           CONCLUSION: ${{ steps.find.outputs.conclusion }}
