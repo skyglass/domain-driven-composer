@@ -35,6 +35,17 @@ public interface StructureCatalog {
 
     /**
      * @param session a session of the catalog login
+     * @param schema  the schema
+     * @return the grants on the schema's tables of every login role that may use it, as the database resolves them;
+     *         empty when the provider cannot tell, so that every asynchronous write of the schema is refused
+     * @throws ProviderException when the database cannot answer
+     */
+    default Optional<SchemaGrants> grants(final ProviderSession session, final String schema) throws ProviderException {
+        return Optional.empty();
+    }
+
+    /**
+     * @param session a session of the catalog login
      * @param schema  the relation's schema
      * @param name    the relation's name
      * @return the relation with its columns, or empty when the schema has no relation of that name

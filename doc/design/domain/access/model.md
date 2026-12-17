@@ -47,3 +47,7 @@ See the [glossary](glossary.md) for every term and the [entity model](entity_mod
 | ClientAccounts | `net.skycomposer.sgc.identity.spi.ClientAccounts` | IMPLEMENTED | account |
 | ClientAuthorizer | `net.skycomposer.sgc.gateway.access.application.service.ClientAuthorizerUseCase` | IMPLEMENTED | admit a password login, end refused sessions |
 | RepeatedRefusalAlerter | `net.skycomposer.sgc.gateway.access.application.service.RepeatedRefusalAlerterUseCase` | IMPLEMENTED | refused |
+| GrantSnapshot | `net.skycomposer.sgc.gateway.access.domain.GrantSnapshot` | IMPLEMENTED | the reference, kept by its instance-group entry |
+| GrantedWrite | `net.skycomposer.sgc.gateway.access.domain.GrantedWrite` | IMPLEMENTED | the role, which the session gives |
+| GrantRefusal | `net.skycomposer.sgc.gateway.access.domain.GrantRefusal` | IMPLEMENTED | none |
+| GrantSnapshotRefresher | `net.skycomposer.sgc.gateway.access.application.service.GrantSnapshotRefresherUseCase` | IMPLEMENTED | refresh, refusal |

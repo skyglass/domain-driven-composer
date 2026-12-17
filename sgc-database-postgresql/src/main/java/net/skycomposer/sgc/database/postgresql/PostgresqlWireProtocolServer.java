@@ -23,7 +23,6 @@ import net.skycomposer.sgc.database.spi.ProtocolSession;
 import net.skycomposer.sgc.database.spi.ProtocolStreams;
 import net.skycomposer.sgc.database.spi.ReferenceEndpoint;
 import net.skycomposer.sgc.database.spi.SessionLease;
-import net.skycomposer.sgc.database.spi.SessionSearchPath;
 import net.skycomposer.sgc.database.spi.WireProtocolServer;
 import net.skycomposer.sgc.errors.ErrorMessage;
 
@@ -151,7 +150,7 @@ public final class PostgresqlWireProtocolServer implements WireProtocolServer {
             if (!login.accepted()) {
                 return;
             }
-            final SessionSearchPath schema = currentSchema(client, side);
+            final List<String> facts = sessionFacts(client, side);
             database.setSoTimeout(0);
             new PostgresqlMessage('Z', new byte[] { 'I' }).write(client.output());
             login.sessionEnd().thenAccept(message -> end(client, database, TOKEN_EXPIRED, message));
@@ -159,7 +158,7 @@ public final class PostgresqlWireProtocolServer implements WireProtocolServer {
             final CompletableFuture<Void> drained = lease.end().thenAcceptAsync(
                     refused -> end(client, database, refused.sqlState(), refused.message()), session.threads());
             try {
-                new PostgresqlSessionRelay(client, side, session, reference.name(), schema, lease).run();
+                new PostgresqlSessionRelay(client, side, session, reference.name(), facts, lease).run();
             } finally {
                 login.sessionEnd().cancel(false);
                 drained.cancel(false);
@@ -189,15 +188,18 @@ public final class PostgresqlWireProtocolServer implements WireProtocolServer {
         }
     }
 
-    /** Asks the database for the session's schema right after the login, before the client may send anything. */
-    private static SessionSearchPath currentSchema(final ProtocolStreams client, final ProtocolStreams database)
+    /**
+     * Asks the database for the session's schema, search path, and role right after the login, before the client may
+     * send anything.
+     */
+    private static List<String> sessionFacts(final ProtocolStreams client, final ProtocolStreams database)
             throws IOException {
         PostgresqlMessage.ofText('Q', PostgresqlSessionRelay.CURRENT_SCHEMA).write(database.output());
-        SessionSearchPath schema = SessionSearchPath.of("");
+        List<String> schema = List.of();
         while (true) {
             final PostgresqlMessage message = PostgresqlMessage.read(database.input());
             switch (message.type()) {
-                case 'D' -> schema = PostgresqlSessionRelay.searchPath(message.values());
+                case 'D' -> schema = message.values();
                 case 'Z' -> {
                     return schema;
                 }

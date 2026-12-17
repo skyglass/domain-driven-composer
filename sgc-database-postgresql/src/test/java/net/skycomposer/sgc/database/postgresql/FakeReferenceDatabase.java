@@ -29,6 +29,8 @@ final class FakeReferenceDatabase implements AutoCloseable {
     private final List<String> received = new CopyOnWriteArrayList<>();
     private volatile String database = "";
     private volatile String schema = "public";
+    private volatile String role = "teller";
+    private volatile boolean factsFail;
     private volatile byte status = 'I';
     private volatile boolean tokenLogins;
     /** The schemas, and whether the session's role {@code teller} administers each. */
@@ -176,8 +178,10 @@ final class FakeReferenceDatabase implements AutoCloseable {
     }
 
     private void query(final OutputStream output, final String sql) throws IOException {
-        if (sql.equals(PostgresqlSessionRelay.CURRENT_SCHEMA)) {
-            row(output, this.schema);
+        if (sql.equals(PostgresqlSessionRelay.CURRENT_SCHEMA) && this.factsFail) {
+            PostgresqlMessage.error("ERROR", "25P02", "current transaction is aborted").write(output);
+        } else if (sql.equals(PostgresqlSessionRelay.CURRENT_SCHEMA)) {
+            row(output, this.schema, this.schema, "teller", this.role);
         } else if (sql.startsWith("SELECT current_user, ")) {
             final List<String> usable = LITERAL.matcher(sql).results().map(found -> found.group(1))
                     .filter(USABLE::contains).sorted().toList();
@@ -186,7 +190,7 @@ final class FakeReferenceDatabase implements AutoCloseable {
                 send(output, 'D', PostgresqlMessage.dataRow(java.util.Arrays.asList("teller", name)).body());
             }
             send(output, 'C', text("SELECT " + Math.max(1, usable.size())));
-        } else if (setSearchPath(sql)) {
+        } else if (setSearchPath(sql) || setRole(sql)) {
             send(output, 'C', text("SET"));
         } else if (sql.equals(FAILING_QUERY)) {
             PostgresqlMessage.error("ERROR", "22012", "division by zero").write(output);
@@ -209,6 +213,23 @@ final class FakeReferenceDatabase implements AutoCloseable {
         send(output, 'T', new byte[] { 0, 1 });
         send(output, 'D', PostgresqlMessage.dataRow(java.util.Arrays.asList(values)).body());
         send(output, 'C', text("SELECT 1"));
+    }
+
+    /** Answers the gateway's question for the session's facts with an error from now on. */
+    void failFacts() {
+        this.factsFail = true;
+    }
+
+    private boolean setRole(final String sql) {
+        if (sql.startsWith("SET ROLE ")) {
+            this.role = sql.substring("SET ROLE ".length());
+            return true;
+        }
+        if ("RESET ROLE".equals(sql)) {
+            this.role = "teller";
+            return true;
+        }
+        return false;
     }
 
     private boolean setSearchPath(final String sql) {

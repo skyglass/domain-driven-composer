@@ -166,6 +166,13 @@ public class IntakeValidatorUseCaseAcceptanceTest {
         assertThat((Throwable) this.refusal).as("the gateway's answer to %s", this.sent).isNull();
     }
 
+    @Then("the intake checks pass it, and the grant check refuses it with SQLSTATE {string} and error code {string}")
+    public void theIntakeChecksPassIt(final String sqlState, final String code) {
+        assertThat((Throwable) this.refusal).as("the gateway's answer to %s", this.sent).isNotNull();
+        assertThat(this.refusal.getSQLState()).as(this.refusal.getMessage()).isEqualTo(sqlState);
+        assertThat(this.refusal.getMessage()).as("no structure check refused it").startsWith("ERROR: " + code + ":");
+    }
+
     private void send(final String sql) throws SQLException {
         this.sent = sql;
         for (final String check : java.util.List.of("unknown-table", "unknown-column", "unknown-function",

@@ -24,6 +24,7 @@ import net.skycomposer.sgc.database.spi.GatewayAnswer;
 import net.skycomposer.sgc.database.spi.ProtocolSession;
 import net.skycomposer.sgc.database.spi.ProtocolStreams;
 import net.skycomposer.sgc.database.spi.SessionLease;
+import net.skycomposer.sgc.database.spi.SessionRole;
 import net.skycomposer.sgc.database.spi.SessionSearchPath;
 import net.skycomposer.sgc.errors.ErrorMessage;
 
@@ -50,10 +51,15 @@ import net.skycomposer.sgc.errors.ErrorMessage;
  * it expects of each in the order it sent them.
  */
 final class PostgresqlSessionRelay {
-    static final String CURRENT_SCHEMA = "SELECT current_schema(), array_to_string(current_schemas(true), ',')";
+    static final String CURRENT_SCHEMA = "SELECT current_schema(), array_to_string(current_schemas(true), ','), "
+            + "session_user, current_user";
     private static final List<Pattern> CHANGES_SEARCH_PATH = List.of(
             Pattern.compile("(?is)(^|;)\\s*SET\\s+((SESSION|LOCAL)\\s+)?search_path\\b"),
             Pattern.compile("(?is)(^|;)\\s*RESET\\s+(search_path|ALL)\\b"),
+            Pattern.compile("(?is)(^|;)\\s*DISCARD\\s+ALL\\b"));
+    private static final List<Pattern> CHANGES_ROLE = List.of(
+            Pattern.compile("(?is)(^|;)\\s*SET\\s+((SESSION|LOCAL)\\s+)?(ROLE|SESSION\\s+AUTHORIZATION)\\b"),
+            Pattern.compile("(?is)(^|;)\\s*RESET\\s+(ROLE|SESSION\\s+AUTHORIZATION|ALL)\\b"),
             Pattern.compile("(?is)(^|;)\\s*DISCARD\\s+ALL\\b"));
     private static final String NOT_SUPPORTED = "0A000";
     private static final char IDLE = 'I';
@@ -79,6 +85,9 @@ final class PostgresqlSessionRelay {
     private volatile boolean reportedIdle = true;
     private final ConcurrentLinkedDeque<Expected> expected = new ConcurrentLinkedDeque<>();
     private final AtomicReference<SessionSearchPath> searchPath = new AtomicReference<>();
+    private final AtomicReference<SessionRole> role = new AtomicReference<>();
+    /** Whether a statement changed the role inside a transaction, which its end may undo. */
+    private boolean roleChangedInTransaction;
     private volatile boolean closed;
     private volatile char transactionStatus = IDLE;
 
@@ -131,7 +140,7 @@ final class PostgresqlSessionRelay {
     }
 
     PostgresqlSessionRelay(final ProtocolStreams client, final ProtocolStreams database, final ProtocolSession session,
-            final String reference, final SessionSearchPath searchPath, final SessionLease lease) {
+            final String reference, final List<String> facts, final SessionLease lease) {
         this.lease = lease;
         this.client = new ProtocolStreams(client.input(),
                 new CoalescingOutput(client.output(), () -> CoalescingOutput.waiting(database.input())));
@@ -140,7 +149,8 @@ final class PostgresqlSessionRelay {
         this.session = session;
         this.statements = session.statements(reference);
         this.reference = reference;
-        this.searchPath.set(searchPath);
+        this.searchPath.set(searchPath(facts));
+        this.role.set(role(facts, facts.size() > 2 && facts.get(2) != null ? facts.get(2) : ""));
     }
 
     /**
@@ -153,6 +163,19 @@ final class PostgresqlSessionRelay {
         final String path = values.size() < 2 || values.get(1) == null ? "" : values.get(1);
         return path.isEmpty() ? SessionSearchPath.of(schema)
                 : new SessionSearchPath(schema, List.of(path.split(",")));
+    }
+
+    /**
+     * @param values the row of {@link #CURRENT_SCHEMA}, whose third and fourth values are {@code session_user} and
+     *               {@code current_user}
+     * @param login  the role the client logged in as
+     * @return the session's role; unchanged when the row does not name the users
+     */
+    static SessionRole role(final List<String> values, final String login) {
+        if (values.size() < 4) {
+            return SessionRole.of(login);
+        }
+        return SessionRole.of(login, values.get(2), values.get(3));
     }
 
     /**
@@ -225,7 +248,7 @@ final class PostgresqlSessionRelay {
             PostgresqlMessage.empty('S').write(this.database.output());
             return;
         }
-        final boolean refresh = changesSearchPath(statement);
+        final boolean refresh = refreshes(statement);
         this.expected.add(Expected.client(refresh));
         message.write(this.database.output());
         expectStatusAfter(statement);
@@ -260,7 +283,7 @@ final class PostgresqlSessionRelay {
             this.refusalUntilSync = refusal;
             return;
         }
-        this.refreshAtSync |= changesSearchPath(statement);
+        this.refreshAtSync |= refreshes(statement);
         message.write(this.database.output());
         this.forwardedSinceSync = true;
         expectStatusAfter(statement);
@@ -346,8 +369,20 @@ final class PostgresqlSessionRelay {
         askSchemaIf(refresh);
     }
 
-    private static boolean changesSearchPath(final String statement) {
-        return CHANGES_SEARCH_PATH.stream().anyMatch(pattern -> pattern.matcher(statement).find());
+    /**
+     * Whether the session's facts must be asked again after the statement: it can change the search path or the role,
+     * or it ends a transaction in which the role changed, whose end may undo the change.
+     */
+    private boolean refreshes(final String statement) {
+        final boolean changesRole = CHANGES_ROLE.stream().anyMatch(pattern -> pattern.matcher(statement).find());
+        if (changesRole && (this.transactionStatus != IDLE || BEGINS.matcher(statement).lookingAt())) {
+            this.roleChangedInTransaction = true;
+        }
+        final boolean ends = this.roleChangedInTransaction && ENDS.matcher(statement).lookingAt();
+        if (ends) {
+            this.roleChangedInTransaction = false;
+        }
+        return changesRole || ends || CHANGES_SEARCH_PATH.stream().anyMatch(pattern -> pattern.matcher(statement).find());
     }
 
     private void askSchemaIf(final boolean refresh) throws IOException {
@@ -355,6 +390,9 @@ final class PostgresqlSessionRelay {
             this.expected.add(Expected.internal(new InternalQuery(query -> {
                 if (!query.rows.isEmpty() && query.error == null) {
                     this.searchPath.set(searchPath(query.rows.getFirst()));
+                    this.role.set(role(query.rows.getFirst(), this.role.get().login()));
+                } else {
+                    this.role.set(this.role.get().uncertain());
                 }
                 if (this.heldReady != null) {
                     this.heldReady.write(this.client.output());
@@ -367,7 +405,7 @@ final class PostgresqlSessionRelay {
 
     private Optional<GatewayAnswer> decide(final ClientStatement statement) {
         try {
-            return this.statements.decide(statement, this.searchPath.get());
+            return this.statements.decide(statement, this.searchPath.get(), this.role.get());
         } catch (final RuntimeException exception) {
             return Optional.of(new GatewayAnswer.Refused(NOT_SUPPORTED, ErrorMessage.error("E-PG-5")
                     .message("The gateway cannot decide the route of the statement: {{reason}}.",

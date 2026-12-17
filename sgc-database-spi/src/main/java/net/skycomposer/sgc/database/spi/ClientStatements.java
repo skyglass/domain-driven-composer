@@ -12,10 +12,11 @@ public interface ClientStatements {
     /**
      * @param statement  the statement, as it arrives or, when the gateway deferred it, as it runs
      * @param searchPath the session's search path, where an unqualified name is found
+     * @param role       the role the session's statements run as
      * @return the gateway's answer: a refusal with its SQLSTATE and error code, {@link GatewayAnswer.Deferred} for a
      *         statement it answers when it runs, its answer when it runs; empty when it passes through
      */
-    Optional<GatewayAnswer> decide(ClientStatement statement, SessionSearchPath searchPath);
+    Optional<GatewayAnswer> decide(ClientStatement statement, SessionSearchPath searchPath, SessionRole role);
 
     /**
      * The warnings the gateway has for the session's client since it last asked, each given once, such as a dead

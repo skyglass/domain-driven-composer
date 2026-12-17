@@ -153,3 +153,53 @@ Feature: asynchronous-write-acceptor
     Given the gateway's apply of buffered schemas is held
     When the teller writes "/* sgc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (22, 10)" and then "SELECT count(*) FROM accounts.account" through the gateway
     Then the read is answered at once without a notice of warning code "W-SGC-120"
+
+  @id:scn~write-intake.asynchronous-write-acceptor-refuses-a-write-the-clients-role-may-not-make~1
+  # Covers: req~write-asynchronously-into-a-buffered-schema~1
+  # Covers: uc~write-intake.asynchronous-write-acceptor~1
+  Scenario: Refuse an asynchronous write the teller's role may not make, and buffer nothing
+    Given the DBA revoked the teller's INSERT on "transfers.transfer"
+    And the gateway refreshed its grant snapshot
+    When the teller writes "/* sgc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (23, 10)" through the gateway
+    Then the gateway refuses it with SQLSTATE "42501" and error code "E-SGC-122"
+    And nothing was buffered
+
+  @id:scn~write-intake.asynchronous-write-acceptor-accepts-a-write-the-clients-role-may-make-through-a-role~1
+  # Covers: req~write-asynchronously-into-a-buffered-schema~1
+  # Covers: uc~write-intake.asynchronous-write-acceptor~1
+  Scenario: Accept an asynchronous write the teller may make only through a role it is a member of
+    Given the DBA revoked the teller's INSERT on "transfers.transfer"
+    And the DBA granted INSERT on "transfers.transfer" to the role "transfer_writers" of the teller
+    And the gateway refreshed its grant snapshot
+    When the teller writes "/* sgc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (24, 10)" through the gateway
+    Then the gateway answers "INSERT 0 0" with a notice of warning code "W-SGC-96" and a transaction ID
+    And the row 24 of "transfers.transfer" exists once the gateway applied the log
+
+  @id:scn~write-intake.asynchronous-write-acceptor-refuses-a-table-with-row-level-security~1
+  # Covers: req~write-asynchronously-into-a-buffered-schema~1
+  # Covers: uc~write-intake.asynchronous-write-acceptor~1
+  Scenario: Refuse an asynchronous write into a table with row-level security, and buffer nothing
+    Given the DBA enabled row-level security on "transfers.transfer"
+    And the gateway refreshed its grant snapshot
+    When the teller writes "/* sgc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (25, 10)" through the gateway
+    Then the gateway refuses it with SQLSTATE "0A000" and error code "E-SGC-123"
+    And nothing was buffered
+
+  @id:scn~write-intake.asynchronous-write-acceptor-refuses-a-write-after-the-session-changed-its-role~1
+  # Covers: req~write-asynchronously-into-a-buffered-schema~1
+  # Covers: uc~write-intake.asynchronous-write-acceptor~1
+  Scenario: Refuse an asynchronous write after the session changed its role
+    Given the DBA granted INSERT on "transfers.transfer" to the role "transfer_writers" of the teller
+    When the teller writes "SET ROLE transfer_writers" and then "/* sgc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (26, 10)" through the gateway
+    Then the gateway refuses the second with SQLSTATE "0A000" and error code "E-SGC-124"
+
+  @pending
+  @Slow
+  @id:scn~write-intake.asynchronous-write-acceptor-refuses-a-write-while-the-grants-are-not-known~1
+  # Covers: req~write-asynchronously-into-a-buffered-schema~1
+  # Covers: uc~write-intake.asynchronous-write-acceptor~1
+  Scenario: Refuse an asynchronous write with a retryable error while the gateway's grant snapshot is too old
+    Given the gateway's refresh of its grant snapshot is held longer than the snapshot's maximum age
+    When the teller writes "/* sgc: async */ INSERT INTO transfers.transfer (id, amount) VALUES (27, 10)" through the gateway
+    Then the gateway refuses it with SQLSTATE "57P03" and error code "E-SGC-125"
+    And nothing was buffered

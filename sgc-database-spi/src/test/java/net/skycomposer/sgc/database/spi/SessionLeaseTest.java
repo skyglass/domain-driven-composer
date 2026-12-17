@@ -36,7 +36,7 @@ class SessionLeaseTest {
 
             @Override
             public ClientStatements statements(final String reference) {
-                return (statement, searchPath) -> java.util.Optional.empty();
+                return (statement, searchPath, role) -> java.util.Optional.empty();
             }
 
             @Override

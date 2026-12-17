@@ -34,6 +34,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import net.skycomposer.sgc.database.spi.SessionRole;
 import net.skycomposer.sgc.database.spi.SessionSearchPath;
 import net.skycomposer.sgc.database.spi.ClientStatement;
 import net.skycomposer.sgc.database.spi.ClientStatements;
@@ -69,6 +70,7 @@ import net.skycomposer.sgc.testsupport.TestCertificateAuthority;
 
 /** The protocol's Jetty connector: each kind of opening, TLS with the database's certificate, and the plugin's questions. */
 class ProtocolConnectorTest {
+    private static final SessionRole TELLER = SessionRole.of("teller");
     private static final TestCertificateAuthority AUTHORITY = TestCertificateAuthority.shared();
     private static final byte ASK_AGAIN = 1;
     private static final byte START_TLS = 2;
@@ -293,10 +295,10 @@ class ProtocolConnectorTest {
         final ClientStatements statements = configured.statements("rewind-bank");
         assertThat(statements.notices()).isEmpty();
         final ClientStatement bound = ClientStatement.bound("INSERT", List.of("7"), ClientStatement.Transaction.NONE);
-        when(this.forwarder.buffer(any(), any(), any(), any())).thenReturn(new StatementForwarderUseCase.Decided(
+        when(this.forwarder.buffer(any(), any(), any(), any(), any())).thenReturn(new StatementForwarderUseCase.Decided(
                 Optional.of(new GatewayAnswer.Accepted("INSERT 0 0", "W-SGC-96: taken")), ClientTransaction.none(),
                 Optional.of("tx-7")));
-        statements.decide(bound, SessionSearchPath.of("transfers"));
+        statements.decide(bound, SessionSearchPath.of("transfers"), TELLER);
         assertThat(statements.notices()).containsExactly("W-SGC-97: tx-7 is a dead letter");
         assertThat(statements.notices()).isEmpty();
     }
@@ -307,11 +309,11 @@ class ProtocolConnectorTest {
         final ClientStatement read = ClientStatement.unbound("SELECT 1", ClientStatement.Transaction.NONE);
         final StatementForwarderUseCase.Decided passes = new StatementForwarderUseCase.Decided(Optional.empty(),
                 ClientTransaction.none(), Optional.empty());
-        when(this.forwarder.admit(any(), any(), any(), any())).thenReturn(passes);
+        when(this.forwarder.admit(any(), any(), any(), any(), any())).thenReturn(passes);
         when(this.forwarder.awaitOwnWrites(passes, OwnAsynchronousWrites.none())).thenReturn(
                 new StatementForwarderUseCase.Awaiting(passes, OwnAsynchronousWrites.none(),
                         Optional.of("W-SGC-120: not applied yet")));
-        assertThat(statements.decide(read, SessionSearchPath.of("transfers"))).isEmpty();
+        assertThat(statements.decide(read, SessionSearchPath.of("transfers"), TELLER)).isEmpty();
         assertThat(statements.notices()).containsExactly("W-SGC-120: not applied yet");
         assertThat(statements.notices()).isEmpty();
     }
@@ -351,20 +353,20 @@ class ProtocolConnectorTest {
         final ClientSession session = new ClientSession("rewind-bank", "transfers");
         final ClientStatement unbound = ClientStatement.unbound("INSERT", ClientStatement.Transaction.OPEN);
         final ClientTransaction failed = ClientTransaction.none().fail();
-        when(this.forwarder.admit(unbound, session, transfers, ClientTransaction.none()))
+        when(this.forwarder.admit(unbound, session, TELLER, transfers, ClientTransaction.none()))
                 .thenReturn(new StatementForwarderUseCase.Decided(Optional.of(refused), failed, Optional.empty()));
 
         final ReferenceEndpoint endpoint = new ReferenceEndpoint("rewind-bank", "db", 5432, "bank");
         assertThat(this.connector.open("rewind-bank")).isEqualTo(endpoint);
         assertThat(this.connector.references()).containsExactly(endpoint);
         final ClientStatements statements = this.connector.statements("rewind-bank");
-        assertThat(statements.decide(unbound, transfers)).contains(refused);
+        assertThat(statements.decide(unbound, transfers, TELLER)).contains(refused);
         final GatewayAnswer accepted = new GatewayAnswer.Accepted("INSERT 0 0", "W-SGC-96: taken");
         final ClientStatement bound = ClientStatement.bound("INSERT", List.of("7"), ClientStatement.Transaction.OPEN);
-        when(this.forwarder.buffer(bound, session, transfers, failed))
+        when(this.forwarder.buffer(bound, session, TELLER, transfers, failed))
                 .thenReturn(new StatementForwarderUseCase.Decided(Optional.of(accepted), ClientTransaction.none(),
                         Optional.empty()));
-        assertThat(statements.decide(bound, transfers)).contains(accepted);
+        assertThat(statements.decide(bound, transfers, TELLER)).contains(accepted);
         assertThat(this.connector.referenceTls()).isNotNull();
         assertThat(this.connector.loginTimeout()).isEqualTo(Duration.ofSeconds(3));
         assertThat(this.connector.threads()).isNotNull();

@@ -99,7 +99,7 @@ Feature: intake-validator
   # Needs: at
   Scenario: Pass a statement whose names the checks cannot resolve
     When the teller sends "/* sgc: async */ WITH late AS (SELECT 7 AS colour) UPDATE transfers.transfer SET amount = 1 WHERE id IN (SELECT colour FROM late)" through the gateway
-    Then the statement passes the intake checks
+    Then the intake checks pass it, and the grant check refuses it with SQLSTATE "0A000" and error code "E-SGC-126"
 
   @id:scn~write-intake.intake-validator-refuses-a-statement-nested-too-deeply~1
   # Covers: req~intake-validation~1
