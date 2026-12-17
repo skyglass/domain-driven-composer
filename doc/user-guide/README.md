@@ -599,8 +599,9 @@ parameters are bound as text, as drivers do by default (`E-PG-10` for a binary o
 
 A transaction is asynchronous when its first write is: the gateway answers each of its writes `INSERT 0 0` at once
 and holds them, and at `COMMIT` it takes them into the write log as one transaction, answers `COMMIT` with
-`W-SGC-96` and the transaction's ID, and commits the session's own transaction in PostgreSQL. `ROLLBACK` drops the
-held writes. A later write of the transaction without a marker is asynchronous too; one with `/* sgc: sync */` is
+`W-SGC-96` and the transaction's ID, and commits the session's own transaction in PostgreSQL; JDBC shows this warning
+on the connection after `commit()` (`Connection.getWarnings()`), not on a statement, while in autocommit it is the
+statement's warning. `ROLLBACK` drops the held writes. A later write of the transaction without a marker is asynchronous too; one with `/* sgc: sync */` is
 refused (`25000`, `E-SGC-94`) and fails the transaction, whose further statements are refused (`25P02`, `E-SGC-109`)
 until `ROLLBACK`, as PostgreSQL does. An asynchronous transaction writes into one schema (`E-SGC-110`) and has no
 savepoints (`E-SGC-111`). When the write log refuses the transaction at `COMMIT`, the gateway rolls it back and

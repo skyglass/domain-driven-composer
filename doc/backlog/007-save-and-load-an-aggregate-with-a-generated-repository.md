@@ -30,6 +30,10 @@ Generate a domain repository per aggregate that appends new events to the aggreg
 * **Refuse, never cut silently:** a value that a column cannot hold without loss (a fraction of a second, a scale, a
   time zone, a text the collation changes) is refused with its error, or a test proves the database keeps it; the
   generated save never rounds or truncates silently.
+* **Idempotency keys from identity and version (C8, (handoff of a client library of the gateway, maintainer, 2026-12-17: "confirm all")):** every save writes the loaded version plus one; an
+  asynchronous save carries `/* sgc: async key='<Aggregate>:<identity>:<version>' */` on its first write, with the
+  identity percent-encoded, so a resend of the same save is applied once; a Spring transaction that mixes asynchronous
+  and synchronous aggregates is refused before any statement is sent.
 
 ## Dependencies
 
