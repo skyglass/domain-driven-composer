@@ -1,14 +1,16 @@
 package net.skycomposer.sgc.gateway.bdd.harness;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
-import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -25,6 +27,9 @@ public class AcceptanceHarnessAcceptanceTest {
     @LocalServerPort
     private int port;
 
+    @Value("${sgc.gateway.instance-group.election-timeout:1s}")
+    private Duration electionTimeout;
+
     private HttpResponse<String> response;
 
     @Given("the configuration database is migrated")
@@ -35,16 +40,20 @@ public class AcceptanceHarnessAcceptanceTest {
 
     // [at -> scn~acceptance-harness.run-a-scenario-against-the-application~1]
     @When("the health endpoint is requested")
-    public void theHealthEndpointIsRequested() throws IOException, InterruptedException {
+    public void theHealthEndpointIsRequested() {
+        // health waits for the instance group's leader: at most one election, plus 5 s for a loaded machine
         try (HttpClient client = HttpClient.newHttpClient()) {
-            response = client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/actuator/health"))
-                    .build(), HttpResponse.BodyHandlers.ofString());
+            final HttpRequest health = HttpRequest.newBuilder(URI.create("http://localhost:" + port
+                    + "/actuator/health")).build();
+            response = await().atMost(electionTimeout.plusSeconds(5)).pollInterval(Duration.ofMillis(100))
+                    .until(() -> client.send(health, HttpResponse.BodyHandlers.ofString()),
+                            answer -> answer.statusCode() != 503);
         }
     }
 
     @Then("the application reports status {string}")
     public void theApplicationReportsStatus(final String status) {
-        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         assertThat(response.body()).contains("\"status\":\"" + status + "\"");
     }
 }

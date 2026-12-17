@@ -53,6 +53,12 @@ public final class InstanceGroupPeers implements AutoCloseable {
     /** The shortest election timeout of the peers; the longest is twice as long. */
     public static final Duration ELECTION_TIMEOUT = Duration.ofMillis(500);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(2);
+    /**
+     * How long a peer that lost its storage takes at most to rejoin and catch up: an election at its longest (twice
+     * the election timeout) and one request to rejoin (one request timeout); two rounds of both leave room for a loaded
+     * machine.
+     */
+    public static final Duration REJOIN_TIMEOUT = ELECTION_TIMEOUT.multipliedBy(2).plus(REQUEST_TIMEOUT).multipliedBy(2);
     /** Stands in for the gateway's shared executor (ADR-55). */
     private static final Executor EXECUTOR = task -> Thread.ofVirtual().start(task);
 
