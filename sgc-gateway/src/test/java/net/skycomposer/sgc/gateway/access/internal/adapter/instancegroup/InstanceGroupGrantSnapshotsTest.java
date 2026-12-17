@@ -36,7 +36,7 @@ class InstanceGroupGrantSnapshotsTest {
     void withoutAnInstanceGroupItAppliesItsOwnEntries() {
         final InstanceGroupGrantSnapshots snapshots = new InstanceGroupGrantSnapshots(() -> null);
         assertThat(snapshots.snapshot("rewind-bank", "bank")).isEmpty();
-        snapshots.record("rewind-bank", BANK, READ);
+        snapshots.recordGrants("rewind-bank", BANK, READ);
         assertThat(snapshots.snapshot("rewind-bank", "bank")).contains(new GrantSnapshot(BANK, READ));
         snapshots.refreshed("rewind-bank", Set.of("bank"), READ.plusSeconds(10));
         assertThat(snapshots.snapshot("rewind-bank", "bank")).contains(new GrantSnapshot(BANK, READ.plusSeconds(10)));
@@ -50,7 +50,7 @@ class InstanceGroupGrantSnapshotsTest {
         final InstanceGroupEntries group = mock(InstanceGroupEntries.class);
         when(group.propose(anyString(), anyString(), any())).thenReturn(CompletableFuture.completedFuture(3L));
         final InstanceGroupGrantSnapshots leader = new InstanceGroupGrantSnapshots(() -> group);
-        leader.record("rewind-bank", BANK, READ);
+        leader.recordGrants("rewind-bank", BANK, READ);
         leader.refreshed("rewind-bank", Set.of("bank"), READ.plusSeconds(5));
         final ArgumentCaptor<byte[]> grants = ArgumentCaptor.forClass(byte[].class);
         final ArgumentCaptor<byte[]> refresh = ArgumentCaptor.forClass(byte[].class);
@@ -73,7 +73,7 @@ class InstanceGroupGrantSnapshotsTest {
         when(group.propose(anyString(), anyString(), any()))
                 .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("E-SGC-60: no majority")));
         final InstanceGroupGrantSnapshots snapshots = new InstanceGroupGrantSnapshots(() -> group);
-        snapshots.record("rewind-bank", BANK, READ);
+        snapshots.recordGrants("rewind-bank", BANK, READ);
         assertThat(snapshots.snapshot("rewind-bank", "bank")).isEmpty();
     }
 
@@ -82,8 +82,8 @@ class InstanceGroupGrantSnapshotsTest {
     void anOlderEntryNeverReplacesANewerOne() {
         final InstanceGroupGrantSnapshots snapshots = new InstanceGroupGrantSnapshots(() -> null);
         final SchemaGrants empty = new SchemaGrants("bank", List.of(), Map.of());
-        snapshots.record("rewind-bank", BANK, READ.plusSeconds(5));
-        snapshots.record("rewind-bank", empty, READ);
+        snapshots.recordGrants("rewind-bank", BANK, READ.plusSeconds(5));
+        snapshots.recordGrants("rewind-bank", empty, READ);
         snapshots.refreshed("rewind-bank", Set.of("bank"), READ.plusSeconds(9));
         snapshots.refreshed("rewind-bank", Set.of("bank"), READ.plusSeconds(7));
         assertThat(snapshots.snapshot("rewind-bank", "bank")).contains(new GrantSnapshot(BANK, READ.plusSeconds(9)));
@@ -93,7 +93,7 @@ class InstanceGroupGrantSnapshotsTest {
     @Test
     void aRestartRestoresBothKindsFromTheirSnapshots() {
         final InstanceGroupGrantSnapshots before = new InstanceGroupGrantSnapshots(() -> null);
-        before.record("rewind-bank", BANK, READ);
+        before.recordGrants("rewind-bank", BANK, READ);
         before.refreshed("rewind-bank", Set.of("bank"), READ.plusSeconds(5));
         final InstanceGroupGrantSnapshots after = new InstanceGroupGrantSnapshots(() -> null);
         after.restore(before.snapshot());
@@ -111,7 +111,7 @@ class InstanceGroupGrantSnapshotsTest {
         final GrantSnapshotConfiguration configuration = new GrantSnapshotConfiguration();
         final InstanceGroupGrantSnapshots snapshots = configuration.instanceGroupGrantSnapshots(group);
         final InstanceGroupEntryApplier refreshes = configuration.grantSnapshotRefreshes(snapshots);
-        snapshots.record("rewind-bank", BANK, READ);
+        snapshots.recordGrants("rewind-bank", BANK, READ);
         verify(group).getIfAvailable();
         assertThat(refreshes.kind()).isEqualTo("grant-snapshot-refreshed");
         assertThat(snapshots.snapshot("rewind-bank", "bank")).isPresent();

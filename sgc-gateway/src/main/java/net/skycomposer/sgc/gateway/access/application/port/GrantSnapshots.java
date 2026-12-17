@@ -30,7 +30,7 @@ public interface GrantSnapshots {
      * @param grants    the grants
      * @param read      when they were read
      */
-    void record(String reference, SchemaGrants grants, Instant read);
+    void recordGrants(String reference, SchemaGrants grants, Instant read);
 
     /**
      * Records a refresh of a reference that read the grants of its schemas.

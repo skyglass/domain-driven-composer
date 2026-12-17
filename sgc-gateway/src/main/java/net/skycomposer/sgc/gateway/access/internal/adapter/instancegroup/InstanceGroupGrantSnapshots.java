@@ -76,7 +76,7 @@ public final class InstanceGroupGrantSnapshots implements GrantSnapshots, Instan
     }
 
     @Override
-    public void record(final String reference, final SchemaGrants grants, final Instant read) {
+    public void recordGrants(final String reference, final SchemaGrants grants, final Instant read) {
         propose(KIND, "grant-snapshot/" + reference + "/" + grants.schema() + "/" + read.toEpochMilli(),
                 write(out -> writeGrants(out, reference, grants, read)), this::apply);
     }

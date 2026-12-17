@@ -3,6 +3,7 @@ package net.skycomposer.sgc.gateway.access.internal.adapter.catalog;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -37,7 +38,7 @@ class ReferenceGrantCatalogTest {
         when(structures.grants(session, "gone")).thenReturn(Optional.empty());
         assertThat(this.catalog.read("rewind-bank", Set.of("bank", "gone"))).containsExactly(Map.entry("bank", bank));
         assertThat(this.catalog.read("rewind-bank", "bank")).contains(bank);
-        verify(session, org.mockito.Mockito.times(2)).close();
+        verify(session, times(2)).close();
     }
 
     @Test

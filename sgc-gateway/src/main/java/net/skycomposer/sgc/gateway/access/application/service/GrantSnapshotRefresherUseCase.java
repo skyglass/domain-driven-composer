@@ -82,7 +82,7 @@ public class GrantSnapshotRefresherUseCase {
                 final boolean changed = this.snapshots.snapshot(reference, schema)
                         .map(snapshot -> !snapshot.grants().equals(grants)).orElse(true);
                 if (changed) {
-                    this.snapshots.record(reference, grants, now);
+                    this.snapshots.recordGrants(reference, grants, now);
                 }
             });
             this.snapshots.refreshed(reference, read.keySet(), now);
@@ -116,7 +116,7 @@ public class GrantSnapshotRefresherUseCase {
     private Optional<GrantSnapshot> readAtOnce(final String reference, final String schema, final Instant now) {
         try {
             final Optional<SchemaGrants> grants = this.catalog.read(reference, schema);
-            grants.ifPresent(read -> this.snapshots.record(reference, read, now));
+            grants.ifPresent(read -> this.snapshots.recordGrants(reference, read, now));
             return grants.map(read -> new GrantSnapshot(read, now));
         } catch (final ProviderException | RuntimeException exception) {
             LOG.log(Level.WARNING, () -> ErrorMessage.warning("W-SGC-129")

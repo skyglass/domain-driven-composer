@@ -67,7 +67,7 @@ class GrantSnapshotRefresherUseCaseTest {
         }
 
         @Override
-        public void record(final String reference, final SchemaGrants grants, final Instant read) {
+        public void recordGrants(final String reference, final SchemaGrants grants, final Instant read) {
             GrantSnapshotRefresherUseCaseTest.this.proposals.add("grants " + reference + "/" + grants.schema());
             GrantSnapshotRefresherUseCaseTest.this.recorded.put(reference + "/" + grants.schema(),
                     new GrantSnapshot(grants, read));

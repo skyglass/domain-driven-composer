@@ -54,7 +54,7 @@ public class GrantSnapshotDomainAcceptanceTest {
             this.roles.remove(role);
             return;
         }
-        final Map<String, Set<String>> columns = new HashMap<>();
+        final Map<String, Set<String>> privileges = new HashMap<>();
         boolean delete = false;
         boolean bypass = false;
         for (final String privilege : held.split(",\\s*(?![^(]*\\))")) {
@@ -65,12 +65,12 @@ public class GrantSnapshotDomainAcceptanceTest {
             final Matcher matcher = HELD.matcher(privilege);
             assertThat(matcher.matches()).as(privilege).isTrue();
             delete |= "DELETE".equals(matcher.group(1));
-            columns.computeIfAbsent(matcher.group(1), kind -> new HashSet<>())
+            privileges.computeIfAbsent(matcher.group(1), kind -> new HashSet<>())
                     .addAll(matcher.group(2) == null ? this.columns : list(matcher.group(2)));
         }
         this.roles.put(role, new SchemaGrants.RoleGrants(Map.of(this.table, new SchemaGrants.TablePrivileges(
-                columns.getOrDefault("SELECT", Set.of()), columns.getOrDefault("INSERT", Set.of()),
-                columns.getOrDefault("UPDATE", Set.of()), delete, bypass)), Set.of()));
+                privileges.getOrDefault("SELECT", Set.of()), privileges.getOrDefault("INSERT", Set.of()),
+                privileges.getOrDefault("UPDATE", Set.of()), delete, bypass)), Set.of()));
     }
 
     @Given("the column {string} of {string} takes its default from the sequence {string}")

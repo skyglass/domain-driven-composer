@@ -75,10 +75,7 @@ public record GrantedWrite(Kind kind, String schema, String table, List<String> 
         if (target.isEmpty()) {
             return Optional.empty();
         }
-        final Matcher verb = VERB.matcher(sql);
-        final Matcher within = WRITE_VERB.matcher(sql);
-        final Kind kind = verb.lookingAt() ? Kind.valueOf(verb.group(1).toUpperCase(Locale.ROOT))
-                : within.find() ? Kind.valueOf(within.group(1).toUpperCase(Locale.ROOT)) : Kind.MERGE;
+        final Kind kind = kind(sql);
         final RelationName relation = target.get().relation();
         final String exposed = target.get().exposedName();
         final Set<String> read = references.columns().stream()
@@ -113,5 +110,14 @@ public record GrantedWrite(Kind kind, String schema, String table, List<String> 
     private static boolean undecidable(final String function) {
         final String name = function.substring(function.lastIndexOf('.') + 1);
         return SEQUENCE_FUNCTIONS.contains(name) || function.contains(".") && !function.startsWith(CATALOG);
+    }
+
+    private static Kind kind(final String sql) {
+        final Matcher verb = VERB.matcher(sql);
+        if (verb.lookingAt()) {
+            return Kind.valueOf(verb.group(1).toUpperCase(Locale.ROOT));
+        }
+        final Matcher within = WRITE_VERB.matcher(sql);
+        return within.find() ? Kind.valueOf(within.group(1).toUpperCase(Locale.ROOT)) : Kind.MERGE;
     }
 }

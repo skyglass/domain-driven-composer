@@ -249,7 +249,7 @@ final class AsynchronousWriteAcceptorUseCaseFixture {
      */
     void refreshTheGrantSnapshot(final GrantCatalog catalog, final GrantSnapshots snapshots) throws Exception {
         final SchemaGrants grants = catalog.read(REWIND_BANK, TRANSFERS).orElseThrow();
-        snapshots.record(REWIND_BANK, grants, java.time.Instant.now());
+        snapshots.recordGrants(REWIND_BANK, grants, java.time.Instant.now());
         org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(10)).pollInterval(Duration.ofMillis(20))
                 .until(() -> snapshots.snapshot(REWIND_BANK, TRANSFERS)
                         .filter(snapshot -> snapshot.grants().equals(grants)).isPresent());
