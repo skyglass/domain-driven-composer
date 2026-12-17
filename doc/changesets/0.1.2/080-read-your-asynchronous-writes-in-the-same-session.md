@@ -1,4 +1,4 @@
-# Read Your Asynchronous Writes in the Same Session
+# GH-80 Read Your Asynchronous Writes in the Same Session
 
 **Milestone:** OS-1
 
@@ -50,7 +50,7 @@ a synchronous statement, after an asynchronous commit waits for that commit's ap
 - [x] Specify the scenarios of `req~write-asynchronously-into-a-buffered-schema~1` for the session's order.
 - [x] Write the wait for the applied position, its timeout, and its warning code.
 - [x] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
+- [x] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 
@@ -72,7 +72,8 @@ A read of another schema does not wait (`scn~write-intake.asynchronous-write-acc
 Checks, 2026-12-17: `scripts/local-ci.sh --affected` passed in 8 minutes (verify, project files, workflow lint, secret scan, the
 JDK 27 build, the coverage gate, the dependency scan); unit coverage of the 11 changed classes 94.3%. Security: no new
 threat; the wait holds no connection and no transaction of the configuration database, is bounded by the timeout, and
-the warning and the refusal name only the session's own schemas.
+the warning and the refusal name only the session's own schemas. Sonar, in the final pre-merge check: the
+four findings in this change are fixed, and the five that remain are outside it.
 
 ## Planning Audit
 

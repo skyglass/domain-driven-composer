@@ -148,10 +148,11 @@ public class StatementForwarderUseCase {
     // [impl -> dsn~synchronous-transaction-applied-alone~1]
     public Awaiting awaitOwnWrites(final Decided decided, final OwnAsynchronousWrites own) {
         OwnAsynchronousWrites next = decided.logged().map(own::committed).orElse(own);
-        if (decided.answer().isPresent() || decided.use().isEmpty()) {
+        final Optional<Use> using = decided.answer().isPresent() ? Optional.empty() : decided.use();
+        if (using.isEmpty()) {
             return new Awaiting(decided, next, Optional.empty());
         }
-        final Use use = decided.use().get();
+        final Use use = using.get();
         final long deadline = System.nanoTime() + this.readYourWritesTimeout.toNanos();
         final List<OwnAsynchronousWrites.Awaited> late = new ArrayList<>();
         for (final OwnAsynchronousWrites.Awaited awaited : next.awaitedBy(use.reference(), use.schemas())) {

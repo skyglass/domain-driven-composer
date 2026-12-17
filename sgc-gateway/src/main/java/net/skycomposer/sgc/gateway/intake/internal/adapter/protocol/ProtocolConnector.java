@@ -245,9 +245,9 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
             if (this.written.isEmpty()) {
                 return List.copyOf(notices);
             }
-            final List<DeadLetterNotices.Notice> deadLetters = this.deadLetters.take(this.written);
-            deadLetters.forEach(notice -> this.written.remove(notice.transactionId()));
-            deadLetters.stream().map(DeadLetterNotices.Notice::warning).forEach(notices::add);
+            final List<DeadLetterNotices.Notice> taken = this.deadLetters.take(this.written);
+            taken.forEach(notice -> this.written.remove(notice.transactionId()));
+            taken.stream().map(DeadLetterNotices.Notice::warning).forEach(notices::add);
             return List.copyOf(notices);
         }
 

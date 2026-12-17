@@ -56,9 +56,9 @@ class WriteIntakeAsynchronousWrites implements AsynchronousWrites {
         try {
             applied.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
             inTime = true;
-        } catch (final TimeoutException | ExecutionException late) {
+        } catch (final TimeoutException | ExecutionException _) {
             inTime = false;
-        } catch (final InterruptedException interrupted) {
+        } catch (final InterruptedException _) {
             Thread.currentThread().interrupt();
             inTime = false;
         } finally {
