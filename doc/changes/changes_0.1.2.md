@@ -64,6 +64,7 @@
 * GH-76: End a Buffered Registration When Its Schema Is Gone
 * GH-80: Read Your Asynchronous Writes in the Same Session
 * GH-82: Decide Asynchronous Writes by Grant Snapshots
+* GH-84: Refuse a Resend That Is Not the Same Transaction
 
 ## Bug Fixes
 

@@ -632,6 +632,13 @@ applied, and a backlog past `sgc.gateway.buffer.max-backlog` is refused with a r
 (`buffer-asynchronous-writes-of-a-schema-in-the-gateway`; maintainer, 2026-12-09 and 2026-12-14: "confirm all", after
 the reference project).
 
+A resend must be the same transaction: the instance group remembers each key with the ID and the digest of its first
+transaction, computed at intake over its statements, their values in text form, the search path, and the role; in
+commit order, every peer answers a transaction with the same digest as a resend and refuses another one under the key
+with SQLSTATE `22023` and `E-SGC-131`, which names the key only; a key remembered before digests were kept is a
+resend (`refuse-a-resend-that-is-not-the-same-transaction`; maintainer, 2026-12-17: "confirm all", after a client
+library's handoff).
+
 Two write modes, chosen per buffered schema, as Kafka offers diskless and replicated topics side by side (maintainer,
 2026-12-13: "confirm all"): `object-storage`, the default, answers once the chunk is in object storage and its Raft
 entry is committed, durable on disks in several zones, with nothing but metadata crossing zones; `replicated` answers
@@ -678,6 +685,7 @@ Covers:
 - `thrt~a-client-exhausts-the-gateways-resources~1`
 - `thrt~an-installation-removes-another-installations-write-log~1`
 - `thrt~the-appliers-sql-is-injected~1`
+- `thrt~a-reused-idempotency-key-reveals-another-transaction~1`
 
 #### ADR-150: The client chooses synchronous or asynchronous writes per transaction
 `dsn~write-mode-chosen-per-transaction~1`

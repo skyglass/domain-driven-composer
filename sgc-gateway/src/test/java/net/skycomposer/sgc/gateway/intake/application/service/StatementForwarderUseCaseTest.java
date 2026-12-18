@@ -156,7 +156,7 @@ class StatementForwarderUseCaseTest {
                 .isEqualTo(new GatewayAnswer.Accepted("INSERT 0 0", "W-SGC-96: taken"));
         assertThat(this.appended).containsExactly(new AsynchronousWrites.AsynchronousTransaction("rewind-bank",
                 "transfers", List.of(new AsynchronousWrites.Write(keyed, Arrays.asList("7", null))),
-                Optional.of("pay-4711"), PUBLIC));
+                Optional.of("pay-4711"), PUBLIC, TELLER.login()));
     }
 
     // [utest -> dsn~write-mode-chosen-per-transaction~1]
@@ -176,7 +176,7 @@ class StatementForwarderUseCaseTest {
         assertThat(this.appended).containsExactly(new AsynchronousWrites.AsynchronousTransaction("rewind-bank",
                 "transfers", List.of(new AsynchronousWrites.Write(keyed, List.of("7")),
                         new AsynchronousWrites.Write("INSERT 8", List.of("8"))),
-                Optional.of("pay-4711"), PUBLIC));
+                Optional.of("pay-4711"), PUBLIC, TELLER.login()));
         assertThat(this.transaction).isEqualTo(ClientTransaction.none());
     }
 

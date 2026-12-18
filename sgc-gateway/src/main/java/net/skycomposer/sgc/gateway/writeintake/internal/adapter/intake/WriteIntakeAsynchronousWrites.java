@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 import org.jmolecules.architecture.hexagonal.PrimaryAdapter;
 import org.springframework.stereotype.Component;
 
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 
@@ -37,6 +38,9 @@ class WriteIntakeAsynchronousWrites implements AsynchronousWrites {
 
     /** The time a session waited for its own asynchronous writes, by its outcome {@code applied} or {@code late}. */
     static final String READ_YOUR_WRITES_WAIT = "sgc.gateway.buffer.read-your-writes.wait";
+
+    /** The transactions refused under an idempotency key of another one, by reference and schema. */
+    static final String REFUSED_RESENDS = "sgc.gateway.buffer.refused-resends";
 
     private final AsynchronousWriteAcceptorUseCase acceptor;
     private final MeterRegistry registry;
@@ -81,7 +85,7 @@ class WriteIntakeAsynchronousWrites implements AsynchronousWrites {
                 new net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction(write.reference(),
                         write.schema(), write.writes().stream().map(each -> new net.skycomposer.sgc.gateway.writeintake
                                 .domain.AsynchronousTransaction.Write(each.sql(), each.parameters())).toList(),
-                write.idempotencyKey(), searchPath(write.searchPath().schemas()), "");
+                write.idempotencyKey(), searchPath(write.searchPath().schemas()), write.role());
         final BufferAcceptance accepted;
         try {
             accepted = this.acceptor.accept(transaction).join();
@@ -89,6 +93,13 @@ class WriteIntakeAsynchronousWrites implements AsynchronousWrites {
             final Throwable cause = failed.getCause() == null ? failed : failed.getCause();
             return Appended.refused(new GatewayAnswer.Refused(cause instanceof IllegalArgumentException ? LIMIT_EXCEEDED
                     : SYSTEM_ERROR, String.valueOf(cause.getMessage())));
+        }
+        final Optional<IntakeRefusal> refusal = accepted.refusal();
+        if (refusal.isPresent()) {
+            Counter.builder(REFUSED_RESENDS).description("Transactions refused under an idempotency key of another one")
+                    .tag("reference", write.reference()).tag("schema", write.schema()).register(this.registry)
+                    .increment();
+            return Appended.refused(new GatewayAnswer.Refused(refusal.get().sqlState(), refusal.get().message()));
         }
         return new Appended(new GatewayAnswer.Accepted(AsynchronousWrites.commandTag(write.writes().getFirst().sql()),
                 warning(accepted, write.schema())), Optional.of(accepted.transactionId()), accepted.position());

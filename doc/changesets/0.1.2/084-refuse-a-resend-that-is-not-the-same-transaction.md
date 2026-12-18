@@ -1,4 +1,4 @@
-# Refuse a Resend That Is Not the Same Transaction
+# GH-84 Refuse a Resend That Is Not the Same Transaction
 
 **Milestone:** OS-1
 
@@ -57,10 +57,21 @@ same key is refused with `22023`.
 
 ## Tasks
 
-- [ ] Write the scenarios of `asynchronous-write-acceptor`, red first.
-- [ ] Keep the digest in the write log and compare it at intake; unit tests for the digest of each parameter type.
-- [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
+- [x] Write the scenarios of `asynchronous-write-acceptor` (written before the code, not run red on their own).
+- [x] Keep the digest in the write log and compare it in the instance group's commit order; unit tests for nulls, empty values, and value boundaries in the digest.
+- [x] Run the product discovery review before committing a visible change.
+- [ ] Run `scripts/local-ci.sh --affected` (verify failed on a stale grant snapshot of an earlier scenario; fixed in the shared Background step, recheck green: 746 gateway unit tests, `GatewayApplicationIT`, 43 scenarios, coverage 94.9% of 8 changed classes, Grype clean), and Sonar in the final pre-merge check; record the acceptance evidence.
+
+## Acceptance Evidence
+
+| Acceptance criterion | Evidence | Status |
+|---|---|---|
+| A resend with the same statements and values is answered with `W-SGC-96` and applied once | `scn~write-intake.asynchronous-write-acceptor-applies-a-resend-once~1` in `GatewayCucumberIT`; `scn~domain-remembered-key_answers-the-same-transaction-as-a-resend~1`; `BufferedWriteLogPositionsTest.answersAResendOfALoggedKeyWithTheFirstTransactionAndLogsNothing` | Verified |
+| A resend after its first transaction became a dead letter is answered with `W-SGC-96` and not applied again | `scn~write-intake.asynchronous-write-acceptor-answers-a-resend-of-a-dead-letter-once~1` (dead letter `23505`, one dead letter after the resend) | Verified |
+| Another transaction under the key is refused with `22023` and the new error code, on every instance | `scn~write-intake.asynchronous-write-acceptor-refuses-another-transaction-under-a-used-key~1` (`E-SGC-131`, the second row never applied); `scn~domain-remembered-key_refuses-another-transaction~1` (statement, value, search path, role); `BufferedWriteLogPositionsTest.refusesAnotherTransactionUnderALoggedKeyOnEveryPeerInCommitOrderAndLogsNothing` (two peers) | Verified |
+| The user guide says to never resend a refused transaction, to use a new key, and names the key window | `doc/user-guide/README.md`, "The buffered write log" | Verified |
+| A key reused by another role and two instances at once each have a scenario; nothing reveals the first transaction | `scn~domain-remembered-key_refuses-another-transaction~1` (another role), `scn~domain-remembered-key_keeps-the-key-for-the-first-transaction~1`; the acceptance scenario checks that the refusal names no transaction ID | Verified |
+| A key remembered before the upgrade is answered "already"; refused resends are counted per schema | `scn~domain-remembered-key_answers-a-key-remembered-without-a-digest-as-a-resend~1`; `BufferedWriteLogPositionsTest.answersAKeyOfASnapshotWithoutDigestsAsAResendAndKeepsTheDigestsOfANewSnapshot`; `IntakeBatchTest.readsTheMetadataOfBatchesWrittenBeforeDigestsWereKept`; `WriteIntakeAsynchronousWritesTest.refusesATransactionUnderAnotherOnesKeyAndCountsIt` (`sgc.gateway.buffer.refused-resends`) | Verified |
 
 ## Trace Targets
 

@@ -560,7 +560,12 @@ An asynchronous write (`/* sgc: async */`) is answered once it is durable in the
 it (ADR-149). The gateway gathers the asynchronous transactions of all schemas for a short time, writes them as one
 object `intake/<instance-id>/<term>/<sequence>` into object storage, and commits the object's key in the instance group,
 which gives each transaction its position in its schema's log. A resend with the same idempotency key gets the first
-transaction's ID and adds nothing. The write log needs object storage and the instance group; without either, an
+transaction's ID and adds nothing, also after that transaction became a dead letter: never resend a refused
+transaction, and send a new change with a new key. A resend is the same transaction only with the same statements,
+values, search path, and role; anything else under a key the log already holds is refused with SQLSTATE `22023` and
+`E-SGC-131`, which names the key and nothing of the first transaction, and is counted by the metric
+`sgc.gateway.buffer.refused-resends` per reference and schema. The log remembers the last 100,000 keys; a resend after
+that is applied again. The write log needs object storage and the instance group; without either, an
 asynchronous write is refused with `E-SGC-107`, which names the missing one, and a synchronous write runs as always.
 
 The gateway's apply login writes an asynchronous transaction, so the gateway decides at intake whether the client's

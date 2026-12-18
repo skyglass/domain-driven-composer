@@ -15,6 +15,9 @@ import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import net.skycomposer.sgc.gateway.bdd.statementintake.passstatementsthroughunchanged.statementforwarder.StatementForwarderUseCaseAcceptanceTest;
+import net.skycomposer.sgc.database.spi.SchemaGrants;
+import net.skycomposer.sgc.gateway.access.application.port.GrantCatalog;
+import net.skycomposer.sgc.gateway.access.application.port.GrantSnapshots;
 import net.skycomposer.sgc.gateway.writeintake.application.port.CatalogStructures;
 import net.skycomposer.sgc.gateway.writeintake.domain.StructureLookup;
 import net.skycomposer.sgc.testsupport.SharedTestDatabase;
@@ -40,8 +43,14 @@ public class IntakeValidatorUseCaseAcceptanceTest {
     private final Map<String, Double> refusalsBefore = new java.util.HashMap<>();
     private final Map<String, Double> analysesBefore = new java.util.HashMap<>();
 
+    private final GrantCatalog grantCatalog;
+    private final GrantSnapshots grantSnapshots;
+
     IntakeValidatorUseCaseAcceptanceTest(final StatementForwarderUseCaseAcceptanceTest forwarder,
-            final MeterRegistry registry, final CatalogStructures structures, final Environment environment) {
+            final MeterRegistry registry, final CatalogStructures structures, final Environment environment,
+            final GrantCatalog grantCatalog, final GrantSnapshots grantSnapshots) {
+        this.grantCatalog = grantCatalog;
+        this.grantSnapshots = grantSnapshots;
         this.forwarder = forwarder;
         this.registry = registry;
         this.structures = structures;
@@ -50,14 +59,19 @@ public class IntakeValidatorUseCaseAcceptanceTest {
 
     /**
      * The DBA created the JVM's catalog login by the user guide's setup before the gateway started
-     * ({@code TestProtocolConnector}); the gateway forgets what earlier scenarios cached and reads with it.
+     * ({@code TestProtocolConnector}); the gateway forgets what earlier scenarios cached and reads with it, and its
+     * grant snapshot of {@code transfers} shows the grants of this scenario's roles, not those of an earlier one.
      */
     // [itest -> dsn~catalog-login-without-data-rights~1]
     @Given("the DBA gave the gateway the catalog login of reference {string}")
-    public void theDbaGaveTheCatalogLogin(final String reference) {
+    public void theDbaGaveTheCatalogLogin(final String reference) throws Exception {
         assertThat(reference).isEqualTo(REWIND_BANK);
         this.structures.forget(REWIND_BANK, java.util.Set.of("accounts", "transfers"));
         cache("accounts.account");
+        final SchemaGrants grants = this.grantCatalog.read(REWIND_BANK, "transfers").orElseThrow();
+        this.grantSnapshots.recordGrants(REWIND_BANK, grants, java.time.Instant.now());
+        await().atMost(Duration.ofSeconds(10)).pollInterval(Duration.ofMillis(20)).until(() -> this.grantSnapshots
+                .snapshot(REWIND_BANK, "transfers").filter(snapshot -> snapshot.grants().equals(grants)).isPresent());
     }
 
     @Given("the gateway cached the structure of {string}")

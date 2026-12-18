@@ -36,10 +36,27 @@ class IntakeBatchTest {
         final IntakeBatch batch = batch();
         final byte[] metadata = batch.metadata();
         assertThat(IntakeBatch.readMetadata(metadata)).isEqualTo(new IntakeBatch.Metadata("intake/gw-1/1/1",
-                List.of(new IntakeBatch.Entry("t-1", "rewind-bank", "transfers", Optional.of("pay-1")),
+                List.of(new IntakeBatch.Entry("t-1", "rewind-bank", "transfers", Optional.of("pay-1"),
+                        Optional.of(transaction("transfers", "pay-1").digest())),
                         new IntakeBatch.Entry("t-2", "rewind-bank", "cards", Optional.empty()))));
         assertThat(metadata).hasSize(IntakeBatch.metadataBytes(batch.objectKey())
                 + batch.transactions().stream().mapToInt(IntakeBatch.Logged::metadataBytes).sum());
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void readsTheMetadataOfBatchesWrittenBeforeDigestsWereKept() {
+        final byte[] older = IntakeBatch.write(out -> {
+            out.writeInt(1);
+            IntakeBatch.writeText(out, "intake/gw-1/0/1");
+            out.writeInt(1);
+            IntakeBatch.writeText(out, "t-0");
+            IntakeBatch.writeText(out, "rewind-bank");
+            IntakeBatch.writeText(out, "transfers");
+            IntakeBatch.writeOptional(out, "pay-0");
+        });
+        assertThat(IntakeBatch.readMetadata(older).transactions()).containsExactly(
+                new IntakeBatch.Entry("t-0", "rewind-bank", "transfers", Optional.of("pay-0"), Optional.empty()));
     }
 
     @Test

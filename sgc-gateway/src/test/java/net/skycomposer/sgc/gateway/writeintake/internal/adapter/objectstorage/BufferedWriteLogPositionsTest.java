@@ -4,11 +4,14 @@ import static net.skycomposer.sgc.gateway.writeintake.internal.adapter.objectsto
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 import org.junit.jupiter.api.Test;
 
+import net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction;
 import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
 
 class BufferedWriteLogPositionsTest {
@@ -56,6 +59,65 @@ class BufferedWriteLogPositionsTest {
         assertThat(later.join()).containsExactly(new BufferAcceptance("t-1", true, 1),
                 new BufferAcceptance("t-4", false, 1));
         assertThat(positions.lastPosition("rewind-bank", "transfers")).isEqualTo(1);
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void refusesAnotherTransactionUnderALoggedKeyOnEveryPeerInCommitOrderAndLogsNothing() {
+        final IntakeBatch.Logged other = new IntakeBatch.Logged("t-2", new AsynchronousTransaction("rewind-bank",
+                "transfers", List.of(new AsynchronousTransaction.Write("DELETE FROM transfer WHERE id = 2")),
+                Optional.of("pay-4711"), "transfers, public", "teller"));
+        final List<List<BufferAcceptance>> peers = new ArrayList<>();
+        for (int peer = 0; peer < 2; ++peer) {
+            final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+            final CompletableFuture<List<BufferAcceptance>> first = positions.awaiting("intake/gw-1/1/1");
+            positions.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", "pay-4711")));
+            final CompletableFuture<List<BufferAcceptance>> second = positions.awaiting("intake/gw-2/1/1");
+            positions.apply(2, batch("intake/gw-2/1/1", other));
+            assertThat(first.join()).containsExactly(new BufferAcceptance("t-1", false, 1));
+            assertThat(positions.lastPosition("rewind-bank", "transfers")).isEqualTo(1);
+            peers.add(second.join());
+        }
+        assertThat(peers.getFirst()).singleElement().satisfies(refused -> {
+            assertThat(refused.resend()).isTrue();
+            assertThat(refused.refusal()).hasValueSatisfying(refusal -> {
+                assertThat(refusal.sqlState()).isEqualTo("22023");
+                assertThat(refusal.message()).startsWith("E-SGC-131:").contains("'pay-4711'").doesNotContain("t-1");
+            });
+        });
+        assertThat(peers.get(1)).isEqualTo(peers.getFirst());
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void answersAKeyOfASnapshotWithoutDigestsAsAResendAndKeepsTheDigestsOfANewSnapshot() {
+        final byte[] older = IntakeBatch.write(out -> {
+            out.writeInt(3);
+            out.writeInt(0);
+            out.writeInt(1);
+            IntakeBatch.writeText(out, "rewind-bank");
+            IntakeBatch.writeText(out, "transfers");
+            IntakeBatch.writeText(out, "pay-4711");
+            IntakeBatch.writeText(out, "t-0");
+            out.writeInt(0);
+            out.writeLong(0);
+            out.writeInt(0);
+        });
+        final BufferedWriteLogPositions restored = new BufferedWriteLogPositions();
+        restored.restore(older);
+        final CompletableFuture<List<BufferAcceptance>> resend = restored.awaiting("intake/gw-1/1/1");
+        restored.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", "pay-4711")));
+        assertThat(resend.join()).containsExactly(new BufferAcceptance("t-0", true, 0));
+
+        final BufferedWriteLogPositions leader = new BufferedWriteLogPositions();
+        leader.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", "pay-4712")));
+        final BufferedWriteLogPositions copy = new BufferedWriteLogPositions();
+        copy.restore(leader.snapshot());
+        final CompletableFuture<List<BufferAcceptance>> refused = copy.awaiting("intake/gw-2/1/1");
+        copy.apply(2, batch("intake/gw-2/1/1", new IntakeBatch.Logged("t-2", new AsynchronousTransaction(
+                "rewind-bank", "transfers", List.of(new AsynchronousTransaction.Write("DELETE FROM transfer")),
+                Optional.of("pay-4712"), "transfers, public", "teller"))));
+        assertThat(refused.join()).singleElement().satisfies(answer -> assertThat(answer.refusal()).isPresent());
     }
 
     // [utest -> dsn~wake-the-apply-by-an-in-memory-commit-signal~1]
