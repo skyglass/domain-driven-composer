@@ -16,14 +16,6 @@
 # Needs: JDK 25 and 27 in ~/.m2/toolchains.xml, zizmor or uvx, gitleaks, .tools/grype/grype or grype, and Docker or podman
 set -euo pipefail
 
-# A suspended machine freezes the tests, and a fork that sleeps past its timeout is killed, so the run keeps the machine
-# awake, closing the lid included, where systemd can inhibit it.
-if [[ -z "${LOCAL_CI_AWAKE:-}" ]] && command -v systemd-inhibit > /dev/null \
-    && systemd-inhibit --what=sleep:handle-lid-switch --who=local-ci --why=probe true 2> /dev/null; then
-    export LOCAL_CI_AWAKE=1
-    exec systemd-inhibit --what=sleep:handle-lid-switch --who=local-ci --why="scripts/local-ci.sh is running" "$0" "$@"
-fi
-
 # Internal runs send no telemetry (constr~no-internal-telemetry~1).
 export TESTCONTAINERS_CHECKS_DISABLE=true
 

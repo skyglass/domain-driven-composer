@@ -32,6 +32,21 @@ final class ScriptedTransport implements Transport {
         return this;
     }
 
+    /**
+     * @param data     the {@code responseData} of the next answer, or {@code null} for none
+     * @param warnings the warnings the gateway sends with it
+     * @return this
+     */
+    ScriptedTransport warned(final String data, final String... warnings) {
+        ok(data);
+        final ObjectNode answer = (ObjectNode) this.answers.peekLast();
+        final tools.jackson.databind.node.ArrayNode texts = answer.putArray("warnings");
+        for (final String warning : warnings) {
+            texts.add(warning);
+        }
+        return this;
+    }
+
     /** @return this, with the login's answer next */
     ScriptedTransport loggedIn() {
         return ok("{\"protocolVersion\":1,\"provider\":\"postgresql\",\"sessionId\":\"s-1\"}");

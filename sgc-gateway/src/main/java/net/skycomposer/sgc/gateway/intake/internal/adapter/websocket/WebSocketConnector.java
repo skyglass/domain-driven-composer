@@ -31,6 +31,7 @@ import org.springframework.boot.jetty.JettyServerCustomizer;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
 
+import net.skycomposer.sgc.database.spi.ProtocolSession;
 import net.skycomposer.sgc.gateway.ProtocolTls;
 import net.skycomposer.sgc.gateway.SecretReference;
 import net.skycomposer.sgc.gateway.SecretStore;
@@ -78,6 +79,17 @@ class WebSocketConnector implements JettyServerCustomizer, SmartLifecycle {
                 secrets.read(SecretReference.parse(keystorePassword))),
                 new Settings(port, maxMessageSize, maxWaitingSize, idleTimeout, idleCursorTimeout,
                         idleCursorMaxBytes));
+    }
+
+    /**
+     * Lets the gateway decide the statements of every session as on PostgreSQL's wire protocol (ADR-150): a session
+     * of either protocol takes its decisions from the same {@link ProtocolSession}, which runs on the same condition.
+     *
+     * @param protocol the gateway's decisions for the sessions of a wire protocol
+     */
+    @Autowired
+    void decideStatements(final Optional<ProtocolSession> protocol) {
+        protocol.ifPresent(decisions -> this.server.decideStatements(decisions::statements));
     }
 
     /**

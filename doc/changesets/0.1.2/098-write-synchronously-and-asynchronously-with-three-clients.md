@@ -1,4 +1,4 @@
-# Write Synchronously and Asynchronously with Three Clients
+# GH-98 Write Synchronously and Asynchronously with Three Clients
 
 **Milestone:** OS-1
 
@@ -87,13 +87,31 @@ asynchronously into `card_feed`.
 
 ## Tasks
 
-- [ ] Specify the requirement and its scenarios (`@pending` first).
-- [ ] Probe the three drivers' handling of a leading comment.
-- [ ] Write the user-guide page and its three tabs, with the examples as tests.
-- [ ] Write the user-guide section "Migrate from the reference setup's database to the gateway", with a before-and-after
-      tab for the adapted JDBC client, the Python driver, and the Go driver, and a test per "after" example.
-- [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
+- [x] Specify the requirement and its scenarios (`@pending` first): `req~choose-synchronous-or-asynchronous-writes-in-every-client~1`
+      with five scenarios of the use case `write-mode-dispatcher`, tagged `Slow`.
+- [x] Probe the three drivers' handling of a leading comment: JDBC, psycopg, and pgx all keep it, so no session
+      setting is needed (red run of the five scenarios, 2026-12-18).
+- [x] Decide the statements of a WebSocket session as on PostgreSQL's wire protocol (C5): the WebSocket connector
+      takes each session's decisions from the same `ProtocolSession`, the answers carry a `warnings` field, `sgc-jdbc`
+      returns them from `getWarnings()`, a changed role is refused for asynchronous writes, and the security
+      assessment says so.
+- [x] Write the user-guide page and its three tabs, with the examples as tests: `write-synchronously-or-asynchronously.md`,
+      run by the scenario `runs-the-user-guides-example-of-every-client` and kept equal by `WriteModesGuidePageTest`;
+      the values are in the statements until `take-binary-parameters-in-asynchronous-writes` (maintainer,
+      2026-12-18: "confirm a").
+- [x] Write the user-guide section "Migrate from the reference setup's database to the gateway", with a before-and-after
+      tab for the adapted JDBC client, the Python driver, and the Go driver, and a test per "after" example: each
+      "after" is part of an example the scenarios run (`WriteModesGuidePageTest`); the examples log in with
+      `channel_binding=disable`, as a password login with the gateway's own certificate needs.
+- [x] Show the Java producer that resends after a lost answer (G2): `ProducerResendExample` on the user-guide page, run
+      by the scenario `runs-the-user-guides-producer-example`.
+- [x] Measure and remove the slow first write after a start: a new log numbered its objects from 1 in the group's term
+      and tried every taken key first; it now numbers them from its start time (`BufferedWritesBenchmarkIT`, max
+      18 to 24 ms instead of 0.3 to 0.9 s, `doc/experiments/buffered-asynchronous-writes.md`).
+- [x] Run the product discovery review before committing a visible change.
+- [x] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence
+      (scoped check green in 12.8 min, coverage of the changed classes 95.1%; Sonar: no finding in this pull request's
+      code).
 
 ## Trace Targets
 
@@ -101,7 +119,7 @@ asynchronously into `card_feed`.
 
 ## Planning Audit
 
-Overall: FAIL
+Overall: PASS
 
 Sources read: `AGENTS.md`, this changeset, the user guide ("Producers and deadlines", the session settings), the
 backlog, the changeset of GH-96, `scripts/workflow-state.py`.
@@ -109,11 +127,25 @@ backlog, the changeset of GH-96, `scripts/workflow-state.py`.
 | Gate | Kind | Status | Why | Fix target |
 |---|---|---|---|---|
 | acceptance-criteria-traced | REQUIRED | PASS | G1 to G4 confirmed (maintainer, 2026-12-18: "confirm all"); each criterion names its evidence | |
-| trace-targets-exist | REQUIRED | FAIL | `req~choose-synchronous-or-asynchronous-writes-in-every-client~1` does not exist yet | the first task specifies it |
+| trace-targets-exist | REQUIRED | PASS | `req~choose-synchronous-or-asynchronous-writes-in-every-client~1` is specified, proposed | |
 | dependencies-done | REQUIRED | PASS | GH-39, GH-70, GH-80 are completed | |
 | open-questions-resolved | REQUIRED | PASS | G1 to G4 confirmed | |
 | scope-stays-in-bounds | FLAG | PASS | the WebSocket drivers for Python and Go moved to their own issue (G1) | |
 | failure-paths-tested | FLAG | PASS | Java runs every error path; Python and Go the happy paths | |
-| scales-without-architecture-change | FLAG | PASS | clients only; no gateway change | |
+| scales-without-architecture-change | FLAG | PASS | the WebSocket session takes the same per-session decisions as the PostgreSQL protocol (C5); no shared state of its own | |
 | events-stay-the-source-of-truth | FLAG | PASS | no state of its own | |
 | built-as-the-gateways-own-client | FLAG | PASS | the examples are clients of the gateway | |
+
+## Acceptance Evidence
+
+| Acceptance criterion | Evidence | Status |
+|---|---|---|
+| The scenarios pass with all three clients, every guide example run by a test | `write-mode-dispatcher/scenarios.feature` in `GatewayCucumberIT` (15 of 15, Java, Python, Go), `[at -> scn~write-intake.write-mode-dispatcher-runs-the-user-guides-example-of-every-client~1]`; `WriteModesGuidePageTest` | Verified |
+| The migration section with before and after per client, each "after" run against the gateway | `write-synchronously-or-asynchronously.md`; `WriteModesGuidePageTest.migratesToConfigurationsThatTheScenariosRun`; the "after" code is part of `SgcJdbcPoolExample`, `write_modes.py`, and `write_modes.go`, which the scenarios run | Verified |
+| The probe per driver (G2), and the Java producer's resend | the probe: JDBC, psycopg, and pgx keep the marker's comment (Tasks); `scn~write-intake.write-mode-dispatcher-runs-the-user-guides-producer-example~1` with `ProducerResendExample` | Verified |
+| The Python and Go clients in test containers; no CI workflow change (G3) | `ClientContainers`; `git diff origin/main -- .github` is empty | Verified |
+| Each tab ends with `SHOW GATEWAY OUTCOME` (G4) | the three examples print `outcome: applied`, asserted by the guide scenario | Verified |
+| A driver that strips comments is recorded in `postgresql_database_issues.md` | no driver strips them, so there is nothing to record | Verified |
+| The first write after a start measured, explained, and removed | `BufferedWritesBenchmarkIT`: max 16 to 24 ms instead of 0.3 to 0.9 s; `ObjectStorageBufferedWriteLogTest.startsAfterTheObjectsOfAnEarlierLogOfTheSameTermWithoutTryingTheirKeys`; `doc/experiments/buffered-asynchronous-writes.md` | Verified |
+| The demo slice's documents exist and are traced | `req~rewind-bank.write-the-card-feed-from-three-clients~1` with `scn~rewind-bank.writes-the-card-feed-from-every-client~1` (`@pending` until the demo has its clients); the trace | Verified |
+| A pooled `sgc-jdbc` connection writes asynchronously after a synchronous commit | `scn~write-intake.write-mode-dispatcher-writes-asynchronously-after-a-synchronous-commit-on-a-pooled-connection~1` | Verified |

@@ -48,7 +48,7 @@ public final class ObjectStorageBufferedWriteLog implements BufferedWriteLog, Au
     private final Settings settings;
     private final Executor uploads;
     private final TaskScheduler timer;
-    private final AtomicLong sequence = new AtomicLong();
+    private final AtomicLong sequence;
     private List<Pending> pending = new ArrayList<>();
     private long pendingBytes;
     private int pendingMetadataBytes;
@@ -77,6 +77,13 @@ public final class ObjectStorageBufferedWriteLog implements BufferedWriteLog, Au
         }
     }
 
+    /**
+     * @param uploads where the batches are uploaded and proposed
+     * @param timer   what writes a batch once its flush interval passed
+     */
+    record Threads(Executor uploads, TaskScheduler timer) {
+    }
+
     private record Pending(IntakeBatch.Logged logged, CompletableFuture<BufferAcceptance> answer) {
     }
 
@@ -91,12 +98,32 @@ public final class ObjectStorageBufferedWriteLog implements BufferedWriteLog, Au
     public ObjectStorageBufferedWriteLog(final ObjectStorage storage, final InstanceGroupEntries group,
             final BufferedWriteLogPositions positions, final Settings settings, final Executor uploads,
             final TaskScheduler timer) {
+        this(storage, group, positions, settings, new Threads(uploads, timer),
+                TimeUnit.MILLISECONDS.toMicros(System.currentTimeMillis()));
+    }
+
+    /**
+     * A log whose object keys start after {@code sequence}. The public constructor starts at the time in microseconds,
+     * so a log that starts again in the same term, such as an instance restarted while its group kept its leader, writes
+     * after its earlier objects at once instead of trying each of their keys.
+     *
+     * @param storage   where the batches are stored
+     * @param group     the instance group that orders them
+     * @param positions the log's state in the group
+     * @param settings  the gathering's settings
+     * @param threads   the shared executor and scheduler (ADR-55)
+     * @param sequence  the sequence number before the first object's
+     */
+    ObjectStorageBufferedWriteLog(final ObjectStorage storage, final InstanceGroupEntries group,
+            final BufferedWriteLogPositions positions, final Settings settings, final Threads threads,
+            final long sequence) {
+        this.sequence = new AtomicLong(sequence);
         this.storage = Objects.requireNonNull(storage, "storage must not be null");
         this.group = Objects.requireNonNull(group, "group must not be null");
         this.positions = Objects.requireNonNull(positions, "positions must not be null");
         this.settings = Objects.requireNonNull(settings, "settings must not be null");
-        this.uploads = Objects.requireNonNull(uploads, "uploads must not be null");
-        this.timer = Objects.requireNonNull(timer, "timer must not be null");
+        this.uploads = Objects.requireNonNull(threads.uploads(), "uploads must not be null");
+        this.timer = Objects.requireNonNull(threads.timer(), "timer must not be null");
     }
 
     @Override

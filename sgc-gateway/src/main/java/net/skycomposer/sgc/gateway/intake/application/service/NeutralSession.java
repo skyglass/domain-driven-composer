@@ -1,5 +1,6 @@
 package net.skycomposer.sgc.gateway.intake.application.service;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -8,12 +9,19 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
+import java.util.Locale;
 
+import net.skycomposer.sgc.database.spi.ClientStatement;
+import net.skycomposer.sgc.database.spi.ClientStatements;
+import net.skycomposer.sgc.database.spi.GatewayAnswer;
 import net.skycomposer.sgc.database.spi.MetadataQuery;
 import net.skycomposer.sgc.database.spi.ProviderException;
 import net.skycomposer.sgc.database.spi.ProviderSession;
 import net.skycomposer.sgc.database.spi.ResultRows;
 import net.skycomposer.sgc.database.spi.SessionLease;
+import net.skycomposer.sgc.database.spi.SessionRole;
+import net.skycomposer.sgc.database.spi.SessionSearchPath;
 import net.skycomposer.sgc.database.spi.StatementResult;
 import net.skycomposer.sgc.errors.ErrorMessage;
 import net.skycomposer.sgc.gateway.intake.domain.NeutralProtocolAdmission;
@@ -22,7 +30,10 @@ import net.skycomposer.sgc.gateway.intake.domain.Refusal;
 /**
  * One logged-in session of the gateway's WebSocket protocol (ADR-152): it runs the client's commands on its provider's
  * session of the client's own login, keeps the handles of its open results and prepared statements, and tells the
- * session keeper whether it is in a transaction (ADR-181). Its commands come one after the other; only
+ * session keeper whether it is in a transaction (ADR-181). The gateway decides each statement, commit, and rollback as
+ * for PostgreSQL's wire protocol, so an asynchronous write is taken into the write log the same way (ADR-150), and the
+ * session keeps the warnings it has for the client until they go out with the next answer. Its commands come one after
+ * the other; only
  * {@link #cancel()} comes from another thread.
  */
 public final class NeutralSession implements AutoCloseable {
@@ -33,6 +44,38 @@ public final class NeutralSession implements AutoCloseable {
     /** The attribute that makes the session's transactions read-only. */
     public static final String READ_ONLY = "readOnly";
     private static final String UNKNOWN_HANDLE = "E-SGC-55";
+    private static final String COMMIT = "COMMIT";
+    private static final String ROLLBACK = "ROLLBACK";
+    /** The decisions of a session without the gateway's statement decisions: every statement passes through. */
+    static final ClientStatements PASSES = (statement, searchPath, role) -> Optional.empty();
+
+    /**
+     * The gateway's decisions on a session's statements, and the role they run as.
+     *
+     * @param statements the decisions, which keep the session's transaction between its statements
+     * @param role       the login the session's statements run as
+     */
+    record Decisions(ClientStatements statements, SessionRole role) {
+    }
+
+    private static final Pattern SETS_AUTHORIZATION = Pattern.compile(
+            "(?is)(^|;)\\s*SET\\s+(SESSION\\s+)?SESSION\\s+AUTHORIZATION\\b(?!\\s+DEFAULT\\b)");
+    private static final Pattern RESETS_AUTHORIZATION = Pattern.compile(
+            "(?is)(^|;)\\s*(RESET\\s+SESSION\\s+AUTHORIZATION|SET\\s+(SESSION\\s+)?SESSION\\s+AUTHORIZATION\\s+DEFAULT)\\b");
+    private static final Pattern DISCARDS_ALL = Pattern.compile("(?is)(^|;)\\s*DISCARD\\s+ALL\\b");
+    private static final Pattern SETS_ROLE = Pattern.compile(
+            "(?is)(^|;)\\s*SET\\s+(SESSION\\s+)?ROLE\\b(?!\\s+NONE\\b)");
+    private static final Pattern SETS_ROLE_LOCALLY = Pattern.compile("(?is)(^|;)\\s*SET\\s+LOCAL\\s+(ROLE|SESSION\\s+"
+            + "AUTHORIZATION)\\b");
+    private static final Pattern RESETS_ROLE = Pattern.compile(
+            "(?is)(^|;)\\s*(RESET\\s+(ROLE|ALL)|SET\\s+(SESSION\\s+)?ROLE\\s+NONE|DISCARD\\s+ALL)\\b");
+    private static final Pattern CHANGES_SETTINGS = Pattern.compile("(?is)(^|;)\\s*(SET|RESET|DISCARD)\\b");
+
+    /** A provider call whose failure fails an open transaction. */
+    @FunctionalInterface
+    private interface Run<T> {
+        T run() throws ProviderException;
+    }
 
     private final ProviderSession session;
     private final SessionLease lease;
@@ -42,9 +85,19 @@ public final class NeutralSession implements AutoCloseable {
     private final CompletableFuture<Refusal> end = new CompletableFuture<>();
     private final Map<Integer, ResultRows> results = new ConcurrentHashMap<>();
     private final Map<Integer, ProviderSession.PreparedStatement> statements = new ConcurrentHashMap<>();
+    private final Map<Integer, String> texts = new ConcurrentHashMap<>();
     private final AtomicInteger handles = new AtomicInteger();
+    private final ClientStatements decisions;
+    private final SessionRole login;
+    /** Whether a statement set the session's authorization or role, so its grants are not the login's (ADR-150). */
+    private boolean authorizationSet;
+    private boolean roleSet;
+    private boolean roleSetLocally;
+    private final List<String> warnings = new ArrayList<>();
     private boolean autocommitOn = true;
     private boolean readOnly;
+    private boolean failed;
+    private String schema;
 
     /**
      * @param session  the provider's session of the client's own login
@@ -52,8 +105,21 @@ public final class NeutralSession implements AutoCloseable {
      * @param tokenEnd completes with the message that ends the session when its token expires; never for a password
      */
     NeutralSession(final ProviderSession session, final SessionLease lease, final CompletableFuture<String> tokenEnd) {
+        this(session, lease, tokenEnd, new Decisions(PASSES, SessionRole.of("")));
+    }
+
+    /**
+     * @param session   the provider's session of the client's own login
+     * @param lease     the session's lease of the instance's session limit
+     * @param tokenEnd  completes with the message that ends the session when its token expires; never for a password
+     * @param decisions the gateway's decisions on the session's statements, and the role they run as
+     */
+    NeutralSession(final ProviderSession session, final SessionLease lease, final CompletableFuture<String> tokenEnd,
+            final Decisions decisions) {
         this.session = session;
         this.lease = lease;
+        this.decisions = decisions.statements();
+        this.login = decisions.role();
         lease.end().thenAccept(refused -> this.end.complete(new Refusal(refused.sqlState(), refused.message())));
         tokenEnd.thenAccept(message -> this.end.complete(new Refusal(TOKEN_EXPIRED, message)));
     }
@@ -69,8 +135,13 @@ public final class NeutralSession implements AutoCloseable {
      * @return the statement's result
      * @throws ProviderException when the database refuses the statement
      */
+    // [impl -> dsn~write-mode-chosen-per-transaction~1]
     public NeutralResult execute(final String sql, final int firstChunk) throws ProviderException {
-        return answer(this.session.execute(sql), firstChunk);
+        final Optional<GatewayAnswer> decided = decide(ClientStatement.unbound(sql, status()));
+        if (decided.isEmpty()) {
+            return ran(sql, () -> answer(this.session.execute(sql), firstChunk));
+        }
+        return answered(decided.get(), sql, List.of(), () -> answer(this.session.execute(sql), firstChunk));
     }
 
     /**
@@ -79,8 +150,34 @@ public final class NeutralSession implements AutoCloseable {
      * @throws ProviderException when the database refuses the batch
      */
     public NeutralResult.RowCounts executeBatch(final List<String> sql) throws ProviderException {
-        final NeutralResult.RowCounts counts = counts(this.session.executeBatch(sql));
-        ran();
+        final List<Long> counts = new ArrayList<>();
+        final List<String> passing = new ArrayList<>();
+        for (final String statement : sql) {
+            final Optional<GatewayAnswer> decided = decide(ClientStatement.unbound(statement, status()));
+            if (decided.isEmpty()) {
+                passing.add(statement);
+                continue;
+            }
+            counts.addAll(passBatch(passing));
+            counts.add(count(answered(decided.get(), statement, List.of(),
+                    () -> answer(this.session.execute(statement), 1))));
+        }
+        counts.addAll(passBatch(passing));
+        return new NeutralResult.RowCounts(counts);
+    }
+
+    private List<Long> passBatch(final List<String> passing) throws ProviderException {
+        if (passing.isEmpty()) {
+            return List.of();
+        }
+        final List<String> batch = List.copyOf(passing);
+        passing.clear();
+        final List<Long> counts = ran("", () -> {
+            final NeutralResult.RowCounts ran = counts(this.session.executeBatch(batch));
+            ran();
+            return ran;
+        }).counts();
+        batch.forEach(this::changedSettings);
         return counts;
     }
 
@@ -92,6 +189,7 @@ public final class NeutralSession implements AutoCloseable {
     public int prepare(final String sql) throws ProviderException {
         final int handle = this.handles.incrementAndGet();
         this.statements.put(handle, this.session.prepare(sql));
+        this.texts.put(handle, sql);
         return handle;
     }
 
@@ -105,12 +203,43 @@ public final class NeutralSession implements AutoCloseable {
     public NeutralResult executePrepared(final int handle, final List<List<Object>> parameterSets,
             final int firstChunk) throws ProviderException {
         final ProviderSession.PreparedStatement statement = known(this.statements, handle, "prepared statement");
+        final String sql = this.texts.get(handle);
         if (parameterSets.size() == 1) {
-            return answer(statement.execute(parameterSets.getFirst()), firstChunk);
+            final List<Object> parameters = parameterSets.getFirst();
+            final Optional<GatewayAnswer> decided = decide(ClientStatement.unbound(sql, status()));
+            if (decided.isEmpty()) {
+                return ran(sql, () -> answer(statement.execute(parameters), firstChunk));
+            }
+            return answered(decided.get(), sql, parameters, () -> answer(statement.execute(parameters), firstChunk));
         }
-        final NeutralResult.RowCounts counts = counts(statement.executeBatch(parameterSets));
-        ran();
-        return counts;
+        final List<Long> counts = new ArrayList<>();
+        final List<List<Object>> passing = new ArrayList<>();
+        for (final List<Object> parameters : parameterSets) {
+            final Optional<GatewayAnswer> decided = decide(ClientStatement.unbound(sql, status()));
+            if (decided.isEmpty()) {
+                passing.add(parameters);
+                continue;
+            }
+            counts.addAll(passPrepared(statement, sql, passing));
+            counts.add(count(answered(decided.get(), sql, parameters,
+                    () -> answer(statement.execute(parameters), 1))));
+        }
+        counts.addAll(passPrepared(statement, sql, passing));
+        return new NeutralResult.RowCounts(counts);
+    }
+
+    private List<Long> passPrepared(final ProviderSession.PreparedStatement statement, final String sql,
+            final List<List<Object>> passing) throws ProviderException {
+        if (passing.isEmpty()) {
+            return List.of();
+        }
+        final List<List<Object>> batch = List.copyOf(passing);
+        passing.clear();
+        return ran(sql, () -> {
+            final NeutralResult.RowCounts counts = counts(statement.executeBatch(batch));
+            ran();
+            return counts;
+        }).counts();
     }
 
     /**
@@ -120,6 +249,7 @@ public final class NeutralSession implements AutoCloseable {
     public void closePrepared(final int handle) throws ProviderException {
         known(this.statements, handle, "prepared statement").close();
         this.statements.remove(handle);
+        this.texts.remove(handle);
     }
 
     /**
@@ -181,12 +311,17 @@ public final class NeutralSession implements AutoCloseable {
             final Optional<Boolean> readOnly) throws ProviderException {
         if (currentSchema.isPresent()) {
             this.session.setCurrentSchema(currentSchema.get());
+            this.schema = currentSchema.get();
         }
         if (readOnly.isPresent()) {
             this.session.setReadOnly(readOnly.get());
             this.readOnly = readOnly.get();
         }
         if (autocommit.isPresent()) {
+            final boolean on = autocommit.get();
+            if (on && !this.autocommitOn && this.decisions != PASSES) {
+                commit();
+            }
             this.session.setAutocommit(autocommit.get());
             this.autocommitOn = autocommit.get();
             if (this.autocommitOn) {
@@ -198,19 +333,39 @@ public final class NeutralSession implements AutoCloseable {
     /** @throws ProviderException when the database refuses the commit */
     public void commit() throws ProviderException {
         try {
-            this.session.commit();
+            final Optional<GatewayAnswer> decided = decide(ClientStatement.unbound(COMMIT, status()));
+            if (decided.isEmpty()) {
+                this.session.commit();
+            } else {
+                answered(decided.get(), COMMIT, List.of(), () -> {
+                    this.session.commit();
+                    return new NeutralResult.RowCount(0);
+                });
+            }
         } finally {
-            this.lease.inTransaction(false);
+            ended();
         }
     }
 
     /** @throws ProviderException when the database refuses the rollback */
     public void rollback() throws ProviderException {
         try {
+            decide(ClientStatement.unbound(ROLLBACK, status()));
             this.session.rollback();
         } finally {
-            this.lease.inTransaction(false);
+            ended();
         }
+    }
+
+    /**
+     * @return the warnings the gateway has for the client since the last answer, each given once, such as
+     *         {@code W-SGC-96} of an asynchronous write; they go out with the answer of the command that ran last
+     */
+    public List<String> warnings() {
+        final List<String> all = new ArrayList<>(this.warnings);
+        this.warnings.clear();
+        all.addAll(this.decisions.notices());
+        return List.copyOf(all);
     }
 
     /**
@@ -285,5 +440,132 @@ public final class NeutralSession implements AutoCloseable {
                             .toString(), null);
         }
         return known;
+    }
+
+    private Optional<GatewayAnswer> decide(final ClientStatement statement) throws ProviderException {
+        if (this.decisions == PASSES) {
+            return Optional.empty();
+        }
+        return this.decisions.decide(statement, searchPath(), role());
+    }
+
+    /**
+     * Gives the gateway's answer to a statement it decided: a refusal fails it, a deferral asks again with its
+     * parameters as it runs, a write the gateway took answers with no rows and its warning, and the end of a
+     * transaction that held asynchronous writes ends the database's transaction first.
+     */
+    private NeutralResult answered(final GatewayAnswer decided, final String sql, final List<Object> parameters,
+            final Run<NeutralResult> passes) throws ProviderException {
+        return switch (decided) {
+            case GatewayAnswer.Refused(final String sqlState, final String message) -> {
+                if (!this.autocommitOn) {
+                    this.failed = true;
+                }
+                throw new ProviderException(sqlState, message, null);
+            }
+            case GatewayAnswer.Deferred _ -> {
+                final Optional<GatewayAnswer> bound = decide(ClientStatement.bound(sql, text(parameters), status()));
+                if (bound.isEmpty() || bound.get() instanceof GatewayAnswer.Deferred) {
+                    yield ran(sql, passes);
+                }
+                yield answered(bound.get(), sql, parameters, passes);
+            }
+            case GatewayAnswer.Accepted accepted -> {
+                warn(accepted.warning());
+                ran();
+                yield new NeutralResult.RowCount(0);
+            }
+            case GatewayAnswer.EndsTransaction(final String statement, final GatewayAnswer answer) -> {
+                if (COMMIT.equals(statement.toUpperCase(Locale.ROOT))) {
+                    this.session.commit();
+                } else {
+                    this.session.rollback();
+                }
+                ended();
+                yield answered(answer, sql, parameters, () -> new NeutralResult.RowCount(0));
+            }
+            case GatewayAnswer.Completed _ -> new NeutralResult.RowCount(0);
+            case GatewayAnswer.Rows _ -> throw new ProviderException("0A000", ErrorMessage.error("E-SGC-140")
+                    .message("The gateway's statement {{statement}} has no answer in the WebSocket protocol yet.", sql)
+                    .mitigation("Run the gateway's own statements through PostgreSQL's wire protocol.").toString(),
+                    null);
+        };
+    }
+
+    private <T> T ran(final String sql, final Run<T> run) throws ProviderException {
+        try {
+            final T result = run.run();
+            changedSettings(sql);
+            return result;
+        } catch (final ProviderException failure) {
+            if (!this.autocommitOn) {
+                this.failed = true;
+            }
+            throw failure;
+        }
+    }
+
+    /**
+     * Notes what a statement that ran changed of the session: a setting may change the search path, and a change of
+     * the role or the authorization means that the login's grants no longer decide its asynchronous writes.
+     */
+    private void changedSettings(final String sql) {
+        if (!CHANGES_SETTINGS.matcher(sql).find()) {
+            return;
+        }
+        this.schema = null;
+        if (RESETS_AUTHORIZATION.matcher(sql).find() || DISCARDS_ALL.matcher(sql).find()) {
+            this.authorizationSet = false;
+            this.roleSet = false;
+        }
+        if (RESETS_ROLE.matcher(sql).find()) {
+            this.roleSet = false;
+        }
+        this.authorizationSet |= SETS_AUTHORIZATION.matcher(sql).find();
+        this.roleSet |= SETS_ROLE.matcher(sql).find();
+        this.roleSetLocally |= SETS_ROLE_LOCALLY.matcher(sql).find();
+    }
+
+    /** @return the role the session's statements run as: the login, or uncertain after a change of it */
+    private SessionRole role() {
+        return this.authorizationSet || this.roleSet || this.roleSetLocally ? this.login.uncertain() : this.login;
+    }
+
+    private void warn(final String warning) {
+        if (warning != null && !warning.isEmpty()) {
+            this.warnings.add(warning);
+        }
+    }
+
+    private void ended() {
+        this.failed = false;
+        this.roleSetLocally = false;
+        this.lease.inTransaction(false);
+    }
+
+    private ClientStatement.Transaction status() {
+        if (this.autocommitOn) {
+            return ClientStatement.Transaction.NONE;
+        }
+        return this.failed ? ClientStatement.Transaction.FAILED : ClientStatement.Transaction.OPEN;
+    }
+
+    private SessionSearchPath searchPath() throws ProviderException {
+        if (this.schema == null) {
+            try {
+                this.schema = java.util.Objects.requireNonNullElse(this.session.currentSchema(), "");
+            } catch (final ProviderException _) {
+                this.schema = "";
+            }
+        }
+        return SessionSearchPath.of(this.schema);
+    }
+
+    private static long count(final NeutralResult result) {
+        return result instanceof NeutralResult.RowCount(final long count) ? count : 0;
+    }
+
+    private static List<String> text(final List<Object> parameters) {
+        return parameters.stream().map(parameter -> parameter == null ? null : parameter.toString()).toList();
     }
 }

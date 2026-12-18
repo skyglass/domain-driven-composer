@@ -17,7 +17,8 @@ and the product is built from what Rewind Bank needs (`doc/design/testing_strate
 6. **Two clients:** `bank-app` uses the generated repositories; `payments-feed` sends event-sourcing messages, and
    writes its card authorizations into `card_feed` asynchronously: each is answered once it is durable in the
    gateway's write log, Ben's report reads them after the apply, and one with a broken amount waits for Ada as a dead
-   letter while the later ones are applied.
+   letter while the later ones are applied. A Python reconciliation script and a Go settlement tool write into
+   `card_feed` too, each with its own driver, synchronously or asynchronously per transaction.
 7. **Evolution:** version 2 adds a currency; version 1 readers and messages keep working.
 8. **Scale:** `bank-app` runs on as many nodes as the developer configures, behind the gateway (one instance in OS-1,
    several from OS-2).

@@ -26,7 +26,11 @@ Traefik TCP entry point of its own with TLS passed through, and trusts the gatew
 A command that succeeds answers `{"status": "ok", "responseData": {...}}`; `responseData` is left out when there is
 nothing to answer. A command that fails answers `{"status": "error", "exception": {"sqlState": "...", "text": "..."}}`
 with the database's own SQLSTATE and message, or the gateway's, which starts with its error code and ends with a
-mitigation. When the gateway ends a session, it sends
+mitigation. A succeeding answer carries `"warnings": ["..."]` when the gateway has warnings for the client since its
+last answer, each given once, such as `W-SGC-96` with the transaction ID of an asynchronous write, or the dead letter
+of one; `sgc-jdbc` returns them from `getWarnings()` of the statement, or of the connection after a commit. The
+session's statements, commits, and rollbacks are decided as on PostgreSQL's wire protocol: the `/* sgc: async */`
+marker, `SET sgc.write_mode`, and the write log apply alike. When the gateway ends a session, it sends
 `{"status": "error", "event": "sessionEnded", "exception": {...}}` and closes the connection, with the error code as
 the close reason.
 

@@ -95,6 +95,7 @@ class BufferedWritesBenchmarkIT {
         int next = 1;
         try (InstanceGroupPeers peers = InstanceGroupPeers.alone(directory.resolve("group"))) {
             final BufferedWriteLogPositions positions = start(peers);
+            firstWriteIntoTheNewBucket(storage, peers, positions, next++);
             // a warm-up round of the storage, the instance group, and the JIT, not reported
             next = answers(storage, peers, positions, Duration.ofMillis(2), next, false);
             for (final Duration interval : List.of(Duration.ofMillis(1), Duration.ofMillis(2), Duration.ofMillis(5),
@@ -121,6 +122,18 @@ class BufferedWritesBenchmarkIT {
             report(variant.title, count, count / 100, System.nanoTime() - started);
         }
         System.out.println("BENCH load average after: " + loadAverage());
+    }
+
+    /** The first write into a bucket created just before, which no object has reached yet. */
+    private void firstWriteIntoTheNewBucket(final ObjectStorage storage, final InstanceGroupPeers peers,
+            final BufferedWriteLogPositions positions, final int id) {
+        try (ObjectStorageBufferedWriteLog log = new ObjectStorageBufferedWriteLog(storage, peers.sharedEntries("gw-1"),
+                positions, new ObjectStorageBufferedWriteLog.Settings(Duration.ofMillis(2), 1 << 20,
+                        Duration.ofSeconds(30)), task -> Thread.ofVirtual().start(task), new SimpleAsyncTaskScheduler())) {
+            final long sent = System.nanoTime();
+            log.append(deposit(id)).orTimeout(WAIT.toSeconds(), TimeUnit.SECONDS).join();
+            System.out.printf(Locale.ROOT, "BENCH first write into a new bucket: %.1f ms%n", millis(System.nanoTime() - sent));
+        }
     }
 
     private int answers(final ObjectStorage storage, final InstanceGroupPeers peers,

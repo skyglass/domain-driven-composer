@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Set;
+import java.util.Optional;
 import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -14,6 +15,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.eclipse.jetty.server.Server;
 import org.springframework.context.ApplicationContext;
 
+import net.skycomposer.sgc.database.spi.ProtocolSession;
 import net.skycomposer.sgc.database.spi.TokenLogins;
 import net.skycomposer.sgc.gateway.ProtocolTls;
 import net.skycomposer.sgc.gateway.Secret;
@@ -60,6 +62,8 @@ public final class OwnWebSocketInstance implements AutoCloseable {
         this.connector = new WebSocketConnector(sessionServer, keeper, ProtocolTls.server(
                 Secret.of(base64Keystore()), Secret.of(CERTIFICATES.keystorePassword())),
                 new WebSocketConnector.Settings(0, options.maxMessageSize(), 4_194_304, Duration.ofMinutes(5)));
+        this.connector.decideStatements(Optional.ofNullable(application.getBeanProvider(ProtocolSession.class)
+                .getIfAvailable()));
         this.connector.customize(this.server);
         try {
             this.server.start();

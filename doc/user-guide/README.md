@@ -4,7 +4,9 @@ The user guide grows with each issue and gets a ten-minute path per persona with
 (`run-the-first-orientation-scenario-with-rewind-bank`).
 
 * **Developers:** annotate or specify your aggregates, add `sgc-composer` as an annotation processor with
-  `-Asgc.database=postgresql`, and use the generated repositories.
+  `-Asgc.database=postgresql`, and use the generated repositories. Choose per transaction whether a write is answered
+  by the database or once it is durable, from Java, Python, or Go:
+  [Write synchronously or asynchronously](write-synchronously-or-asynchronously.md).
 * **DBAs:** the setup SQL of roles, grants, and schemas for the gateway and its clients, and the settings of managed
   PostgreSQL, in [Set up the database](set-up-the-database.md); token logins in
   [Log in with an OpenID token](log-in-with-an-openid-token.md).
@@ -207,6 +209,11 @@ prepared statements, and transactions; large results come in chunks:
 Its sessions share the instance's session limit and drain with PostgreSQL's protocol. Every command and answer is in
 [the protocol document](../api/websocket-protocol-v1.md). A Java application or a JDBC tool connects with the gateway's own JDBC
 driver: [Connect with the JDBC driver](connect-with-the-jdbc-driver.md).
+
+The gateway decides a session's statements as on PostgreSQL's protocol: the `/* sgc: async */` marker,
+`SET sgc.write_mode`, and the write log apply alike, and an answer carries the gateway's warnings, such as
+`W-SGC-96`, in its `warnings`, which `sgc-jdbc` returns from `getWarnings()`. The gateway's own statements, such as
+`SHOW GATEWAY OUTCOME`, run on PostgreSQL's protocol only for now (`0A000`, `E-SGC-140`).
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -557,7 +564,8 @@ the key and the bucket policy), a missing bucket (create it), or an unreachable 
 ## The buffered write log
 
 An asynchronous write (`/* sgc: async */`) is answered once it is durable in the write log, before PostgreSQL applies
-it (ADR-149). The gateway gathers the asynchronous transactions of all schemas for a short time, writes them as one
+it (ADR-149); [Write synchronously or asynchronously](write-synchronously-or-asynchronously.md) shows it from Java,
+Python, and Go. The gateway gathers the asynchronous transactions of all schemas for a short time, writes them as one
 object `intake/<instance-id>/<term>/<sequence>` into object storage, and commits the object's key in the instance group,
 which gives each transaction its position in its schema's log. A resend with the same idempotency key gets the first
 transaction's ID and adds nothing, also after that transaction became a dead letter: never resend a refused

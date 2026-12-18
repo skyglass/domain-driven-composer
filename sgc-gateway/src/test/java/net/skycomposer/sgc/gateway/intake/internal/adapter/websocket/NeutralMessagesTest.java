@@ -163,6 +163,9 @@ class NeutralMessagesTest {
         assertThat(NeutralMessages.ok(NeutralMessages.result(new NeutralResult.RowCounts(List.of(1L, 0L)))))
                 .contains("\"rowCounts\":[1,0]");
         assertThat(NeutralMessages.ok(null)).isEqualTo("{\"status\":\"ok\"}");
+        assertThat(NeutralMessages.warned(NeutralMessages.ok(null), List.of())).isEqualTo("{\"status\":\"ok\"}");
+        assertThat(NeutralMessages.warned(NeutralMessages.ok(null), List.of("W-SGC-96: taken")))
+                .isEqualTo("{\"status\":\"ok\",\"warnings\":[\"W-SGC-96: taken\"]}");
         assertThat(NeutralMessages.ok(NeutralMessages.chunk(rows))).contains("\"resultSet\":{\"resultSetHandle\":3");
         assertThat(NeutralMessages.ok(NeutralMessages.prepared(4))).contains("\"statementHandle\":4");
         assertThat(NeutralMessages.ok(NeutralMessages.attributes(Map.of("autocommit", true))))
