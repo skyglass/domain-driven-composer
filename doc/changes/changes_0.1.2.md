@@ -75,3 +75,4 @@
 * A PostgreSQL-protocol session idle for more than 5 seconds was closed without an answer, because Spring Boot set
   `server.jetty.connection-idle-timeout` on the protocol connector too; it now keeps `sgc.gateway.protocol.idle-timeout`.
 * GH-78: Steady the Readiness and Raft Rejoin Tests
+* GH-88: Keep an Asynchronous Transaction After a Committed Synchronous One

@@ -1,4 +1,4 @@
-# Keep an Asynchronous Transaction After a Committed Synchronous One
+# GH-88 Keep an Asynchronous Transaction After a Committed Synchronous One
 
 **Milestone:** OS-1
 
@@ -47,7 +47,7 @@ and applied.
 - [x] Write the regression scenario, red first.
 - [x] Decide a named statement again at each `Bind` in the PostgreSQL session relay; a unit test with a `COMMIT`
   prepared before the held writes, red without the fix; record DB-12.
-- [ ] Run the product discovery review before committing a visible change.
+- [x] Run the product discovery review before committing a visible change.
 - [x] Run `scripts/local-ci.sh --affected` (tests, trace, JDK 27 green; coverage 89.2% fixed by two branch tests, recheck
   90.7%, Grype clean); Sonar waits for the final pre-merge check; record the acceptance evidence.
 
@@ -57,7 +57,7 @@ and applied.
 
 ## Acceptance Evidence
 
-| Criterion | Evidence | Result |
+| Acceptance criterion | Evidence | Status |
 |---|---|---|
 | The sequence is answered with `W-SGC-96` and its row applied once; also with a `SELECT` of a buffered schema in the first transaction | `scn~write-intake.asynchronous-write-acceptor-takes-a-transaction-after-a-committed-synchronous-one~1` (both examples), red without the fix, green with it, in `GatewayCucumberIT` | Verified |
 | No asynchronous transaction ends without an answer or a refusal | `PostgresqlWireProtocolServerTest.decidesANamedStatementAgainAtEachBindSoThatACommitPreparedBeforeEndsTheHeldWrites` (red without the fix), `refusesABindOfANamedStatementWhoseDecisionIsNowARefusal`, `refusesABindThatTheGatewayAnswersAfterADatabaseStatementBeforeTheSameSync` | Verified |
@@ -78,3 +78,5 @@ Sources read: `AGENTS.md`, this issue, `doc/developer_guide.md` ("Workflow hando
 | open-questions-resolved | REQUIRED | PASS | the neutral protocol's criterion moved to `014.8` (maintainer, 2026-12-18: "confirm") | |
 | scope-stays-in-bounds | FLAG | PASS | asynchronous writes through the database-neutral protocol arrive with `014.8`, which took the criterion | |
 | failure-paths-tested | FLAG | PASS | a `COMMIT` prepared before the held writes; the refusal path of a re-decided `Bind` reuses the `Parse` path | |
+| events-stay-the-source-of-truth | FLAG | PASS | the fix changes only which statements reach the gateway's decision; the write log stays the source of the held writes | |
+| built-as-the-gateways-own-client | FLAG | PASS | no new state or lifecycle | |
