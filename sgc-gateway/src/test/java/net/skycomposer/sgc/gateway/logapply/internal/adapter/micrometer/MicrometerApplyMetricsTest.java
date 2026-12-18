@@ -45,6 +45,19 @@ class MicrometerApplyMetricsTest {
                 .totalAmount()).isEqualTo(2);
     }
 
+    // [utest -> dsn~batched-apply-isolates-a-failing-transaction~1]
+    @Test
+    void countsTheStatementsOfAppliedTransactionsThatChangedNoRow() {
+        this.metrics.batch("rewind-bank", "transfers", new BatchApplied(List.of(
+                new MemberApplied(1, Outcome.APPLIED, 1, Optional.empty(), Optional.empty(), List.of(1L, 0L, 0L)),
+                new MemberApplied(2, Outcome.APPLIED, 2, Optional.empty(), Optional.empty(), List.of(2L)),
+                new MemberApplied(3, Outcome.DEAD_LETTER, 0, Optional.of("23505"), Optional.of("duplicate"),
+                        List.of(0L))), Optional.empty(), 3, Duration.ofMillis(1)), Duration.ofMillis(2));
+
+        assertThat(this.registry.get(MicrometerApplyMetrics.UNCHANGED_WRITES).tag("schema", "transfers").counter()
+                .count()).isEqualTo(2);
+    }
+
     private static MemberApplied applied(final long position, final Outcome outcome) {
         return new MemberApplied(position, outcome, 1, Optional.empty(), Optional.empty());
     }

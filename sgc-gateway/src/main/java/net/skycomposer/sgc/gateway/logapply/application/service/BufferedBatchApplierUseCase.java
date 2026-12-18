@@ -25,6 +25,7 @@ import net.skycomposer.sgc.gateway.logapply.application.port.DeadLetterAnnouncem
 import net.skycomposer.sgc.gateway.logapply.domain.BufferedApplyBatch;
 import net.skycomposer.sgc.gateway.logapply.domain.BufferedDeadLetter;
 import net.skycomposer.sgc.gateway.logapply.domain.BufferedRegistrationEnd;
+import net.skycomposer.sgc.gateway.logapply.domain.UnchangedWrite;
 
 /**
  * Applies the buffered schemas' write logs on the leader (ADR-149, ADR-210): for each schema behind its log, batch
@@ -240,7 +241,8 @@ public class BufferedBatchApplierUseCase {
                     Duration.ofNanos(System.nanoTime() - started));
             count(schemaLog, batch, applied, tally);
             if (applied.position() > position) {
-                this.log.applied(schemaLog.reference(), schemaLog.schema(), applied.position());
+                this.log.applied(schemaLog.reference(), schemaLog.schema(), applied.position(), session.outcomes(
+                        schemaLog.schema(), this.log.appliedPosition(schemaLog.reference(), schemaLog.schema())));
             }
             final Optional<LogApplier.StopKind> stopped = applied.stop().map(LogApplier.Stop::kind);
             if (stopped.isPresent()) {
@@ -260,6 +262,9 @@ public class BufferedBatchApplierUseCase {
         for (final LogApplier.MemberApplied member : applied.members()) {
             if (member.outcome() == LogApplier.Outcome.APPLIED) {
                 tally.applied++;
+                if (member.unchangedWrites() > 0) {
+                    warnUnchanged(schemaLog, batch, member);
+                }
             } else if (member.outcome() == LogApplier.Outcome.DEAD_LETTER) {
                 tally.deadLetters++;
                 final String transactionId = batch.members().stream()
@@ -271,6 +276,17 @@ public class BufferedBatchApplierUseCase {
                 this.announcements.announce(deadLetter);
             }
         }
+    }
+
+    /** Logs a transaction whose statements changed no row: a signal of a lost update, never a refusal. */
+    // [impl -> dsn~batched-apply-isolates-a-failing-transaction~1]
+    private static void warnUnchanged(final SchemaLog schemaLog, final BufferedApplyBatch batch,
+            final LogApplier.MemberApplied member) {
+        final Optional<Logged> logged = batch.members().stream()
+                .filter(candidate -> candidate.position() == member.position()).findFirst();
+        UnchangedWrite.of(schemaLog.schema(), logged.map(Logged::transactionId).orElse(""),
+                logged.flatMap(Logged::idempotencyKey), true, member.rowCounts())
+                .ifPresent(unchanged -> LOGGER.log(System.Logger.Level.WARNING, unchanged::warning));
     }
 
     private static LogApplier.Member member(final Logged logged) {

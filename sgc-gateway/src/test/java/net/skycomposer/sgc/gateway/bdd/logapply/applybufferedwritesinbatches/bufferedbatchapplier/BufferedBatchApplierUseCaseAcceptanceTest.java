@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
 
+import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites;
 import net.skycomposer.sgc.gateway.TestProtocolConnector;
 import io.cucumber.java.After;
 import io.cucumber.java.PendingException;
@@ -36,8 +37,14 @@ public class BufferedBatchApplierUseCaseAcceptanceTest {
     private SQLException refusal;
     private long auditBefore;
 
+    private final LoggedAsynchronousWrites log;
+    private final MeterRegistry registry;
+    private double unchangedBefore;
+
     BufferedBatchApplierUseCaseAcceptanceTest(final StatementForwarderUseCaseAcceptanceTest forwarder,
-            final MeterRegistry registry, final JdbcClient jdbc) {
+            final MeterRegistry registry, final JdbcClient jdbc, final LoggedAsynchronousWrites log) {
+        this.log = log;
+        this.registry = registry;
         this.fixture = new BufferedBatchApplierUseCaseFixture(forwarder.teller(), registry);
         this.forwarder = forwarder;
         this.jdbc = jdbc;
@@ -51,6 +58,37 @@ public class BufferedBatchApplierUseCaseAcceptanceTest {
     @Given("the DBA inserted the row {int} into {string} directly")
     public void theDbaInsertedTheRowDirectly(final int id, final String table) throws SQLException {
         BufferedBatchApplierUseCaseFixture.insertDirectly(id, table);
+    }
+
+    // [at -> scn~log-apply.buffered-batch-applier-records-a-write-that-changed-no-row~1]
+    @When("the teller sends the asynchronous updates {string} and {string} of row {int} from amount {int} to {int}")
+    public void theTellerSendsTwoUpdates(final String first, final String second, final int id, final int from,
+            final int to) throws SQLException {
+        this.unchangedBefore = unchangedWrites("transfers");
+        for (final String key : List.of(first, second)) {
+            this.fixture.send("/* sgc: async key='" + key + "' */ UPDATE " + TRANSFERS + " SET amount = "
+                    + to + " WHERE id = " + id + " AND amount = " + from);
+        }
+    }
+
+    @Then("the instance group's outcome of the key {string} shows {long} changed row(s)( once the gateway applied the log)")
+    public void theOutcomeShows(final String key, final long rows) {
+        await().atMost(APPLIED_WITHIN).pollInterval(Duration.ofMillis(50)).untilAsserted(() -> assertThat(
+                this.log.outcomes("rewind-bank", "transfers")).filteredOn(outcome -> outcome.idempotencyKey()
+                        .equals(java.util.Optional.of(key))).singleElement().satisfies(outcome -> assertThat(
+                                outcome.rowCounts()).containsExactly(rows)));
+    }
+
+    @Then("the metric {string} of schema {string} grew by {int}")
+    public void theMetricGrew(final String metric, final String schema, final int growth) {
+        assertThat(metric).isEqualTo("sgc.gateway.apply.unchanged-writes");
+        await().atMost(APPLIED_WITHIN).untilAsserted(() -> assertThat(unchangedWrites(schema) - this.unchangedBefore)
+                .isEqualTo(growth));
+    }
+
+    private double unchangedWrites(final String schema) {
+        return this.registry.find("sgc.gateway.apply.unchanged-writes").tag("schema", schema).counters().stream()
+                .mapToDouble(io.micrometer.core.instrument.Counter::count).sum();
     }
 
     @Given("the applier stops before it applies")

@@ -50,6 +50,12 @@ final class BufferedBatchApplierUseCaseFixture {
      *
      * @param sql the statement, without its marker
      */
+    void send(final String sql) throws SQLException {
+        try (Statement statement = session().createStatement()) {
+            statement.execute(sql);
+        }
+    }
+
     void sendAsynchronously(final String sql) throws SQLException {
         try (Statement statement = session().createStatement()) {
             statement.execute("/* sgc: async */ " + sql);

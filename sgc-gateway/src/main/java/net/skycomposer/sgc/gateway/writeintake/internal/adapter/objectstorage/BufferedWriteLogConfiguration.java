@@ -3,6 +3,7 @@ package net.skycomposer.sgc.gateway.writeintake.internal.adapter.objectstorage;
 import java.time.Clock;
 import java.util.List;
 
+import net.skycomposer.sgc.database.spi.LogApplier;
 import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites;
 import java.time.Duration;
 import java.util.concurrent.Executor;
@@ -82,7 +83,18 @@ class BufferedWriteLogConfiguration {
                 }
 
                 @Override
-                public void applied(final String reference, final String schema, final long position) {
+                public long appliedPosition(final String reference, final String schema) {
+                    return 0;
+                }
+
+                @Override
+                public List<LogApplier.TransactionOutcome> outcomes(final String reference, final String schema) {
+                    return List.of();
+                }
+
+                @Override
+                public void applied(final String reference, final String schema, final long position,
+                        final List<LogApplier.TransactionOutcome> outcomes) {
                     // without the write log, nothing is applied
                 }
             };

@@ -114,6 +114,32 @@ class PostgresqlLogApplierIT {
 
     // [itest -> dsn~batched-apply-isolates-a-failing-transaction~1]
     @Test
+    void keepsEachTransactionsRowCountsPerStatementWithItsCommitAndReadsThemAfterAPosition() throws Exception {
+        this.session.position(this.transfers);
+        execute("INSERT INTO " + this.transfers + ".transfer VALUES (30, 1)");
+
+        final BatchApplied first = this.session.apply(batch(1, member(1, deposit(31, "1"),
+                new Write("UPDATE transfer SET amount = 2 WHERE id = $1", List.of("99"))), member(2, deposit(30, "1"))));
+        this.session.apply(batch(1, member(3, new Write("UPDATE transfer SET amount = 3 WHERE id = $1",
+                List.of("31")))));
+
+        assertThat(first.members().getFirst().rowCounts()).containsExactly(1L, 0L);
+        assertThat(single("SELECT string_agg(unchanged_writes::text, ' ' ORDER BY to_position) FROM "
+                + this.applySchema + ".apply_batch")).isEqualTo("1 0");
+        final List<LogApplier.TransactionOutcome> outcomes = this.session.outcomes(this.transfers, 0);
+        assertThat(outcomes).extracting(LogApplier.TransactionOutcome::position).containsExactly(1L, 2L, 3L);
+        assertThat(outcomes.getFirst().rowCounts()).containsExactly(1L, 0L);
+        assertThat(outcomes.get(1).rowCounts()).isEmpty();
+        assertThat(outcomes.get(1).sqlState()).contains("23505");
+        assertThat(outcomes.get(2).rowCounts()).containsExactly(1L);
+        assertThat(this.session.outcomes(this.transfers, 2)).extracting(LogApplier.TransactionOutcome::position)
+                .containsExactly(3L);
+        assertThat(single("SELECT outcomes::text FROM " + this.applySchema + ".apply_batch WHERE to_position = 2"))
+                .as("no bound value and no message of the database").doesNotContain("31", "duplicate", "INSERT");
+    }
+
+    // [itest -> dsn~batched-apply-isolates-a-failing-transaction~1]
+    @Test
     void aDeadlockCommitsTheMembersBeforeItAndTheNextRunStartsThere() throws Exception {
         this.session.position(this.transfers);
         execute("INSERT INTO " + this.transfers + ".transfer VALUES (10, 0), (20, 0)");

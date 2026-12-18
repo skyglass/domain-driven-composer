@@ -57,6 +57,19 @@ public interface LogApplier {
          */
         java.util.Set<String> usable(java.util.Set<String> schemas) throws ProviderException;
 
+        /**
+         * Reads the outcomes the apply schema kept with each commit after a position, so that a report the instance
+         * group never received is made good by the next one (ADR-210).
+         *
+         * @param schema the buffered schema
+         * @param after  the applied position the instance group knows
+         * @return the outcomes of the transactions after it, in position order
+         * @throws ProviderException when the database refuses the question
+         */
+        default List<TransactionOutcome> outcomes(final String schema, final long after) throws ProviderException {
+            return List.of();
+        }
+
         @Override
         void close();
     }
@@ -131,15 +144,58 @@ public interface LogApplier {
      * @param changedRows the rows its writes changed
      * @param sqlState    the database's SQLSTATE of a dead letter, empty otherwise
      * @param message     the database's message of a dead letter, empty otherwise
+     * @param rowCounts   the rows each of its statements changed, in order; empty when nothing of it ran
      */
     record MemberApplied(long position, Outcome outcome, long changedRows, Optional<String> sqlState,
-            Optional<String> message) {
-        /** Validates the result. */
+            Optional<String> message, List<Long> rowCounts) {
+        /** Validates the result and copies the row counts. */
         public MemberApplied {
             Objects.requireNonNull(outcome, "outcome must not be null");
             Objects.requireNonNull(sqlState, "sqlState must not be null");
             Objects.requireNonNull(message, "message must not be null");
+            rowCounts = List.copyOf(rowCounts);
         }
+
+        /**
+         * A result without row counts per statement.
+         *
+         * @param position    its position
+         * @param outcome     what happened to it
+         * @param changedRows the rows its writes changed
+         * @param sqlState    the database's SQLSTATE of a dead letter, empty otherwise
+         * @param message     the database's message of a dead letter, empty otherwise
+         */
+        public MemberApplied(final long position, final Outcome outcome, final long changedRows,
+                final Optional<String> sqlState, final Optional<String> message) {
+            this(position, outcome, changedRows, sqlState, message, List.of());
+        }
+
+        /** @return how many of its statements changed no row */
+        public long unchangedWrites() {
+            return this.outcome == Outcome.APPLIED ? this.rowCounts.stream().filter(count -> count == 0).count() : 0;
+        }
+    }
+
+    /**
+     * What an applied or dead-lettered log transaction did, as the apply schema and the instance group keep it: no
+     * bound value and no message of the database, only positions, IDs, keys, and counts.
+     *
+     * @param position       its position in its schema's log
+     * @param transactionId  its ID
+     * @param idempotencyKey the client's key, empty for none
+     * @param rowCounts      the rows each of its statements changed, in order; empty for a dead letter
+     * @param sqlState       the database's SQLSTATE of a dead letter, empty when it was applied
+     */
+    record TransactionOutcome(long position, String transactionId, Optional<String> idempotencyKey,
+            List<Long> rowCounts, Optional<String> sqlState) {
+        /** Validates the outcome and copies the row counts. */
+        public TransactionOutcome {
+            Objects.requireNonNull(transactionId, "transactionId must not be null");
+            Objects.requireNonNull(idempotencyKey, "idempotencyKey must not be null");
+            Objects.requireNonNull(sqlState, "sqlState must not be null");
+            rowCounts = List.copyOf(rowCounts);
+        }
+
     }
 
     /** Why a batch stopped before its end. */

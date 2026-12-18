@@ -1758,6 +1758,17 @@ failed JDBC batch (its update counts), and a conflict after a savepoint is probe
 asserting regression test that names this ADR (maintainer, 2026-12-14, after the reference project's batched apply;
 `buffer-asynchronous-writes-of-a-schema-in-the-gateway`, `batch-the-apply-of-the-transaction-log-and-isolate-a-failing-transaction`).
 
+Every commit records what each of its transactions did: its row count per statement, or a dead letter's SQLSTATE, with
+its position, transaction ID, and idempotency key, never a bound value or the database's message. The apply schema's
+`apply_batch` keeps these outcomes and the number of statements that changed no row in the batch's commit, and the
+leader's `buffered-write-applied` entry, the one entry per commit that wakes nothing and counts for no lag, carries the
+outcomes of every commit after the applied position the instance group knows, so a failed proposal or a leader that
+stopped after its commit loses none. Every peer records each outcome once, whatever entry carries it and in whatever
+order, and keeps those of the last 100,000 transactions in its state and snapshot. An applied transaction with a
+statement that changed no row, a signal of a lost update, is logged with `W-SGC-132` and counted by
+`sgc.gateway.apply.unchanged-writes`; it is never refused (`record-asynchronous-writes-that-changed-no-row`;
+maintainer, 2026-12-17 and 2026-12-18: "confirm all", after the reference project's outcome entries).
+
 Status: draft
 
 Needs: impl, utest, itest

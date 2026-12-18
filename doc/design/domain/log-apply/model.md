@@ -134,6 +134,7 @@ published event; its event-driven reactions arrive with `implement-apply-transac
 | BufferedApplyBatch | `net.skycomposer.sgc.gateway.logapply.domain.BufferedApplyBatch` | IMPLEMENTED | none |
 | BufferedBatchApplyDomainService | `net.skycomposer.sgc.gateway.logapply.domain.BufferedBatchApplyDomainService` | PLANNED | stateless |
 | BufferedDeadLetter | `net.skycomposer.sgc.gateway.logapply.domain.BufferedDeadLetter` | IMPLEMENTED | its row in the reference database |
+| UnchangedWrite | `net.skycomposer.sgc.gateway.logapply.domain.UnchangedWrite` | IMPLEMENTED | its outcome in the apply schema's `apply_batch` and in the instance group |
 | BufferedRegistrationEnd | `net.skycomposer.sgc.gateway.logapply.domain.BufferedRegistrationEnd` | IMPLEMENTED | the registration's row in the configuration database |
 | BufferedBatchApplierUseCase | `net.skycomposer.sgc.gateway.logapply.application.service.BufferedBatchApplierUseCase` | IMPLEMENTED | the applied position in the reference database |
 
