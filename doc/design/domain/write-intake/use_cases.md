@@ -113,6 +113,17 @@ Covers:
 
 Needs: scn
 
+### asynchronous-outcome-reporter
+
+`uc~write-intake.asynchronous-outcome-reporter~1`
+
+Status: proposed
+
+Covers:
+- `act~client-application~1`
+
+Needs: scn
+
 ### intake-validator
 
 `uc~write-intake.intake-validator~1`

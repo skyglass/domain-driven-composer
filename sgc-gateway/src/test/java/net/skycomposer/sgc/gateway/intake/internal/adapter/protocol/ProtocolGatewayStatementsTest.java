@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import net.skycomposer.sgc.database.spi.ClientSessionAccess;
 import net.skycomposer.sgc.database.spi.ClientSessionFacts;
 import net.skycomposer.sgc.database.spi.GatewayAnswer;
+import net.skycomposer.sgc.gateway.AsynchronousOutcomes;
 import net.skycomposer.sgc.gateway.intake.application.port.GatewayStatementParser;
 import net.skycomposer.sgc.gateway.intake.application.service.SchemaDeclarerUseCase;
 import net.skycomposer.sgc.gateway.intake.application.service.SchemaListerUseCase;
@@ -37,8 +38,9 @@ class ProtocolGatewayStatementsTest {
     private final SchemaDeclarerUseCase declarer = mock(SchemaDeclarerUseCase.class);
     private final SchemaListerUseCase lister = mock(SchemaListerUseCase.class);
     private final ClientSessionAccess access = mock(ClientSessionAccess.class);
+    private final AsynchronousOutcomes outcomes = mock(AsynchronousOutcomes.class);
     private final ProtocolGatewayStatements statements = new ProtocolGatewayStatements(this.parser, this.declarer,
-            this.lister);
+            this.lister, this.outcomes);
 
     // [utest -> dsn~antlr-grammar-for-extension-statements~1]
     @Test
@@ -51,6 +53,18 @@ class ProtocolGatewayStatementsTest {
         assertThat(this.statements.describe("CREATE GATEWAY nonsense")).isEmpty();
         when(this.parser.mayBeGatewayStatement("SELECT 1")).thenReturn(false);
         assertThat(this.statements.describe("SELECT 1")).isEmpty();
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void describesAndAnswersTheOutcomeOfATransactionWithTheWriteIntakesOutcomes() {
+        final GatewayStatement.ShowOutcome show = new GatewayStatement.ShowOutcome("pay-1", Optional.of("1 s"));
+        when(this.parser.mayBeGatewayStatement(any())).thenReturn(true);
+        when(this.parser.parse("outcome")).thenReturn(Optional.of(show));
+        final GatewayAnswer rows = new GatewayAnswer.Rows(AsynchronousOutcomes.COLUMNS, List.of(), "SHOW");
+        when(this.outcomes.outcome("rewind-bank", "pay-1", Optional.of("1 s"), this.access)).thenReturn(rows);
+        assertThat(this.statements.describe("outcome")).contains(AsynchronousOutcomes.COLUMNS);
+        assertThat(this.statements.answer("outcome", SESSION, this.access)).contains(rows);
     }
 
     // [utest -> dsn~schemas-declared-only-with-sql~1]

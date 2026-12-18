@@ -18,6 +18,7 @@ import org.springframework.context.ApplicationContext;
 
 import net.skycomposer.sgc.database.spi.TokenLogins;
 import net.skycomposer.sgc.database.spi.WireProtocolServer;
+import net.skycomposer.sgc.gateway.AsynchronousOutcomes;
 import net.skycomposer.sgc.gateway.ProtocolTls;
 import net.skycomposer.sgc.gateway.Secret;
 import net.skycomposer.sgc.gateway.access.RecordingLog;
@@ -68,7 +69,8 @@ public final class OwnProtocolInstance implements AutoCloseable {
                 application.getBean(StatementForwarderUseCase.class),
                 new ProtocolGatewayStatements(application.getBean(GatewayStatementParser.class),
                         application.getBean(SchemaDeclarerUseCase.class),
-                        application.getBean(SchemaListerUseCase.class)),
+                        application.getBean(SchemaListerUseCase.class),
+                        application.getBean(AsynchronousOutcomes.class)),
                 application.getBean(TokenLogins.class), keeper,
                 ProtocolConnector.plugin("postgresql", ServiceLoader.load(WireProtocolServer.class)), clientTls,
                 referenceTls, 0, new ProtocolConnector.Timeouts(Duration.ofSeconds(10), Duration.ofMinutes(5)),

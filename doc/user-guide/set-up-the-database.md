@@ -148,6 +148,25 @@ GRANT ${GROUP} TO ${ROLE};
 GRANT INSERT ON ${TABLE} TO ${GROUP}
 ```
 
+A version guard: a trigger that refuses an update whose version does not follow the row's version, with SQLSTATE
+`P0001`, under a transaction lock of the row's ID, so that an asynchronous update made from an outdated row becomes a dead letter instead of overwriting a newer
+one; the client reads it with `SHOW GATEWAY OUTCOME` ([the user guide](README.md#the-outcome-of-an-asynchronous-transaction)):
+
+<!-- fresh-database-setup:version-guard -->
+```sql
+CREATE OR REPLACE FUNCTION ${SCHEMA}.refuse_an_outdated_version() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended(TG_TABLE_SCHEMA || '.' || TG_TABLE_NAME || ':' || OLD.id, 0));
+  IF NEW.version <> OLD.version + 1 THEN
+    RAISE EXCEPTION 'the version % does not follow the version %', NEW.version, OLD.version;
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE OR REPLACE TRIGGER version_guard BEFORE UPDATE OF version ON ${TABLE}
+  FOR EACH ROW EXECUTE FUNCTION ${SCHEMA}.refuse_an_outdated_version()
+```
+
 A client that inserts into one table only:
 
 <!-- fresh-database-setup:client-inserts-into-table -->

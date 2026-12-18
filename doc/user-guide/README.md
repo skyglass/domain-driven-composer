@@ -651,6 +651,44 @@ key. A transaction without a key may be logged twice when the commit succeeded b
 transaction that must take effect once a key. An object whose commit failed stays in object storage without a position
 and is never applied.
 
+### The outcome of an asynchronous transaction
+
+A client asks what became of its asynchronous transaction with `SHOW GATEWAY OUTCOME`, by its idempotency key or by the
+transaction ID of its `W-SGC-96`, on any instance and without a grant on the gateway's apply schema:
+
+```sql
+SHOW GATEWAY OUTCOME 'pay-4711';
+--  schema    | position | transaction_id | state       | row_counts | sqlstate | error_code
+-- -----------+----------+----------------+-------------+------------+----------+------------
+--  transfers |       42 | 3f9c…          | applied     | 1,1        |          |
+SHOW GATEWAY OUTCOME 'pay-4754' WAIT '2 s';
+--  transfers |       43 | 7a1e…          | dead letter |            | P0001    | W-SGC-97
+```
+
+* `state` is `buffered` while the transaction waits for the apply, `applied` with the row count of each of its
+  statements (`1,0`: the second statement changed no row), and `dead letter` with the SQLSTATE PostgreSQL refused it
+  with and the warning code its session was told. The database's message, which may hold values, stays in the apply
+  schema for the DBA.
+* The gateway remembers the last 100,000 asynchronous transactions, and the row counts of the last 100,000 it applied:
+  an older transaction answers no row, and one applied before its row counts were kept answers `applied` without
+  them.
+* A key answers only the transactions the client's own role wrote; the transaction ID, which nobody can guess, answers
+  any role that may use the schema. A transaction of a schema the role may not use, or an unknown key, answers no row.
+* `WAIT '<duration>'` answers as soon as the transaction is applied or a dead letter, or after the duration with its
+  state then, at most `sgc.gateway.buffer.read-your-writes-timeout` (`5s`); the duration is a number of `ms`, `s`, or
+  `min` (`22007`, `E-SGC-133` otherwise). Ask outside a transaction (`25001`, `E-SGC-134` inside one).
+
+An asynchronous `UPDATE` is applied later, so it may overwrite a newer row. A version guard turns such a lost update
+into a dead letter the client can see: the table gets a `version` column, the DBA adds the trigger of
+[the version guard](set-up-the-database.md), and each update sets the next version without a version predicate, which
+would only change no row:
+
+```sql
+/* sgc: async key='pay-4754' */ UPDATE transfers.account SET balance = 30, version = 2 WHERE id = 4754;
+```
+
+If another update set version 2 first, the trigger refuses this one with `P0001`, and `SHOW GATEWAY OUTCOME 'pay-4754'`
+shows the dead letter.
 
 ## The apply of the write log
 

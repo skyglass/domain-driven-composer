@@ -1,5 +1,7 @@
 package net.skycomposer.sgc.gateway.writeintake.internal.adapter.objectstorage;
 
+import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 import org.jmolecules.architecture.hexagonal.SecondaryAdapter;
@@ -8,6 +10,8 @@ import net.skycomposer.sgc.errors.ErrorMessage;
 import net.skycomposer.sgc.gateway.writeintake.application.port.BufferedWriteLog;
 import net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction;
 import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
+import net.skycomposer.sgc.gateway.writeintake.domain.KnownTransaction;
+import net.skycomposer.sgc.gateway.writeintake.domain.RecordedOutcome;
 
 /**
  * The buffered write log of a gateway without an instance group or without object storage: it logs nothing and refuses
@@ -37,5 +41,20 @@ public final class UnavailableBufferedWriteLog implements BufferedWriteLog {
     public CompletableFuture<Void> appliedUpTo(final String reference, final String schema, final long position) {
         // a log that takes nothing has nothing left to apply
         return CompletableFuture.completedFuture(null);
+    }
+
+    @Override
+    public List<KnownTransaction> known(final String reference, final String asked) {
+        return List.of();
+    }
+
+    @Override
+    public long appliedPosition(final String reference, final String schema) {
+        return 0;
+    }
+
+    @Override
+    public Optional<RecordedOutcome> outcome(final String reference, final String schema, final long position) {
+        return Optional.empty();
     }
 }

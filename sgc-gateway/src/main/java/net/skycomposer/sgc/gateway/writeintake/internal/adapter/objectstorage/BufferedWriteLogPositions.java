@@ -23,6 +23,8 @@ import net.skycomposer.sgc.gateway.BufferedWriteCommits;
 import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites;
 import net.skycomposer.sgc.gateway.InstanceGroupEntryApplier;
 import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
+import net.skycomposer.sgc.gateway.writeintake.domain.KnownTransaction;
+import net.skycomposer.sgc.gateway.writeintake.domain.RecordedOutcome;
 import net.skycomposer.sgc.gateway.writeintake.domain.RememberedKey;
 
 /**
@@ -42,11 +44,12 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
     static final String APPLIED_KIND = "buffered-write-applied";
     /** The kind of the entry that records a batch object the retention removed. */
     static final String REMOVED_KIND = "buffered-write-removed";
-    private static final int SNAPSHOT_FORMAT = 5;
+    private static final int SNAPSHOT_FORMAT = 6;
 
     private final Map<LogId, NavigableMap<Long, Committed>> logs = new HashMap<>();
     private final LinkedHashMap<KeyId, RememberedKey> keys = new LinkedHashMap<>();
     private final LinkedHashMap<OutcomeId, LogApplier.TransactionOutcome> outcomes = new LinkedHashMap<>();
+    private final LinkedHashMap<String, KnownTransaction> transactions = new LinkedHashMap<>();
     private final Map<String, CompletableFuture<List<BufferAcceptance>>> awaited = new ConcurrentHashMap<>();
     private final Map<LogId, Long> lastPositions = new HashMap<>();
     private final Map<LogId, Long> appliedPositions = new HashMap<>();
@@ -163,7 +166,16 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
                 new Committed(position, entry.transactionId(), objectKey, ordinal));
         this.unapplied.merge(objectKey, 1, Integer::sum);
         key.ifPresent(id -> remember(id, new RememberedKey(entry.transactionId(), entry.digest())));
+        remember(new KnownTransaction(log.reference(), log.schema(), position, entry.transactionId(),
+                entry.idempotencyKey(), entry.role()));
         return new BufferAcceptance(entry.transactionId(), false, position);
+    }
+
+    private void remember(final KnownTransaction transaction) {
+        this.transactions.put(transaction.transactionId(), transaction);
+        if (this.transactions.size() > REMEMBERED_KEYS) {
+            this.transactions.remove(this.transactions.keySet().iterator().next());
+        }
     }
 
     private void remember(final KeyId key, final RememberedKey remembered) {
@@ -345,6 +357,32 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
     }
 
     /**
+     * @param reference the reference of the client's session
+     * @param asked     a transaction ID or idempotency key
+     * @return the remembered transactions of the reference that carry it, of the last {@value #REMEMBERED_KEYS}, in
+     *         the order of their schemas and positions
+     */
+    // [impl -> dsn~buffered-asynchronous-writes~1]
+    synchronized List<KnownTransaction> known(final String reference, final String asked) {
+        return this.transactions.values().stream()
+                .filter(transaction -> transaction.reference().equals(reference) && transaction.answers(asked))
+                .sorted(java.util.Comparator.comparing(KnownTransaction::schema)
+                        .thenComparingLong(KnownTransaction::position))
+                .toList();
+    }
+
+    /**
+     * @param reference the schema's reference
+     * @param schema    the schema
+     * @param position  a transaction's position
+     * @return what the apply recorded of the transaction, empty when it is not applied or no longer kept
+     */
+    synchronized Optional<RecordedOutcome> outcome(final String reference, final String schema, final long position) {
+        return Optional.ofNullable(this.outcomes.get(new OutcomeId(new LogId(reference, schema), position)))
+                .map(outcome -> new RecordedOutcome(outcome.rowCounts(), outcome.sqlState()));
+    }
+
+    /**
      * @param reference the schema's reference
      * @param schema    the schema
      * @return the applied position the instance group knows, 0 while it knows none
@@ -409,6 +447,15 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
                 IntakeBatch.writeText(out, outcome.getKey().log().schema());
                 BufferedWriteAppliedPositions.writeOutcome(out, outcome.getValue());
             }
+            out.writeInt(this.transactions.size());
+            for (final KnownTransaction transaction : this.transactions.values()) {
+                IntakeBatch.writeText(out, transaction.reference());
+                IntakeBatch.writeText(out, transaction.schema());
+                out.writeLong(transaction.position());
+                IntakeBatch.writeText(out, transaction.transactionId());
+                IntakeBatch.writeOptional(out, transaction.idempotencyKey().orElse(null));
+                IntakeBatch.writeOptional(out, transaction.role().orElse(null));
+            }
         });
     }
 
@@ -418,6 +465,7 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
         this.logs.clear();
         this.keys.clear();
         this.outcomes.clear();
+        this.transactions.clear();
         this.appliedPositions.clear();
         this.unapplied.clear();
         this.released.clear();
@@ -443,6 +491,9 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
             if (format >= 5) {
                 readOutcomes(in);
             }
+            if (format >= 6) {
+                readTransactions(in);
+            }
             return keyCount;
         });
         List.copyOf(this.appliedWaits.keySet()).forEach(this::wake);
@@ -458,6 +509,20 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
                     format < 4 ? Optional.empty() : Optional.ofNullable(IntakeBatch.readOptional(in))));
         }
         return keyCount;
+    }
+
+    private void readTransactions(final DataInputStream in) throws IOException {
+        final int count = in.readInt();
+        for (int number = 0; number < count; ++number) {
+            final String reference = IntakeBatch.readText(in);
+            final String schema = IntakeBatch.readText(in);
+            final long position = in.readLong();
+            final String transactionId = IntakeBatch.readText(in);
+            final Optional<String> key = Optional.ofNullable(IntakeBatch.readOptional(in));
+            final Optional<String> role = Optional.ofNullable(IntakeBatch.readOptional(in));
+            this.transactions.put(transactionId,
+                    new KnownTransaction(reference, schema, position, transactionId, key, role));
+        }
     }
 
     private void readOutcomes(final DataInputStream in) throws IOException {

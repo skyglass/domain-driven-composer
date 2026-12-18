@@ -69,7 +69,7 @@ Needs: dsn
 | `thrt~channel-binding-is-downgraded~1` | ADR-161 `dsn~database-certificate-at-the-gateway~1` |
 | `thrt~a-web-page-opens-the-gateways-websocket~1` | ADR-185 `dsn~websocket-handshake-refuses-browser-origins~1` |
 | `thrt~a-client-names-a-host-outside-the-gateways-certificate~1` | ADR-192 `dsn~websocket-connector-serves-any-host-name~1` |
-| `thrt~a-reused-idempotency-key-reveals-another-transaction~1` | ADR-149 `dsn~buffered-asynchronous-writes~1`: the digest covers the role, and the refusal (`E-SGC-131`) names the key only |
+| `thrt~a-reused-idempotency-key-reveals-another-transaction~1` | ADR-149 `dsn~buffered-asynchronous-writes~1`: the digest covers the role, the refusal (`E-SGC-131`) names the key only, and `SHOW GATEWAY OUTCOME` answers a key only to the role that wrote it, and a transaction ID only to a role that may use its schema |
 
 ## Residual Risk and Open Threats
 

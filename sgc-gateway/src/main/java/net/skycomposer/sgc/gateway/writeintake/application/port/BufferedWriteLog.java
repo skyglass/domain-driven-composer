@@ -1,11 +1,15 @@
 package net.skycomposer.sgc.gateway.writeintake.application.port;
 
+import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 import org.jmolecules.architecture.hexagonal.Port;
 
 import net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction;
 import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
+import net.skycomposer.sgc.gateway.writeintake.domain.KnownTransaction;
+import net.skycomposer.sgc.gateway.writeintake.domain.RecordedOutcome;
 
 /**
  * The write log of the buffered schemas (ADR-149, GH-54's format): it gathers asynchronous transactions of any schemas
@@ -32,4 +36,27 @@ public interface BufferedWriteLog {
      *         from the instance group; a caller that stops waiting cancels it
      */
     CompletableFuture<Void> appliedUpTo(String reference, String schema, long position);
+
+    /**
+     * @param reference the reference of the client's session
+     * @param asked     a transaction ID or idempotency key
+     * @return the transactions of the reference that carry it, of the last 100,000 the instance group remembers, in
+     *         the order of their schemas and positions
+     */
+    List<KnownTransaction> known(String reference, String asked);
+
+    /**
+     * @param reference the schema's reference
+     * @param schema    the schema
+     * @return the position up to which the applier committed the schema's log, as the instance group tells this instance
+     */
+    long appliedPosition(String reference, String schema);
+
+    /**
+     * @param reference the schema's reference
+     * @param schema    the schema
+     * @param position  a transaction's position
+     * @return what the apply recorded of the transaction with its commit, empty when it is not applied or no longer kept
+     */
+    Optional<RecordedOutcome> outcome(String reference, String schema, long position);
 }

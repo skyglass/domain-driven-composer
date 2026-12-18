@@ -34,11 +34,20 @@ class AntlrGatewayStatementParserTest {
                 .contains(new GatewayStatement.ListDeclarations());
     }
 
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void recognizesTheOutcomeOfAKeyWithAQuoteAndItsWait() {
+        assertThat(this.parser.parse("show gateway outcome 'pay-''4751'''"))
+                .contains(new GatewayStatement.ShowOutcome("pay-'4751'", java.util.Optional.empty()));
+        assertThat(this.parser.parse("SHOW GATEWAY OUTCOME 'pay-4758' WAIT '1 s';"))
+                .contains(new GatewayStatement.ShowOutcome("pay-4758", java.util.Optional.of("1 s")));
+    }
+
     // [utest -> dsn~antlr-grammar-for-extension-statements~1]
     @ParameterizedTest
     @ValueSource(strings = { "SELECT 1", "CREATE SCHEMA accounts", "SHOW search_path", "CREATE GATEWAY SCHEMA",
             "CREATE GATEWAY SCHEMA a; SELECT 1", "DROP GATEWAY SCHEMA rewind-bank", "SHOW GATEWAY SCHEMA x",
-            "CREATE GATEWAY SCHEMA \"\"" })
+            "CREATE GATEWAY SCHEMA \"\"", "SHOW GATEWAY OUTCOME pay", "SHOW GATEWAY OUTCOME 'pay' WAIT" })
     void leavesAnyOtherStatementToTheDatabase(final String statement) {
         assertThat(this.parser.parse(statement)).isEmpty();
     }

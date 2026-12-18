@@ -37,8 +37,9 @@ class IntakeBatchTest {
         final byte[] metadata = batch.metadata();
         assertThat(IntakeBatch.readMetadata(metadata)).isEqualTo(new IntakeBatch.Metadata("intake/gw-1/1/1",
                 List.of(new IntakeBatch.Entry("t-1", "rewind-bank", "transfers", Optional.of("pay-1"),
-                        Optional.of(transaction("transfers", "pay-1").digest())),
-                        new IntakeBatch.Entry("t-2", "rewind-bank", "cards", Optional.empty()))));
+                        Optional.of(transaction("transfers", "pay-1").digest()), Optional.of("teller")),
+                        new IntakeBatch.Entry("t-2", "rewind-bank", "cards", Optional.empty(), Optional.empty(),
+                                Optional.of("teller")))));
         assertThat(metadata).hasSize(IntakeBatch.metadataBytes(batch.objectKey())
                 + batch.transactions().stream().mapToInt(IntakeBatch.Logged::metadataBytes).sum());
     }

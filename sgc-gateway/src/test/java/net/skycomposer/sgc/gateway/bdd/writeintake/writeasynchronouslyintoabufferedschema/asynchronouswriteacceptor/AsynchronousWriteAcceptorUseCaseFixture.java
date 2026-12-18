@@ -196,10 +196,26 @@ final class AsynchronousWriteAcceptorUseCaseFixture {
      * at its fence until the scenario ends.
      */
     void holdTheApply() throws SQLException {
+        if (!applyTablesExist()) {
+            send("/* sgc: async */ INSERT INTO " + TRANSFERS + ".transfer (id, amount) VALUES (49999, 1)");
+            org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofMillis(50))
+                    .until(AsynchronousWriteAcceptorUseCaseFixture::applyTablesExist);
+            this.answers.clear();
+        }
         this.applyHold = SharedTestDatabase.asDba();
         this.applyHold.setAutoCommit(false);
         try (Statement lock = this.applyHold.createStatement()) {
             lock.execute("LOCK TABLE " + TestProtocolConnector.APPLY_USER + ".apply_position IN EXCLUSIVE MODE");
+        }
+    }
+
+    /** @return whether the gateway's first apply created the apply login's position table, which a hold locks */
+    private static boolean applyTablesExist() throws SQLException {
+        try (Connection dba = SharedTestDatabase.asDba(); Statement statement = dba.createStatement();
+                ResultSet result = statement.executeQuery("SELECT to_regclass('" + TestProtocolConnector.APPLY_USER
+                        + ".apply_position') IS NOT NULL")) {
+            result.next();
+            return result.getBoolean(1);
         }
     }
 
@@ -291,6 +307,15 @@ final class AsynchronousWriteAcceptorUseCaseFixture {
         SharedTestDatabase.applySetup("client-writes", java.util.Map.of("SCHEMA", TRANSFERS, "ROLE",
                 TellerDatabase.ROLE));
         refreshTheGrantSnapshot(catalog, snapshots);
+    }
+
+    /** Releases the apply that {@link #holdTheApply()} held. */
+    void releaseTheApply() throws SQLException {
+        if (this.applyHold != null) {
+            this.applyHold.rollback();
+            this.applyHold.close();
+            this.applyHold = null;
+        }
     }
 
     void close() throws SQLException {

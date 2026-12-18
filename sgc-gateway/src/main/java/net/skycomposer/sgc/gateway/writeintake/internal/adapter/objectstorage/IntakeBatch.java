@@ -18,7 +18,7 @@ import net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction;
 /**
  * One batch of asynchronous transactions of any schemas, as GH-54's format writes it (ADR-149): the whole transactions
  * go into one immutable object under {@code intake/}, and the instance group commits only the batch's metadata, the
- * object's key with each transaction's ID, schema, and idempotency key, from which every peer gives the transactions
+ * object's key with each transaction's ID, schema, idempotency key, and role, from which every peer gives the transactions
  * their positions and recognizes a resend.
  *
  * @param objectKey    the key of the batch's object
@@ -27,7 +27,7 @@ import net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction;
 record IntakeBatch(String objectKey, List<Logged> transactions) {
     private static final int CONTENT_FORMAT = 1;
     private static final int DIGEST_BYTES = 64;
-    private static final int METADATA_FORMAT = 2;
+    private static final int METADATA_FORMAT = 3;
 
     IntakeBatch {
         Objects.requireNonNull(objectKey, "objectKey must not be null");
@@ -50,7 +50,8 @@ record IntakeBatch(String objectKey, List<Logged> transactions) {
         int metadataBytes() {
             return 4 + utf8(this.transactionId) + 4 + utf8(this.transaction.reference()) + 4
                     + utf8(this.transaction.schema()) + 2
-                    + this.transaction.idempotencyKey().map(key -> 4 + utf8(key) + 4 + DIGEST_BYTES).orElse(0);
+                    + this.transaction.idempotencyKey().map(key -> 4 + utf8(key) + 4 + DIGEST_BYTES).orElse(0) + 1 + 4
+                    + utf8(this.transaction.role());
         }
     }
 
@@ -76,12 +77,18 @@ record IntakeBatch(String objectKey, List<Logged> transactions) {
      * @param idempotencyKey its idempotency key, empty for none
      * @param digest         the digest of a transaction with a key ({@code dom~remembered-key~1}); empty without a key,
      *                       and in metadata written before digests were kept
+     * @param role           the role that wrote it; empty in metadata written before roles were kept
      */
     record Entry(String transactionId, String reference, String schema, Optional<String> idempotencyKey,
-            Optional<String> digest) {
+            Optional<String> digest, Optional<String> role) {
         Entry(final String transactionId, final String reference, final String schema,
                 final Optional<String> idempotencyKey) {
             this(transactionId, reference, schema, idempotencyKey, Optional.empty());
+        }
+
+        Entry(final String transactionId, final String reference, final String schema,
+                final Optional<String> idempotencyKey, final Optional<String> digest) {
+            this(transactionId, reference, schema, idempotencyKey, digest, Optional.empty());
         }
     }
 
@@ -128,6 +135,7 @@ record IntakeBatch(String objectKey, List<Logged> transactions) {
                 writeOptional(out, logged.transaction().idempotencyKey().orElse(null));
                 writeOptional(out, logged.transaction().idempotencyKey().map(key -> logged.transaction().digest())
                         .orElse(null));
+                writeOptional(out, logged.transaction().role());
             }
         });
     }
@@ -190,7 +198,8 @@ record IntakeBatch(String objectKey, List<Logged> transactions) {
                 final String schema = readText(in);
                 final Optional<String> key = Optional.ofNullable(readOptional(in));
                 final Optional<String> digest = format == 1 ? Optional.empty() : Optional.ofNullable(readOptional(in));
-                entries.add(new Entry(transactionId, reference, schema, key, digest));
+                final Optional<String> role = format < 3 ? Optional.empty() : Optional.ofNullable(readOptional(in));
+                entries.add(new Entry(transactionId, reference, schema, key, digest, role));
             }
             return new Metadata(objectKey, entries);
         });

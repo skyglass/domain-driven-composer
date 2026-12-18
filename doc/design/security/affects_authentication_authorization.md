@@ -69,6 +69,9 @@ Needs: dsn
 * end a token session when its token can no longer be renewed
 * list to a client only the schemas of its reference that its own role may use, as PostgreSQL decides in its session,
   and name who declared one only to that role, so `SHOW GATEWAY SCHEMAS` reveals no other schema or user (ADR-173)
+* answer `SHOW GATEWAY OUTCOME` only for the schemas the client's own role may use, as PostgreSQL decides in its
+  session, and outside a transaction, without a grant on the gateway's apply schema and without the database's message
+  of a dead letter (ADR-149)
 
 ## Mitigations
 

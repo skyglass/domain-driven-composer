@@ -272,6 +272,15 @@ class ObjectStorageBufferedWriteLogTest {
                 .hasMessageContaining("an instance group");
     }
 
+    @Test
+    void aGatewayWithoutGroupOrStorageKnowsNoTransactionAndNoOutcome() {
+        final UnavailableBufferedWriteLog log = new UnavailableBufferedWriteLog("an instance group");
+        assertThat(log.known("rewind-bank", "pay-1")).isEmpty();
+        assertThat(log.appliedPosition("rewind-bank", "transfers")).isZero();
+        assertThat(log.outcome("rewind-bank", "transfers", 1)).isEmpty();
+        assertThat(log.appliedUpTo("rewind-bank", "transfers", 1)).isDone();
+    }
+
     /** A storage that passes every call on, for tests that change one. */
     private static class DelegatingStorage implements ObjectStorage {
         private final ObjectStorage delegate;

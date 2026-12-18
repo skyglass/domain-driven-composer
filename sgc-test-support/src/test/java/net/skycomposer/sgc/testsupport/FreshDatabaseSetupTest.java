@@ -41,6 +41,25 @@ class FreshDatabaseSetupTest {
 
     // [utest -> dsn~dba-provides-identities~1]
     @Test
+    void keepsADollarQuotedBodyInOneStatement(@TempDir final Path folder) throws IOException {
+        final FreshDatabaseSetup setup = FreshDatabaseSetup.of(Files.writeString(folder.resolve("page.md"), """
+                <!-- fresh-database-setup:function -->
+                ```sql
+                CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                  RETURN NEW;
+                END
+                $$;
+                CREATE TRIGGER t BEFORE UPDATE ON ${TABLE} FOR EACH ROW EXECUTE FUNCTION f()
+                ```
+                """));
+        assertThat(setup.statements("function", Map.of("TABLE", "account"))).containsExactly(
+                "CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$\nBEGIN\n  RETURN NEW;\nEND\n$$",
+                "CREATE TRIGGER t BEFORE UPDATE ON account FOR EACH ROW EXECUTE FUNCTION f()");
+    }
+
+    // [utest -> dsn~dba-provides-identities~1]
+    @Test
     void splitsAPartIntoItsStatementsWithTheirValues(@TempDir final Path folder) throws IOException {
         final FreshDatabaseSetup setup = FreshDatabaseSetup.of(Files.writeString(folder.resolve("page.md"), """
                 <!-- fresh-database-setup:two -->

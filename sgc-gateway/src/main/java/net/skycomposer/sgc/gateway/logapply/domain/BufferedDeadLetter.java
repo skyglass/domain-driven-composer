@@ -5,6 +5,7 @@ import java.util.Objects;
 import org.jmolecules.ddd.annotation.ValueObject;
 
 import net.skycomposer.sgc.errors.ErrorMessage;
+import net.skycomposer.sgc.gateway.DeadLetterNotices;
 
 /**
  * An asynchronous transaction the database refused at apply: it was rolled back to its savepoint and kept, with its
@@ -30,7 +31,7 @@ public record BufferedDeadLetter(String reference, String schema, long position,
 
     /** @return the warning an operator reads, without the database's message, which may hold the client's values */
     public String warning() {
-        return ErrorMessage.warning("W-SGC-97")
+        return ErrorMessage.warning(DeadLetterNotices.WARNING_CODE)
                 .message("The asynchronous transaction {{transaction}} at position {{position}} of schema {{schema}} "
                         + "of reference {{reference}} was refused at apply with SQLSTATE {{state}} and kept as a dead "
                         + "letter.", this.transactionId, this.position, this.schema, this.reference, this.sqlState)

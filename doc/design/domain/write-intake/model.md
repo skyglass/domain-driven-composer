@@ -275,6 +275,11 @@ checksum function and any refusal follow the strategy that a design decision sel
 | AsynchronousWriteAcceptanceDomainService | `net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousWriteAcceptanceDomainService` | IMPLEMENTED | stateless; the form of a write (`E-SGC-93`) and the backlog limit (`E-SGC-95`) |
 | BufferAcceptance | `net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance` | IMPLEMENTED | none |
 | RememberedKey | `net.skycomposer.sgc.gateway.writeintake.domain.RememberedKey` | IMPLEMENTED | the remembered keys of the instance group's state |
+| KnownTransaction | `net.skycomposer.sgc.gateway.writeintake.domain.KnownTransaction` | IMPLEMENTED | the last 100,000 asynchronous transactions of the instance group's state |
+| RecordedOutcome | `net.skycomposer.sgc.gateway.writeintake.domain.RecordedOutcome` | IMPLEMENTED | the apply's record of a transaction's row counts or SQLSTATE |
+| AsynchronousOutcome | `net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousOutcome` | IMPLEMENTED | a row of `SHOW GATEWAY OUTCOME` |
+| OutcomeReport | `net.skycomposer.sgc.gateway.writeintake.domain.OutcomeReport` | IMPLEMENTED | the answer to `SHOW GATEWAY OUTCOME`, its wait and refusals |
+| AsynchronousOutcomeReporterUseCase | `net.skycomposer.sgc.gateway.writeintake.application.service.AsynchronousOutcomeReporterUseCase` | IMPLEMENTED | `uc~write-intake.asynchronous-outcome-reporter~1` |
 | BufferedWriteLog | `net.skycomposer.sgc.gateway.writeintake.application.port.BufferedWriteLog` | IMPLEMENTED | the batches in object storage and their metadata in the instance group; the backlog follows |
 | AsynchronousWriteAcceptorUseCase | `net.skycomposer.sgc.gateway.writeintake.application.service.AsynchronousWriteAcceptorUseCase` | IMPLEMENTED | the registration check of a schema; the write log follows |
 

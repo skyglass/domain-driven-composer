@@ -24,4 +24,19 @@ public sealed interface GatewayStatement {
     @ValueObject
     record ListDeclarations() implements GatewayStatement {
     }
+
+    /**
+     * {@code SHOW GATEWAY OUTCOME '<transaction ID or idempotency key>' [WAIT '<interval>']}.
+     *
+     * @param asked   the transaction ID or idempotency key
+     * @param waitFor the wait, as the client wrote it; empty for none
+     */
+    @ValueObject
+    record ShowOutcome(String asked, java.util.Optional<String> waitFor) implements GatewayStatement {
+        /** Validates the statement. */
+        public ShowOutcome {
+            Objects.requireNonNull(asked, "asked");
+            Objects.requireNonNull(waitFor, "waitFor");
+        }
+    }
 }
