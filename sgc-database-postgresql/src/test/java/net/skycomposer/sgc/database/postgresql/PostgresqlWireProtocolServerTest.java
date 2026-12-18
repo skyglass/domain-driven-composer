@@ -564,6 +564,62 @@ class PostgresqlWireProtocolServerTest {
 
     // [utest -> dsn~buffered-asynchronous-writes~1]
     @Test
+    void decidesANamedStatementAgainAtEachBindSoThatACommitPreparedBeforeEndsTheHeldWrites() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            assertThat(client.query("BEGIN")).containsExactly("C", "Z T");
+            client.send('P', text("commit", "COMMIT"), new byte[] { 0, 0 });
+            client.send('B', text("", "commit"), new byte[] { 0, 0, 0, 0, 0, 0 });
+            client.send('E', new byte[] { 0, 0, 0, 0, 0 });
+            client.send('S');
+            assertThat(client.answersUntilReady()).startsWith("1", "2", "C");
+            assertThat(client.query("BEGIN")).containsExactly("C", "Z T");
+            assertThat(client.query(ASYNC + " VALUES (10)")).containsExactly("C", "Z T");
+            client.send('B', text("", "commit"), new byte[] { 0, 0, 0, 0, 0, 0 });
+            client.send('E', new byte[] { 0, 0, 0, 0, 0 });
+            client.send('S');
+            assertThat(client.answersUntilReady())
+                    .containsExactly("2", "N 01000 W-SGC-96: committed [[]]", "C", "Z");
+        }
+        assertThat(this.database.received()).contains("Q COMMIT");
+    }
+
+    @Test
+    void refusesABindOfANamedStatementWhoseDecisionIsNowARefusal() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            client.send('P', text("three", "SELECT 3"), new byte[] { 0, 0 });
+            client.send('S');
+            assertThat(client.answersUntilReady()).containsExactly("1", "Z");
+            this.routingFails = true;
+            client.send('B', text("", "three"), new byte[] { 0, 0, 0, 0, 0, 0 });
+            client.send('E', new byte[] { 0, 0, 0, 0, 0 });
+            client.send('S');
+            assertThat(client.answersUntilReady()).satisfiesExactly(
+                    error -> assertThat(error).startsWith("E 0A000 E-PG-5"), ready -> assertThat(ready).isEqualTo("Z"));
+        }
+    }
+
+    @Test
+    void refusesABindThatTheGatewayAnswersAfterADatabaseStatementBeforeTheSameSync() throws IOException {
+        try (Client client = Client.connect(port(), "bank", "secret")) {
+            client.login();
+            assertThat(client.query("BEGIN")).containsExactly("C", "Z T");
+            client.send('P', text("commit", "COMMIT"), new byte[] { 0, 0 });
+            client.send('S');
+            client.answersUntilReady();
+            assertThat(client.query(ASYNC + " VALUES (11)")).containsExactly("C", "Z T");
+            client.send('P', text("", "SELECT 1"), new byte[] { 0, 0 });
+            client.send('B', text("p", "commit"), new byte[] { 0, 0, 0, 0, 0, 0 });
+            client.send('E', text("p"), new byte[] { 0, 0, 0, 0 });
+            client.send('S');
+            assertThat(client.answersUntilReady()).anySatisfy(
+                    error -> assertThat(error).startsWith("E 0A000 E-PG-7"));
+        }
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
     void answersADeferredWriteOfTheExtendedProtocolWithItsBoundValues() throws IOException {
         try (Client client = Client.connect(port(), "bank", "secret")) {
             client.login();
