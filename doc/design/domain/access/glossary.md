@@ -15,3 +15,4 @@ The ubiquitous language of the access bounded context (naming: ADR-23). Actors a
 | Client admission | Whether the identity provider admits a client's account to the database through the gateway: with `role`, only an enabled account that holds `sgc-gateway-client`; with `none`, every login the database accepts. It can only refuse. |
 | Password session | A client session that logged in with a database password; each instance checks the accounts of its own open password sessions every admission interval. |
 | Repeated refusal | A client refused 20 times within a minute, reported once per minute. |
+| Fresh grant read | A read of a schema's grants from the catalog that decides again a write its grant snapshot refuses, at most once per schema and instance per minimum interval. |

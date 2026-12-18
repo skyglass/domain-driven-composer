@@ -10,4 +10,14 @@ import org.jmolecules.ddd.annotation.ValueObject;
  */
 @ValueObject
 public record GrantRefusal(String sqlState, String message) {
+    /** @return whether PostgreSQL would refuse the write for a missing privilege ({@code 42501}) */
+    public boolean missingPrivilege() {
+        return "42501".equals(this.sqlState);
+    }
+
+    /** @return the error code the message starts with */
+    public String code() {
+        final int end = this.message.indexOf(':');
+        return end < 0 ? this.message : this.message.substring(0, end);
+    }
 }

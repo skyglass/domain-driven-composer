@@ -31,8 +31,9 @@ public class GrantSnapshotRefreshJob {
     @Bean
     GrantSnapshotRefresherUseCase grantSnapshotRefresherUseCase(final GrantCatalog catalog,
             final GrantSnapshots snapshots,
-            @Value("${sgc.gateway.authorization.snapshot-max-age}") final Duration maxAge) {
-        return new GrantSnapshotRefresherUseCase(catalog, snapshots, Instant::now, maxAge);
+            @Value("${sgc.gateway.authorization.snapshot-max-age}") final Duration maxAge,
+            @Value("${sgc.gateway.authorization.snapshot-min-interval}") final Duration minInterval) {
+        return new GrantSnapshotRefresherUseCase(catalog, snapshots, Instant::now, maxAge, minInterval);
     }
 
     // [impl -> dsn~grant-snapshot-as-events~1]

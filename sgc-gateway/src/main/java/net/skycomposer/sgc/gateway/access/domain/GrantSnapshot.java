@@ -139,8 +139,7 @@ public record GrantSnapshot(SchemaGrants grants, Instant refreshed) {
         return new GrantRefusal(DENIED, ErrorMessage.error("E-SGC-122")
                 .message("Role {{role}} lacks {{privilege|uq}}, so PostgreSQL would refuse the write.", role.login(),
                         privilege)
-                .mitigation("Ask the DBA to grant the privilege; the gateway takes the write once its next grant "
-                        + "snapshot shows it (sgc.gateway.authorization.snapshot-interval).")
+                .mitigation("Ask the DBA to grant the privilege, then send the write again.")
                 .toString());
     }
 
