@@ -431,14 +431,7 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
                 throw IntakeBatch.malformed(null);
             }
             readLogs(in);
-            final int keyCount = in.readInt();
-            for (int number = 0; number < keyCount; ++number) {
-                final LogId log = new LogId(IntakeBatch.readText(in), IntakeBatch.readText(in));
-                final KeyId key = new KeyId(log, IntakeBatch.readText(in));
-                final String transactionId = IntakeBatch.readText(in);
-                this.keys.put(key, new RememberedKey(transactionId,
-                        format < 4 ? Optional.empty() : Optional.ofNullable(IntakeBatch.readOptional(in))));
-            }
+            final int keyCount = readKeys(in, format);
             final int appliedCount = format == 1 ? 0 : in.readInt();
             for (int number = 0; number < appliedCount; ++number) {
                 this.appliedPositions.put(new LogId(IntakeBatch.readText(in), IntakeBatch.readText(in)),
@@ -448,16 +441,32 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
                 readReleased(in);
             }
             if (format >= 5) {
-                final int outcomeCount = in.readInt();
-                for (int number = 0; number < outcomeCount; ++number) {
-                    final LogId log = new LogId(IntakeBatch.readText(in), IntakeBatch.readText(in));
-                    final LogApplier.TransactionOutcome outcome = BufferedWriteAppliedPositions.readOutcome(in);
-                    this.outcomes.put(new OutcomeId(log, outcome.position()), outcome);
-                }
+                readOutcomes(in);
             }
             return keyCount;
         });
         List.copyOf(this.appliedWaits.keySet()).forEach(this::wake);
+    }
+
+    private int readKeys(final DataInputStream in, final int format) throws IOException {
+        final int keyCount = in.readInt();
+        for (int number = 0; number < keyCount; ++number) {
+            final LogId log = new LogId(IntakeBatch.readText(in), IntakeBatch.readText(in));
+            final KeyId key = new KeyId(log, IntakeBatch.readText(in));
+            final String transactionId = IntakeBatch.readText(in);
+            this.keys.put(key, new RememberedKey(transactionId,
+                    format < 4 ? Optional.empty() : Optional.ofNullable(IntakeBatch.readOptional(in))));
+        }
+        return keyCount;
+    }
+
+    private void readOutcomes(final DataInputStream in) throws IOException {
+        final int outcomeCount = in.readInt();
+        for (int number = 0; number < outcomeCount; ++number) {
+            final LogId log = new LogId(IntakeBatch.readText(in), IntakeBatch.readText(in));
+            final LogApplier.TransactionOutcome outcome = BufferedWriteAppliedPositions.readOutcome(in);
+            this.outcomes.put(new OutcomeId(log, outcome.position()), outcome);
+        }
     }
 
     private void readLogs(final DataInputStream in) throws IOException {

@@ -50,7 +50,8 @@ class MicrometerApplyMetrics implements ApplyMetrics {
             this.registry.counter(PREFIX + "transactions", REFERENCE, reference, SCHEMA, schema, OUTCOME,
                     member.outcome().name().toLowerCase(Locale.ROOT)).increment();
         }
-        final long unchanged = applied.members().stream().mapToLong(LogApplier.MemberApplied::unchangedWrites).sum();
+        final double unchanged = applied.members().stream().mapToDouble(LogApplier.MemberApplied::unchangedWrites)
+                .sum();
         this.registry.counter(UNCHANGED_WRITES, REFERENCE, reference, SCHEMA, schema).increment(unchanged);
         applied.stop().filter(stop -> stop.kind() == LogApplier.StopKind.CONFLICT)
                 .ifPresent(stop -> this.registry.counter(PREFIX + "conflicts", REFERENCE, reference, SCHEMA,
