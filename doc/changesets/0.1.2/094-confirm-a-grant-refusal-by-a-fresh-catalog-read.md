@@ -67,7 +67,7 @@ The DBA grants the teller `INSERT` on a new table; the teller's next asynchronou
   run its feature after the other features in one JVM until it fails, then make its precondition independent of
   what earlier scenarios and the leader's periodic refresh leave in the snapshot.
 - [x] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
+- [x] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Trace Targets
 

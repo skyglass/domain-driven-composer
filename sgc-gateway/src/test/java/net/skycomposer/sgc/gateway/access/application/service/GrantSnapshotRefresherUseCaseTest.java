@@ -94,7 +94,7 @@ class GrantSnapshotRefresherUseCaseTest {
         if (this.readReleased != null) {
             try {
                 assertThat(this.readReleased.await(5, TimeUnit.SECONDS)).isTrue();
-            } catch (final InterruptedException interrupted) {
+            } catch (final InterruptedException _) {
                 Thread.currentThread().interrupt();
             }
         }
