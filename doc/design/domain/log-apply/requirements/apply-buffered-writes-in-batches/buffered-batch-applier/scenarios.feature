@@ -26,6 +26,17 @@ Feature: buffered-batch-applier
     And the deposit 20 is a dead letter with SQLSTATE "23505"
     And the teller's next statement in the session gets a notice of warning code "W-SGC-97" naming it
 
+  @id:scn~log-apply.buffered-batch-applier-records-a-write-that-changed-no-row~1
+  # Covers: req~apply-buffered-writes-in-batches~2
+  # Covers: uc~log-apply.buffered-batch-applier~1
+  # Needs: at
+  Scenario: Record an asynchronous update that lost the race to another as a write that changed no row
+    Given the DBA inserted the row 4731 into "transfers.transfer" directly
+    When the teller sends the asynchronous updates "pay-4731-a" and "pay-4731-b" of row 4731 from amount 1 to 2
+    Then the instance group's outcome of the key "pay-4731-a" shows 1 changed row once the gateway applied the log
+    And the instance group's outcome of the key "pay-4731-b" shows 0 changed rows
+    And the metric "sgc.gateway.apply.unchanged-writes" of schema "transfers" grew by 1
+
   @id:scn~log-apply.buffered-batch-applier-applies-with-its-own-login~1
   # Covers: req~apply-buffered-writes-in-batches~2
   # Covers: uc~log-apply.buffered-batch-applier~1

@@ -11,6 +11,8 @@ import java.util.concurrent.CompletableFuture;
 
 import org.junit.jupiter.api.Test;
 
+import net.skycomposer.sgc.database.spi.LogApplier;
+import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites;
 import net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction;
 import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
 
@@ -120,6 +122,71 @@ class BufferedWriteLogPositionsTest {
         assertThat(refused.join()).singleElement().satisfies(answer -> assertThat(answer.refusal()).isPresent());
     }
 
+    // [utest -> dsn~batched-apply-isolates-a-failing-transaction~1]
+    @Test
+    void recordsEachOutcomeOnceOnEveryPeerWhateverEntryCarriesItAndKeepsItInTheSnapshot() {
+        final byte[] first = BufferedWriteAppliedPositions.entry("rewind-bank", "transfers", 2, 10, List.of(
+                new LogApplier.TransactionOutcome(1L, "t-1", Optional.of("pay-1L"), List.of(1L), Optional.empty()), new LogApplier.TransactionOutcome(2L, "t-2", Optional.of("pay-2L"), List.of(1L, 0L), Optional.empty())));
+        final byte[] second = BufferedWriteAppliedPositions.entry("rewind-bank", "transfers", 3, 20, List.of(
+                new LogApplier.TransactionOutcome(2L, "t-2", Optional.of("pay-2L"), List.of(1L, 0L), Optional.empty()), new LogApplier.TransactionOutcome(3L, "t-3", Optional.of("pay-3L"), List.of(0L), Optional.empty())));
+        final List<List<LogApplier.TransactionOutcome>> peers = new ArrayList<>();
+        for (final List<byte[]> order : List.of(List.of(first, second), List.of(second, first, second))) {
+            final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+            final BufferedWriteAppliedPositions applied = new BufferedWriteAppliedPositions(positions);
+            long index = 0;
+            for (final byte[] entry : order) {
+                applied.apply(++index, entry);
+            }
+            assertThat(positions.appliedPosition("rewind-bank", "transfers")).isEqualTo(3);
+            final BufferedWriteLogPositions restored = new BufferedWriteLogPositions();
+            restored.restore(positions.snapshot());
+            assertThat(restored.outcomes("rewind-bank", "transfers")).isEqualTo(
+                    positions.outcomes("rewind-bank", "transfers"));
+            peers.add(positions.outcomes("rewind-bank", "transfers"));
+        }
+        assertThat(peers.getFirst()).extracting(LogApplier.TransactionOutcome::transactionId)
+                .containsExactly("t-1", "t-2", "t-3");
+        assertThat(peers.getFirst().get(1).rowCounts()).containsExactly(1L, 0L);
+        assertThat(peers.get(1)).isEqualTo(peers.getFirst());
+        assertThat(new BufferedWriteLogPositions().outcomes("rewind-bank", "transfers")).isEmpty();
+    }
+
+    // [utest -> dsn~batched-apply-isolates-a-failing-transaction~1]
+    @Test
+    void keepsTheOutcomesOfTheLastTransactionsOnlyAndReadsAnEntryWithoutOutcomes() {
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+        final List<LogApplier.TransactionOutcome> outcomes = new ArrayList<>();
+        for (long position = 1; position <= LoggedAsynchronousWrites.KEPT_OUTCOMES + 1; ++position) {
+            outcomes.add(new LogApplier.TransactionOutcome(position, "t-" + position, Optional.empty(), List.of(1L),
+                    Optional.empty()));
+        }
+        positions.applied("rewind-bank", "transfers", outcomes.size(), 0, outcomes);
+        final List<LogApplier.TransactionOutcome> kept = positions.outcomes("rewind-bank", "transfers");
+        assertThat(kept).hasSize(LoggedAsynchronousWrites.KEPT_OUTCOMES);
+        assertThat(kept.getFirst().position()).isEqualTo(2);
+
+        final BufferedWriteLogPositions older = new BufferedWriteLogPositions();
+        new BufferedWriteAppliedPositions(older).apply(1, IntakeBatch.write(out -> {
+            IntakeBatch.writeText(out, "rewind-bank");
+            IntakeBatch.writeText(out, "transfers");
+            out.writeLong(4);
+            out.writeLong(10);
+        }));
+        assertThat(older.appliedPosition("rewind-bank", "transfers")).isEqualTo(4);
+        assertThat(older.outcomes("rewind-bank", "transfers")).isEmpty();
+        assertThatThrownBy(() -> new BufferedWriteAppliedPositions(older).apply(2, IntakeBatch.write(out -> {
+            IntakeBatch.writeText(out, "rewind-bank");
+            IntakeBatch.writeText(out, "transfers");
+            out.writeLong(5);
+            out.writeLong(10);
+            out.writeInt(1);
+            out.writeLong(5);
+            IntakeBatch.writeText(out, "t-5");
+            IntakeBatch.writeOptional(out, null);
+            out.writeInt(1_000);
+        }))).hasMessageContaining("E-SGC-103");
+    }
+
     // [utest -> dsn~wake-the-apply-by-an-in-memory-commit-signal~1]
     @Test
     void signalsEachSchemaWhoseLogGrewOnceABatchIsCommitted() {
@@ -167,7 +234,7 @@ class BufferedWriteLogPositionsTest {
         positions.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", null), logged("t-2", "transfers", null)));
         final BufferedWriteAppliedPositions applied = new BufferedWriteAppliedPositions(positions);
         assertThat(applied.kind()).isEqualTo("buffered-write-applied");
-        applied.apply(2, BufferedWriteAppliedPositions.entry("rewind-bank", "transfers", 1, 0));
+        applied.apply(2, BufferedWriteAppliedPositions.entry("rewind-bank", "transfers", 1, 0, List.of()));
         assertThat(positions.backlog("rewind-bank", "transfers")).isEqualTo(1);
         assertThat(positions.backlog("rewind-bank", "cards")).isZero();
         assertThat(applied.snapshot()).isEmpty();
@@ -215,7 +282,7 @@ class BufferedWriteLogPositionsTest {
         positions.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", null)));
         final byte[] current = positions.snapshot();
         // the same state in format 2, which had no releases
-        final byte[] formatTwo = java.util.Arrays.copyOf(current, current.length - Long.BYTES - Integer.BYTES);
+        final byte[] formatTwo = java.util.Arrays.copyOf(current, current.length - Long.BYTES - 2 * Integer.BYTES);
         formatTwo[3] = 2;
         final BufferedWriteLogPositions restored = new BufferedWriteLogPositions();
         restored.restore(formatTwo);
@@ -230,13 +297,13 @@ class BufferedWriteLogPositionsTest {
         final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
         positions.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", null), logged("t-2", "transfers", null)));
         final BufferedWriteAppliedPositions applied = new BufferedWriteAppliedPositions(positions);
-        final byte[] entry = BufferedWriteAppliedPositions.entry("rewind-bank", "transfers", 2, 1_000);
+        final byte[] entry = BufferedWriteAppliedPositions.entry("rewind-bank", "transfers", 2, 1_000, List.of());
         applied.apply(2, entry);
         final byte[] once = positions.snapshot();
         applied.apply(2, entry);
         assertThat(positions.snapshot()).isEqualTo(once);
         // an older position only moves the clock on, which dates later releases
-        applied.apply(3, BufferedWriteAppliedPositions.entry("rewind-bank", "transfers", 1, 2_000));
+        applied.apply(3, BufferedWriteAppliedPositions.entry("rewind-bank", "transfers", 1, 2_000, List.of()));
         assertThat(positions.backlog("rewind-bank", "transfers")).isZero();
         assertThat(positions.releasedUpTo(1_000)).containsExactly("intake/gw-1/1/1");
 
@@ -267,9 +334,9 @@ class BufferedWriteLogPositionsTest {
         final BufferedWriteAppliedPositions fromTheApplier = new BufferedWriteAppliedPositions(positions);
         final java.util.concurrent.CompletableFuture<Void> second = positions.appliedUpTo("rewind-bank", "transfers", 2);
         final java.util.concurrent.CompletableFuture<Void> third = positions.appliedUpTo("rewind-bank", "transfers", 3);
-        fromTheApplier.apply(1, BufferedWriteAppliedPositions.entry("rewind-bank", "transfers", 1, 10));
+        fromTheApplier.apply(1, BufferedWriteAppliedPositions.entry("rewind-bank", "transfers", 1, 10, List.of()));
         assertThat(second).isNotDone();
-        fromTheApplier.apply(2, BufferedWriteAppliedPositions.entry("rewind-bank", "transfers", 2, 20));
+        fromTheApplier.apply(2, BufferedWriteAppliedPositions.entry("rewind-bank", "transfers", 2, 20, List.of()));
         assertThat(second).isCompleted();
         assertThat(third).isNotDone();
         assertThat(positions.appliedUpTo("rewind-bank", "transfers", 2)).isCompleted();

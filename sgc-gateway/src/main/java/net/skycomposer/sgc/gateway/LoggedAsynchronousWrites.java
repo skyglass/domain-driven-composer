@@ -35,7 +35,39 @@ public interface LoggedAsynchronousWrites {
      * @param schema    the schema
      * @param position  the position the database committed
      */
-    void applied(String reference, String schema, long position);
+    default void applied(final String reference, final String schema, final long position) {
+        applied(reference, schema, position, List.of());
+    }
+
+    /**
+     * Tells every instance up to which position the applier committed a schema's log, with the outcomes of the
+     * transactions the instance group does not know yet, each recorded once (ADR-210); a lost report is made good by
+     * the next one.
+     *
+     * @param reference the schema's reference
+     * @param schema    the schema
+     * @param position  the position the database committed
+     * @param outcomes  the outcomes of the transactions after the group's applied position, in position order
+     */
+    void applied(String reference, String schema, long position, List<LogApplier.TransactionOutcome> outcomes);
+
+    /**
+     * @param reference the schema's reference
+     * @param schema    the schema
+     * @return the applied position the instance group knows, 0 while it knows none
+     */
+    long appliedPosition(String reference, String schema);
+
+    /**
+     * @param reference the schema's reference
+     * @param schema    the schema
+     * @return the outcomes the instance group keeps of the schema's transactions, in position order: the last
+     *         {@value #KEPT_OUTCOMES} of the instance group
+     */
+    List<LogApplier.TransactionOutcome> outcomes(String reference, String schema);
+
+    /** How many transactions' outcomes the instance group keeps. */
+    int KEPT_OUTCOMES = 100_000;
 
     /**
      * A buffered schema's log.

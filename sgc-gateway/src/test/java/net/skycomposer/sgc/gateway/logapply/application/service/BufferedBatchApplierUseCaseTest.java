@@ -27,6 +27,10 @@ class BufferedBatchApplierUseCaseTest {
     private final List<String> refusedAt = new ArrayList<>();
     private Optional<LogApplier.Stop> stopAtSecondBatch = Optional.empty();
     private final List<String> unreachable = new ArrayList<>();
+    private final List<LogApplier.TransactionOutcome> kept = new ArrayList<>();
+    private final Map<String, Long> groupApplied = new HashMap<>();
+    private final List<List<Long>> carried = new ArrayList<>();
+    private boolean reportsLost;
     private int metered;
     private final List<String> reported = new ArrayList<>();
     private final List<net.skycomposer.sgc.gateway.logapply.domain.BufferedDeadLetter> announced = new ArrayList<>();
@@ -55,8 +59,23 @@ class BufferedBatchApplierUseCaseTest {
         }
 
         @Override
-        public void applied(final String reference, final String schema, final long position) {
+        public void applied(final String reference, final String schema, final long position,
+                final List<LogApplier.TransactionOutcome> outcomes) {
             reported.add(reference + "/" + schema + "@" + position);
+            carried.add(outcomes.stream().map(LogApplier.TransactionOutcome::position).toList());
+            if (!reportsLost) {
+                groupApplied.put(reference + "/" + schema, position);
+            }
+        }
+
+        @Override
+        public long appliedPosition(final String reference, final String schema) {
+            return groupApplied.getOrDefault(reference + "/" + schema, 0L);
+        }
+
+        @Override
+        public List<LogApplier.TransactionOutcome> outcomes(final String reference, final String schema) {
+            return List.of();
         }
     };
 
@@ -93,7 +112,14 @@ class BufferedBatchApplierUseCaseTest {
                         .toList();
                 final long last = batch.members().getLast().position();
                 applied.put(reference + "/" + batch.schema(), last);
+                batch.members().forEach(member -> kept.add(new LogApplier.TransactionOutcome(member.position(),
+                        member.transactionId(), member.idempotencyKey(), List.of(1L), Optional.empty())));
                 return new BatchApplied(members, Optional.empty(), last, Duration.ofMillis(1));
+            }
+
+            @Override
+            public List<LogApplier.TransactionOutcome> outcomes(final String schema, final long after) {
+                return kept.stream().filter(outcome -> outcome.position() > after).toList();
             }
 
             @Override
@@ -108,6 +134,31 @@ class BufferedBatchApplierUseCaseTest {
                 // nothing held
             }
         };
+    }
+
+    // [utest -> dsn~batched-apply-isolates-a-failing-transaction~1]
+    @Test
+    void reportsEachCommitWithTheOutcomesTheInstanceGroupDoesNotKnowYet() {
+        this.lastPositions.put("rewind-bank/transfers", 5L);
+        this.applied.put("rewind-bank/transfers", 1L);
+        this.groupApplied.put("rewind-bank/transfers", 1L);
+
+        this.applier.applyAll();
+
+        assertThat(this.carried).containsExactly(List.of(2L, 3L), List.of(4L, 5L));
+    }
+
+    // [utest -> dsn~batched-apply-isolates-a-failing-transaction~1]
+    @Test
+    void carriesTheOutcomesOfALostReportInTheNextReport() {
+        this.lastPositions.put("rewind-bank/transfers", 5L);
+        this.applied.put("rewind-bank/transfers", 1L);
+        this.groupApplied.put("rewind-bank/transfers", 1L);
+        this.reportsLost = true;
+
+        this.applier.applyAll();
+
+        assertThat(this.carried).containsExactly(List.of(2L, 3L), List.of(2L, 3L, 4L, 5L));
     }
 
     // [utest -> dsn~batched-apply-isolates-a-failing-transaction~1]

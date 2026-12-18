@@ -18,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.jmolecules.architecture.hexagonal.SecondaryAdapter;
 
+import net.skycomposer.sgc.database.spi.LogApplier;
 import net.skycomposer.sgc.gateway.BufferedWriteCommits;
 import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites;
 import net.skycomposer.sgc.gateway.InstanceGroupEntryApplier;
@@ -41,10 +42,11 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
     static final String APPLIED_KIND = "buffered-write-applied";
     /** The kind of the entry that records a batch object the retention removed. */
     static final String REMOVED_KIND = "buffered-write-removed";
-    private static final int SNAPSHOT_FORMAT = 4;
+    private static final int SNAPSHOT_FORMAT = 5;
 
     private final Map<LogId, NavigableMap<Long, Committed>> logs = new HashMap<>();
     private final LinkedHashMap<KeyId, RememberedKey> keys = new LinkedHashMap<>();
+    private final LinkedHashMap<OutcomeId, LogApplier.TransactionOutcome> outcomes = new LinkedHashMap<>();
     private final Map<String, CompletableFuture<List<BufferAcceptance>>> awaited = new ConcurrentHashMap<>();
     private final Map<LogId, Long> lastPositions = new HashMap<>();
     private final Map<LogId, Long> appliedPositions = new HashMap<>();
@@ -76,6 +78,10 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
     }
 
     private record KeyId(LogId log, String key) {
+    }
+
+    /** A transaction's outcome by its position in its log. */
+    private record OutcomeId(LogId log, long position) {
     }
 
     /**
@@ -178,8 +184,26 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
      */
     // [impl -> dsn~buffered-asynchronous-writes~1]
     synchronized void applied(final String reference, final String schema, final long position, final long time) {
-        this.clock = Math.max(this.clock, time);
+        applied(reference, schema, position, time, List.of());
+    }
+
+    /**
+     * Records a schema's applied position with the outcomes of its transactions, each once, whatever entry carries it
+     * and in whatever order; it keeps the outcomes of the last {@value LoggedAsynchronousWrites#KEPT_OUTCOMES}
+     * transactions.
+     *
+     * @param reference the schema's reference
+     * @param schema    the schema
+     * @param position  the applied position
+     * @param time      the leader's time of the record, in epoch milliseconds, 0 when the entry carried none
+     * @param outcomes  the outcomes the entry carries
+     */
+    // [impl -> dsn~batched-apply-isolates-a-failing-transaction~1]
+    synchronized void applied(final String reference, final String schema, final long position, final long time,
+            final List<LogApplier.TransactionOutcome> outcomes) {
         final LogId log = new LogId(reference, schema);
+        outcomes.forEach(outcome -> remember(new OutcomeId(log, outcome.position()), outcome));
+        this.clock = Math.max(this.clock, time);
         this.appliedPositions.merge(log, position, Math::max);
         wake(log);
         final NavigableMap<Long, Committed> committed = this.logs.get(log);
@@ -313,6 +337,34 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
         return log == null ? List.of() : log.tailMap(position, false).values().stream().limit(limit).toList();
     }
 
+    private void remember(final OutcomeId id, final LogApplier.TransactionOutcome outcome) {
+        if (this.outcomes.putIfAbsent(id, outcome) == null && this.outcomes.size() > LoggedAsynchronousWrites
+                .KEPT_OUTCOMES) {
+            this.outcomes.remove(this.outcomes.keySet().iterator().next());
+        }
+    }
+
+    /**
+     * @param reference the schema's reference
+     * @param schema    the schema
+     * @return the applied position the instance group knows, 0 while it knows none
+     */
+    synchronized long appliedPosition(final String reference, final String schema) {
+        return this.appliedPositions.getOrDefault(new LogId(reference, schema), 0L);
+    }
+
+    /**
+     * @param reference the schema's reference
+     * @param schema    the schema
+     * @return the kept outcomes of the schema's transactions, in position order
+     */
+    synchronized List<LogApplier.TransactionOutcome> outcomes(final String reference, final String schema) {
+        final LogId log = new LogId(reference, schema);
+        return this.outcomes.entrySet().stream().filter(outcome -> outcome.getKey().log().equals(log))
+                .map(Map.Entry::getValue)
+                .sorted(java.util.Comparator.comparingLong(LogApplier.TransactionOutcome::position)).toList();
+    }
+
     @Override
     public synchronized byte[] snapshot() {
         return IntakeBatch.write(out -> {
@@ -351,6 +403,12 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
                 IntakeBatch.writeText(out, object.getKey());
                 out.writeLong(object.getValue());
             }
+            out.writeInt(this.outcomes.size());
+            for (final Map.Entry<OutcomeId, LogApplier.TransactionOutcome> outcome : this.outcomes.entrySet()) {
+                IntakeBatch.writeText(out, outcome.getKey().log().reference());
+                IntakeBatch.writeText(out, outcome.getKey().log().schema());
+                BufferedWriteAppliedPositions.writeOutcome(out, outcome.getValue());
+            }
         });
     }
 
@@ -359,6 +417,7 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
         this.lastPositions.clear();
         this.logs.clear();
         this.keys.clear();
+        this.outcomes.clear();
         this.appliedPositions.clear();
         this.unapplied.clear();
         this.released.clear();
@@ -387,6 +446,14 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
             }
             if (format >= 3) {
                 readReleased(in);
+            }
+            if (format >= 5) {
+                final int outcomeCount = in.readInt();
+                for (int number = 0; number < outcomeCount; ++number) {
+                    final LogId log = new LogId(IntakeBatch.readText(in), IntakeBatch.readText(in));
+                    final LogApplier.TransactionOutcome outcome = BufferedWriteAppliedPositions.readOutcome(in);
+                    this.outcomes.put(new OutcomeId(log, outcome.position()), outcome);
+                }
             }
             return keyCount;
         });

@@ -15,12 +15,15 @@ import net.skycomposer.sgc.gateway.logapply.application.port.ApplyMetrics;
 /**
  * The apply's batches in Micrometer, tagged by reference, schema, and outcome in lower case:
  * {@code sgc.buffer.apply.batch.duration}, {@code .transactions}, and {@code .commit}, the transactions in
- * {@code sgc.buffer.apply.transactions}, and the conflicts in {@code sgc.buffer.apply.conflicts}.
+ * {@code sgc.buffer.apply.transactions}, the conflicts in {@code sgc.buffer.apply.conflicts}, and the statements that
+ * changed no row in {@code sgc.gateway.apply.unchanged-writes}.
  */
 @SecondaryAdapter
 @Component
 class MicrometerApplyMetrics implements ApplyMetrics {
     static final String PREFIX = "sgc.buffer.apply.";
+    /** The statements of applied transactions that changed no row. */
+    static final String UNCHANGED_WRITES = "sgc.gateway.apply.unchanged-writes";
 
     private static final String REFERENCE = "reference";
     private static final String SCHEMA = "schema";
@@ -47,6 +50,8 @@ class MicrometerApplyMetrics implements ApplyMetrics {
             this.registry.counter(PREFIX + "transactions", REFERENCE, reference, SCHEMA, schema, OUTCOME,
                     member.outcome().name().toLowerCase(Locale.ROOT)).increment();
         }
+        final long unchanged = applied.members().stream().mapToLong(LogApplier.MemberApplied::unchangedWrites).sum();
+        this.registry.counter(UNCHANGED_WRITES, REFERENCE, reference, SCHEMA, schema).increment(unchanged);
         applied.stop().filter(stop -> stop.kind() == LogApplier.StopKind.CONFLICT)
                 .ifPresent(stop -> this.registry.counter(PREFIX + "conflicts", REFERENCE, reference, SCHEMA,
                         schema).increment());

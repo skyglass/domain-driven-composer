@@ -8,6 +8,7 @@ import java.sql.Statement;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -174,6 +175,8 @@ final class PostgresqlLogApplier implements LogApplier {
                         + "to_position bigint NOT NULL, applied integer NOT NULL, dead_letters integer NOT NULL, "
                         + "changed_rows bigint NOT NULL, stopped_by text, applied_at timestamptz NOT NULL DEFAULT now(), "
                         + "PRIMARY KEY (schema_name, to_position))");
+                statement.execute("ALTER TABLE " + this.batches + " ADD COLUMN IF NOT EXISTS unchanged_writes integer "
+                        + "NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS outcomes jsonb");
                 update(INSERT_INTO + this.positions + " VALUES (?, 0, 0) ON CONFLICT DO NOTHING", bufferedSchema);
                 final long position = read(this.positionOf, bufferedSchema);
                 this.connection.commit();
@@ -244,10 +247,38 @@ final class PostgresqlLogApplier implements LogApplier {
             final long deadLetterCount = applied.stream().filter(member -> member.outcome() == Outcome.DEAD_LETTER)
                     .count();
             final long done = applied.stream().filter(member -> member.outcome() != Outcome.ALREADY_APPLIED).count();
+            final long unchanged = applied.stream().mapToLong(MemberApplied::unchangedWrites).sum();
             update(INSERT_INTO + this.batches + " (schema_name, term, from_position, to_position, applied, "
-                    + "dead_letters, changed_rows, stopped_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", batch.schema(),
-                    batch.term(), from, last, (int) (done - deadLetterCount), (int) deadLetterCount, changedRows,
-                    stop.map(Stop::detail).orElse(null));
+                    + "dead_letters, changed_rows, stopped_by, unchanged_writes, outcomes) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb)", batch.schema(), batch.term(), from, last,
+                    (int) (done - deadLetterCount), (int) deadLetterCount, changedRows,
+                    stop.map(Stop::detail).orElse(null), (int) unchanged, outcomesJson(batch, applied));
+        }
+
+        // [impl -> dsn~batched-apply-isolates-a-failing-transaction~1]
+        @Override
+        public List<TransactionOutcome> outcomes(final String bufferedSchema, final long after)
+                throws ProviderException {
+            final List<TransactionOutcome> outcomes = new ArrayList<>();
+            try (PreparedStatement statement = this.connection.prepareStatement("SELECT o.position, o.transaction_id, "
+                    + "o.idempotency_key, o.row_counts::text, o.sqlstate FROM " + this.batches + " b, "
+                    + "jsonb_to_recordset(b.outcomes) AS o(position bigint, transaction_id text, idempotency_key text, "
+                    + "row_counts jsonb, sqlstate text) WHERE b.schema_name = ? AND b.to_position > ? "
+                    + "AND o.position > ? ORDER BY o.position")) {
+                bind(statement, bufferedSchema, after, after);
+                try (ResultSet result = statement.executeQuery()) {
+                    while (result.next()) {
+                        outcomes.add(new TransactionOutcome(result.getLong(1), result.getString(2),
+                                Optional.ofNullable(result.getString(3)), counts(result.getString(4)),
+                                Optional.ofNullable(result.getString(5))));
+                    }
+                }
+                this.connection.commit();
+                return outcomes;
+            } catch (final SQLException exception) {
+                rollbackQuietly(exception);
+                throw failed(exception);
+            }
         }
 
         /** @return what the member did, empty after a conflict, which rolled it back to its savepoint */
@@ -258,12 +289,15 @@ final class PostgresqlLogApplier implements LogApplier {
                 try {
                     update("SELECT set_config('search_path', ?, true)", member.searchPath());
                     long changedRows = 0;
+                    final List<Long> rowCounts = new ArrayList<>(member.writes().size());
                     for (final Write write : member.writes()) {
-                        changedRows += write(statement, write);
+                        final long changed = write(statement, write);
+                        rowCounts.add(changed);
+                        changedRows += changed;
                     }
                     statement.execute("RELEASE SAVEPOINT " + MEMBER);
                     return Optional.of(new MemberApplied(member.position(), Outcome.APPLIED, changedRows,
-                            Optional.empty(), Optional.empty()));
+                            Optional.empty(), Optional.empty(), rowCounts));
                 } catch (final SQLException refused) {
                     final String state = Objects.requireNonNullElse(refused.getSQLState(), "");
                     if (transientFailure(state)) {
@@ -387,6 +421,42 @@ final class PostgresqlLogApplier implements LogApplier {
      */
     static String literal(final String value) {
         return value == null ? "NULL" : "E'" + value.replace("\\", "\\\\").replace("'", "''") + "'";
+    }
+
+    /** @return the outcomes of a commit's applied and dead-lettered members, without bound values or messages */
+    static String outcomesJson(final Batch batch, final List<MemberApplied> applied) {
+        final Map<Long, Member> members = new java.util.HashMap<>();
+        batch.members().forEach(member -> members.put(member.position(), member));
+        final StringBuilder json = new StringBuilder("[");
+        for (final MemberApplied done : applied) {
+            if (done.outcome() == Outcome.ALREADY_APPLIED) {
+                continue;
+            }
+            final Member member = members.get(done.position());
+            json.append(json.length() > 1 ? ",{\"position\":" : "{\"position\":").append(done.position())
+                    .append(",\"transaction_id\":");
+            text(json, member.transactionId());
+            json.append(",\"idempotency_key\":");
+            if (member.idempotencyKey().isPresent()) {
+                text(json, member.idempotencyKey().get());
+            } else {
+                json.append("null");
+            }
+            json.append(",\"row_counts\":").append(done.rowCounts().toString().replace(" ", "")).append(",\"sqlstate\":");
+            if (done.sqlState().isPresent()) {
+                text(json, done.sqlState().get());
+            } else {
+                json.append("null");
+            }
+            json.append('}');
+        }
+        return json.append(']').toString();
+    }
+
+    /** @return the row counts of a JSON array such as {@code [1, 0]} */
+    static List<Long> counts(final String array) {
+        final String inner = array == null ? "" : array.replaceAll("[\\[\\]\\s]", "");
+        return inner.isEmpty() ? List.of() : java.util.Arrays.stream(inner.split(",")).map(Long::valueOf).toList();
     }
 
     /** @return the writes as a JSON array of their statements and parameters, for the dead letter */

@@ -707,6 +707,24 @@ SELECT from_position, to_position, applied, dead_letters, changed_rows, stopped_
 FROM sgc_apply.apply_batch WHERE schema_name = 'transfers' ORDER BY to_position DESC LIMIT 20;
 ```
 
+The client is answered before the apply, so an asynchronous `UPDATE` or `DELETE` that finds no row, because another
+write changed the row first, is a lost update nobody would see. The gateway records each transaction's row count per
+statement: a transaction with a statement that changed no row is logged with `W-SGC-132`, which names its transaction,
+its idempotency key, and the numbers of those statements, and is counted by `sgc.gateway.apply.unchanged-writes` per
+reference and schema. It is a signal, never a refusal: an `INSERT ... ON CONFLICT DO NOTHING` or a cleanup `DELETE`
+may change nothing on purpose. Guard a row that two writers may change by a version column, or write synchronously
+when the row count matters. The outcomes stay in `apply_batch`, without the client's values; find a key's with:
+
+```sql
+SELECT o.position, o.transaction_id, o.row_counts, o.sqlstate, b.applied_at
+FROM sgc_apply.apply_batch b,
+     jsonb_to_recordset(b.outcomes) AS o(position bigint, transaction_id text, idempotency_key text,
+                                         row_counts jsonb, sqlstate text)
+WHERE b.schema_name = 'transfers' AND o.idempotency_key = 'pay-4731-b';
+```
+
+Every instance also keeps the outcomes of the last 100,000 transactions in the instance group.
+
 ## The instance group
 
 The instances of an installation elect one leader among themselves and agree on one order of their entries, in one
