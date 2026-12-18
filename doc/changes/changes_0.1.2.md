@@ -66,6 +66,7 @@
 * GH-82: Decide Asynchronous Writes by Grant Snapshots
 * GH-84: Refuse a Resend That Is Not the Same Transaction
 * GH-86: Record Asynchronous Writes That Changed No Row
+* GH-92: Show the Outcome of an Asynchronous Transaction
 
 ## Bug Fixes
 

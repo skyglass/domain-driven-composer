@@ -1,4 +1,4 @@
-# Show the Outcome of an Asynchronous Transaction
+# GH-92 Show the Outcome of an Asynchronous Transaction
 
 **Milestone:** OS-1
 
@@ -83,8 +83,8 @@ dead letter, without any grant on the gateway's tables.
 
 - [x] Write the scenarios, red first; the probe of the read.
 - [x] Keep the role with the remembered key; answer the statement from the instance group; check the role as `SHOW GATEWAY SCHEMAS` does.
-- [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
+- [x] Run the product discovery review before committing a visible change.
+- [x] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
 
 ## Acceptance Evidence
 

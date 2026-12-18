@@ -115,9 +115,9 @@ public class AsynchronousOutcomeReporterUseCaseAcceptanceTest {
     public void theGatewayAnswersOneRow(final String schema, final String state) {
         assertThat((Throwable) this.answer.refusal()).isNull();
         assertThat(this.answer.rows()).singleElement().satisfies(row -> {
-            assertThat(row.get("schema")).isEqualTo(schema);
-            assertThat(row.get("state")).isEqualTo(state);
-            assertThat(row.get("transaction_id")).isEqualTo(this.fixture.transactionId());
+            assertThat(row).containsEntry("schema", schema);
+            assertThat(row).containsEntry("state", state);
+            assertThat(row).containsEntry("transaction_id", this.fixture.transactionId());
             assertThat(Long.parseLong(row.get("position"))).isPositive();
         });
     }
@@ -133,7 +133,7 @@ public class AsynchronousOutcomeReporterUseCaseAcceptanceTest {
     @Then("the row counts are {string}")
     public void theRowCountsAre(final String rowCounts) {
         final Map<String, String> row = this.answer.rows().getFirst();
-        assertThat(row.get("row_counts")).isEqualTo(rowCounts);
+        assertThat(row).containsEntry("row_counts", rowCounts);
         assertThat(row.get("sqlstate")).isNull();
         assertThat(row.get("error_code")).isNull();
     }
@@ -141,8 +141,8 @@ public class AsynchronousOutcomeReporterUseCaseAcceptanceTest {
     @Then("the row has the SQLSTATE {string} and the error code {string}")
     public void theRowHasTheSqlState(final String sqlState, final String errorCode) {
         final Map<String, String> row = this.answer.rows().getFirst();
-        assertThat(row.get("sqlstate")).isEqualTo(sqlState);
-        assertThat(row.get("error_code")).isEqualTo(errorCode);
+        assertThat(row).containsEntry("sqlstate", sqlState);
+        assertThat(row).containsEntry("error_code", errorCode);
         assertThat(row.get("row_counts")).isNull();
     }
 
@@ -165,7 +165,7 @@ public class AsynchronousOutcomeReporterUseCaseAcceptanceTest {
                 "SHOW GATEWAY OUTCOME '" + this.fixture.transactionId() + "'");
         assertThat((Throwable) byId.refusal()).isNull();
         assertThat(byId.rows()).singleElement()
-                .satisfies(row -> assertThat(row.get("transaction_id")).isEqualTo(this.fixture.transactionId()));
+                .satisfies(row -> assertThat(row).containsEntry("transaction_id", this.fixture.transactionId()));
     }
 
     @Then("the gateway answers after about {int} second one row with the state {string}")
@@ -173,7 +173,7 @@ public class AsynchronousOutcomeReporterUseCaseAcceptanceTest {
         assertThat((Throwable) this.answer.refusal()).isNull();
         assertThat(this.answer.took()).isBetween(Duration.ofSeconds(seconds).minusMillis(100),
                 Duration.ofSeconds(seconds).plusSeconds(2));
-        assertThat(this.answer.rows()).singleElement().satisfies(row -> assertThat(row.get("state")).isEqualTo(state));
+        assertThat(this.answer.rows()).singleElement().satisfies(row -> assertThat(row).containsEntry("state", state));
     }
 
     @Then("once the gateway's apply is released, {string} answers the state {string} before {int} seconds")
@@ -183,6 +183,6 @@ public class AsynchronousOutcomeReporterUseCaseAcceptanceTest {
         assertThat((Throwable) released.refusal()).isNull();
         assertThat(released.took()).isLessThan(Duration.ofSeconds(seconds));
         assertThat(released.rows()).singleElement()
-                .satisfies(row -> assertThat(row.get("state")).isEqualTo(state));
+                .satisfies(row -> assertThat(row).containsEntry("state", state));
     }
 }

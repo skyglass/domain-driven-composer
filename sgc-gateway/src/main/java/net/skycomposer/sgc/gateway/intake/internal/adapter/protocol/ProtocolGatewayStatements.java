@@ -57,8 +57,8 @@ final class ProtocolGatewayStatements {
         return this.parser.parse(statement).map(parsed -> switch (parsed) {
             case final GatewayStatement.ListDeclarations _ -> listing(this.lister.list(session, sessionAccess(access)));
             case final GatewayStatement.Removed removed -> refused(this.declarer.run(removed));
-            case final GatewayStatement.ShowOutcome show -> this.outcomes.outcome(session.reference(), show.asked(),
-                    show.waitFor(), access);
+            case GatewayStatement.ShowOutcome(final String asked, final Optional<String> waitFor) -> this.outcomes
+                    .outcome(session.reference(), asked, waitFor, access);
         });
     }
 

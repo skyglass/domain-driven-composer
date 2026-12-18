@@ -1,8 +1,10 @@
 package net.skycomposer.sgc.gateway.writeintake.domain;
 
 import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -37,6 +39,18 @@ public sealed interface OutcomeReport {
     record Refused(String sqlState, String message) implements OutcomeReport {
     }
 
+    /** A wait as a whole number and a unit, such as {@code 500 ms}. */
+    Pattern WAIT_INTERVAL = Pattern.compile("\\s*+(\\d{1,9})\\s*+([a-z]++)\\s*+");
+    /** The units of a wait, as PostgreSQL writes them in an interval. */
+    Map<String, ChronoUnit> WAIT_UNITS = Map.ofEntries(Map.entry("ms", ChronoUnit.MILLIS),
+            Map.entry("msec", ChronoUnit.MILLIS), Map.entry("msecs", ChronoUnit.MILLIS),
+            Map.entry("millisecond", ChronoUnit.MILLIS), Map.entry("milliseconds", ChronoUnit.MILLIS),
+            Map.entry("s", ChronoUnit.SECONDS), Map.entry("sec", ChronoUnit.SECONDS),
+            Map.entry("secs", ChronoUnit.SECONDS), Map.entry("second", ChronoUnit.SECONDS),
+            Map.entry("seconds", ChronoUnit.SECONDS), Map.entry("min", ChronoUnit.MINUTES),
+            Map.entry("mins", ChronoUnit.MINUTES), Map.entry("minute", ChronoUnit.MINUTES),
+            Map.entry("minutes", ChronoUnit.MINUTES));
+
     /**
      * @param text a wait as the client wrote it, a PostgreSQL interval such as {@code 1 s} or {@code 500 ms}
      * @param most the longest wait the gateway allows
@@ -44,22 +58,11 @@ public sealed interface OutcomeReport {
      */
     // [impl -> dsn~buffered-asynchronous-writes~1]
     static Optional<Duration> wait(final String text, final Duration most) {
-        final Matcher interval = Pattern.compile(
-                "\\s*+(\\d{1,9})\\s*+(ms|msecs?|milliseconds?|s|secs?|seconds?|min|mins?|minutes?)\\s*+")
-                .matcher(text.toLowerCase(Locale.ROOT));
-        if (!interval.matches()) {
+        final Matcher interval = WAIT_INTERVAL.matcher(text.toLowerCase(Locale.ROOT));
+        if (!interval.matches() || !WAIT_UNITS.containsKey(interval.group(2))) {
             return Optional.empty();
         }
-        final long amount = Long.parseLong(interval.group(1));
-        final String unit = interval.group(2);
-        final Duration wait;
-        if (unit.startsWith("ms") || unit.startsWith("milli")) {
-            wait = Duration.ofMillis(amount);
-        } else if (unit.startsWith("min")) {
-            wait = Duration.ofMinutes(amount);
-        } else {
-            wait = Duration.ofSeconds(amount);
-        }
+        final Duration wait = Duration.of(Long.parseLong(interval.group(1)), WAIT_UNITS.get(interval.group(2)));
         return Optional.of(wait.compareTo(most) > 0 ? most : wait);
     }
 
