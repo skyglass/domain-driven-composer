@@ -15,6 +15,7 @@ import net.skycomposer.sgc.database.spi.LogApplier;
 import net.skycomposer.sgc.database.spi.ProviderException;
 import net.skycomposer.sgc.ddd.ApplicationService;
 import net.skycomposer.sgc.gateway.BufferedRegistrations;
+import net.skycomposer.sgc.gateway.DeadLetterNotices;
 import net.skycomposer.sgc.errors.ErrorMessage;
 import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites;
 import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites.Logged;
@@ -26,6 +27,7 @@ import net.skycomposer.sgc.gateway.logapply.domain.BufferedApplyBatch;
 import net.skycomposer.sgc.gateway.logapply.domain.BufferedDeadLetter;
 import net.skycomposer.sgc.gateway.logapply.domain.BufferedRegistrationEnd;
 import net.skycomposer.sgc.gateway.logapply.domain.UnchangedWrite;
+import net.skycomposer.sgc.gateway.logapply.domain.WriteDeadline;
 
 /**
  * Applies the buffered schemas' write logs on the leader (ADR-149, ADR-210): for each schema behind its log, batch
@@ -51,6 +53,7 @@ public class BufferedBatchApplierUseCase {
     private final BufferedRegistrations registrations;
     private final long registrationCheckNanos;
     private final LongSupplier nanoTime;
+    private final java.time.Clock clock = java.time.Clock.systemUTC();
     private long lastRegistrationCheck;
     private boolean registrationsChecked;
 
@@ -235,8 +238,9 @@ public class BufferedBatchApplierUseCase {
             }
             final BufferedApplyBatch batch = BufferedApplyBatch.of(unapplied, this.limits);
             final long started = System.nanoTime();
+            final java.time.Instant now = this.clock.instant();
             final LogApplier.BatchApplied applied = session.apply(new LogApplier.Batch(schemaLog.schema(),
-                    this.term.getAsLong(), batch.members().stream().map(BufferedBatchApplierUseCase::member).toList()));
+                    this.term.getAsLong(), batch.members().stream().map(logged -> member(logged, now)).toList()));
             this.metrics.batch(schemaLog.reference(), schemaLog.schema(), applied,
                     Duration.ofNanos(System.nanoTime() - started));
             count(schemaLog, batch, applied, tally);
@@ -289,9 +293,11 @@ public class BufferedBatchApplierUseCase {
                 .ifPresent(unchanged -> LOGGER.log(System.Logger.Level.WARNING, unchanged::warning));
     }
 
-    private static LogApplier.Member member(final Logged logged) {
+    private static LogApplier.Member member(final Logged logged, final java.time.Instant started) {
         return new LogApplier.Member(logged.position(), logged.transactionId(), logged.idempotencyKey(),
-                logged.searchPath(), logged.writes());
+                logged.searchPath(), logged.writes(), new WriteDeadline(logged.transactionId(), logged.deadline())
+                        .passed(started).map(message -> new LogApplier.DeadLetter(DeadLetterNotices.DEADLINE_SQLSTATE,
+                                message)));
     }
 
     private static final class Tally {

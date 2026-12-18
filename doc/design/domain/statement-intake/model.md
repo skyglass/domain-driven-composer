@@ -66,7 +66,7 @@ the write intake reads the key from what intake passes on).
 | SessionLease | `net.skycomposer.sgc.database.spi.SessionLease` | IMPLEMENTED | refusal, end, in transaction, close |
 | Route | `net.skycomposer.sgc.gateway.intake.domain.Route` | IMPLEMENTED | PASS_THROUGH, BUFFER, REPLICATE, REFUSE |
 | WriteMode | `net.skycomposer.sgc.gateway.intake.domain.WriteMode` | IMPLEMENTED | SYNCHRONOUS, ASYNCHRONOUS |
-| WriteModeMarker | `net.skycomposer.sgc.gateway.intake.domain.WriteModeMarker` | IMPLEMENTED | mode, idempotency key |
+| WriteModeMarker | `net.skycomposer.sgc.gateway.intake.domain.WriteModeMarker` | IMPLEMENTED | mode, idempotency key, producer, deadline |
 | OwnAsynchronousWrites | `net.skycomposer.sgc.gateway.intake.domain.OwnAsynchronousWrites` | IMPLEMENTED | committed, awaited by, applied, late answer |
 | RouteDecision | `net.skycomposer.sgc.gateway.intake.domain.RouteDecision` | IMPLEMENTED | route, reference, refusal |
 | StatementRouteResolver | `net.skycomposer.sgc.gateway.intake.application.service.StatementRouteResolverUseCase` | IMPLEMENTED | resolve |

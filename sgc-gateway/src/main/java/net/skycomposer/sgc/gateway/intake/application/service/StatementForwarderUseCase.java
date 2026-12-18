@@ -333,7 +333,8 @@ public class StatementForwarderUseCase {
             final AsynchronousWrites.Appended appended = this.writes.append(
                     new AsynchronousWrites.AsynchronousTransaction(reference, schemas.first(),
                             List.of(new AsynchronousWrites.Write(sql, parameters)), current.keyOf(marker), searchPath,
-                            role.login()));
+                            role.login(), marker.flatMap(WriteModeMarker::producer).map(StatementForwarderUseCase::producer),
+                            marker.flatMap(WriteModeMarker::deadline)));
             return Decided.appended(appended, appended.answer(), current,
                     new OwnAsynchronousWrites.Awaited.Log(reference, schemas.first()));
         }
@@ -343,7 +344,7 @@ public class StatementForwarderUseCase {
             return refused(notChosen.get(), chosen.transaction(), open);
         }
         final ClientTransaction.Step held = chosen.transaction().hold(reference, schemas.first(), searchPath,
-                current.keyOf(marker), new ClientTransaction.HeldWrite(sql, parameters));
+                current.keyOf(marker), marker, new ClientTransaction.HeldWrite(sql, parameters));
         final Optional<Refusal> notHeld = held.refusal();
         if (notHeld.isPresent()) {
             return refused(notHeld.get(), held.transaction(), open);
@@ -366,13 +367,18 @@ public class StatementForwarderUseCase {
         final AsynchronousWrites.Appended appended = this.writes.append(new AsynchronousWrites.AsynchronousTransaction(
                 held.reference(), held.schema(), held.writes().stream()
                         .map(write -> new AsynchronousWrites.Write(write.sql(), write.parameters())).toList(),
-                held.idempotencyKey(), held.searchPath(), role.login()));
+                held.idempotencyKey(), held.searchPath(), role.login(),
+                held.producer().map(StatementForwarderUseCase::producer), held.deadline()));
         if (appended.answer() instanceof final GatewayAnswer.Accepted accepted) {
             return Decided.appended(appended, new GatewayAnswer.EndsTransaction("COMMIT",
                     new GatewayAnswer.Accepted("COMMIT", accepted.warning())), ended,
                     new OwnAsynchronousWrites.Awaited.Log(held.reference(), held.schema()));
         }
         return Decided.answers(new GatewayAnswer.EndsTransaction(ROLLBACK, appended.answer()), ended);
+    }
+
+    private static AsynchronousWrites.Producer producer(final WriteModeMarker.Producer producer) {
+        return new AsynchronousWrites.Producer(producer.name(), producer.epoch(), producer.sequence());
     }
 
     private static boolean writes(final StatementAnalysis analysis, final RouteDecision decision) {

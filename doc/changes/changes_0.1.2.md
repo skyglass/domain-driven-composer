@@ -68,6 +68,7 @@
 * GH-86: Record Asynchronous Writes That Changed No Row
 * GH-92: Show the Outcome of an Asynchronous Transaction
 * GH-94: Confirm a Grant Refusal by a Fresh Catalog Read
+* GH-96: Order Buffered Writes with Producer Sessions and Deadlines
 
 ## Bug Fixes
 

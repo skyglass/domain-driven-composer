@@ -24,13 +24,33 @@ import org.jmolecules.ddd.annotation.ValueObject;
  * @param idempotencyKey the client's idempotency key, which makes a resend take effect once; empty for none
  * @param searchPath     the session's {@code search_path} at intake
  * @param role           the session's role at intake, for the audit and the digest; the apply login acts for no one
+ * @param producer       the producer that names it in its sequence ({@code dom~producer-sessions~1}); empty for none
+ * @param deadline       the moment after which it must not be applied ({@code dom~write-deadline~1}); empty for none
  */
 @ValueObject
 public record AsynchronousTransaction(String reference, String schema, List<Write> writes,
-        Optional<String> idempotencyKey, String searchPath, String role) {
+        Optional<String> idempotencyKey, String searchPath, String role, Optional<ProducerMark> producer,
+        Optional<java.time.Instant> deadline) {
+
+    /**
+     * A transaction without a producer and a deadline.
+     *
+     * @param reference      the reference its schema belongs to
+     * @param schema         the buffered schema it writes
+     * @param writes         its writes, in order, at least one
+     * @param idempotencyKey the client's idempotency key; empty for none
+     * @param searchPath     the session's {@code search_path} at intake
+     * @param role           the session's role at intake
+     */
+    public AsynchronousTransaction(final String reference, final String schema, final List<Write> writes,
+            final Optional<String> idempotencyKey, final String searchPath, final String role) {
+        this(reference, schema, writes, idempotencyKey, searchPath, role, Optional.empty(), Optional.empty());
+    }
 
     /** Validates the transaction and copies its writes. */
     public AsynchronousTransaction {
+        Objects.requireNonNull(producer, "producer must not be null");
+        Objects.requireNonNull(deadline, "deadline must not be null");
         Objects.requireNonNull(reference, "reference must not be null");
         Objects.requireNonNull(schema, "schema must not be null");
         Objects.requireNonNull(idempotencyKey, "idempotencyKey must not be null");

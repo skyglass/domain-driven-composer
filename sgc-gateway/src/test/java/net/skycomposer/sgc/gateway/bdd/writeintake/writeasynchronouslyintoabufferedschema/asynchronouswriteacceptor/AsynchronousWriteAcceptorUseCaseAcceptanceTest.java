@@ -246,6 +246,11 @@ public class AsynchronousWriteAcceptorUseCaseAcceptanceTest {
         assertRefused(answers.get(1), sqlState, code);
     }
 
+    /** @return the message of the last answer's refusal */
+    public String lastRefusal() {
+        return this.fixture.last().refusal().getMessage();
+    }
+
     @Then("the refusal names error code {string}")
     public void theRefusalNames(final String code) {
         assertThat((Throwable) this.fixture.last().refusal()).hasMessageContaining(code);

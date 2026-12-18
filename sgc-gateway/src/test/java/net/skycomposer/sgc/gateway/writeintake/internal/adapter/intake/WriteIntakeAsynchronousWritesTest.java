@@ -137,4 +137,33 @@ class WriteIntakeAsynchronousWritesTest {
             Thread.interrupted();
         }
     }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void passesTheProducerAndTheDeadlineAndCountsAProducerRefusalApart() {
+        final AsynchronousTransaction[] logged = new AsynchronousTransaction[1];
+        final AsynchronousWriteAcceptorUseCase acceptor = mock(AsynchronousWriteAcceptorUseCase.class);
+        when(acceptor.accept(any())).thenAnswer(call -> {
+            logged[0] = call.getArgument(0);
+            return CompletableFuture.completedFuture(BufferAcceptance.refused("tx-1", 3,
+                    new net.skycomposer.sgc.gateway.writeintake.domain.IntakeRefusal("producer-sequence", "feed",
+                            "55000", "E-SGC-135: gap")));
+        });
+        final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        final java.time.Instant before = java.time.Instant.now();
+        final AsynchronousWrites.Appended appended = new WriteIntakeAsynchronousWrites(acceptor, registry).append(
+                new AsynchronousWrites.AsynchronousTransaction(WRITE.reference(), WRITE.schema(), WRITE.writes(),
+                        WRITE.idempotencyKey(), WRITE.searchPath(), WRITE.role(),
+                        Optional.of(new AsynchronousWrites.Producer("feed", 1, 3)), Optional.of(Duration.ofSeconds(5))));
+
+        assertThat(appended.answer()).isInstanceOfSatisfying(GatewayAnswer.Refused.class,
+                refused -> assertThat(refused.sqlState()).isEqualTo("55000"));
+        assertThat(logged[0].producer()).contains(new net.skycomposer.sgc.gateway.writeintake.domain.ProducerMark(
+                "feed", 1, 3));
+        assertThat(logged[0].deadline()).hasValueSatisfying(deadline -> assertThat(deadline)
+                .isBetween(before.plusSeconds(5), java.time.Instant.now().plusSeconds(5)));
+        assertThat(registry.counter(WriteIntakeAsynchronousWrites.PRODUCER_REFUSALS, "reference", "rewind-bank",
+                "schema", "transfers", "reason", "producer-sequence").count()).isEqualTo(1);
+        assertThat(registry.find(WriteIntakeAsynchronousWrites.REFUSED_RESENDS).counters()).isEmpty();
+    }
 }

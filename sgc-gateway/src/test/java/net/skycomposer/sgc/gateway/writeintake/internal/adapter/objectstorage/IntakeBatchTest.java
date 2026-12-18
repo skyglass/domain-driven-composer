@@ -46,6 +46,44 @@ class IntakeBatchTest {
 
     // [utest -> dsn~buffered-asynchronous-writes~1]
     @Test
+    void keepsTheProducerInTheMetadataAndTheDeadlineInTheObject() {
+        final AsynchronousTransaction plain = transaction("transfers", "feed-1");
+        final java.time.Instant deadline = java.time.Instant.parse("2026-12-18T12:00:05Z");
+        final AsynchronousTransaction marked = new AsynchronousTransaction(plain.reference(), plain.schema(),
+                plain.writes(), plain.idempotencyKey(), plain.searchPath(), plain.role(),
+                Optional.of(new net.skycomposer.sgc.gateway.writeintake.domain.ProducerMark("feed", 2, 17)),
+                Optional.of(deadline));
+        final IntakeBatch batch = new IntakeBatch("intake/gw-1/1/2", List.of(new IntakeBatch.Logged("t-1", marked)));
+
+        assertThat(IntakeBatch.readContent(batch.objectKey(), batch.content()).transactions().getFirst().transaction()
+                .deadline()).contains(deadline);
+        assertThat(IntakeBatch.readMetadata(batch.metadata()).transactions().getFirst().producer())
+                .contains(new net.skycomposer.sgc.gateway.writeintake.domain.ProducerMark("feed", 2, 17));
+        assertThat(batch.metadata()).hasSize(IntakeBatch.metadataBytes(batch.objectKey())
+                + batch.transactions().getFirst().metadataBytes());
+    }
+
+    @Test
+    void readsTheObjectsOfBatchesWrittenBeforeDeadlinesWereKept() {
+        final byte[] older = IntakeBatch.write(out -> {
+            out.writeInt(1);
+            out.writeInt(1);
+            IntakeBatch.writeText(out, "t-0");
+            IntakeBatch.writeText(out, "rewind-bank");
+            IntakeBatch.writeText(out, "transfers");
+            IntakeBatch.writeOptional(out, null);
+            IntakeBatch.writeText(out, "transfers");
+            IntakeBatch.writeText(out, "teller");
+            out.writeInt(1);
+            IntakeBatch.writeText(out, "DELETE FROM transfer");
+            out.writeInt(0);
+        });
+        assertThat(IntakeBatch.readContent("intake/gw-1/0/1", older).transactions().getFirst().transaction()
+                .deadline()).isEmpty();
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
     void readsTheMetadataOfBatchesWrittenBeforeDigestsWereKept() {
         final byte[] older = IntakeBatch.write(out -> {
             out.writeInt(1);

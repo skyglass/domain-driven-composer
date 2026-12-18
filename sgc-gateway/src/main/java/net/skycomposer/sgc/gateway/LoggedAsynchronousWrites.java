@@ -92,11 +92,27 @@ public interface LoggedAsynchronousWrites {
      * @param idempotencyKey the client's key, empty for none
      * @param searchPath     the session's {@code search_path} at intake
      * @param writes         its writes, in order
+     * @param deadline       the moment after which it must not be applied; empty for none
      */
     record Logged(long position, String transactionId, Optional<String> idempotencyKey, String searchPath,
-            List<LogApplier.Write> writes) {
+            List<LogApplier.Write> writes, Optional<java.time.Instant> deadline) {
+        /**
+         * A transaction without a deadline.
+         *
+         * @param position       its position in its schema's log
+         * @param transactionId  its ID
+         * @param idempotencyKey the client's key, empty for none
+         * @param searchPath     the session's {@code search_path} at intake
+         * @param writes         its writes, in order
+         */
+        public Logged(final long position, final String transactionId, final Optional<String> idempotencyKey,
+                final String searchPath, final List<LogApplier.Write> writes) {
+            this(position, transactionId, idempotencyKey, searchPath, writes, Optional.empty());
+        }
+
         /** Validates the transaction and copies its writes. */
         public Logged {
+            Objects.requireNonNull(deadline, "deadline must not be null");
             Objects.requireNonNull(transactionId, "transactionId must not be null");
             Objects.requireNonNull(idempotencyKey, "idempotencyKey must not be null");
             Objects.requireNonNull(searchPath, "searchPath must not be null");

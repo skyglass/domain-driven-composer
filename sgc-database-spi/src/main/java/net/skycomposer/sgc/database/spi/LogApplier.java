@@ -100,15 +100,46 @@ public interface LogApplier {
      * @param idempotencyKey the client's key, empty for none
      * @param searchPath     the session's {@code search_path} at intake, as the database writes it
      * @param writes         its writes, in order
+     * @param deadLetter     why the gateway keeps it as a dead letter without running it, as a deadline that passed;
+     *                       empty for a member to apply
      */
     record Member(long position, String transactionId, Optional<String> idempotencyKey, String searchPath,
-            List<Write> writes) {
+            List<Write> writes, Optional<DeadLetter> deadLetter) {
+        /**
+         * A member to apply.
+         *
+         * @param position       its position in the schema's log
+         * @param transactionId  its ID
+         * @param idempotencyKey the client's key, empty for none
+         * @param searchPath     the session's {@code search_path} at intake, as the database writes it
+         * @param writes         its writes, in order
+         */
+        public Member(final long position, final String transactionId, final Optional<String> idempotencyKey,
+                final String searchPath, final List<Write> writes) {
+            this(position, transactionId, idempotencyKey, searchPath, writes, Optional.empty());
+        }
+
         /** Validates the member and copies its writes. */
         public Member {
+            Objects.requireNonNull(deadLetter, "deadLetter must not be null");
             Objects.requireNonNull(transactionId, "transactionId must not be null");
             Objects.requireNonNull(idempotencyKey, "idempotencyKey must not be null");
             Objects.requireNonNull(searchPath, "searchPath must not be null");
             writes = List.copyOf(writes);
+        }
+    }
+
+    /**
+     * Why the gateway keeps a member as a dead letter without running it.
+     *
+     * @param sqlState the dead letter's SQLSTATE
+     * @param message  its message, with its error code and mitigation
+     */
+    record DeadLetter(String sqlState, String message) {
+        /** Validates the dead letter. */
+        public DeadLetter {
+            requireSqlState(sqlState);
+            Objects.requireNonNull(message, "message must not be null");
         }
     }
 
@@ -151,7 +182,7 @@ public interface LogApplier {
         /** Validates the result and copies the row counts. */
         public MemberApplied {
             Objects.requireNonNull(outcome, "outcome must not be null");
-            Objects.requireNonNull(sqlState, "sqlState must not be null");
+            requireSqlState(sqlState);
             Objects.requireNonNull(message, "message must not be null");
             rowCounts = List.copyOf(rowCounts);
         }
@@ -192,7 +223,7 @@ public interface LogApplier {
         public TransactionOutcome {
             Objects.requireNonNull(transactionId, "transactionId must not be null");
             Objects.requireNonNull(idempotencyKey, "idempotencyKey must not be null");
-            Objects.requireNonNull(sqlState, "sqlState must not be null");
+            requireSqlState(sqlState);
             rowCounts = List.copyOf(rowCounts);
         }
 
@@ -236,5 +267,9 @@ public interface LogApplier {
             Objects.requireNonNull(stop, "stop must not be null");
             Objects.requireNonNull(commitTime, "commitTime must not be null");
         }
+    }
+
+    private static void requireSqlState(final Object sqlState) {
+        Objects.requireNonNull(sqlState, "sqlState must not be null");
     }
 }

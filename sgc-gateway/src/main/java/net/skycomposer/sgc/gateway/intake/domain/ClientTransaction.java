@@ -74,12 +74,31 @@ public record ClientTransaction(Optional<WriteMode> sessionMode, Optional<WriteM
      * @param searchPath     the session's search path at the first write
      * @param idempotencyKey the transaction's idempotency key
      * @param writes         the writes in order
+     * @param producer       the transaction's producer, from the first marker that names one
+     * @param deadline       the transaction's deadline after its acceptance, from the first marker that gives one
      */
     public record HeldWrites(String reference, String schema, SessionSearchPath searchPath,
-            Optional<String> idempotencyKey, List<HeldWrite> writes) {
+            Optional<String> idempotencyKey, List<HeldWrite> writes, Optional<WriteModeMarker.Producer> producer,
+            Optional<java.time.Duration> deadline) {
         /** Copies the writes. */
         public HeldWrites {
             writes = List.copyOf(writes);
+            Objects.requireNonNull(producer, "producer");
+            Objects.requireNonNull(deadline, "deadline");
+        }
+
+        /**
+         * Writes without a producer and a deadline.
+         *
+         * @param reference      the schema's reference
+         * @param schema         the schema
+         * @param searchPath     the session's search path at the first write
+         * @param idempotencyKey the transaction's idempotency key
+         * @param writes         the writes in order
+         */
+        public HeldWrites(final String reference, final String schema, final SessionSearchPath searchPath,
+                final Optional<String> idempotencyKey, final List<HeldWrite> writes) {
+            this(reference, schema, searchPath, idempotencyKey, writes, Optional.empty(), Optional.empty());
         }
     }
 
@@ -312,9 +331,25 @@ public record ClientTransaction(Optional<WriteMode> sessionMode, Optional<WriteM
      */
     public Step hold(final String reference, final String schema, final SessionSearchPath searchPath,
             final Optional<String> key, final HeldWrite write) {
+        return hold(reference, schema, searchPath, key, Optional.empty(), write);
+    }
+
+    /**
+     * @param reference  the schema's reference
+     * @param schema     the schema the write goes into
+     * @param searchPath the session's search path
+     * @param key        the write's idempotency key
+     * @param marker     the write's marker, whose producer and deadline the transaction keeps when it has none yet
+     * @param write      the asynchronous write
+     * @return the transaction holding the write, or the refusal of a write into another schema than its first
+     */
+    public Step hold(final String reference, final String schema, final SessionSearchPath searchPath,
+            final Optional<String> key, final Optional<WriteModeMarker> marker, final HeldWrite write) {
+        final Optional<WriteModeMarker.Producer> producer = marker.flatMap(WriteModeMarker::producer);
+        final Optional<java.time.Duration> deadline = marker.flatMap(WriteModeMarker::deadline);
         if (this.held.isEmpty()) {
-            return new Step(holding(new HeldWrites(reference, schema, searchPath, key, List.of(write))),
-                    Optional.empty());
+            return new Step(holding(new HeldWrites(reference, schema, searchPath, key, List.of(write), producer,
+                    deadline)), Optional.empty());
         }
         final HeldWrites writes = this.held.get();
         if (!writes.reference().equals(reference) || !writes.schema().equals(schema)) {
@@ -326,7 +361,8 @@ public record ClientTransaction(Optional<WriteMode> sessionMode, Optional<WriteM
         final List<HeldWrite> more = new ArrayList<>(writes.writes());
         more.add(write);
         return new Step(holding(new HeldWrites(reference, schema, writes.searchPath(),
-                writes.idempotencyKey().or(() -> key), more)), Optional.empty());
+                writes.idempotencyKey().or(() -> key), more, writes.producer().or(() -> producer),
+                writes.deadline().or(() -> deadline))), Optional.empty());
     }
 
     /**

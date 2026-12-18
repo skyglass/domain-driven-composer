@@ -14,6 +14,10 @@ import org.jmolecules.architecture.hexagonal.Port;
 public interface DeadLetterNotices {
     /** The warning code of a dead letter, which its session is told and {@code SHOW GATEWAY OUTCOME} shows. */
     String WARNING_CODE = "W-SGC-97";
+    /** The warning code of a dead letter whose deadline passed before its apply. */
+    String DEADLINE_CODE = "W-SGC-139";
+    /** The SQLSTATE of a dead letter whose deadline passed before its apply, as PostgreSQL cancels a statement. */
+    String DEADLINE_SQLSTATE = "57014";
 
     /**
      * @param transactionIds the IDs of the asynchronous transactions a session wrote

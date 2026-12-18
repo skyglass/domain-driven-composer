@@ -103,11 +103,30 @@ public interface AsynchronousWrites {
      * @param idempotencyKey the client's idempotency key; empty for none
      * @param searchPath     the session's search path at intake
      * @param role           the role the session runs as, part of what makes a resend the same transaction
+     * @param producer       the producer that names it in its sequence; empty for none
+     * @param deadline       how long after its acceptance it may still be applied; empty for no deadline
      */
     record AsynchronousTransaction(String reference, String schema, List<Write> writes, Optional<String> idempotencyKey,
-            SessionSearchPath searchPath, String role) {
+            SessionSearchPath searchPath, String role, Optional<Producer> producer, Optional<Duration> deadline) {
+        /**
+         * A transaction without a producer and a deadline.
+         *
+         * @param reference      the reference its schema belongs to
+         * @param schema         the buffered schema it writes
+         * @param writes         its writes, in order
+         * @param idempotencyKey the client's idempotency key; empty for none
+         * @param searchPath     the session's search path at intake
+         * @param role           the role the session runs as
+         */
+        public AsynchronousTransaction(final String reference, final String schema, final List<Write> writes,
+                final Optional<String> idempotencyKey, final SessionSearchPath searchPath, final String role) {
+            this(reference, schema, writes, idempotencyKey, searchPath, role, Optional.empty(), Optional.empty());
+        }
+
         /** Validates the transaction and copies its writes. */
         public AsynchronousTransaction {
+            Objects.requireNonNull(producer, "producer must not be null");
+            Objects.requireNonNull(deadline, "deadline must not be null");
             Objects.requireNonNull(role, "role must not be null");
             Objects.requireNonNull(reference, "reference must not be null");
             Objects.requireNonNull(schema, "schema must not be null");
@@ -117,6 +136,20 @@ public interface AsynchronousWrites {
             if (writes.isEmpty()) {
                 throw new IllegalArgumentException("An asynchronous transaction has at least one write.");
             }
+        }
+    }
+
+    /**
+     * The producer of an asynchronous transaction, which orders its writes into a schema.
+     *
+     * @param name     the producer's name
+     * @param epoch    its epoch, from 1
+     * @param sequence the transaction's sequence number in the epoch, from 1
+     */
+    record Producer(String name, long epoch, long sequence) {
+        /** Validates the producer. */
+        public Producer {
+            Objects.requireNonNull(name, "name must not be null");
         }
     }
 

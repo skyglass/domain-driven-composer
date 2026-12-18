@@ -284,8 +284,9 @@ class BufferedWriteLogPositionsTest {
         positions.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", null)));
         final byte[] current = positions.snapshot();
         // the same state in format 2, which had no releases
-        // the transactions of format 6: their count, then t-1's reference, schema, position, ID, no key, and role
-        final int transactions = Integer.BYTES + Integer.BYTES + "rewind-bank".length() + Integer.BYTES
+        // the transactions of format 6: their count, then t-1's reference, schema, position, ID, no key, and role;
+        // and the producer sessions of format 7: their count
+        final int transactions = Integer.BYTES + Integer.BYTES + Integer.BYTES + "rewind-bank".length() + Integer.BYTES
                 + "transfers".length() + Long.BYTES + Integer.BYTES + "t-1".length() + 1 + 1 + Integer.BYTES
                 + "teller".length();
         final byte[] formatTwo = java.util.Arrays.copyOf(current,
@@ -419,5 +420,124 @@ class BufferedWriteLogPositionsTest {
         final var resend = positions.awaiting("o-2");
         positions.apply(2, batch("o-2", logged("t-3", "transfers", "pay-1")));
         assertThat(resend.join()).containsExactly(new BufferAcceptance("t-1", true, 2));
+    }
+
+    private static IntakeBatch.Logged produced(final String id, final String key, final long epoch,
+            final long sequence) {
+        final AsynchronousTransaction plain = transaction("transfers", key);
+        return new IntakeBatch.Logged(id, new AsynchronousTransaction(plain.reference(), plain.schema(), plain.writes(),
+                plain.idempotencyKey(), plain.searchPath(), plain.role(),
+                Optional.of(new net.skycomposer.sgc.gateway.writeintake.domain.ProducerMark("feed", epoch, sequence)),
+                Optional.empty()));
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void takesAProducersWritesOnlyInSequenceAndKeepsItsSessionInTheSnapshot() {
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions((reference, schema) -> {
+            // nobody listens
+        }, 2);
+        final CompletableFuture<List<BufferAcceptance>> first = positions.awaiting("intake/gw-1/1/1");
+        positions.apply(1, batch("intake/gw-1/1/1", produced("t-1", "feed-1", 1, 1), produced("t-2", "feed-3", 1, 3),
+                produced("t-3", "feed-1", 1, 1), produced("t-4", "feed-2", 1, 2)));
+
+        assertThat(first.join()).extracting(BufferAcceptance::transactionId, BufferAcceptance::resend)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("t-1", false),
+                        org.assertj.core.groups.Tuple.tuple("t-2", true), org.assertj.core.groups.Tuple.tuple("t-1", true),
+                        org.assertj.core.groups.Tuple.tuple("t-4", false));
+        assertThat(first.join().get(1).refusal()).hasValueSatisfying(refusal -> assertThat(refusal.message())
+                .startsWith("E-SGC-135"));
+        assertThat(positions.lastPosition("rewind-bank", "transfers")).isEqualTo(2);
+
+        final BufferedWriteLogPositions restored = new BufferedWriteLogPositions((reference, schema) -> {
+            // nobody listens
+        }, 2);
+        restored.restore(positions.snapshot());
+        final CompletableFuture<List<BufferAcceptance>> full = restored.awaiting("intake/gw-1/1/2");
+        restored.apply(2, batch("intake/gw-1/1/2", produced("t-5", "feed-3b", 1, 3)));
+        assertThat(full.join().getFirst().refusal()).hasValueSatisfying(refusal -> assertThat(refusal.message())
+                .startsWith("E-SGC-138"));
+
+        restored.applied("rewind-bank", "transfers", 1, 0);
+        final CompletableFuture<List<BufferAcceptance>> freed = restored.awaiting("intake/gw-1/1/3");
+        restored.apply(3, batch("intake/gw-1/1/3", produced("t-6", "feed-3c", 1, 3)));
+        assertThat(freed.join().getFirst()).isEqualTo(new BufferAcceptance("t-6", false, 3));
+    }
+
+    private static BufferedWriteLogPositions peer() {
+        return new BufferedWriteLogPositions((reference, schema) -> {
+            // nobody listens
+        }, 2);
+    }
+
+    private static List<byte[]> producerEntries() {
+        // two instances took a producer's writes; the instance group committed them in this order
+        return List.of(batch("intake/gw-1/1/1", produced("t-1", "feed-1", 1, 1)),
+                batch("intake/gw-2/1/1", produced("t-2", "feed-2", 1, 2)),
+                batch("intake/gw-1/1/2", produced("t-3", "feed-3", 1, 3)),
+                BufferedWriteAppliedPositions.entry("rewind-bank", "transfers", 1, 1_000, List.of()),
+                batch("intake/gw-2/1/2", produced("t-4", "feed-4", 1, 3)));
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void everyPeerCountsAProducersWritesInFlightForTheWholeGroupAndDecidesAlike() {
+        final List<List<BufferAcceptance>> decided = new ArrayList<>();
+        final List<byte[]> snapshots = new ArrayList<>();
+        for (int peer = 0; peer < 2; ++peer) {
+            final BufferedWriteLogPositions positions = peer();
+            final BufferedWriteAppliedPositions applied = new BufferedWriteAppliedPositions(positions);
+            final List<BufferAcceptance> acceptances = new ArrayList<>();
+            long index = 0;
+            for (final byte[] entry : producerEntries()) {
+                ++index;
+                if (index == 4) {
+                    applied.apply(index, entry);
+                } else {
+                    final String objectKey = IntakeBatch.readMetadata(entry).objectKey();
+                    final CompletableFuture<List<BufferAcceptance>> answer = positions.awaiting(objectKey);
+                    positions.apply(index, entry);
+                    acceptances.addAll(answer.join());
+                }
+            }
+            decided.add(acceptances);
+            snapshots.add(positions.snapshot());
+        }
+        // the third write is refused by the limit of 2, whichever instance took the two before it
+        assertThat(decided.getFirst().get(2).refusal()).hasValueSatisfying(refusal -> assertThat(refusal.message())
+                .startsWith("E-SGC-138"));
+        // the applied position freed one, so the fourth write takes the place of the refused third
+        assertThat(decided.getFirst().get(3)).isEqualTo(new BufferAcceptance("t-4", false, 3));
+        assertThat(decided.get(1)).isEqualTo(decided.getFirst());
+        assertThat(snapshots.get(1)).isEqualTo(snapshots.getFirst());
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void replaysTheProducerSessionsOfAnyEarlierEntryFromTheCommittedEntries() {
+        final BufferedWriteLogPositions live = peer();
+        final List<byte[]> asOf = new ArrayList<>();
+        long index = 0;
+        for (final byte[] entry : producerEntries()) {
+            ++index;
+            if (index == 4) {
+                new BufferedWriteAppliedPositions(live).apply(index, entry);
+            } else {
+                live.apply(index, entry);
+            }
+            asOf.add(live.snapshot());
+        }
+        // travel back to the second entry: a peer that replays the first two entries is in that state
+        final BufferedWriteLogPositions replayed = peer();
+        replayed.apply(1, producerEntries().get(0));
+        replayed.apply(2, producerEntries().get(1));
+        assertThat(replayed.snapshot()).isEqualTo(asOf.get(1));
+        // and a peer that restores that state and replays the rest reaches the live state
+        final BufferedWriteLogPositions restored = peer();
+        restored.restore(asOf.get(1));
+        restored.apply(3, producerEntries().get(2));
+        new BufferedWriteAppliedPositions(restored).apply(4, producerEntries().get(3));
+        restored.apply(5, producerEntries().get(4));
+        assertThat(restored.snapshot()).isEqualTo(asOf.getLast());
     }
 }

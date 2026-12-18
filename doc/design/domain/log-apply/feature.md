@@ -16,6 +16,7 @@ Needs: req
 | Requirement | Scenarios (use case) |
 |-------------|----------------------|
 | [`req~apply-buffered-writes-in-batches~1`](requirements/apply-buffered-writes-in-batches/requirement.md) | [buffered-batch-applier](requirements/apply-buffered-writes-in-batches/buffered-batch-applier/scenarios.feature) |
+| [`req~drop-asynchronous-writes-past-their-deadline~1`](requirements/drop-asynchronous-writes-past-their-deadline/requirement.md) | [deadline-keeper](requirements/drop-asynchronous-writes-past-their-deadline/deadline-keeper/scenarios.feature) |
 | [`req~apply-each-transaction-exactly-once~1`](requirements/apply-each-transaction-exactly-once/requirement.md) | [exactly-once-applier](requirements/apply-each-transaction-exactly-once/exactly-once-applier/scenarios.feature) |
 | [`req~data-error-policy~2`](requirements/data-error-policy/requirement.md) | [data-error-policy-applier](requirements/data-error-policy/data-error-policy-applier/scenarios.feature), [partition-value-releaser](requirements/data-error-policy/partition-value-releaser/scenarios.feature), [refused-write-reporter](requirements/data-error-policy/refused-write-reporter/scenarios.feature), [target-resumer](requirements/data-error-policy/target-resumer/scenarios.feature) |
 | [`req~journal-only-writer~1`](requirements/journal-only-writer/requirement.md) | [direct-change-recorder](requirements/journal-only-writer/direct-change-recorder/scenarios.feature), [journal-only-write-guard](requirements/journal-only-writer/journal-only-write-guard/scenarios.feature) |

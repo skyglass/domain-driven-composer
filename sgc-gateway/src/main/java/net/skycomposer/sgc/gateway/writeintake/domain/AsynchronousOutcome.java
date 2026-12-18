@@ -27,6 +27,8 @@ public record AsynchronousOutcome(String schema, long position, String transacti
         List<Long> rowCounts, Optional<String> sqlState, Optional<String> errorCode) {
     /** The error code a dead letter's session is told. */
     public static final String DEAD_LETTER_CODE = DeadLetterNotices.WARNING_CODE;
+    /** The error code of a dead letter whose deadline passed before its apply. */
+    public static final String DEADLINE_CODE = DeadLetterNotices.DEADLINE_CODE;
 
     /** Validates the outcome. */
     public AsynchronousOutcome {
@@ -70,7 +72,9 @@ public record AsynchronousOutcome(String schema, long position, String transacti
             final Optional<RecordedOutcome> recorded) {
         if (recorded.isPresent() && recorded.get().sqlState().isPresent()) {
             return new AsynchronousOutcome(transaction.schema(), transaction.position(), transaction.transactionId(),
-                    State.DEAD_LETTER, List.of(), recorded.get().sqlState(), Optional.of(DEAD_LETTER_CODE));
+                    State.DEAD_LETTER, List.of(), recorded.get().sqlState(), Optional.of(recorded.get().sqlState()
+                            .filter(DeadLetterNotices.DEADLINE_SQLSTATE::equals).map(deadline -> DEADLINE_CODE)
+                            .orElse(DEAD_LETTER_CODE)));
         }
         if (recorded.isPresent() || transaction.position() <= appliedPosition) {
             return new AsynchronousOutcome(transaction.schema(), transaction.position(), transaction.transactionId(),

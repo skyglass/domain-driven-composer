@@ -676,6 +676,13 @@ Measured (`doc/experiments/buffered-asynchronous-writes.md`, 2026-12-16): at the
 client waits about 9 ms for the answer, 16 ms at p99, on SeaweedFS with one instance; the defaults of the flush
 interval and size stay.
 
+A producer orders its writes into a schema (maintainer, 2026-12-18: "confirm all", GH-96): the instance group keeps each
+producer session, per role, producer, and schema, in its state and decides each write's sequence number and epoch in
+commit order, so every instance decides alike; the in-flight limit counts the session's positions not yet applied in
+the whole group; the group keeps 100,000 sessions and forgets the oldest one with nothing in flight beyond that. A
+deadline is an absolute time in the batch's object, the intake's time plus the marker's duration, and the apply keeps a
+write whose deadline passed before the apply started as a dead letter (`57014`) without running it.
+
 Status: draft
 
 Needs: impl, utest, itest
@@ -686,6 +693,7 @@ Covers:
 - `thrt~an-installation-removes-another-installations-write-log~1`
 - `thrt~the-appliers-sql-is-injected~1`
 - `thrt~a-reused-idempotency-key-reveals-another-transaction~1`
+- `thrt~another-client-fences-a-producer~1`
 
 #### ADR-150: The client chooses synchronous or asynchronous writes per transaction
 `dsn~write-mode-chosen-per-transaction~1`

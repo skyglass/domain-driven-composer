@@ -24,6 +24,7 @@ import net.skycomposer.sgc.gateway.AsynchronousWrites;
 import net.skycomposer.sgc.gateway.writeintake.application.service.AsynchronousWriteAcceptorUseCase;
 import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
 import net.skycomposer.sgc.gateway.writeintake.domain.IntakeRefusal;
+import net.skycomposer.sgc.gateway.writeintake.domain.ProducerMark;
 
 /**
  * Serves the statement intake's asynchronous writes with the write intake's acceptor (ADR-149): each write is one
@@ -42,8 +43,12 @@ class WriteIntakeAsynchronousWrites implements AsynchronousWrites {
     /** The transactions refused under an idempotency key of another one, by reference and schema. */
     static final String REFUSED_RESENDS = "sgc.gateway.buffer.refused-resends";
 
+    /** The producers' writes refused out of sequence, from a fenced epoch, or beyond the in-flight limit. */
+    static final String PRODUCER_REFUSALS = "sgc.gateway.buffer.producer-refusals";
+
     private final AsynchronousWriteAcceptorUseCase acceptor;
     private final MeterRegistry registry;
+    private final java.time.Clock clock = java.time.Clock.systemUTC();
 
     WriteIntakeAsynchronousWrites(final AsynchronousWriteAcceptorUseCase acceptor, final MeterRegistry registry) {
         this.acceptor = acceptor;
@@ -85,7 +90,10 @@ class WriteIntakeAsynchronousWrites implements AsynchronousWrites {
                 new net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction(write.reference(),
                         write.schema(), write.writes().stream().map(each -> new net.skycomposer.sgc.gateway.writeintake
                                 .domain.AsynchronousTransaction.Write(each.sql(), each.parameters())).toList(),
-                write.idempotencyKey(), searchPath(write.searchPath().schemas()), write.role());
+                write.idempotencyKey(), searchPath(write.searchPath().schemas()), write.role(),
+                write.producer().map(producer -> new ProducerMark(producer.name(), producer.epoch(),
+                        producer.sequence())),
+                write.deadline().map(this.clock.instant()::plus));
         final BufferAcceptance accepted;
         try {
             accepted = this.acceptor.accept(transaction).join();
@@ -95,6 +103,13 @@ class WriteIntakeAsynchronousWrites implements AsynchronousWrites {
                     : SYSTEM_ERROR, String.valueOf(cause.getMessage())));
         }
         final Optional<IntakeRefusal> refusal = accepted.refusal();
+        if (refusal.isPresent() && refusal.get().check().startsWith("producer-")) {
+            Counter.builder(PRODUCER_REFUSALS).description("Producer writes refused out of sequence, from a fenced "
+                    + "epoch, or beyond the in-flight limit").tag("reference", write.reference())
+                    .tag("schema", write.schema()).tag("reason", refusal.get().check()).register(this.registry)
+                    .increment();
+            return Appended.refused(new GatewayAnswer.Refused(refusal.get().sqlState(), refusal.get().message()));
+        }
         if (refusal.isPresent()) {
             Counter.builder(REFUSED_RESENDS).description("Transactions refused under an idempotency key of another one")
                     .tag("reference", write.reference()).tag("schema", write.schema()).register(this.registry)

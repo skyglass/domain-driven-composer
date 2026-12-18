@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -23,7 +24,10 @@ import net.skycomposer.sgc.gateway.BufferedWriteCommits;
 import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites;
 import net.skycomposer.sgc.gateway.InstanceGroupEntryApplier;
 import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
+import net.skycomposer.sgc.gateway.writeintake.domain.IntakeRefusal;
 import net.skycomposer.sgc.gateway.writeintake.domain.KnownTransaction;
+import net.skycomposer.sgc.gateway.writeintake.domain.ProducerMark;
+import net.skycomposer.sgc.gateway.writeintake.domain.ProducerSessions;
 import net.skycomposer.sgc.gateway.writeintake.domain.RecordedOutcome;
 import net.skycomposer.sgc.gateway.writeintake.domain.RememberedKey;
 
@@ -44,7 +48,9 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
     static final String APPLIED_KIND = "buffered-write-applied";
     /** The kind of the entry that records a batch object the retention removed. */
     static final String REMOVED_KIND = "buffered-write-removed";
-    private static final int SNAPSHOT_FORMAT = 6;
+    private static final int SNAPSHOT_FORMAT = 7;
+    /** How many transactions of a producer session may wait for the apply, unless configured. */
+    static final int DEFAULT_PRODUCER_MAX_IN_FLIGHT = 1000;
 
     private final Map<LogId, NavigableMap<Long, Committed>> logs = new HashMap<>();
     private final LinkedHashMap<KeyId, RememberedKey> keys = new LinkedHashMap<>();
@@ -58,6 +64,7 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
     private final Map<LogId, NavigableMap<Long, List<CompletableFuture<Void>>>> appliedWaits = new HashMap<>();
     private long clock;
     private final BufferedWriteCommits commits;
+    private final ProducerSessions producers;
 
     /** A log nobody listens to. */
     public BufferedWriteLogPositions() {
@@ -68,7 +75,17 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
 
     /** @param commits told, in memory, of each schema whose log grew */
     public BufferedWriteLogPositions(final BufferedWriteCommits commits) {
+        this(commits, DEFAULT_PRODUCER_MAX_IN_FLIGHT);
+    }
+
+    /**
+     * @param commits     told, in memory, of each schema whose log grew
+     * @param maxInFlight how many transactions of a producer session may wait for the apply
+     *                    ({@code sgc.gateway.buffer.producer-max-in-flight})
+     */
+    public BufferedWriteLogPositions(final BufferedWriteCommits commits, final int maxInFlight) {
         this.commits = Objects.requireNonNull(commits, "commits must not be null");
+        this.producers = new ProducerSessions(maxInFlight);
     }
 
     /**
@@ -161,7 +178,16 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
                         .orElseGet(() -> new BufferAcceptance(first.transactionId(), true, last));
             }
         }
+        final Optional<ProducerMark> mark = entry.producer();
+        final Optional<ProducerSessions.Id> session = mark.map(value -> new ProducerSessions.Id(
+                entry.role().orElse(""), value.producer(), log.reference(), log.schema()));
+        final Optional<IntakeRefusal> refused = session.flatMap(id -> this.producers.refusal(id, mark.orElseThrow()));
+        if (refused.isPresent()) {
+            return BufferAcceptance.refused(entry.transactionId(), this.lastPositions.getOrDefault(log, 0L),
+                    refused.get());
+        }
         final long position = this.lastPositions.merge(log, 1L, Long::sum);
+        session.ifPresent(id -> this.producers.took(id, mark.orElseThrow(), position));
         this.logs.computeIfAbsent(log, id -> new TreeMap<>()).put(position,
                 new Committed(position, entry.transactionId(), objectKey, ordinal));
         this.unapplied.merge(objectKey, 1, Integer::sum);
@@ -217,6 +243,7 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
         outcomes.forEach(outcome -> remember(new OutcomeId(log, outcome.position()), outcome));
         this.clock = Math.max(this.clock, time);
         this.appliedPositions.merge(log, position, Math::max);
+        this.producers.applied(reference, schema, position);
         wake(log);
         final NavigableMap<Long, Committed> committed = this.logs.get(log);
         if (committed == null) {
@@ -456,7 +483,41 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
                 IntakeBatch.writeOptional(out, transaction.idempotencyKey().orElse(null));
                 IntakeBatch.writeOptional(out, transaction.role().orElse(null));
             }
+            writeProducers(out);
         });
+    }
+
+    private void writeProducers(final java.io.DataOutputStream out) throws IOException {
+        final Map<ProducerSessions.Id, ProducerSessions.Session> sessions = this.producers.sessions();
+        out.writeInt(sessions.size());
+        for (final Map.Entry<ProducerSessions.Id, ProducerSessions.Session> session : sessions.entrySet()) {
+            IntakeBatch.writeText(out, session.getKey().role());
+            IntakeBatch.writeText(out, session.getKey().producer());
+            IntakeBatch.writeText(out, session.getKey().reference());
+            IntakeBatch.writeText(out, session.getKey().schema());
+            out.writeLong(session.getValue().epoch());
+            out.writeLong(session.getValue().sequence());
+            out.writeInt(session.getValue().inFlight().size());
+            for (final long position : session.getValue().inFlight()) {
+                out.writeLong(position);
+            }
+        }
+    }
+
+    private void readProducers(final DataInputStream in) throws IOException {
+        final int count = in.readInt();
+        for (int number = 0; number < count; ++number) {
+            final ProducerSessions.Id id = new ProducerSessions.Id(IntakeBatch.readText(in), IntakeBatch.readText(in),
+                    IntakeBatch.readText(in), IntakeBatch.readText(in));
+            final long epoch = in.readLong();
+            final long sequence = in.readLong();
+            final int inFlight = in.readInt();
+            final TreeSet<Long> positions = new TreeSet<>();
+            for (int position = 0; position < inFlight; ++position) {
+                positions.add(in.readLong());
+            }
+            this.producers.restore(id, new ProducerSessions.Session(epoch, sequence, positions));
+        }
     }
 
     @Override
@@ -469,6 +530,7 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
         this.appliedPositions.clear();
         this.unapplied.clear();
         this.released.clear();
+        this.producers.clear();
         this.clock = 0;
         if (snapshot.length == 0) {
             return;
@@ -480,23 +542,30 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
             }
             readLogs(in);
             final int keyCount = readKeys(in, format);
-            final int appliedCount = format == 1 ? 0 : in.readInt();
-            for (int number = 0; number < appliedCount; ++number) {
-                this.appliedPositions.put(new LogId(IntakeBatch.readText(in), IntakeBatch.readText(in)),
-                        in.readLong());
-            }
-            if (format >= 3) {
-                readReleased(in);
-            }
-            if (format >= 5) {
-                readOutcomes(in);
-            }
-            if (format >= 6) {
-                readTransactions(in);
-            }
+            readSince(in, format);
             return keyCount;
         });
         List.copyOf(this.appliedWaits.keySet()).forEach(this::wake);
+    }
+
+    /** Reads the parts that later snapshot formats added after the keys. */
+    private void readSince(final DataInputStream in, final int format) throws IOException {
+        final int appliedCount = format == 1 ? 0 : in.readInt();
+        for (int number = 0; number < appliedCount; ++number) {
+            this.appliedPositions.put(new LogId(IntakeBatch.readText(in), IntakeBatch.readText(in)), in.readLong());
+        }
+        if (format >= 3) {
+            readReleased(in);
+        }
+        if (format >= 5) {
+            readOutcomes(in);
+        }
+        if (format >= 6) {
+            readTransactions(in);
+        }
+        if (format >= 7) {
+            readProducers(in);
+        }
     }
 
     private int readKeys(final DataInputStream in, final int format) throws IOException {
