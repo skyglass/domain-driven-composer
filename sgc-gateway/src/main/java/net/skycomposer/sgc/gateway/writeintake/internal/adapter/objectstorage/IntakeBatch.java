@@ -179,17 +179,7 @@ record IntakeBatch(String objectKey, List<Logged> transactions) {
                 final Optional<String> key = Optional.ofNullable(readOptional(in));
                 final String searchPath = readText(in);
                 final String role = readText(in);
-                final int writeCount = in.readInt();
-                final List<AsynchronousTransaction.Write> writes = new ArrayList<>(writeCount);
-                for (int write = 0; write < writeCount; ++write) {
-                    final String sql = readText(in);
-                    final int parameterCount = in.readInt();
-                    final List<String> parameters = new ArrayList<>(parameterCount);
-                    for (int parameter = 0; parameter < parameterCount; ++parameter) {
-                        parameters.add(readOptional(in));
-                    }
-                    writes.add(new AsynchronousTransaction.Write(sql, parameters));
-                }
+                final List<AsynchronousTransaction.Write> writes = readWrites(in);
                 final Optional<java.time.Instant> deadline = format >= 2 && in.readBoolean()
                         ? Optional.of(java.time.Instant.ofEpochMilli(in.readLong())) : Optional.empty();
                 transactions.add(new Logged(transactionId, new AsynchronousTransaction(reference, schema, writes, key,
@@ -197,6 +187,21 @@ record IntakeBatch(String objectKey, List<Logged> transactions) {
             }
             return new IntakeBatch(objectKey, transactions);
         });
+    }
+
+    private static List<AsynchronousTransaction.Write> readWrites(final DataInputStream in) throws IOException {
+        final int writeCount = in.readInt();
+        final List<AsynchronousTransaction.Write> writes = new ArrayList<>(writeCount);
+        for (int write = 0; write < writeCount; ++write) {
+            final String sql = readText(in);
+            final int parameterCount = in.readInt();
+            final List<String> parameters = new ArrayList<>(parameterCount);
+            for (int parameter = 0; parameter < parameterCount; ++parameter) {
+                parameters.add(readOptional(in));
+            }
+            writes.add(new AsynchronousTransaction.Write(sql, parameters));
+        }
+        return writes;
     }
 
     /**
@@ -220,13 +225,16 @@ record IntakeBatch(String objectKey, List<Logged> transactions) {
                 final Optional<String> key = Optional.ofNullable(readOptional(in));
                 final Optional<String> digest = format == 1 ? Optional.empty() : Optional.ofNullable(readOptional(in));
                 final Optional<String> role = format < 3 ? Optional.empty() : Optional.ofNullable(readOptional(in));
-                final Optional<String> producer = format < 4 ? Optional.empty() : Optional.ofNullable(readOptional(in));
-                final Optional<ProducerMark> mark = producer.isEmpty() ? Optional.empty()
-                        : Optional.of(new ProducerMark(producer.get(), in.readLong(), in.readLong()));
-                entries.add(new Entry(transactionId, reference, schema, key, digest, role, mark));
+                entries.add(new Entry(transactionId, reference, schema, key, digest, role, readMark(in, format)));
             }
             return new Metadata(objectKey, entries);
         });
+    }
+
+    private static Optional<ProducerMark> readMark(final DataInputStream in, final int format) throws IOException {
+        final String producer = format < 4 ? null : readOptional(in);
+        return producer == null ? Optional.empty()
+                : Optional.of(new ProducerMark(producer, in.readLong(), in.readLong()));
     }
 
     static void writeText(final DataOutputStream out, final String text) throws IOException {

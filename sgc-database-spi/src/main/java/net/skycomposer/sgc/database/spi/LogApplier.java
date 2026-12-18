@@ -138,7 +138,7 @@ public interface LogApplier {
     record DeadLetter(String sqlState, String message) {
         /** Validates the dead letter. */
         public DeadLetter {
-            Objects.requireNonNull(sqlState, "sqlState must not be null");
+            requireSqlState(sqlState);
             Objects.requireNonNull(message, "message must not be null");
         }
     }
@@ -182,7 +182,7 @@ public interface LogApplier {
         /** Validates the result and copies the row counts. */
         public MemberApplied {
             Objects.requireNonNull(outcome, "outcome must not be null");
-            Objects.requireNonNull(sqlState, "sqlState must not be null");
+            requireSqlState(sqlState);
             Objects.requireNonNull(message, "message must not be null");
             rowCounts = List.copyOf(rowCounts);
         }
@@ -223,7 +223,7 @@ public interface LogApplier {
         public TransactionOutcome {
             Objects.requireNonNull(transactionId, "transactionId must not be null");
             Objects.requireNonNull(idempotencyKey, "idempotencyKey must not be null");
-            Objects.requireNonNull(sqlState, "sqlState must not be null");
+            requireSqlState(sqlState);
             rowCounts = List.copyOf(rowCounts);
         }
 
@@ -267,5 +267,9 @@ public interface LogApplier {
             Objects.requireNonNull(stop, "stop must not be null");
             Objects.requireNonNull(commitTime, "commitTime must not be null");
         }
+    }
+
+    private static void requireSqlState(final Object sqlState) {
+        Objects.requireNonNull(sqlState, "sqlState must not be null");
     }
 }

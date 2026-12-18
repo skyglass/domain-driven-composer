@@ -26,6 +26,7 @@ import net.skycomposer.sgc.gateway.InstanceGroupEntryApplier;
 import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
 import net.skycomposer.sgc.gateway.writeintake.domain.IntakeRefusal;
 import net.skycomposer.sgc.gateway.writeintake.domain.KnownTransaction;
+import net.skycomposer.sgc.gateway.writeintake.domain.ProducerMark;
 import net.skycomposer.sgc.gateway.writeintake.domain.ProducerSessions;
 import net.skycomposer.sgc.gateway.writeintake.domain.RecordedOutcome;
 import net.skycomposer.sgc.gateway.writeintake.domain.RememberedKey;
@@ -177,17 +178,16 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
                         .orElseGet(() -> new BufferAcceptance(first.transactionId(), true, last));
             }
         }
-        final Optional<ProducerSessions.Id> session = entry.producer().map(mark -> new ProducerSessions.Id(
-                entry.role().orElse(""), mark.producer(), log.reference(), log.schema()));
-        if (session.isPresent()) {
-            final Optional<IntakeRefusal> refused = this.producers.refusal(session.get(), entry.producer().get());
-            if (refused.isPresent()) {
-                return BufferAcceptance.refused(entry.transactionId(), this.lastPositions.getOrDefault(log, 0L),
-                        refused.get());
-            }
+        final Optional<ProducerMark> mark = entry.producer();
+        final Optional<ProducerSessions.Id> session = mark.map(value -> new ProducerSessions.Id(
+                entry.role().orElse(""), value.producer(), log.reference(), log.schema()));
+        final Optional<IntakeRefusal> refused = session.flatMap(id -> this.producers.refusal(id, mark.orElseThrow()));
+        if (refused.isPresent()) {
+            return BufferAcceptance.refused(entry.transactionId(), this.lastPositions.getOrDefault(log, 0L),
+                    refused.get());
         }
         final long position = this.lastPositions.merge(log, 1L, Long::sum);
-        session.ifPresent(id -> this.producers.took(id, entry.producer().get(), position));
+        session.ifPresent(id -> this.producers.took(id, mark.orElseThrow(), position));
         this.logs.computeIfAbsent(log, id -> new TreeMap<>()).put(position,
                 new Committed(position, entry.transactionId(), objectKey, ordinal));
         this.unapplied.merge(objectKey, 1, Integer::sum);
@@ -542,26 +542,30 @@ public final class BufferedWriteLogPositions implements InstanceGroupEntryApplie
             }
             readLogs(in);
             final int keyCount = readKeys(in, format);
-            final int appliedCount = format == 1 ? 0 : in.readInt();
-            for (int number = 0; number < appliedCount; ++number) {
-                this.appliedPositions.put(new LogId(IntakeBatch.readText(in), IntakeBatch.readText(in)),
-                        in.readLong());
-            }
-            if (format >= 3) {
-                readReleased(in);
-            }
-            if (format >= 5) {
-                readOutcomes(in);
-            }
-            if (format >= 6) {
-                readTransactions(in);
-            }
-            if (format >= 7) {
-                readProducers(in);
-            }
+            readSince(in, format);
             return keyCount;
         });
         List.copyOf(this.appliedWaits.keySet()).forEach(this::wake);
+    }
+
+    /** Reads the parts that later snapshot formats added after the keys. */
+    private void readSince(final DataInputStream in, final int format) throws IOException {
+        final int appliedCount = format == 1 ? 0 : in.readInt();
+        for (int number = 0; number < appliedCount; ++number) {
+            this.appliedPositions.put(new LogId(IntakeBatch.readText(in), IntakeBatch.readText(in)), in.readLong());
+        }
+        if (format >= 3) {
+            readReleased(in);
+        }
+        if (format >= 5) {
+            readOutcomes(in);
+        }
+        if (format >= 6) {
+            readTransactions(in);
+        }
+        if (format >= 7) {
+            readProducers(in);
+        }
     }
 
     private int readKeys(final DataInputStream in, final int format) throws IOException {

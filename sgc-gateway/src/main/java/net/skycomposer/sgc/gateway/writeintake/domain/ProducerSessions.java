@@ -103,7 +103,7 @@ public final class ProducerSessions {
                             + "again sends a higher epoch and its sequence from 1.")
                     .toString()));
         }
-        final long expected = mark.epoch() > epoch ? 1 : session.sequence() + 1;
+        final long expected = session == null || mark.epoch() > epoch ? 1 : session.sequence() + 1;
         if (mark.sequence() < expected) {
             return Optional.of(outOfSequence(id, mark, expected, TAKEN, "E-SGC-136",
                     "is taken by another transaction", "A resend repeats the same transaction with the same "
