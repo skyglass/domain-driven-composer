@@ -1,6 +1,7 @@
 package net.skycomposer.sgc.jdbc;
 
 import java.sql.SQLException;
+import java.sql.SQLWarning;
 import java.sql.SQLNonTransientConnectionException;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -30,6 +31,8 @@ final class GatewaySession {
     /** The generation a command is not bound to: it may run on whichever connection the session has. */
     static final int ANY_GENERATION = -1;
     private static final String RESPONSE_DATA = "responseData";
+    /** The SQLSTATE of a warning the gateway sends, as the database's own driver gives a notice. */
+    private static final String WARNING = "01000";
     private static final String ATTRIBUTES_KEY = "attributes";
     private static final String AUTOCOMMIT = "autocommit";
     private static final String LOST = "08006";
@@ -42,6 +45,7 @@ final class GatewaySession {
     private final ConnectionSettings settings;
     private final Opener opener;
     private final ObjectNode attributes = Json.MAPPER.createObjectNode();
+    private SQLWarning warnings;
     private final AtomicReference<Transport> transport = new AtomicReference<>();
     private JsonNode loginAnswer;
     private int host;
@@ -290,6 +294,7 @@ final class GatewaySession {
         }
         failOnError(answer);
         ran(name);
+        noticed(answer.path("warnings"));
         return answer.path(RESPONSE_DATA);
     }
 
@@ -415,6 +420,38 @@ final class GatewaySession {
             }
             throw WebSocketTransport.lost(exception.getCause());
         }
+    }
+
+    /** Keeps the warnings the gateway sent with an answer, such as {@code W-SGC-96} of an asynchronous write. */
+    private synchronized void noticed(final JsonNode texts) {
+        for (final JsonNode text : texts) {
+            this.warnings = chained(this.warnings, new SQLWarning(text.asString(""), WARNING));
+        }
+    }
+
+    /**
+     * @return the warnings the gateway sent since they were last taken, chained in the order they came; {@code null}
+     *         when there are none
+     */
+    synchronized SQLWarning takeWarnings() {
+        final SQLWarning taken = this.warnings;
+        this.warnings = null;
+        return taken;
+    }
+
+    /**
+     * @param first the warnings so far, or {@code null}
+     * @param next  the warnings to chain after them, or {@code null}
+     * @return both, chained
+     */
+    static SQLWarning chained(final SQLWarning first, final SQLWarning next) {
+        if (first == null) {
+            return next;
+        }
+        if (next != null) {
+            first.setNextWarning(next);
+        }
+        return first;
     }
 
     private static void failOnError(final JsonNode answer) throws SQLException {

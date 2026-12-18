@@ -36,6 +36,15 @@ Answer latency of 6,400 asynchronous transactions per flush interval:
 | 5 ms | 12.4 | 662.8 | 16.6 | 662.9 | 3,357 |
 | 10 ms | 17.5 | 851.3 | 21.6 | 851.3 | 2,463 |
 
+After the fix of the first write (GH-98, 2026-12-18; load average 2.6 before and 2.5 after, one run):
+
+| Flush interval | p50 ms | p99 ms | p99 ms after each writer's first | max ms | transactions/s |
+|---|---|---|---|---|---|
+| 1 ms | 9.9 | 19.7 | 19.7 | 19.9 | 6,312 |
+| 2 ms (default) | 10.5 | 17.4 | 17.4 | 17.6 | 6,000 |
+| 5 ms | 13.0 | 19.8 | 19.8 | 19.9 | 4,857 |
+| 10 ms | 17.8 | 23.4 | 23.4 | 23.6 | 3,543 |
+
 Apply of 32,000 transactions in 320 batches:
 
 | Apply | seconds | transactions/s |
@@ -50,9 +59,14 @@ Apply of 32,000 transactions in 320 batches:
 * **The answer:** a client waits about 9 ms for an asynchronous transaction at the default flush interval of 2 ms,
   and 16 ms at p99. A longer interval only adds waiting: at 10 ms the answer takes twice as long and fewer
   transactions are answered per second, because 64 waiting writers fill a batch sooner than any interval.
-* **The first write of a newly opened log waits longer:** each writer's first transaction waited 0.3 to 0.9 s, the
-  longer the more the log already held, while the later ones kept to the numbers above. The gateway opens its log once
-  at start, so this delays the first writes after a start; its cause is not investigated here.
+* **The first write of a newly opened log waited longer, and no longer does:** each writer's first transaction waited
+  0.3 to 0.9 s, the longer the more the log already held. The cause was the gateway's: a new log numbered its objects
+  from 1 in the group's term, so its first upload tried every key an earlier log of the same term had taken, one
+  conditional create each, as an instance restarted while its group kept its leader would too. A log now numbers its
+  objects from its start time in microseconds, and the first write waits no longer than the others.
+* **The first write into a new bucket** took 439 ms on SeaweedFS (one run, GH-98), far below the object storage's
+  request timeout (`sgc.gateway.object-storage.request-timeout`, 30 s) and the group's (`5s`), so no warm-up is
+  needed.
 * **The savepoints cost a factor of about 2.6** in plain JDBC (23,824 against 9,109 per second), and the
   `search_path` of each transaction a further 30%. The gateway's apply is about half as fast again as the plain
   JDBC variant with both, from preparing each write as the client sent it and from reading the log from object

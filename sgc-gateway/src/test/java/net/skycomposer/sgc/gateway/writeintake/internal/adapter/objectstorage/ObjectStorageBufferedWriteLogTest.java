@@ -80,7 +80,32 @@ class ObjectStorageBufferedWriteLogTest {
     private static ObjectStorageBufferedWriteLog log(final ObjectStorage storage, final InstanceGroupEntries group,
             final BufferedWriteLogPositions positions, final Duration interval, final long size) {
         return new ObjectStorageBufferedWriteLog(storage, group, positions,
-                new ObjectStorageBufferedWriteLog.Settings(interval, size, Duration.ofSeconds(2)), THREADS, TIMER);
+                new ObjectStorageBufferedWriteLog.Settings(interval, size, Duration.ofSeconds(2)),
+                new ObjectStorageBufferedWriteLog.Threads(THREADS, TIMER), 0);
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void startsAfterTheObjectsOfAnEarlierLogOfTheSameTermWithoutTryingTheirKeys(@TempDir final Path bucket) {
+        final FileSystemObjectStorage storage = new FileSystemObjectStorage(bucket);
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+        final OneProcessGroup group = new OneProcessGroup("gw-1", List.of(positions), new AtomicLong());
+        final ObjectStorageBufferedWriteLog.Settings eachAtOnce = new ObjectStorageBufferedWriteLog.Settings(
+                Duration.ofMillis(1), 1, Duration.ofSeconds(2));
+        try (ObjectStorageBufferedWriteLog earlier = new ObjectStorageBufferedWriteLog(storage, group, positions,
+                eachAtOnce, THREADS, TIMER)) {
+            for (int number = 0; number < 3; ++number) {
+                earlier.append(transaction("transfers", null)).orTimeout(10, TimeUnit.SECONDS).join();
+            }
+        }
+        final List<String> before = List.copyOf(group.proposed);
+        try (ObjectStorageBufferedWriteLog restarted = new ObjectStorageBufferedWriteLog(storage, group, positions,
+                eachAtOnce, THREADS, TIMER)) {
+            restarted.append(transaction("transfers", null)).orTimeout(10, TimeUnit.SECONDS).join();
+        }
+        assertThat(storage.list("intake/")).hasSize(4);
+        assertThat(group.proposed).hasSize(4);
+        assertThat(group.proposed.getLast()).isGreaterThan(before.stream().max(String::compareTo).orElseThrow());
     }
 
     // [utest -> dsn~buffered-asynchronous-writes~1]

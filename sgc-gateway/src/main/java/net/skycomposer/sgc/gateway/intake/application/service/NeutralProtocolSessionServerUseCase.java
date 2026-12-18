@@ -2,6 +2,7 @@ package net.skycomposer.sgc.gateway.intake.application.service;
 
 import java.lang.System.Logger.Level;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
@@ -10,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import net.skycomposer.sgc.database.spi.ClientStatements;
 import net.skycomposer.sgc.database.spi.DatabasePassword;
 import net.skycomposer.sgc.database.spi.DatabaseProvider;
 import net.skycomposer.sgc.database.spi.GuardedProviderSession;
@@ -17,6 +19,7 @@ import net.skycomposer.sgc.database.spi.LoginCredentials;
 import net.skycomposer.sgc.database.spi.ProviderException;
 import net.skycomposer.sgc.database.spi.ProviderSession;
 import net.skycomposer.sgc.database.spi.SessionLease;
+import net.skycomposer.sgc.database.spi.SessionRole;
 import net.skycomposer.sgc.database.spi.TokenAdmission;
 import net.skycomposer.sgc.database.spi.PasswordAdmission;
 import net.skycomposer.sgc.database.spi.TokenLogins;
@@ -52,6 +55,7 @@ public class NeutralProtocolSessionServerUseCase {
     private final ProviderEndpoints endpoints;
     private final TokenLogins tokenLogins;
     private final System.Logger log;
+    private Function<String, ClientStatements> statements = reference -> NeutralSession.PASSES;
 
     @Autowired
     @SuppressWarnings("java:S107") // one collaborator or setting each, as Spring injects them
@@ -81,6 +85,17 @@ public class NeutralProtocolSessionServerUseCase {
         this.endpoints = collaborators.endpoints();
         this.tokenLogins = collaborators.tokenLogins();
         this.log = log;
+    }
+
+    /**
+     * Lets the gateway decide the statements of every session as for PostgreSQL's wire protocol: the write mode, the
+     * write log, and the warnings of an asynchronous write (ADR-150). The protocol's inbound adapter gives the
+     * decisions, as only an inbound adapter runs a use case (ADR-19).
+     *
+     * @param statements the decisions on the statements of a new session, by its reference database
+     */
+    public void decideStatements(final Function<String, ClientStatements> statements) {
+        this.statements = statements;
     }
 
     /**
@@ -162,7 +177,9 @@ public class NeutralProtocolSessionServerUseCase {
                     login.protocolVersion(), login.client().name(), login.client().version(),
                     login.client().driver());
             return new LoginOutcome.LoggedIn(new NeutralSession(new GuardedProviderSession(provider.name(), opened),
-                    lease, granted.sessionEnd()), provider.name());
+                    lease, granted.sessionEnd(), new NeutralSession.Decisions(
+                            this.statements.apply(reference.get().name()),
+                            SessionRole.of(login.credentials().role()))), provider.name());
         } catch (final ProviderException exception) {
             granted.refusedByDatabase().run();
             return new LoginOutcome.Refused(refusal(granted.credentials(), exception));

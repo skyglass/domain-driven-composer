@@ -53,6 +53,22 @@ class SgcStatementTest {
         assertThat(this.gateway.sent()).hasSize(4);
     }
 
+    @Test
+    void givesTheGatewaysWarningsOfTheLastRunAndClearsThem() throws SQLException {
+        final SgcConnection connection = connect("jdbc:sgc://gw/bank");
+        this.gateway.warned("{\"resultType\":\"rowCount\",\"rowCount\":0}", "W-SGC-96: one", "W-SGC-96: two").ok("{\"resultType\":\"rowCount\",\"rowCount\":0}");
+        final Statement statement = connection.createStatement();
+        assertThat(statement.executeUpdate("/* sgc: async */ INSERT INTO t VALUES (1)")).isZero();
+        assertThat(statement.getWarnings().getMessage()).isEqualTo("W-SGC-96: one");
+        assertThat(statement.getWarnings().getSQLState()).isEqualTo("01000");
+        assertThat(statement.getWarnings().getNextWarning().getMessage()).isEqualTo("W-SGC-96: two");
+        statement.clearWarnings();
+        assertThat((Object) statement.getWarnings()).isNull();
+        statement.executeUpdate("INSERT INTO t VALUES (2)");
+        assertThat((Object) statement.getWarnings()).isNull();
+        assertThat((Object) connection.getWarnings()).isNull();
+    }
+
     // [utest -> dsn~result-chunks-travel-ahead-of-fetches~1]
     @Test
     void keepsFetchesOnTheirWayButNotPastTheMaximumRows() throws SQLException {

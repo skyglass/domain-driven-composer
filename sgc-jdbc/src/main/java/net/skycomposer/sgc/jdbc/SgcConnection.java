@@ -29,6 +29,7 @@ final class SgcConnection implements UnsupportedConnectionMethods {
     private final Properties clientInfo = new Properties();
     private volatile boolean closed;
     private boolean autocommit = true;
+    private SQLWarning warnings;
     private boolean readOnly;
 
     private SgcConnection(final ConnectionSettings settings, final GatewaySession session) {
@@ -292,12 +293,14 @@ final class SgcConnection implements UnsupportedConnectionMethods {
     @Override
     public SQLWarning getWarnings() throws SQLException {
         open();
-        return null;
+        this.warnings = GatewaySession.chained(this.warnings, this.session.takeWarnings());
+        return this.warnings;
     }
 
     @Override
     public void clearWarnings() {
-        // The gateway's protocol carries no warnings of the connection.
+        this.session.takeWarnings();
+        this.warnings = null;
     }
 
     @Override

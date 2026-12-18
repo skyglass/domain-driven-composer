@@ -253,7 +253,7 @@ public final class WebSocketSession implements Session.Listener {
                 this.connection.get().close(StatusCode.NORMAL, "disconnect", Callback.NOOP);
                 return;
             }
-            send(answer(session, command, message));
+            send(NeutralMessages.warned(answer(session, command, message), session.warnings()));
         } catch (final MalformedMessage malformed) {
             send(NeutralMessages.malformed(malformed));
         } catch (final ProviderException refused) {

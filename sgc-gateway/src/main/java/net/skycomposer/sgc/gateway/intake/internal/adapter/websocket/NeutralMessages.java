@@ -304,6 +304,22 @@ final class NeutralMessages {
     }
 
     /**
+     * @param answer   the message of a command that succeeded
+     * @param warnings the warnings the gateway has for the client, with their warning codes
+     * @return the message with its warnings, unchanged when there are none
+     */
+    // [impl -> dsn~write-mode-chosen-per-transaction~1]
+    static String warned(final String answer, final List<String> warnings) {
+        if (warnings.isEmpty()) {
+            return answer;
+        }
+        final ObjectNode warned = (ObjectNode) JSON.readTree(answer);
+        final ArrayNode texts = warned.putArray("warnings");
+        warnings.forEach(texts::add);
+        return JSON.writeValueAsString(warned);
+    }
+
+    /**
      * @param sqlState the SQLSTATE
      * @param text     the database's or the gateway's message
      * @return the message of a command that failed

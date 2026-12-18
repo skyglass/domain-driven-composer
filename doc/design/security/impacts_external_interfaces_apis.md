@@ -2,6 +2,10 @@
 
 Yes. Clients reach the gateway through the PostgreSQL wire protocol, its database-neutral protocol over WebSocket, and the REST administration API.
 
+The WebSocket protocol's answers carry the gateway's `warnings` as PostgreSQL's protocol carries notices: only the
+session's own, such as the transaction ID of its asynchronous write or the dead letter of a transaction it wrote, so a
+session learns nothing of another's writes (ADR-150, `thrt~a-reused-idempotency-key-reveals-another-transaction~1`).
+
 ## Main Threats
 
 ### Channel Binding Is Downgraded

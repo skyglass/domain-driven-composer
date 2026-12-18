@@ -38,3 +38,4 @@ Needs: req, dom
 | [`req~rewind-bank.add-a-currency-without-breaking-older-clients~1`](requirements/add-a-currency-without-breaking-older-clients/requirement.md) Add a Currency Without Breaking Older Clients | `021` |
 | [`req~rewind-bank.serve-many-customers-in-parallel~1`](requirements/serve-many-customers-in-parallel/requirement.md) Serve Many Customers in Parallel | `014.1` |
 | [`req~rewind-bank.feed-card-authorizations-asynchronously~1`](requirements/feed-card-authorizations-asynchronously/requirement.md) Feed Card Authorizations Asynchronously | `014.7` |
+| [`req~rewind-bank.write-the-card-feed-from-three-clients~1`](requirements/write-the-card-feed-from-three-clients/requirement.md) Write the Card Feed from Three Clients | `014.8` |

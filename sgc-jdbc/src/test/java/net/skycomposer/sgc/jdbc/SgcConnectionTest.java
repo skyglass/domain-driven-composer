@@ -110,6 +110,20 @@ class SgcConnectionTest {
     }
 
     @Test
+    void givesTheWarningsOfACommitUntilTheyAreCleared() throws SQLException {
+        final ScriptedTransport gateway = new ScriptedTransport().loggedIn().ok(ATTRIBUTES)
+                .warned(null, "W-SGC-96: committed").warned(null, "W-SGC-97: dead letter");
+        final SgcConnection connection = SgcConnection.open(settings("jdbc:sgc://gw/bank", login("t", "s")), gateway);
+        connection.setAutoCommit(false);
+        connection.commit();
+        assertThat(connection.getWarnings().getMessage()).isEqualTo("W-SGC-96: committed");
+        connection.commit();
+        assertThat(connection.getWarnings().getNextWarning().getMessage()).isEqualTo("W-SGC-97: dead letter");
+        connection.clearWarnings();
+        assertThat((Object) connection.getWarnings()).isNull();
+    }
+
+    @Test
     void readsAndSetsTheSchemaAndReadOnly() throws SQLException {
         final ScriptedTransport gateway = new ScriptedTransport().loggedIn().ok(ATTRIBUTES).ok(ATTRIBUTES)
                 .ok("{\"attributes\":{\"currentSchema\":null}}").ok(ATTRIBUTES);

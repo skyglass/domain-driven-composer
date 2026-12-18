@@ -90,7 +90,9 @@ Needs: dsn
   and asynchronous writes are refused with `E-SGC-125` only while the catalog cannot be read. A refusal by the snapshot
   is decided again by a fresh read, at most once per schema and instance per `snapshot-min-interval` (1 s by default),
   so a client that keeps sending refused writes cannot load the catalog. Row-level security and a changed session role
-  are refused, not decided.
+  are refused, not decided. A session of the WebSocket protocol is decided alike (ADR-150): it counts a `SET ROLE` or
+  `SET SESSION AUTHORIZATION` it ran as a changed role until a `RESET`, `DISCARD ALL`, or, for `SET LOCAL`, the end
+  of its transaction, so a role it switched to never writes asynchronously with its login's grants.
 * `thrt~a-token-session-outlives-its-token~1`: a client disabled in Keycloak keeps an access-token session until its
   token expires, at most the token's lifetime (5 minutes in the test realm); a client-secret session ends at its next
   renewal, and a password session at the next admission check of its instance (`admission-interval`, 5 minutes by

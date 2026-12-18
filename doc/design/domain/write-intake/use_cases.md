@@ -17,6 +17,7 @@ The use cases of the write intake bounded context ([model](model.md)), with thei
 | [Write Intake](model.md) (`write-intake`) | `write-intake` | `partition-column-declarer` | see its item |
 | [Write Intake](model.md) (`write-intake`) | `write-intake` | `producer-contract-keeper` | see its item |
 | [Write Intake](model.md) (`write-intake`) | `write-intake` | `producer-session-keeper` | see its item |
+| [Write Intake](model.md) (`write-intake`) | `write-intake` | `write-mode-dispatcher` | see its item |
 | [Write Intake](model.md) (`write-intake`) | `write-intake` | `transaction-partition-resolver` | see its item |
 | [Write Intake](model.md) (`write-intake`) | `write-intake` | `conflicting-write-retrier` | see its item |
 | [Write Intake](model.md) (`write-intake`) | `write-intake` | `ddl-applier` | see its item |
@@ -128,6 +129,17 @@ Needs: scn
 ### producer-session-keeper
 
 `uc~write-intake.producer-session-keeper~1`
+
+Status: proposed
+
+Covers:
+- `act~client-application~1`
+
+Needs: scn
+
+### write-mode-dispatcher
+
+`uc~write-intake.write-mode-dispatcher~1`
 
 Status: proposed
 

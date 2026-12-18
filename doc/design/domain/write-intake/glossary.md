@@ -131,4 +131,5 @@ The ubiquitous language of the write intake bounded context ([model](model.md)).
 | Epoch | The generation of a producer session, `epoch='2'`: a higher epoch fences the older one, whose later writes are refused with `E-SGC-137`. |
 | Sequence number | A write's place in its producer session's epoch, `seq='17'`, from 1; a gap is refused with `E-SGC-135`, a number already taken under another key with `E-SGC-136`. |
 | In-flight limit | How many transactions of a producer session in a schema may be accepted and not yet applied in the whole instance group (`sgc.gateway.buffer.producer-max-in-flight`); beyond it, `E-SGC-138`. |
+| Write mode dispatcher | The use case that answers each client transaction in the write mode its client chose, synchronously by the database or asynchronously from the write log (`uc~write-intake.write-mode-dispatcher~1`). |
 | Producer session keeper | The use case that takes a producer's asynchronous writes only in sequence (`uc~write-intake.producer-session-keeper~1`). |

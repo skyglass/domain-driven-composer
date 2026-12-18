@@ -31,6 +31,7 @@ class SgcStatement implements UnsupportedStatementMethods {
     private boolean closed;
     private boolean closeOnCompletion;
     private boolean poolable;
+    private SQLWarning warnings;
 
     SgcStatement(final SgcConnection connection) {
         this.connection = connection;
@@ -60,6 +61,7 @@ class SgcStatement implements UnsupportedStatementMethods {
     protected boolean run(final ObjectNode command) throws SQLException {
         open();
         clearResult();
+        this.warnings = null;
         return keep(timed(command.put("fetchSize", rowsPerFetch())));
     }
 
@@ -72,8 +74,10 @@ class SgcStatement implements UnsupportedStatementMethods {
      * @throws SQLException the database's error, such as SQLSTATE {@code 57014} after the timeout
      */
     protected JsonNode timed(final ObjectNode command) throws SQLException {
-        return this.session.answer(command, generation(), this.queryTimeout == 0 ? null
+        final JsonNode answer = this.session.answer(command, generation(), this.queryTimeout == 0 ? null
                 : Duration.ofSeconds(this.queryTimeout), this.connection::cancel);
+        this.warnings = GatewaySession.chained(this.warnings, this.session.takeWarnings());
+        return answer;
     }
 
     /** @return the connection the statement's commands are bound to, or {@link GatewaySession#ANY_GENERATION} */
@@ -316,12 +320,12 @@ class SgcStatement implements UnsupportedStatementMethods {
 
     @Override
     public SQLWarning getWarnings() {
-        return null;
+        return this.warnings;
     }
 
     @Override
     public void clearWarnings() {
-        // The gateway's protocol carries no warnings of a statement.
+        this.warnings = null;
     }
 
     @Override
