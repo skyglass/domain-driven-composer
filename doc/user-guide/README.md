@@ -568,6 +568,35 @@ values, search path, and role; anything else under a key the log already holds i
 that is applied again. The write log needs object storage and the instance group; without either, an
 asynchronous write is refused with `E-SGC-107`, which names the missing one, and a synchronous write runs as always.
 
+### Producers and deadlines
+
+A client that sends its asynchronous writes at least once, such as a feed that resends after a lost answer, names
+itself as a producer, and the gateway takes its writes into a schema only in their order:
+
+```sql
+/* sgc: async key='feed-17' producer='payments-feed' epoch='1' seq='17' */ INSERT INTO transfers.transfer (id, amount) VALUES (17, 10);
+```
+
+The sequence starts at 1 in each epoch and counts per role and schema. A resend with the same key gets the first
+answer and keeps its place. A producer that starts again, or a second node that takes over, sends a higher epoch from
+sequence number 1; the older epoch's later writes are then refused. Nothing of a refused write is buffered:
+
+| Code | SQLSTATE | When | What to do |
+|---|---|---|---|
+| `E-SGC-135` | `55000` | a gap: the sequence number is beyond the next one, which the message names | send the missing writes first; send a producer's writes over one connection when their order matters, since a pool can reorder them |
+| `E-SGC-136` | `22023` | the sequence number is taken by a write with another key | resend with the same key, or send the new write with the expected number |
+| `E-SGC-137` | `55000` | the epoch is older than the producer's newest | stop this node: a newer one took over |
+| `E-SGC-138` | `53400` | the producer has `sgc.gateway.buffer.producer-max-in-flight` writes in the schema that wait for the apply, counted in the whole instance group | retry the same write once the apply caught up |
+
+The metric `sgc.gateway.buffer.producer-refusals` counts these refusals per reference, schema, and reason. The
+instance group keeps 100,000 producer sessions; beyond that, it forgets the one whose last write is oldest and that has
+nothing waiting, which then starts again from sequence number 1 in a higher epoch.
+
+A write may also carry a deadline, `deadline='5 s'` (`ms`, `s`, or `min`), after the key and the producer. The
+deadline counts from the moment the gateway took the write, as the write log records it; a write whose deadline passed
+before its apply is not applied and becomes a dead letter with SQLSTATE `57014`, which `SHOW GATEWAY OUTCOME` shows
+with `W-SGC-139`. A synchronous write keeps PostgreSQL's own `statement_timeout`.
+
 The gateway's apply login writes an asynchronous transaction, so the gateway decides at intake whether the client's
 own role may make it, from a snapshot of the schema's grants (ADR-146). The leader reads the grants of every buffered
 schema through the catalog login every `sgc.gateway.authorization.snapshot-interval`, and every instance decides from
@@ -596,6 +625,7 @@ refused with `E-SGC-125`.
 | `sgc.gateway.buffer.flush-interval` | `2ms` | how long a transaction waits for others at most before its batch is written |
 | `sgc.gateway.buffer.flush-size` | `1MB` | how many bytes of transactions write a batch at once |
 | `sgc.gateway.buffer.max-backlog` | `100000` | how many committed transactions of a schema's log may wait for the apply; past it, a new asynchronous transaction is refused (`53400`, `E-SGC-95`) until the apply catches up |
+| `sgc.gateway.buffer.producer-max-in-flight` | `1000` | how many writes of one producer into one schema may wait for the apply, in the whole instance group; past it, the producer's next write is refused (`53400`, `E-SGC-138`) |
 | `sgc.gateway.buffer.read-your-writes-timeout` | `5s` | how long a read or a synchronous statement waits for the session's own asynchronous writes into the schemas it names; then a read runs with `W-SGC-120` and a synchronous statement is refused with `E-SGC-121` (SQLSTATE `55000`); the wait is the metric `sgc.gateway.buffer.read-your-writes.wait` |
 | `sgc.gateway.buffer.retention` | `7d` | how long a batch of the write log stays in object storage after every transaction in it was applied, and how long an upload no commit refers to stays |
 | `sgc.gateway.authorization.snapshot-interval` | `10s` | how often the leader reads the grants of every buffered schema; a grant or a revoke decides asynchronous writes at most this long after it |
@@ -711,6 +741,8 @@ new leader applies every transaction once.
   the gateway logs `W-SGC-97` with its transaction ID, without the client's values. The session that wrote it gets
   the same warning as a notice with the answer of its next statement, on whichever instance it is connected to; JDBC
   shows it as that statement's warning.
+* **A transaction whose deadline passed** before its apply is kept as a dead letter the same way, with SQLSTATE
+  `57014` and the message `W-SGC-139`, and none of its writes runs.
 * **A conflict** (`40001`, `40P01`, or `55P03` after the apply login waited 5 s for a lock a client holds) commits the transactions before it, and the next run starts at it;
   `sgc.buffer.apply.conflicts` counts it.
 * **A lost connection or a failed commit** retries the whole batch at the next run; `W-SGC-114` names the reference.

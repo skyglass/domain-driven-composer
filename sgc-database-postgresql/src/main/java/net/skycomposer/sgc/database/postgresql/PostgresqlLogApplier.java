@@ -284,6 +284,12 @@ final class PostgresqlLogApplier implements LogApplier {
         /** @return what the member did, empty after a conflict, which rolled it back to its savepoint */
         private Optional<MemberApplied> applyMember(final String bufferedSchema, final Member member)
                 throws SQLException {
+            if (member.deadLetter().isPresent()) {
+                final DeadLetter kept = member.deadLetter().get();
+                keep(bufferedSchema, member, kept.sqlState(), kept.message());
+                return Optional.of(new MemberApplied(member.position(), Outcome.DEAD_LETTER, 0,
+                        Optional.of(kept.sqlState()), Optional.of(kept.message())));
+            }
             try (Statement statement = this.connection.createStatement()) {
                 statement.execute("SAVEPOINT " + MEMBER);
                 try {
@@ -310,14 +316,19 @@ final class PostgresqlLogApplier implements LogApplier {
                         return Optional.empty();
                     }
                     final String message = Objects.requireNonNullElse(refused.getMessage(), state);
-                    update(INSERT_INTO + this.deadLetters + " (schema_name, position, transaction_id, "
-                            + "idempotency_key, sqlstate, message, writes) VALUES (?, ?, ?, ?, ?, ?, ?::jsonb) "
-                            + "ON CONFLICT DO NOTHING", bufferedSchema, member.position(), member.transactionId(),
-                            member.idempotencyKey().orElse(null), state, message, json(member.writes()));
+                    keep(bufferedSchema, member, state, message);
                     return Optional.of(new MemberApplied(member.position(), Outcome.DEAD_LETTER, 0,
                             Optional.of(state), Optional.of(message)));
                 }
             }
+        }
+
+        private void keep(final String bufferedSchema, final Member member, final String state, final String message)
+                throws SQLException {
+            update(INSERT_INTO + this.deadLetters + " (schema_name, position, transaction_id, "
+                    + "idempotency_key, sqlstate, message, writes) VALUES (?, ?, ?, ?, ?, ?, ?::jsonb) "
+                    + "ON CONFLICT DO NOTHING", bufferedSchema, member.position(), member.transactionId(),
+                    member.idempotencyKey().orElse(null), state, message, json(member.writes()));
         }
 
         private long write(final Statement statement, final Write write) throws SQLException {

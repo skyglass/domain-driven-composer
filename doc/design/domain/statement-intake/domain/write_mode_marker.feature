@@ -47,3 +47,16 @@ Feature: Write Mode Marker
       | /* sgc: asink */ INSERT INTO t (id) VALUES (1)          |
       | /* sgc: sync key='pay-4711' */ INSERT INTO t (id) VALUES (1) |
       | /* sgc: async key=pay-4711 */ INSERT INTO t (id) VALUES (1)  |
+      | /* sgc: async producer='feed' seq='1' */ INSERT INTO t (id) VALUES (1) |
+      | /* sgc: async producer='feed' epoch='1' seq='0' */ INSERT INTO t (id) VALUES (1) |
+      | /* sgc: async deadline='soon' */ INSERT INTO t (id) VALUES (1) |
+      | /* sgc: sync deadline='5 s' */ INSERT INTO t (id) VALUES (1) |
+
+  @id:scn~domain-write-mode-marker_reads-the-producer-and-the-deadline~1
+  # Covers: dom~write-mode-marker~1
+  # Needs: at
+  Scenario: An Asynchronous Marker Carries the Producer, Its Epoch and Sequence Number, and the Deadline
+    When the marker of "/* sgc: async key='feed-17' producer='payments-feed' epoch='2' seq='17' deadline='5 s' */ INSERT INTO t (id) VALUES (1)" is read
+    Then the write mode is "ASYNCHRONOUS" with the idempotency key "feed-17"
+    And the producer is "payments-feed" with the epoch 2 and the sequence number 17
+    And the deadline is 5 seconds

@@ -36,6 +36,7 @@ class BufferedBatchApplierUseCaseTest {
     private final List<net.skycomposer.sgc.gateway.logapply.domain.BufferedDeadLetter> announced = new ArrayList<>();
     private final InMemoryBufferedRegistrations registrations = new InMemoryBufferedRegistrations();
     private final java.util.Set<String> unusable = new java.util.HashSet<>();
+    private final Map<String, java.time.Instant> deadlines = new HashMap<>();
     private Runnable whenAsked = () -> {
         // the log stays as it is
     };
@@ -53,7 +54,8 @@ class BufferedBatchApplierUseCaseTest {
             final List<Logged> logged = new ArrayList<>();
             for (long next = position + 1; next <= last && logged.size() < limit; ++next) {
                 logged.add(new Logged(next, "tx-" + next, Optional.empty(), "\"" + schema + "\"",
-                        List.of(new LogApplier.Write("INSERT INTO t VALUES ($1)", List.of(String.valueOf(next))))));
+                        List.of(new LogApplier.Write("INSERT INTO t VALUES ($1)", List.of(String.valueOf(next)))),
+                        Optional.ofNullable(deadlines.get("tx-" + next))));
             }
             return logged;
         }
@@ -146,6 +148,22 @@ class BufferedBatchApplierUseCaseTest {
         this.applier.applyAll();
 
         assertThat(this.carried).containsExactly(List.of(2L, 3L), List.of(4L, 5L));
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void handsAWritePastItsDeadlineToTheApplyAsADeadLetterAndTheOthersToRun() {
+        this.lastPositions.put("rewind-bank/transfers", 2L);
+        this.deadlines.put("tx-1", java.time.Instant.now().minusSeconds(1));
+        this.deadlines.put("tx-2", java.time.Instant.now().plusSeconds(60));
+
+        this.applier.applyAll();
+
+        assertThat(this.batches.getFirst().members()).extracting(LogApplier.Member::deadLetter).satisfiesExactly(
+                expired -> assertThat(expired).hasValueSatisfying(deadLetter -> {
+                    assertThat(deadLetter.sqlState()).isEqualTo("57014");
+                    assertThat(deadLetter.message()).startsWith("W-SGC-139").contains("tx-1");
+                }), notYet -> assertThat(notYet).isEmpty());
     }
 
     // [utest -> dsn~batched-apply-isolates-a-failing-transaction~1]

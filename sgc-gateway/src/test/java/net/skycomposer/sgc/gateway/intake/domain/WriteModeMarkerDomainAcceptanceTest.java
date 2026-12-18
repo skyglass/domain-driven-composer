@@ -15,6 +15,7 @@ public class WriteModeMarkerDomainAcceptanceTest {
     // [at -> scn~domain-write-mode-marker_reads-the-idempotency-key~1]
     // [at -> scn~domain-write-mode-marker_finds-no-marker-elsewhere~1]
     // [at -> scn~domain-write-mode-marker_refuses-a-marker-it-cannot-read~1]
+    // [at -> scn~domain-write-mode-marker_reads-the-producer-and-the-deadline~1]
     @When("the marker of {string} is read")
     public void theMarkerIsRead(final String statement) {
         this.reading = WriteModeMarker.read(statement);
@@ -29,8 +30,20 @@ public class WriteModeMarkerDomainAcceptanceTest {
 
     @Then("the write mode is {string} with the idempotency key {string}")
     public void theWriteModeIsWithTheKey(final String mode, final String key) {
-        assertThat(this.reading.marker()).contains(new WriteModeMarker(WriteMode.valueOf(mode),
-                java.util.Optional.of(key)));
+        assertThat(this.reading.marker().map(WriteModeMarker::mode)).contains(WriteMode.valueOf(mode));
+        assertThat(this.reading.marker().flatMap(WriteModeMarker::idempotencyKey)).contains(key);
+    }
+
+    @Then("the producer is {string} with the epoch {long} and the sequence number {long}")
+    public void theProducerIs(final String producer, final long epoch, final long sequence) {
+        assertThat(this.reading.marker().flatMap(WriteModeMarker::producer))
+                .contains(new WriteModeMarker.Producer(producer, epoch, sequence));
+    }
+
+    @Then("the deadline is {int} seconds")
+    public void theDeadlineIs(final int seconds) {
+        assertThat(this.reading.marker().flatMap(WriteModeMarker::deadline))
+                .contains(java.time.Duration.ofSeconds(seconds));
     }
 
     @Then("the statement has no marker")

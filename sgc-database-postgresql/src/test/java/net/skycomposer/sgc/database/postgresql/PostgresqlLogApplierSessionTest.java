@@ -189,6 +189,21 @@ class PostgresqlLogApplierSessionTest {
     }
 
     @Test
+    void aMemberTheGatewayDecidedIsKeptAsADeadLetterWithoutRunning() throws Exception {
+        final Member expired = new Member(2, "tx-2", Optional.of("pay-2"), "\"transfers\"", member(2, "2").writes(),
+                Optional.of(new LogApplier.DeadLetter("57014", "W-SGC-139: the deadline passed")));
+
+        final BatchApplied done = this.session.apply(new Batch("transfers", 9, List.of(member(1, "1"), expired)));
+
+        assertThat(done.members()).extracting(LogApplier.MemberApplied::outcome).containsExactly(Outcome.APPLIED,
+                Outcome.DEAD_LETTER);
+        assertThat(done.members().get(1).sqlState()).contains("57014");
+        assertThat(this.executed).noneMatch(sql -> sql.contains("E'2'"))
+                .anyMatch(sql -> sql.startsWith("INSERT INTO sgc_apply.dead_letter"));
+        assertThat(done.position()).isEqualTo(2);
+    }
+
+    @Test
     void aConflictStopsTheBatchAtItsMemberAndCommitsTheOnesBefore() throws Exception {
         this.refusals.put("EXECUTE sgc_apply_write(E'2'", new SQLException("deadlock detected", "40P01"));
 

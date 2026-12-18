@@ -34,10 +34,11 @@ import net.skycomposer.sgc.storage.ObjectStorage;
 class BufferedWriteLogConfiguration {
 
     @Bean
-    BufferedWriteLogPositions bufferedWriteLogPositions(final ObjectProvider<BufferedWriteCommits> commits) {
+    BufferedWriteLogPositions bufferedWriteLogPositions(final ObjectProvider<BufferedWriteCommits> commits,
+            @Value("${sgc.gateway.buffer.producer-max-in-flight:1000}") final int producerMaxInFlight) {
         // asked at each commit: the listener is the leader's apply job, which is built after the log
         return new BufferedWriteLogPositions((reference, schema) -> commits
-                .ifAvailable(listener -> listener.committed(reference, schema)));
+                .ifAvailable(listener -> listener.committed(reference, schema)), producerMaxInFlight);
     }
 
     @Bean

@@ -275,6 +275,8 @@ checksum function and any refusal follow the strategy that a design decision sel
 | AsynchronousWriteAcceptanceDomainService | `net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousWriteAcceptanceDomainService` | IMPLEMENTED | stateless; the form of a write (`E-SGC-93`) and the backlog limit (`E-SGC-95`) |
 | BufferAcceptance | `net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance` | IMPLEMENTED | none |
 | RememberedKey | `net.skycomposer.sgc.gateway.writeintake.domain.RememberedKey` | IMPLEMENTED | the remembered keys of the instance group's state |
+| ProducerSessions | `net.skycomposer.sgc.gateway.writeintake.domain.ProducerSessions` | IMPLEMENTED | the producer sessions of the instance group's state |
+| ProducerMark | `net.skycomposer.sgc.gateway.writeintake.domain.ProducerMark` | IMPLEMENTED | the producer of a batch's entry in the instance group |
 | KnownTransaction | `net.skycomposer.sgc.gateway.writeintake.domain.KnownTransaction` | IMPLEMENTED | the last 100,000 asynchronous transactions of the instance group's state |
 | RecordedOutcome | `net.skycomposer.sgc.gateway.writeintake.domain.RecordedOutcome` | IMPLEMENTED | the apply's record of a transaction's row counts or SQLSTATE |
 | AsynchronousOutcome | `net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousOutcome` | IMPLEMENTED | a row of `SHOW GATEWAY OUTCOME` |

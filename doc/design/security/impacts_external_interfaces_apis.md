@@ -54,6 +54,18 @@ Covers:
 
 Needs: dsn
 
+`thrt~another-client-fences-a-producer~1`
+
+A client that names another client's producer, with a higher epoch or the next sequence numbers, could fence that
+producer or make it skip writes. Found in the planning of GH-96 (2026-12-18).
+
+Status: proposed
+
+Covers:
+- `req~order-asynchronous-writes-of-a-producer~1`
+
+Needs: dsn
+
 ## Required Controls
 
 * a password client changes only the host, the trusted CA, and `channel_binding=disable`, because the gateway presents a
@@ -69,6 +81,7 @@ Needs: dsn
 | `thrt~channel-binding-is-downgraded~1` | ADR-161 `dsn~database-certificate-at-the-gateway~1` |
 | `thrt~a-web-page-opens-the-gateways-websocket~1` | ADR-185 `dsn~websocket-handshake-refuses-browser-origins~1` |
 | `thrt~a-client-names-a-host-outside-the-gateways-certificate~1` | ADR-192 `dsn~websocket-connector-serves-any-host-name~1` |
+| `thrt~another-client-fences-a-producer~1` | ADR-149 `dsn~buffered-asynchronous-writes~1`: a producer session belongs to the role that writes, so another role names another producer; the refusals name only the producer and the expected number; the group keeps at most 100,000 sessions |
 | `thrt~a-reused-idempotency-key-reveals-another-transaction~1` | ADR-149 `dsn~buffered-asynchronous-writes~1`: the digest covers the role, the refusal (`E-SGC-131`) names the key only, and `SHOW GATEWAY OUTCOME` answers a key only to the role that wrote it, and a transaction ID only to a role that may use its schema |
 
 ## Residual Risk and Open Threats

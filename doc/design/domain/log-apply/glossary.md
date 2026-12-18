@@ -49,3 +49,5 @@ The ubiquitous language of the log apply bounded context ([model](model.md)). Te
 | Migration failed | `MIGRATION_FAILED`: a subscription paused at a marker, because a Flyway script failed there or its history differs from the marker's release. |
 | Schema error | `SCHEMA_ERROR`: a subscriber paused at a transaction, because an object or column was not found or a type did not fit, so an administrator has to look at it. |
 | Reference first | The rule that subscribers never apply beyond the reference database's applied position. |
+| Write deadline | The acceptance time of an asynchronous write plus the duration of its marker's `deadline`, both read from the write log; a write whose deadline passed before its apply is kept as a dead letter with `W-SGC-139` ([`dom~write-deadline~1`](domain/write_deadline.md)). |
+| Deadline keeper | The use case of the apply that keeps a write past its deadline as a dead letter (`uc~log-apply.deadline-keeper~1`). |

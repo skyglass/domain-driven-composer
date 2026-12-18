@@ -86,7 +86,8 @@ final class ObjectStorageLoggedAsynchronousWrites implements LoggedAsynchronousW
                     .get(committed.ordinal()).transaction();
             logged.add(new Logged(committed.position(), committed.transactionId(), transaction.idempotencyKey(),
                     transaction.searchPath(), transaction.writes().stream()
-                            .map(write -> new LogApplier.Write(write.sql(), write.parameters())).toList()));
+                            .map(write -> new LogApplier.Write(write.sql(), write.parameters())).toList(),
+                    transaction.deadline()));
         }
         return logged;
     }

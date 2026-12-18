@@ -6,6 +6,7 @@ The use cases of the log apply bounded context ([model](model.md)), with their a
 |---|---|---|---|
 | [Log Apply](model.md) (`log-apply`) | `log-apply` | `exactly-once-applier` | see its item |
 | [Log Apply](model.md) (`log-apply`) | `log-apply` | `buffered-batch-applier` | see its item |
+| [Log Apply](model.md) (`log-apply`) | `log-apply` | `deadline-keeper` | see its item |
 | [Log Apply](model.md) (`log-apply`) | `log-apply` | `data-error-policy-applier` | see its item |
 | [Log Apply](model.md) (`log-apply`) | `log-apply` | `partition-value-releaser` | see its item |
 | [Log Apply](model.md) (`log-apply`) | `log-apply` | `refused-write-reporter` | see its item |
@@ -67,6 +68,17 @@ Needs: scn
 ### buffered-batch-applier
 
 `uc~log-apply.buffered-batch-applier~1`
+
+Status: proposed
+
+Covers:
+- `act~service-instance~1`
+
+Needs: scn
+
+### deadline-keeper
+
+`uc~log-apply.deadline-keeper~1`
 
 Status: proposed
 
