@@ -23,6 +23,7 @@ role as PostgreSQL would:
 It covers a write only when it is no older than its maximum age and knows the write's table and every column the write
 names; the gateway reads the grants of a schema at once when its snapshot does not cover a write, so a table or a
 column created after the last refresh is decided by its grants, and `E-SGC-125` means that the catalog cannot be read.
+A write it refuses for a missing privilege is decided again by a fresh grant read ([Fresh Grant Reads](fresh_grant_reads.md)).
 
 Its rules are the scenarios of [grant_snapshot.feature](grant_snapshot.feature), run by
 `GrantSnapshotDomainAcceptanceTest`.

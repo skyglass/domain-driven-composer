@@ -67,6 +67,7 @@
 * GH-84: Refuse a Resend That Is Not the Same Transaction
 * GH-86: Record Asynchronous Writes That Changed No Row
 * GH-92: Show the Outcome of an Asynchronous Transaction
+* GH-94: Confirm a Grant Refusal by a Fresh Catalog Read
 
 ## Bug Fixes
 

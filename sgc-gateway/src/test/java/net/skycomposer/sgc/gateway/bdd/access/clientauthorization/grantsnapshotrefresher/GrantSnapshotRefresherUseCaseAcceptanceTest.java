@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -20,12 +21,18 @@ import io.cucumber.java.After;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
+import net.skycomposer.sgc.database.spi.RelationName;
 import net.skycomposer.sgc.database.spi.SessionRole;
+import net.skycomposer.sgc.database.spi.StatementAnalysis;
+import net.skycomposer.sgc.database.spi.StatementKind;
+import net.skycomposer.sgc.database.spi.StructureReferences;
+import net.skycomposer.sgc.database.spi.StructureReferences.ScopeItem;
 import net.skycomposer.sgc.gateway.BufferedRegistrations;
 import net.skycomposer.sgc.gateway.InstanceGroupEntryApplier;
 import net.skycomposer.sgc.gateway.TestProtocolConnector;
 import net.skycomposer.sgc.gateway.access.application.port.GrantSnapshots;
 import net.skycomposer.sgc.gateway.access.application.service.GrantSnapshotRefresherUseCase;
+import net.skycomposer.sgc.gateway.access.domain.GrantRefusal;
 import net.skycomposer.sgc.gateway.access.domain.GrantSnapshot;
 import net.skycomposer.sgc.gateway.access.domain.GrantedWrite;
 import net.skycomposer.sgc.gateway.access.internal.adapter.instancegroup.InstanceGroupGrantSnapshots;
@@ -54,6 +61,8 @@ public class GrantSnapshotRefresherUseCaseAcceptanceTest {
     private GrantSnapshot before;
     private List<String> failed;
     private boolean passwordRotated;
+    private Instant rotated;
+    private Optional<GrantRefusal> decided;
     private InstanceGroupGrantSnapshots starting;
 
     GrantSnapshotRefresherUseCaseAcceptanceTest(final GrantSnapshotRefresherUseCase refresher,
@@ -127,9 +136,19 @@ public class GrantSnapshotRefresherUseCaseAcceptanceTest {
 
     @Given("the leader refreshed the grant snapshot")
     public void theLeaderRefreshed() {
+        final Instant started = Instant.ofEpochMilli(Instant.now().toEpochMilli());
         theLeaderRefreshes();
-        await().atMost(Duration.ofSeconds(10)).until(() -> snapshot().isPresent());
+        await().atMost(Duration.ofSeconds(10)).until(() -> snapshot()
+                .filter(found -> !found.refreshed().isBefore(started)).isPresent());
         this.before = snapshot().orElseThrow();
+    }
+
+    @Given("the gateway's catalog login cannot read PostgreSQL's catalog")
+    public void theCatalogLoginCannotRead() throws SQLException {
+        SharedTestDatabase.applySetup("rotate-password", Map.of("ROLE", TestProtocolConnector.CATALOG_USER,
+                "PASSWORD", UUID.randomUUID().toString()));
+        this.passwordRotated = true;
+        this.rotated = Instant.now();
     }
 
     // [at -> scn~access.grant-snapshot-refresher-records-the-grants-for-every-instance~1]
@@ -144,11 +163,36 @@ public class GrantSnapshotRefresherUseCaseAcceptanceTest {
     // [at -> scn~access.grant-snapshot-refresher-keeps-the-snapshot-when-postgresql-cannot-be-read~1]
     @When("the refresh cannot read the grants from PostgreSQL")
     public void theRefreshCannotRead() throws SQLException {
-        SharedTestDatabase.applySetup("rotate-password", Map.of("ROLE", TestProtocolConnector.CATALOG_USER,
-                "PASSWORD", UUID.randomUUID().toString()));
-        this.passwordRotated = true;
-        this.before = snapshot().orElseThrow();
+        theCatalogLoginCannotRead();
         this.failed = this.refresher.refresh();
+    }
+
+    // [at -> scn~access.grant-snapshot-refresher-takes-a-write-once-a-fresh-read-shows-the-grant~1]
+    // [at -> scn~access.grant-snapshot-refresher-refuses-a-write-the-fresh-grants-refuse~1]
+    // [at -> scn~access.grant-snapshot-refresher-keeps-the-refusal-when-the-fresh-read-fails~1]
+    @When("an instance decides an insert of {string} into {string}")
+    public void anInstanceDecidesAnInsert(final String role, final String table) {
+        final String name = table.substring(table.indexOf('.') + 1);
+        final ScopeItem target = new ScopeItem(RelationName.of(null, name), Optional.empty());
+        final StatementAnalysis analysis = new StatementAnalysis(StatementKind.WRITE, Set.of(target.relation()),
+                new StructureReferences(true, Optional.of(target), List.of("id", "amount"), List.of(target), Set.of(),
+                        List.of(), List.of()));
+        this.decided = this.refresher.refusal(this.reference, this.schema, SessionRole.of(role),
+                "INSERT INTO " + name + " (id, amount) VALUES (1, 2)", analysis);
+    }
+
+    @Then("the insert is taken, and the instance group's grant snapshot lets {string} insert into {string}")
+    public void theInsertIsTaken(final String role, final String table) {
+        assertThat(this.decided).isEmpty();
+        theSnapshotLetsInsert(role, table);
+    }
+
+    @Then("the insert is refused with SQLSTATE {string} and error code {string}")
+    public void theInsertIsRefused(final String sqlState, final String code) {
+        assertThat(this.decided).hasValueSatisfying(refused -> {
+            assertThat(refused.sqlState()).isEqualTo(sqlState);
+            assertThat(refused.message()).startsWith(code + ":");
+        });
     }
 
     // [at -> scn~access.grant-snapshot-refresher-follows-the-recorded-grants-on-a-starting-instance~1]
@@ -186,7 +230,9 @@ public class GrantSnapshotRefresherUseCaseAcceptanceTest {
     @Then("the refresh fails, and the grant snapshot keeps its grants and its earlier refresh time")
     public void theRefreshFails() {
         assertThat(this.failed).containsExactly(this.reference);
-        assertThat(snapshot()).contains(this.before);
+        final GrantSnapshot kept = snapshot().orElseThrow();
+        assertThat(kept.grants()).isEqualTo(this.before.grants());
+        assertThat(kept.refreshed()).isBeforeOrEqualTo(this.rotated);
     }
 
     @Then("the starting instance lets {string} insert into {string}, without reading PostgreSQL")

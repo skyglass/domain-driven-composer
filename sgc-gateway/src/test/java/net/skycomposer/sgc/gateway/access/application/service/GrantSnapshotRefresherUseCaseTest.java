@@ -10,6 +10,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 
@@ -36,9 +39,12 @@ class GrantSnapshotRefresherUseCaseTest {
     private final Map<String, Map<String, SchemaGrants>> catalogGrants = new HashMap<>();
     private final Map<String, Set<String>> buffered = new HashMap<>();
     private final List<String> failing = new ArrayList<>();
-    private final List<String> reads = new ArrayList<>();
+    private final List<String> reads = java.util.Collections.synchronizedList(new ArrayList<>());
     private final Map<String, GrantSnapshot> recorded = new HashMap<>();
     private final List<String> proposals = new ArrayList<>();
+    private final CountDownLatch readStarted = new CountDownLatch(1);
+    private CountDownLatch readReleased;
+    private Instant now = NOW;
 
     private final GrantCatalog catalog = new GrantCatalog() {
         @Override
@@ -50,6 +56,7 @@ class GrantSnapshotRefresherUseCaseTest {
         public Map<String, SchemaGrants> read(final String reference, final Set<String> schemas)
                 throws ProviderException {
             GrantSnapshotRefresherUseCaseTest.this.reads.add(reference + " " + schemas);
+            holdTheRead();
             if (GrantSnapshotRefresherUseCaseTest.this.failing.contains(reference)) {
                 throw new ProviderException("08006", "gone", null);
             }
@@ -80,7 +87,18 @@ class GrantSnapshotRefresherUseCaseTest {
     };
 
     private final GrantSnapshotRefresherUseCase refresher = new GrantSnapshotRefresherUseCase(this.catalog,
-            this.snapshots, () -> NOW, Duration.ofSeconds(60));
+            this.snapshots, () -> this.now, Duration.ofSeconds(60), Duration.ofSeconds(1));
+
+    private void holdTheRead() {
+        this.readStarted.countDown();
+        if (this.readReleased != null) {
+            try {
+                assertThat(this.readReleased.await(5, TimeUnit.SECONDS)).isTrue();
+            } catch (final InterruptedException _) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
 
     private static SchemaGrants grants(final String schema, final boolean mayInsert) {
         final Set<String> insert = mayInsert ? Set.of("id", "amount") : Set.of();
@@ -153,6 +171,72 @@ class GrantSnapshotRefresherUseCaseTest {
         this.failing.add("rewind-bank");
         assertThat(this.refresher.refusal("rewind-bank", "bank", TELLER, INSERT, insert()))
                 .hasValueSatisfying(refusal -> assertThat(refusal.sqlState()).isEqualTo("57P03"));
+    }
+
+    // [utest -> dsn~grant-snapshot-as-events~1]
+    @Test
+    void aWriteTheSnapshotRefusesIsTakenOnceAFreshReadShowsTheGrant() {
+        this.recorded.put("rewind-bank/bank", new GrantSnapshot(grants("bank", false), NOW));
+        this.catalogGrants.put("rewind-bank", Map.of("bank", grants("bank", true)));
+        assertThat(this.refresher.refusal("rewind-bank", "bank", TELLER, INSERT, insert())).isEmpty();
+        assertThat(this.reads).hasSize(1);
+        assertThat(this.proposals).containsExactly("grants rewind-bank/bank");
+    }
+
+    // [utest -> dsn~grant-snapshot-as-events~1]
+    @Test
+    void aSchemaIsReadAgainForARefusalAtMostOncePerMinimumInterval() {
+        this.recorded.put("rewind-bank/bank", new GrantSnapshot(grants("bank", false), NOW));
+        this.catalogGrants.put("rewind-bank", Map.of("bank", grants("bank", false)));
+        assertThat(this.refresher.refusal("rewind-bank", "bank", TELLER, INSERT, insert()))
+                .hasValueSatisfying(refusal -> assertThat(refusal.message()).startsWith("E-SGC-122"));
+        this.now = NOW.plusMillis(999);
+        assertThat(this.refresher.refusal("rewind-bank", "bank", TELLER, INSERT, insert()))
+                .hasValueSatisfying(refusal -> assertThat(refusal.message()).startsWith("E-SGC-122"));
+        assertThat(this.reads).hasSize(1);
+        this.now = NOW.plusSeconds(1);
+        this.catalogGrants.put("rewind-bank", Map.of("bank", grants("bank", true)));
+        assertThat(this.refresher.refusal("rewind-bank", "bank", TELLER, INSERT, insert())).isEmpty();
+        assertThat(this.reads).hasSize(2);
+    }
+
+    // [utest -> dsn~grant-snapshot-as-events~1]
+    @Test
+    void aFailedFreshReadKeepsTheSnapshotsRefusal() {
+        this.recorded.put("rewind-bank/bank", new GrantSnapshot(grants("bank", false), NOW));
+        this.failing.add("rewind-bank");
+        assertThat(this.refresher.refusal("rewind-bank", "bank", TELLER, INSERT, insert()))
+                .hasValueSatisfying(refusal -> {
+                    assertThat(refusal.sqlState()).isEqualTo("42501");
+                    assertThat(refusal.message()).startsWith("E-SGC-122");
+                });
+        assertThat(this.reads).hasSize(1);
+        assertThat(this.proposals).isEmpty();
+    }
+
+    // [utest -> dsn~grant-snapshot-as-events~1]
+    @Test
+    void aWriteThatComesWhileAFreshReadRunsWaitsForIt() throws Exception {
+        this.recorded.put("rewind-bank/bank", new GrantSnapshot(grants("bank", false), NOW));
+        this.catalogGrants.put("rewind-bank", Map.of("bank", grants("bank", true)));
+        this.readReleased = new CountDownLatch(1);
+        final CompletableFuture<Optional<GrantRefusal>> first = CompletableFuture.supplyAsync(
+                () -> this.refresher.refusal("rewind-bank", "bank", TELLER, INSERT, insert()));
+        assertThat(this.readStarted.await(5, TimeUnit.SECONDS)).isTrue();
+        final CompletableFuture<Optional<GrantRefusal>> second = CompletableFuture.supplyAsync(
+                () -> this.refresher.refusal("rewind-bank", "bank", TELLER, INSERT, insert()));
+        this.readReleased.countDown();
+        assertThat(first.get(5, TimeUnit.SECONDS)).isEmpty();
+        assertThat(second.get(5, TimeUnit.SECONDS)).isEmpty();
+        assertThat(this.reads).hasSize(1);
+    }
+
+    @Test
+    void aRefusalForAnotherReasonThanAMissingPrivilegeIsNotReadAgain() {
+        this.recorded.put("rewind-bank/bank", new GrantSnapshot(grants("bank", false), NOW));
+        assertThat(this.refresher.refusal("rewind-bank", "bank", new SessionRole("teller", true), INSERT, insert()))
+                .hasValueSatisfying(refusal -> assertThat(refusal.message()).startsWith("E-SGC-124"));
+        assertThat(this.reads).isEmpty();
     }
 
     @Test

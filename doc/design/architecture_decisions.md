@@ -2162,13 +2162,18 @@ sequences of column defaults, and whether the role bypasses a table's row-level 
 `grant-snapshot-refreshed` entry per reference with the refresh time; every instance decides from the entries it
 applied. A schema without an entry, a snapshot older than `snapshot-max-age` (60 s), and one that does not know the
 write's table or columns yet are read at once, and the entry proposed, before the write is decided; when the catalog
-cannot be read, the write is refused as "grants not known" (`57P03`, `E-SGC-125`). A write the snapshot cannot
+cannot be read, the write is refused as "grants not known" (`57P03`, `E-SGC-125`). A write the snapshot refuses for a
+missing privilege is decided again from the grants read at once, and fresh grants that allow it are proposed before it
+is taken; each instance reads a schema for this at most once per `sgc.gateway.authorization.snapshot-min-interval`
+(1 s), a write that comes while such a read runs waits for it, and when the catalog cannot be read the refusal stands
+(`42501`, `E-SGC-122`, logged as `W-SGC-129`). A write the snapshot cannot
 decide, a `MERGE`, a subquery or common table expression, another relation, a statement the grammar cannot resolve,
 a sequence function, or a function of a schema other than `pg_catalog`, is refused with `0A000` and `E-SGC-126`.
 The gateway never revokes anything, and PostgreSQL checks the apply login's grants at apply.
 (`decide-asynchronous-writes-by-grant-snapshots`; maintainer, 2026-12-14: "confirm all", after the reference project;
 2026-12-17: instance-group entries per schema, "confirm all" and "confirm a"; reading at once a snapshot that is too old
-or lacks the table, and refusing what the structure checks pass but the snapshot cannot decide, "confirm").
+or lacks the table, and refusing what the structure checks pass but the snapshot cannot decide, "confirm"; 2026-12-18:
+deciding a refusal again by a fresh read, bounded per instance, "confirm all").
 
 Status: draft
 

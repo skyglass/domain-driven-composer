@@ -572,18 +572,22 @@ The gateway's apply login writes an asynchronous transaction, so the gateway dec
 own role may make it, from a snapshot of the schema's grants (ADR-146). The leader reads the grants of every buffered
 schema through the catalog login every `sgc.gateway.authorization.snapshot-interval`, and every instance decides from
 the same snapshot; a write reads the grants at once when the snapshot does not know its schema, table, or columns
-yet, or is older than `sgc.gateway.authorization.snapshot-max-age`. A write the role may not make is
-refused before it enters the write log, as PostgreSQL would refuse it:
+yet, or is older than `sgc.gateway.authorization.snapshot-max-age`. A write the snapshot refuses is decided again from
+the grants read at once, so a write the DBA just granted is taken without waiting for the next refresh; each instance
+reads a schema's grants for this at most once per `sgc.gateway.authorization.snapshot-min-interval`, so a group of N
+instances reads them at most N times per interval. A write the role may not make is refused before it enters the write
+log, as PostgreSQL would refuse it:
 
 | Code | SQLSTATE | When |
 |---|---|---|
-| `E-SGC-122` | `42501` | the role lacks a privilege the write needs: `USAGE` on the schema, `INSERT`, `UPDATE`, or `SELECT` on a column it writes or reads, `DELETE` on the table, or `USAGE` on the sequence of a column's default; the message names the first one missing |
+| `E-SGC-122` | `42501` | the role lacks a privilege the write needs: `USAGE` on the schema, `INSERT`, `UPDATE`, or `SELECT` on a column it writes or reads, `DELETE` on the table, or `USAGE` on the sequence of a column's default; the message names the first one missing; when the catalog cannot be read for the fresh read, the refusal stands and the gateway logs `W-SGC-129` |
 | `E-SGC-123` | `0A000` | the table has row-level security, and the role does not bypass it: write it synchronously |
 | `E-SGC-124` | `0A000` | the session runs as another role than its login (`SET ROLE`, `SET SESSION AUTHORIZATION`): write synchronously, or `RESET ROLE` |
 | `E-SGC-125` | `57P03` | the gateway does not know the schema's grants: its snapshot is older than `sgc.gateway.authorization.snapshot-max-age` or lacks the table, and the catalog login cannot read them now; retry once the catalog answers |
 | `E-SGC-126` | `0A000` | the snapshot cannot decide the write: `MERGE`, a subquery, another relation, a sequence function, or a function of a schema other than `pg_catalog`; write it synchronously |
 
-A grant or a revoke reaches asynchronous writes within the snapshot interval; until then, the old snapshot decides. A
+A grant reaches asynchronous writes at once, or after `snapshot-min-interval` when the schema was just read; a revoke
+reaches them within the snapshot interval, until then the old snapshot decides. A
 reference without a catalog login has no snapshot: its refresh logs `E-SGC-127`, and its asynchronous writes are
 refused with `E-SGC-125`.
 
@@ -595,6 +599,7 @@ refused with `E-SGC-125`.
 | `sgc.gateway.buffer.read-your-writes-timeout` | `5s` | how long a read or a synchronous statement waits for the session's own asynchronous writes into the schemas it names; then a read runs with `W-SGC-120` and a synchronous statement is refused with `E-SGC-121` (SQLSTATE `55000`); the wait is the metric `sgc.gateway.buffer.read-your-writes.wait` |
 | `sgc.gateway.buffer.retention` | `7d` | how long a batch of the write log stays in object storage after every transaction in it was applied, and how long an upload no commit refers to stays |
 | `sgc.gateway.authorization.snapshot-interval` | `10s` | how often the leader reads the grants of every buffered schema; a grant or a revoke decides asynchronous writes at most this long after it |
+| `sgc.gateway.authorization.snapshot-min-interval` | `1s` | how often an instance reads a schema's grants at most to decide again a write its snapshot refuses; the bound holds per instance |
 | `sgc.gateway.authorization.snapshot-max-age` | `60s` | how old a grant snapshot may become before an asynchronous write reads the grants from the catalog at once; when the catalog cannot be read, the write is refused with `E-SGC-125` |
 | `sgc.gateway.buffer.cleanup-period` | `1h` | how often the leader removes what the retention allows; `sgc.buffer.retention.removed{kind=applied\|orphan}` counts the removed objects |
 
@@ -696,7 +701,9 @@ The leader of the instance group applies each buffered schema's write log to its
 transactions in one database commit, with the reference's apply login (`sgc.gateway.references.<name>.apply-user`),
 which acts for no one ([Set up the database](set-up-the-database.md)). Each transaction runs in a savepoint of its own
 with its session's `search_path` at intake; time functions such as `now()` give the time of the apply, so a client
-that needs the time of its write sends it as a value. The applied position moves in the same commit, so a crash or a
+that needs the time of its write sends it as a value. In the same way, `current_user`, `session_user`, and a column
+default that reads them name the apply login, not the client: a client that records who acted writes its login as a
+value. The applied position moves in the same commit, so a crash or a
 new leader applies every transaction once.
 
 * **A transaction PostgreSQL refuses** is rolled back to its savepoint and kept as a dead letter in the apply schema's

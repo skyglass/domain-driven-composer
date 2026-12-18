@@ -50,4 +50,5 @@ See the [glossary](glossary.md) for every term and the [entity model](entity_mod
 | GrantSnapshot | `net.skycomposer.sgc.gateway.access.domain.GrantSnapshot` | IMPLEMENTED | the reference, kept by its instance-group entry |
 | GrantedWrite | `net.skycomposer.sgc.gateway.access.domain.GrantedWrite` | IMPLEMENTED | the role, which the session gives |
 | GrantRefusal | `net.skycomposer.sgc.gateway.access.domain.GrantRefusal` | IMPLEMENTED | none |
+| FreshGrantReads | `net.skycomposer.sgc.gateway.access.domain.FreshGrantReads` | IMPLEMENTED | minimum interval |
 | GrantSnapshotRefresher | `net.skycomposer.sgc.gateway.access.application.service.GrantSnapshotRefresherUseCase` | IMPLEMENTED | refresh, refusal |

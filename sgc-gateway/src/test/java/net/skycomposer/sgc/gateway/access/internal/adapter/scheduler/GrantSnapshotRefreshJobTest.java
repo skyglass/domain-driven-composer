@@ -35,7 +35,7 @@ class GrantSnapshotRefreshJobTest {
         when(catalog.read(any(), anySet())).thenThrow(new ProviderException("08006", "gone", null));
         final GrantSnapshotRefreshJob configuration = new GrantSnapshotRefreshJob();
         final GrantSnapshotRefresherUseCase refresher = configuration.grantSnapshotRefresherUseCase(catalog,
-                mock(GrantSnapshots.class), Duration.ofSeconds(5));
+                mock(GrantSnapshots.class), Duration.ofSeconds(5), Duration.ofSeconds(1));
         final LeaderJobRegistrar registrar = mock(LeaderJobRegistrar.class);
         final AtomicReference<LeaderJobSettings> settings = new AtomicReference<>();
         final AtomicReference<LeaderJob> job = new AtomicReference<>();
@@ -62,6 +62,6 @@ class GrantSnapshotRefreshJobTest {
         final GrantCatalog catalog = mock(GrantCatalog.class);
         when(catalog.bufferedSchemas()).thenReturn(Map.of());
         assertThat(GrantSnapshotRefreshJob.run(new GrantSnapshotRefreshJob().grantSnapshotRefresherUseCase(catalog,
-                mock(GrantSnapshots.class), Duration.ofSeconds(5)))).isEqualTo(List.of());
+                mock(GrantSnapshots.class), Duration.ofSeconds(5), Duration.ofSeconds(1)))).isEqualTo(List.of());
     }
 }
