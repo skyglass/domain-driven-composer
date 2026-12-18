@@ -187,5 +187,9 @@ databases, and it composes event-sourced persistence on any relational database 
 * Run the local SonarQube analysis (`scripts/sonar-local.sh --skip-build`, `sonar-local`) only in the final pre-merge
   check, once every other check is green, never in the first scoped check or a recheck (maintainer, 2026-12-10), and fix
   every issue and hotspot of the pull request's code.
+* As the last step of every pre-merge check, after every check has passed and before the pull request is reported
+  ready, run the user-level skill `cross-project-pr-handoff`: read the sibling projects' pending PR handoffs, whose
+  only results are confirmed backlog changes on this pull request, mark them checked, and write this pull request's
+  handoff.
 * After a pull request is merged, delete its branch with `clean-merged-branch`. Releases follow the `release` skill,
   only when the user asks.
