@@ -154,3 +154,19 @@ versions and steps to reproduce (`document-database-issue`). Entries are `DB-<n>
   statement names its transaction (ADR-210); it passes the values to `EXECUTE` as escaped untyped string literals
   (`E'...'`), which PostgreSQL converts to the inferred types.
 * **Depends on it:** `PostgresqlLogApplier`, ADR-210.
+
+### DB-12 pgjdbc prepares its `COMMIT` once and afterwards only binds it (SURPRISE)
+
+* **Versions:** PostgreSQL 18.7 (`postgres:18`), pgjdbc 42.7.14; 2026-12-18.
+* **What happens:** with autocommit off, pgjdbc sends `BEGIN` as a simple query before a transaction's first
+  statement, and `Connection.commit()` runs its own `COMMIT` as a named statement of the extended protocol: the
+  first commit of a connection sends `Parse`, every later one only `Bind` and `Execute` of the same name. We assumed
+  a driver parses every statement it runs, so the gateway decided each statement at its `Parse`; the second commit of
+  a pooled connection reached the database without the gateway seeing it, and a transaction of held asynchronous
+  writes ended without them, without an error. After a `ROLLBACK` the `COMMIT` had not been prepared yet, so the
+  same sequence worked.
+* **Reproduce:** the scenario `scn~write-intake.asynchronous-write-acceptor-takes-a-transaction-after-a-committed-synchronous-one~1`:
+  one connection with autocommit off commits `SELECT 1`, then writes `/* sgc: async */ INSERT ...` and commits.
+* **Workaround:** the PostgreSQL session relay decides a named statement it passed to the database again at each
+  `Bind`, from its text, and answers it itself when the decision is no longer to pass it.
+* **Depends on it:** `PostgresqlSessionRelay`, `dsn~buffered-asynchronous-writes~1`.

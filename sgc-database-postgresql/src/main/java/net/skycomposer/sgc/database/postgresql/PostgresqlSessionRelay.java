@@ -97,6 +97,8 @@ final class PostgresqlSessionRelay {
     private final Map<String, String> gatewayStatements = new HashMap<>();
     private final Map<String, String> gatewayPortals = new HashMap<>();
     private final List<PostgresqlMessage> gatewayGroup = new ArrayList<>();
+    /** The text of each named statement passed to the database, decided again at each {@code Bind}. */
+    private final Map<String, String> forwardedStatements = new HashMap<>();
     /** The deferred statements by name, with their parameter types. */
     private final Map<String, List<Integer>> deferredStatements = new HashMap<>();
     /** The {@code Bind}s of the portals of deferred statements by portal name. */
@@ -207,7 +209,7 @@ final class PostgresqlSessionRelay {
             switch (message.type()) {
                 case 'Q' -> query(message);
                 case 'P' -> parse(message);
-                case 'B' -> extended(message, this.gatewayStatements.containsKey(message.secondText()));
+                case 'B' -> bind(message);
                 case 'D', 'C' -> extended(message, message.describedKind() == 'S'
                         ? this.gatewayStatements.containsKey(message.describedName())
                         : this.gatewayPortals.containsKey(message.describedName()));
@@ -262,6 +264,7 @@ final class PostgresqlSessionRelay {
         final String name = message.firstText();
         final String statement = message.parsedStatement();
         this.deferredStatements.remove(name);
+        this.forwardedStatements.remove(name);
         if (describe(statement).isPresent()) {
             this.gatewayStatements.put(name, statement);
             extended(message, true);
@@ -287,6 +290,38 @@ final class PostgresqlSessionRelay {
         message.write(this.database.output());
         this.forwardedSinceSync = true;
         expectStatusAfter(statement);
+        if (!name.isEmpty()) {
+            this.forwardedStatements.put(name, statement);
+        }
+    }
+
+    /**
+     * Binds a portal. A named statement passed to the database is decided again from its text, since the session may
+     * have changed since its {@code Parse}: a driver prepares its {@code COMMIT} once and binds it at every later
+     * commit, which ends a transaction of held asynchronous writes only through the gateway.
+     */
+    private void bind(final PostgresqlMessage message) throws IOException {
+        final String forwarded = this.forwardedStatements.get(message.secondText());
+        if (forwarded == null || this.refusalUntilSync != null) {
+            extended(message, this.gatewayStatements.containsKey(message.secondText()));
+            return;
+        }
+        final Optional<GatewayAnswer> decision = decide(ClientStatement.unbound(forwarded, transaction()));
+        if (decision.isPresent() && decision.get() instanceof GatewayAnswer.Deferred) {
+            if (this.forwardedSinceSync) {
+                refuseMixed();
+                return;
+            }
+            this.gatewayPortals.put(message.firstText(), forwarded);
+            this.deferredPortals.put(message.firstText(), message);
+            this.gatewayGroup.add(message);
+            return;
+        }
+        if (decision.isPresent() && decision.get() instanceof final GatewayAnswer.Refused refusal) {
+            this.refusalUntilSync = refusal;
+            return;
+        }
+        extended(message, false);
     }
 
     /**

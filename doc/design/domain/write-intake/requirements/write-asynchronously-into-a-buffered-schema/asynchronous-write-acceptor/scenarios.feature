@@ -68,6 +68,20 @@ Feature: asynchronous-write-acceptor
     And both answers carry the same transaction ID
     And the key "pay-4723" has one dead letter
 
+  @id:scn~write-intake.asynchronous-write-acceptor-takes-a-transaction-after-a-committed-synchronous-one~1
+  # Covers: req~write-asynchronously-into-a-buffered-schema~1
+  # Covers: uc~write-intake.asynchronous-write-acceptor~1
+  # Needs: at
+  Scenario Outline: Take an asynchronous transaction after the session committed a synchronous one
+    When the teller commits a synchronous transaction "<first>" and then writes in one transaction "/* sgc: async key='<key>' */ INSERT INTO transfers.transfer (id, amount) VALUES (<id>, 10)"
+    Then the commit of the second transaction answers with a notice of warning code "W-SGC-96" and a transaction ID
+    And the row <id> of "transfers.transfer" exists once the gateway applied the log
+
+    Examples:
+      | first                                    | key      | id   |
+      | SELECT 1                                 | pay-4741 | 4741 |
+      | SELECT count(*) FROM transfers.transfer  | pay-4742 | 4742 |
+
   @id:scn~write-intake.asynchronous-write-acceptor-takes-the-key-of-set-local~1
   # Covers: req~write-asynchronously-into-a-buffered-schema~1
   # Covers: uc~write-intake.asynchronous-write-acceptor~1

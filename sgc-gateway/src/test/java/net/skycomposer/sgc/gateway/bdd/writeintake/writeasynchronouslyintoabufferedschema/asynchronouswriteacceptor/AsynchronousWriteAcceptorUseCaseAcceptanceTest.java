@@ -127,6 +127,22 @@ public class AsynchronousWriteAcceptorUseCaseAcceptanceTest {
         this.fixture.send(first, second);
     }
 
+    // [at -> scn~write-intake.asynchronous-write-acceptor-takes-a-transaction-after-a-committed-synchronous-one~1]
+    @When("the teller commits a synchronous transaction {string} and then writes in one transaction {string}")
+    public void theTellerCommitsASynchronousTransactionAndThenWrites(final String first, final String second)
+            throws SQLException {
+        this.fixture.sendInOneTransaction(List.of(first));
+        this.fixture.sendInOneTransaction(List.of(second));
+    }
+
+    @Then("the commit of the second transaction answers with a notice of warning code {string} and a transaction ID")
+    public void theCommitAnswersWithANotice(final String code) {
+        final List<AsynchronousWriteAcceptorUseCaseFixture.Answer> answers = this.fixture.answers();
+        assertThat((Throwable) answers.getLast().refusal()).isNull();
+        assertThat(answers.getLast().notices()).anySatisfy(notice -> assertThat(notice).startsWith(code)
+                .contains("transaction"));
+    }
+
     @When("the teller writes in one transaction {string} and {string}")
     public void theTellerWritesInOneTransaction(final String first, final String second) throws SQLException {
         this.fixture.sendInOneTransaction(List.of(first, second));
