@@ -6,7 +6,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -65,8 +64,31 @@ public final class FreshDatabaseSetup {
             throw new IllegalArgumentException("The setup part '" + part + "' has no sql block right after its marker.");
         }
         final String block = fill(this.text.substring(open + "```sql\n".length(), close), values, part);
-        return Arrays.stream(block.split(";\\s*(\\n|$)")).filter(statement -> !statement.isBlank()).map(String::strip)
-                .toList();
+        return split(block).stream().filter(statement -> !statement.isBlank()).map(String::strip).toList();
+    }
+
+    /** Splits a block at each semicolon that ends a line, except inside a dollar-quoted body such as a function's. */
+    private static List<String> split(final String block) {
+        final List<String> statements = new java.util.ArrayList<>();
+        final String[] pieces = block.split("\\$\\$", -1);
+        StringBuilder current = new StringBuilder();
+        for (int index = 0; index < pieces.length; ++index) {
+            if (index > 0) {
+                current.append("$$");
+            }
+            if (index % 2 == 1) {
+                current.append(pieces[index]);
+                continue;
+            }
+            final String[] parts = pieces[index].split(";\\s*(\\n|$)", -1);
+            current.append(parts[0]);
+            for (int part = 1; part < parts.length; ++part) {
+                statements.add(current.toString());
+                current = new StringBuilder(parts[part]);
+            }
+        }
+        statements.add(current.toString());
+        return statements;
     }
 
     /**

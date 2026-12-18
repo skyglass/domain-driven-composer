@@ -49,6 +49,7 @@ import net.skycomposer.sgc.database.spi.ReferenceEndpoint;
 import net.skycomposer.sgc.database.spi.TokenAdmission;
 import net.skycomposer.sgc.database.spi.TokenLogins;
 import net.skycomposer.sgc.database.spi.WireProtocolServer;
+import net.skycomposer.sgc.gateway.AsynchronousOutcomes;
 import net.skycomposer.sgc.gateway.DeadLetterNotices;
 import net.skycomposer.sgc.gateway.ProtocolTls;
 import net.skycomposer.sgc.gateway.Secret;
@@ -151,7 +152,7 @@ class ProtocolConnectorTest {
         this.presented = ProtocolTls.presentedKey(Secret.of(Base64.getMimeEncoder().encodeToString(
                 Files.readAllBytes(AUTHORITY.serverKeystore()))), Secret.of(AUTHORITY.keystorePassword()));
         this.connector = new ProtocolConnector(this.opener, this.forwarder,
-                new ProtocolGatewayStatements(this.parser, this.declarer, this.lister), this.tokenLogins, this.keeper,
+                new ProtocolGatewayStatements(this.parser, this.declarer, this.lister, mock(AsynchronousOutcomes.class)), this.tokenLogins, this.keeper,
                 new TwoByteProtocol(), tls, tls, 0,
                 new ProtocolConnector.Timeouts(Duration.ofSeconds(3), Duration.ofSeconds(30)),
                 new DatabaseKeyCheck(this.presented, new RecordingLog(this.operatorLog)));
@@ -288,7 +289,7 @@ class ProtocolConnectorTest {
                 0, "env:KEYSTORE", "env:KEYSTORE_PASSWORD", "env:UPSTREAM_TRUST", Duration.ofSeconds(4),
                 Duration.ofMinutes(5), ids -> ids.contains("tx-7")
                         ? List.of(new DeadLetterNotices.Notice("tx-7", "W-SGC-97: tx-7 is a dead letter"))
-                        : List.of());
+                        : List.of(), mock(AsynchronousOutcomes.class));
         assertThat(configured.loginTimeout()).isEqualTo(Duration.ofSeconds(4));
         assertThat(configured.referenceTls().getProtocol()).isEqualTo("TLS");
 

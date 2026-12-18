@@ -1,4 +1,4 @@
-# Show the Outcome of an Asynchronous Transaction
+# GH-92 Show the Outcome of an Asynchronous Transaction
 
 **Milestone:** OS-1
 
@@ -33,7 +33,10 @@ idempotency key, without `SELECT` on the gateway's apply schema, which holds the
   `P0001` is a data error, so the whole transaction becomes a dead letter under its key, which the statement shows.
 * **Reads wait for their own writes (D7, (handoff of a client library of the gateway, maintainer, 2026-12-17: "confirm all")):** a client reported that a read naming the written table did not
   wait; a probe with an unqualified table name in the same session settles it, and a failure becomes a regression
-  scenario of `read-your-asynchronous-writes-in-the-same-session`.
+  scenario of `read-your-asynchronous-writes-in-the-same-session`. **Probe (2026-12-18):** with the session's search path
+  `transfers`, a qualified asynchronous `INSERT` and then `SELECT count(*) FROM transfer WHERE id = 24` waited for the
+  write: with the apply held it answered 0 with `W-SGC-120` after the timeout, and without the hold it answered 1
+  without the notice. The report does not reproduce, so no regression scenario is added.
 * **Waiting for an outcome (maintainer, 2026-12-18: "confirm all", after a client library's question):** `SHOW GATEWAY OUTCOME '<key>' WAIT
   '<duration>'` answers once the transaction is applied or a dead letter, or after the duration, at most
   `sgc.gateway.buffer.read-your-writes-timeout`, with its state then; the wait holds no thread, as the read-your-writes
@@ -41,6 +44,14 @@ idempotency key, without `SELECT` on the gateway's apply schema, which holds the
 * **The owner (G6, maintainer, 2026-12-18: "confirm all"):** the use case `asynchronous-outcome-reporter` under
   `req~write-asynchronously-into-a-buffered-schema~1`, with its scenarios, its `uc~` item, its Code Mapping row, and its
   glue.
+* **Decisions of the scenarios (maintainer, 2026-12-18: "confirm all"):**
+  * O1: the instance group remembers every asynchronous transaction, with or without a key, in one window of the last
+    100,000: its transaction ID, schema, position, key, and role; a key finds its transaction through it (snapshot
+    format 6).
+  * O2: a key's role is the session's current role when it wrote, the role the resend digest compares.
+  * O3: a dead letter's error code is `W-SGC-97`, the code its session is told.
+  * O4: the columns are `schema`, `position`, `transaction_id`, `state`, `row_counts` (text such as `1,0`),
+    `sqlstate`, and `error_code`; `WAIT` takes a PostgreSQL interval such as `'1 s'` or `'500 ms'`.
 * **Security:** the answer is filtered by the role's own rights; the statement is audited like the other `SHOW GATEWAY`
   statements.
 
@@ -70,10 +81,22 @@ dead letter, without any grant on the gateway's tables.
 
 ## Tasks
 
-- [ ] Write the scenarios, red first; the probe of the read.
-- [ ] Keep the role with the remembered key; answer the statement from the instance group; check the role as `SHOW GATEWAY SCHEMAS` does.
-- [ ] Run the product discovery review before committing a visible change.
-- [ ] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
+- [x] Write the scenarios, red first; the probe of the read.
+- [x] Keep the role with the remembered key; answer the statement from the instance group; check the role as `SHOW GATEWAY SCHEMAS` does.
+- [x] Run the product discovery review before committing a visible change.
+- [x] Run `scripts/local-ci.sh --affected`, and Sonar in the final pre-merge check; record the acceptance evidence.
+
+## Acceptance Evidence
+
+| Acceptance criterion | Evidence | Status |
+|---|---|---|
+| `buffered`, `applied` with row counts, `dead letter` with SQLSTATE and error code, by key and by ID, for a usable schema; never the message | `scn~write-intake.asynchronous-outcome-reporter-shows-a-buffered-transaction~1`, `-shows-an-applied-transaction-with-its-row-counts~1`, `-shows-a-dead-letter-with-its-sqlstate-and-error-code~1`, `-finds-a-transaction-by-its-transaction-id~1`, `-answers-no-row-for-a-schema-the-role-may-not-use~1` (`GatewayCucumberIT`, 9 of 9 green); `dom~asynchronous-outcome~1` (`AsynchronousOutcomeDomainAcceptanceTest`) | Verified |
+| A key answers only its own role; another role gets the row by ID | `scn~write-intake.asynchronous-outcome-reporter-answers-another-role-only-by-the-transaction-id~1`; `dom~known-transaction~1` (`KnownTransactionDomainAcceptanceTest`); `AsynchronousOutcomeReporterUseCaseTest` | Verified |
+| A key or ID outside the last 100,000 transactions answers no row; the user guide says so | `scn~write-intake.asynchronous-outcome-reporter-answers-no-row-for-an-unknown-key~1`; `BufferedWriteLogPositionsTest.remembersOnlyTheNewestKeys` (the eldest leaves the window); user guide "The outcome of an asynchronous transaction" | Verified |
+| The version guard's refusal is a dead letter with `P0001`, shown by the statement | `scn~write-intake.asynchronous-outcome-reporter-shows-a-transaction-the-version-guard-refused~1`, with the user guide's setup part `version-guard` | Verified |
+| The probe of an unqualified read is recorded | Design, D7: the probe passed (held: 0 with `W-SGC-120`; applied: 1), no regression scenario needed | Verified |
+| `WAIT` answers once applied, and after its duration with `buffered` | `scn~write-intake.asynchronous-outcome-reporter-waits-for-the-apply~1`; `dom~outcome-report~1` (`OutcomeReportDomainAcceptanceTest`); `AsynchronousOutcomeReporterUseCaseTest.waitsAtMostTheLongestWaitAndAnswersAsSoonAsTheTransactionIsApplied` | Verified |
+| The user guide shows the statement and the version guard, with an example | `doc/user-guide/README.md` "The outcome of an asynchronous transaction"; `doc/user-guide/set-up-the-database.md` part `version-guard`, run by the scenario and `FreshDatabaseSetupTest` | Verified |
 
 ## Trace Targets
 

@@ -15,6 +15,8 @@ import net.skycomposer.sgc.database.spi.LogApplier;
 import net.skycomposer.sgc.gateway.LoggedAsynchronousWrites;
 import net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction;
 import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
+import net.skycomposer.sgc.gateway.writeintake.domain.KnownTransaction;
+import net.skycomposer.sgc.gateway.writeintake.domain.RecordedOutcome;
 
 class BufferedWriteLogPositionsTest {
     private static byte[] batch(final String objectKey, final IntakeBatch.Logged... transactions) {
@@ -282,7 +284,12 @@ class BufferedWriteLogPositionsTest {
         positions.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", null)));
         final byte[] current = positions.snapshot();
         // the same state in format 2, which had no releases
-        final byte[] formatTwo = java.util.Arrays.copyOf(current, current.length - Long.BYTES - 2 * Integer.BYTES);
+        // the transactions of format 6: their count, then t-1's reference, schema, position, ID, no key, and role
+        final int transactions = Integer.BYTES + Integer.BYTES + "rewind-bank".length() + Integer.BYTES
+                + "transfers".length() + Long.BYTES + Integer.BYTES + "t-1".length() + 1 + 1 + Integer.BYTES
+                + "teller".length();
+        final byte[] formatTwo = java.util.Arrays.copyOf(current,
+                current.length - transactions - Long.BYTES - 2 * Integer.BYTES);
         formatTwo[3] = 2;
         final BufferedWriteLogPositions restored = new BufferedWriteLogPositions();
         restored.restore(formatTwo);
@@ -325,6 +332,40 @@ class BufferedWriteLogPositionsTest {
         assertThat(oldest.join()).containsExactly(
                 new BufferAcceptance("t-again", false, BufferedWriteLogPositions.REMEMBERED_KEYS + 2L),
                 new BufferAcceptance("t-2", true, BufferedWriteLogPositions.REMEMBERED_KEYS + 2L));
+        assertThat(positions.known("rewind-bank", "t-0")).isEmpty();
+        assertThat(positions.known("rewind-bank", "t-again")).hasSize(1);
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void remembersEveryNewTransactionWithItsKeyAndRoleAndFindsItByItsIdOrKeyOnItsReferenceOnly() {
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+        positions.apply(1, batch("intake/gw-1/1/1", logged("t-1", "transfers", "pay-1"),
+                logged("t-2", "transfers", null), logged("t-3", "accounts", "pay-1")));
+        positions.apply(2, batch("intake/gw-1/1/2", logged("t-again", "transfers", "pay-1")));
+        assertThat(positions.known("rewind-bank", "t-2")).containsExactly(new KnownTransaction("rewind-bank",
+                "transfers", 2, "t-2", Optional.empty(), Optional.of("teller")));
+        assertThat(positions.known("rewind-bank", "pay-1")).extracting(KnownTransaction::transactionId)
+                .containsExactly("t-3", "t-1");
+        assertThat(positions.known("rewind-bank", "t-again")).isEmpty();
+        assertThat(positions.known("another-reference", "t-1")).isEmpty();
+        final BufferedWriteLogPositions restored = new BufferedWriteLogPositions();
+        restored.restore(positions.snapshot());
+        assertThat(restored.known("rewind-bank", "pay-1")).isEqualTo(positions.known("rewind-bank", "pay-1"));
+    }
+
+    // [utest -> dsn~buffered-asynchronous-writes~1]
+    @Test
+    void findsWhatTheApplyRecordedOfATransactionByItsPosition() {
+        final BufferedWriteLogPositions positions = new BufferedWriteLogPositions();
+        positions.applied("rewind-bank", "transfers", 2, 10, List.of(
+                new LogApplier.TransactionOutcome(1L, "t-1", Optional.empty(), List.of(1L, 0L), Optional.empty()),
+                new LogApplier.TransactionOutcome(2L, "t-2", Optional.empty(), List.of(), Optional.of("23505"))));
+        assertThat(positions.outcome("rewind-bank", "transfers", 1))
+                .contains(new RecordedOutcome(List.of(1L, 0L), Optional.empty()));
+        assertThat(positions.outcome("rewind-bank", "transfers", 2))
+                .contains(new RecordedOutcome(List.of(), Optional.of("23505")));
+        assertThat(positions.outcome("rewind-bank", "transfers", 3)).isEmpty();
     }
 
     // [utest -> dsn~synchronous-transaction-applied-alone~1]

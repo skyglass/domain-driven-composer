@@ -7,6 +7,7 @@ import java.util.Optional;
 import net.skycomposer.sgc.database.spi.ClientSessionAccess;
 import net.skycomposer.sgc.database.spi.ClientSessionFacts;
 import net.skycomposer.sgc.database.spi.GatewayAnswer;
+import net.skycomposer.sgc.gateway.AsynchronousOutcomes;
 import net.skycomposer.sgc.gateway.intake.application.port.GatewayStatementParser;
 import net.skycomposer.sgc.gateway.intake.application.port.SessionAccess;
 import net.skycomposer.sgc.gateway.intake.application.service.SchemaDeclarerUseCase;
@@ -29,12 +30,14 @@ final class ProtocolGatewayStatements {
     private final GatewayStatementParser parser;
     private final SchemaDeclarerUseCase declarer;
     private final SchemaListerUseCase lister;
+    private final AsynchronousOutcomes outcomes;
 
     ProtocolGatewayStatements(final GatewayStatementParser parser, final SchemaDeclarerUseCase declarer,
-            final SchemaListerUseCase lister) {
+            final SchemaListerUseCase lister, final AsynchronousOutcomes outcomes) {
         this.parser = parser;
         this.declarer = declarer;
         this.lister = lister;
+        this.outcomes = outcomes;
     }
 
     Optional<List<String>> describe(final String statement) {
@@ -42,7 +45,11 @@ final class ProtocolGatewayStatements {
             return Optional.empty();
         }
         return this.parser.parse(statement)
-                .map(parsed -> parsed instanceof GatewayStatement.ListDeclarations ? COLUMNS : List.of());
+                .map(parsed -> switch (parsed) {
+                    case GatewayStatement.ListDeclarations _ -> COLUMNS;
+                    case GatewayStatement.ShowOutcome _ -> AsynchronousOutcomes.COLUMNS;
+                    case GatewayStatement.Removed _ -> List.<String>of();
+                });
     }
 
     Optional<GatewayAnswer> answer(final String statement, final ClientSession session,
@@ -50,6 +57,8 @@ final class ProtocolGatewayStatements {
         return this.parser.parse(statement).map(parsed -> switch (parsed) {
             case final GatewayStatement.ListDeclarations _ -> listing(this.lister.list(session, sessionAccess(access)));
             case final GatewayStatement.Removed removed -> refused(this.declarer.run(removed));
+            case GatewayStatement.ShowOutcome(final String asked, final Optional<String> waitFor) -> this.outcomes
+                    .outcome(session.reference(), asked, waitFor, access);
         });
     }
 

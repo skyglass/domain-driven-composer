@@ -14,6 +14,8 @@ import net.skycomposer.sgc.gateway.writeintake.application.port.BufferedWriteLog
 import net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction;
 import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
 import net.skycomposer.sgc.gateway.writeintake.domain.Bufferability;
+import net.skycomposer.sgc.gateway.writeintake.domain.KnownTransaction;
+import net.skycomposer.sgc.gateway.writeintake.domain.RecordedOutcome;
 
 class AsynchronousWriteAcceptorUseCaseTest {
     private static final BufferBacklogs NO_BACKLOG = (reference, schema) -> 0;
@@ -32,6 +34,22 @@ class AsynchronousWriteAcceptorUseCaseTest {
             public CompletableFuture<Void> appliedUpTo(final String reference, final String schema,
                     final long position) {
                 return CompletableFuture.completedFuture(null);
+            }
+
+            @Override
+            public List<KnownTransaction> known(final String reference, final String asked) {
+                return List.of();
+            }
+
+            @Override
+            public long appliedPosition(final String reference, final String schema) {
+                return 0;
+            }
+
+            @Override
+            public Optional<RecordedOutcome> outcome(final String reference, final String schema,
+                    final long position) {
+                return Optional.empty();
             }
         };
     }

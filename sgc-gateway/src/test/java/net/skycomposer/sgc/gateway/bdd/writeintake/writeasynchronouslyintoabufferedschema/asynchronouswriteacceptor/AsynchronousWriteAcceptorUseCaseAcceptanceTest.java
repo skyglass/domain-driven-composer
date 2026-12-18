@@ -94,6 +94,11 @@ public class AsynchronousWriteAcceptorUseCaseAcceptanceTest {
                 this.context.getBean(ObjectStorage.class));
     }
 
+    /** Releases the apply of buffered schemas that the scenario held. */
+    public void releaseTheApply() throws SQLException {
+        this.fixture.releaseTheApply();
+    }
+
     @Given("the gateway's apply of buffered schemas is held")
     public void theApplyIsHeld() throws SQLException {
         this.fixture.holdTheApply();

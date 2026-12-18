@@ -12,6 +12,9 @@ import org.jmolecules.architecture.hexagonal.Port;
  */
 @Port
 public interface DeadLetterNotices {
+    /** The warning code of a dead letter, which its session is told and {@code SHOW GATEWAY OUTCOME} shows. */
+    String WARNING_CODE = "W-SGC-97";
+
     /**
      * @param transactionIds the IDs of the asynchronous transactions a session wrote
      * @return each dead letter among them with its warning {@code W-SGC-97}, each given once

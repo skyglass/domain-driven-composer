@@ -81,7 +81,16 @@ class AntlrGatewayStatementParser implements GatewayStatementParser {
         if (parsed.dropSchema() != null) {
             return Optional.of(new GatewayStatement.Removed("DROP GATEWAY SCHEMA"));
         }
+        if (parsed.showOutcome() != null) {
+            return Optional.of(new GatewayStatement.ShowOutcome(text(parsed.showOutcome().asked.getText()),
+                    Optional.ofNullable(parsed.showOutcome().duration).map(duration -> text(duration.getText()))));
+        }
         return Optional.of(new GatewayStatement.ListDeclarations());
+    }
+
+    /** @return a string literal's text, without its quotes, with each doubled quote single */
+    private static String text(final String literal) {
+        return literal.substring(1, literal.length() - 1).replace("''", "'");
     }
 
     /** Stops at the first syntax error: such a statement is not the gateway's, and the database answers it. */

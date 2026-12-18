@@ -41,6 +41,7 @@ import net.skycomposer.sgc.database.spi.TokenAdmission;
 import net.skycomposer.sgc.database.spi.TokenLogins;
 import net.skycomposer.sgc.database.spi.WireProtocolServer;
 import net.skycomposer.sgc.errors.ErrorMessage;
+import net.skycomposer.sgc.gateway.AsynchronousOutcomes;
 import net.skycomposer.sgc.gateway.DeadLetterNotices;
 import net.skycomposer.sgc.gateway.ProtocolTls;
 import net.skycomposer.sgc.gateway.SecretReference;
@@ -101,8 +102,8 @@ class ProtocolConnector implements JettyServerCustomizer, ProtocolSession {
             @Value("${sgc.gateway.protocol.upstream-trust}") final String upstreamTrust,
             @Value("${sgc.gateway.protocol.login-timeout:10s}") final Duration loginTimeout,
             @Value("${sgc.gateway.protocol.idle-timeout:1h}") final Duration idleTimeout,
-            final DeadLetterNotices deadLetters) {
-        this(opener, forwarder, new ProtocolGatewayStatements(parser, declarer, lister), tokenLogins, keeper, plugin(database, ServiceLoader.load(WireProtocolServer.class)),
+            final DeadLetterNotices deadLetters, final AsynchronousOutcomes outcomes) {
+        this(opener, forwarder, new ProtocolGatewayStatements(parser, declarer, lister, outcomes), tokenLogins, keeper, plugin(database, ServiceLoader.load(WireProtocolServer.class)),
                 ProtocolTls.server(secrets.read(SecretReference.parse(keystore)),
                         secrets.read(SecretReference.parse(keystorePassword))),
                 ProtocolTls.trusting(secrets.read(SecretReference.parse(upstreamTrust))), port,

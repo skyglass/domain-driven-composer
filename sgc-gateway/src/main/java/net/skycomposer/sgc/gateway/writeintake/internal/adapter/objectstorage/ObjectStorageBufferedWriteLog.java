@@ -22,6 +22,8 @@ import net.skycomposer.sgc.gateway.InstanceGroupEntries;
 import net.skycomposer.sgc.gateway.writeintake.application.port.BufferedWriteLog;
 import net.skycomposer.sgc.gateway.writeintake.domain.AsynchronousTransaction;
 import net.skycomposer.sgc.gateway.writeintake.domain.BufferAcceptance;
+import net.skycomposer.sgc.gateway.writeintake.domain.KnownTransaction;
+import net.skycomposer.sgc.gateway.writeintake.domain.RecordedOutcome;
 import net.skycomposer.sgc.storage.ObjectStorage;
 import net.skycomposer.sgc.storage.ObjectStorage.CreateOutcome;
 import net.skycomposer.sgc.storage.ObjectStorageUnavailableException;
@@ -100,6 +102,21 @@ public final class ObjectStorageBufferedWriteLog implements BufferedWriteLog, Au
     @Override
     public CompletableFuture<Void> appliedUpTo(final String reference, final String schema, final long position) {
         return this.positions.appliedUpTo(reference, schema, position);
+    }
+
+    @Override
+    public List<KnownTransaction> known(final String reference, final String asked) {
+        return this.positions.known(reference, asked);
+    }
+
+    @Override
+    public long appliedPosition(final String reference, final String schema) {
+        return this.positions.appliedPosition(reference, schema);
+    }
+
+    @Override
+    public Optional<RecordedOutcome> outcome(final String reference, final String schema, final long position) {
+        return this.positions.outcome(reference, schema, position);
     }
 
     // [impl -> dsn~buffered-asynchronous-writes~1]
