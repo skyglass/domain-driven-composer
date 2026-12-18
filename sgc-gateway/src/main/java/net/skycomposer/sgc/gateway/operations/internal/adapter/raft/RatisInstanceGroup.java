@@ -194,7 +194,7 @@ public final class RatisInstanceGroup implements InstanceGroup, AutoCloseable {
     }
 
     private RaftClient client(final List<RaftPeer> peers) {
-        return client(peers, RetryPolicies.retryUpToMaximumCountWithFixedSleep(3, millis(Duration.ofMillis(100))));
+        return client(peers, RetryPolicies.retryUpToMaximumCountWithFixedSleep(REJOIN_ATTEMPTS, millis(REJOIN_PAUSE)));
     }
 
     private RaftClient client(final List<RaftPeer> peers, final RetryPolicy retries) {
